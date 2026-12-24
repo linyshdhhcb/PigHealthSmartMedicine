@@ -1,0 +1,287 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import {
+  ElButton,
+  ElDrawer,
+  ElCheckbox,
+  ElInput,
+  ElSelect,
+  ElOption,
+  ElAlert,
+  ElCollapse,
+  ElCollapseItem,
+  ElTag,
+  ElEmpty,
+} from 'element-plus'
+import { useSession } from './session'
+import { err, time } from './field'
+type Label = {
+  id: string
+  profileId: string
+  model: string
+  modelVersion: number
+  title: string
+  revision: number
+  ordinal: number
+  excerpt: string
+}
+type Run = { id: string; createdAt: string; active: boolean }
+type Source = { title: string; revision: number; ordinal: number; chunkId: string; ranges: string }
+type Metric = { rank: number; micros: number; hits: { body: string; sources: Source[] }[] }
+const methods = ['BM25', 'VECTOR', 'RRF'] as const
+type Method = (typeof methods)[number]
+const names = { BM25: '关键词', VECTOR: '向量', RRF: '混合' }
+type Question = { query: string; expected: string } & Record<Method, Metric>
+type Detail = {
+  report: {
+    profile: { code: string; revision: number; modelRevision: string }
+    settings: string
+    questions: Question[]
+  }
+  samples: { question: number; method: string; rank: number; chunkId: string; supported: boolean }[]
+}
+const s = useSession(),
+  url = s.base + '/retrieval-experiments'
+const open = ref(false),
+  busy = ref(false),
+  error = ref(''),
+  options = ref<Label[]>([]),
+  runs = ref<Run[]>([]),
+  profile = ref(''),
+  id = ref(''),
+  data = ref<Detail>(),
+  synthetic = ref(false)
+const blank = () => ({ query: '', chunkId: '' })
+const labels = ref([blank()])
+const profiles = computed(() => Array.from(new Map(options.value.map((o) => [o.profileId, o])).values()))
+const choices = computed(() => options.value.filter((o) => o.profileId === profile.value))
+const questions = computed(() => data.value?.report.questions ?? [])
+function summary(m: Method) {
+  const q = questions.value
+  const hits = q.filter((x) => x[m].rank > 0).length
+  const ms = q.reduce((sum, x) => sum + x[m].micros, 0) / 1000 / q.length
+  return hits + '/' + q.length + ' 命中 · 平均 ' + ms.toFixed(2) + ' ms'
+}
+async function guard(fn: () => Promise<void>) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    await fn()
+  } catch (e) {
+    data.value = undefined
+    error.value = err(e)
+  } finally {
+    busy.value = false
+  }
+}
+function start() {
+  open.value = true
+  data.value = undefined
+  id.value = ''
+  guard(async () => {
+    runs.value = await s.api<Run[]>(url)
+    options.value = await s.api<Label[]>(url + '/labels')
+    if (!profiles.value.some((p) => p.profileId === profile.value)) {
+      profile.value = profiles.value[0]?.profileId ?? ''
+      labels.value = [blank()]
+    }
+  })
+}
+async function read() {
+  data.value = await s.api<Detail>(url + '/' + id.value)
+}
+function run() {
+  guard(async () => {
+    id.value = await s.api<string>(url, 'POST', {
+      profileId: profile.value,
+      synthetic: synthetic.value,
+      labels: labels.value,
+    })
+    synthetic.value = false
+    runs.value = await s.api<Run[]>(url)
+    await read()
+  })
+}
+function sample(question: number, method: Method, rank: number, chunkId: string) {
+  return data.value?.samples.find(
+    (x) => x.question === question && x.method === method && x.rank === rank && x.chunkId === chunkId,
+  )
+}
+function record(question: number, method: Method, rank: number, chunkId: string, supported: boolean) {
+  guard(async () => {
+    await s.api(url + '/' + id.value + '/samples', 'POST', { question, method, rank, chunkId, supported })
+    await read()
+  })
+}
+</script>
+<template>
+  <ElButton @click="start">检索实验</ElButton>
+  <ElDrawer v-model="open" title="检索实验" size="min(860px,100%)" append-to-body destroy-on-close>
+    <section class="experiment">
+      <ElAlert v-if="error" :title="error" type="error" :closable="false" />
+      <ElSelect
+        v-model="id"
+        clearable
+        :disabled="busy"
+        placeholder="新实验 · 或选择历史报告"
+        aria-label="历史报告"
+        @change="
+          () => {
+            data = undefined
+            if (id) guard(read)
+          }
+        "
+      >
+        <ElOption
+          v-for="r in runs"
+          :key="r.id"
+          :value="r.id"
+          :disabled="!r.active"
+          :label="time(r.createdAt) + ' · ' + r.id.slice(0, 8) + (r.active ? '' : ' · 来源已变更')"
+        />
+      </ElSelect>
+      <template v-if="data">
+        <ElButton
+          @click="
+            () => {
+              id = ''
+              data = undefined
+            }
+          "
+          :disabled="busy"
+          >新实验</ElButton
+        >
+        <p>
+          {{ data.report.profile.code }} v{{ data.report.profile.revision }} ·
+          {{ data.report.profile.modelRevision }}<br />{{ data.report.settings }}
+        </p>
+        <div class="summary">
+          <article v-for="m in methods" :key="m">
+            <strong>{{ names[m] }}</strong>
+            <p>{{ summary(m) }}</p>
+          </article>
+        </div>
+        <p>命中指前 5 条含标注片段。向量计时含模型请求，混合仅计复用两路结果后的融合与排序。</p>
+        <ElCollapse>
+          <ElCollapseItem v-for="(q, i) in questions" :key="i" :name="i" :title="i + 1 + ' · ' + q.query">
+            <p>预期片段 {{ q.expected }}</p>
+            <section v-for="m in methods" :key="m">
+              <strong
+                >{{ names[m] }} · {{ q[m].rank ? '第 ' + q[m].rank + ' 位命中' : '未命中' }} ·
+                {{ q[m].micros / 1000 }} ms</strong
+              >
+              <article v-for="(hit, j) in q[m].hits" :key="j">
+                <p>{{ j + 1 }}. {{ hit.body }}</p>
+                <div v-for="src in hit.sources" :key="src.chunkId">
+                  <p>
+                    {{ src.title }} v{{ src.revision }} · 片段 {{ src.ordinal }} · {{ src.ranges }}
+                    {{ src.chunkId === q.expected ? '（标注）' : '' }}
+                  </p>
+                  <ElTag v-if="sample(i, m, j + 1, src.chunkId)" type="info">{{
+                    sample(i, m, j + 1, src.chunkId)?.supported ? '支持' : '不支持'
+                  }}</ElTag>
+                  <template v-else
+                    ><ElButton :disabled="busy" @click="record(i, m, j + 1, src.chunkId, true)"
+                      >支持问题</ElButton
+                    ><ElButton :disabled="busy" @click="record(i, m, j + 1, src.chunkId, false)"
+                      >不支持</ElButton
+                    ></template
+                  >
+                </div>
+              </article>
+            </section>
+          </ElCollapseItem>
+        </ElCollapse>
+      </template>
+      <template v-else-if="profiles.length">
+        <h3>{{ s.platform ? '公共知识' : '本场私有知识' }} · 同模型已发布版本</h3>
+        <ElSelect
+          v-model="profile"
+          :disabled="busy"
+          aria-label="嵌入模型"
+          @change="
+            () => {
+              labels = [blank()]
+              synthetic = false
+            }
+          "
+        >
+          <ElOption
+            v-for="p in profiles"
+            :key="p.profileId"
+            :label="p.model + ' v' + p.modelVersion"
+            :value="p.profileId"
+          />
+        </ElSelect>
+        <article v-for="(row, i) in labels" :key="i">
+          <ElInput
+            v-model.trim="row.query"
+            maxlength="240"
+            :disabled="busy"
+            :placeholder="'合成问题 ' + (i + 1)"
+            @input="synthetic = false"
+          />
+          <ElSelect v-model="row.chunkId" :disabled="busy" filterable placeholder="标注应命中的片段">
+            <ElOption
+              v-for="o in choices"
+              :key="o.id"
+              :value="o.id"
+              :label="o.title + ' v' + o.revision + ' #' + o.ordinal + ' · ' + o.excerpt"
+            />
+          </ElSelect>
+          <ElButton v-if="labels.length > 1" text :disabled="busy" @click="labels.splice(i, 1)"
+            >删除此题</ElButton
+          >
+        </article>
+        <ElButton
+          :disabled="busy || labels.length >= 8"
+          @click="
+            () => {
+              labels.push(blank())
+              synthetic = false
+            }
+          "
+          >添加问题</ElButton
+        >
+        <p>仅填写合成问题。问题将发送至所选嵌入服务，实验记录保存在当前空间。</p>
+        <ElCheckbox v-model="synthetic" :disabled="busy">已确认全部为合成问题</ElCheckbox>
+        <ElButton
+          type="primary"
+          :loading="busy"
+          :disabled="!synthetic || labels.some((l) => !l.query || !l.chunkId)"
+          @click="run"
+          >运行三路比较</ElButton
+        >
+      </template>
+      <ElEmpty v-else-if="!busy" description="请先用已启用的嵌入模型构建并发布资料" />
+    </section>
+  </ElDrawer>
+</template>
+<style scoped>
+.experiment {
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.experiment p {
+  font-size: 14px;
+  color: var(--el-text-color-regular);
+}
+.experiment article {
+  padding: 14px;
+  background: var(--el-fill-color-light);
+  border-radius: 10px;
+  margin: 10px 0;
+}
+.experiment .el-select {
+  margin: 8px 0;
+}
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(196px, 1fr));
+  gap: 8px;
+}
+.experiment .el-checkbox {
+  margin-right: 16px;
+}
+</style>

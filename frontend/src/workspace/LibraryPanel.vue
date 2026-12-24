@@ -22,6 +22,7 @@ import {
   ElUpload,
   type UploadRawFile,
 } from 'element-plus'
+import Experiments from './Experiments.vue'
 import PublicationPanel, { type Release } from './PublicationPanel.vue'
 import { useSession } from './session'
 import { time, err } from './field'
@@ -259,6 +260,7 @@ async function download(r: Job) {
         }}
       </h1>
       <p>{{ s.platform ? '平台公共资料' : s.farm?.name }} · {{ libraries.length }} 个知识库</p>
+      <Experiments />
       <ElButton @click="open(true)">新建知识库</ElButton>
     </header>
     <ElCard shadow="never">
