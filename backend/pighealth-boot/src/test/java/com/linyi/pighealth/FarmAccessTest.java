@@ -279,36 +279,48 @@ class FarmAccessTest {
         var route = path + "/knowledge-bases/" + library + "/revisions";
         String previous = null;
         String source = "";
-        for (int n = 1; n <= 2; n++) {
-            var file =
-                    new org.springframework.mock.web.MockMultipartFile(
-                            "file",
-                            "test.txt",
-                            "text/plain",
-                            ("batch sample token" + n).getBytes());
-            var req =
-                    org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(
-                                    "/api/v1" + path + "/files")
-                            .file(file)
-                            .param("knowledge", "true")
-                            .header("Authorization", "Bearer " + token)
-                            .header("X-Context-Version", epoch)
-                            .header("Idempotency-Key", UUID.randomUUID());
-            var fileId =
-                    json.readTree(
-                                    mvc.perform(req)
-                                            .andReturn()
-                                            .getResponse()
-                                            .getContentAsByteArray())
-                            .get("id")
-                            .asText();
-            var job =
-                    send(
-                            "POST",
-                            route,
-                            Map.of("fileId", fileId, "sourceKey", "guide", "title", "reference"),
-                            202);
-            indexWorker.tick();
+        JsonNode first = null;
+        for (int step = 1; step <= 3; step++) {
+            int n = step == 2 ? 2 : 1;
+            JsonNode job = first;
+            if (step < 3) {
+                var file =
+                        new org.springframework.mock.web.MockMultipartFile(
+                                "file",
+                                "test.txt",
+                                "text/plain",
+                                ("batch sample token" + n).getBytes());
+                var req =
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .multipart("/api/v1" + path + "/files")
+                                .file(file)
+                                .param("knowledge", "true")
+                                .header("Authorization", "Bearer " + token)
+                                .header("X-Context-Version", epoch)
+                                .header("Idempotency-Key", UUID.randomUUID());
+                var fileId =
+                        json.readTree(
+                                        mvc.perform(req)
+                                                .andReturn()
+                                                .getResponse()
+                                                .getContentAsByteArray())
+                                .get("id")
+                                .asText();
+                job =
+                        send(
+                                "POST",
+                                route,
+                                Map.of(
+                                        "fileId",
+                                        fileId,
+                                        "sourceKey",
+                                        "guide",
+                                        "title",
+                                        "reference"),
+                                202);
+                indexWorker.tick();
+                if (step == 1) first = job;
+            }
             var current = send("GET", path + "/index-jobs/" + job.get("jobId").asText(), null, 200);
             String revision = current.get("revisionId").asText();
             source = path + "/sources/" + current.get("sourceId").asText();
@@ -392,15 +404,17 @@ class FarmAccessTest {
                                     passed.get("buildId").asText()));
             if (previous != null) change.put("expectedActiveBuildId", previous);
             version = current.get("sourceVersion").asInt();
-            send("POST", source + "/publish", change, 202);
+            if (step == 3) send("POST", source + "/publish", change, 409);
+            send("POST", source + (step == 3 ? "/rollback" : "/publish"), change, 202);
             send("POST", source + "/publish", change, 412);
             previous = passed.get("buildId").asText();
             assertThat(post(tests, Map.of("query", "token" + n)).size()).isOne();
-            if (n == 2) {
+            if (step == 3) {
+                assertThat(post(tests, Map.of("query", "token2")).size()).isZero();
                 version++;
                 change.put("expectedActiveBuildId", previous);
                 send("POST", source + "/withdraw", change, 202);
-                assertThat(post(tests, Map.of("query", "token2")).size()).isZero();
+                assertThat(post(tests, Map.of("query", "token1")).size()).isZero();
             }
         }
     }
