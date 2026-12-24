@@ -157,7 +157,17 @@ public class EvidenceStore {
                         """,
                         farm,
                         id);
-        IncidentService.visible(store, s, (UUID) row.get("incident_id"), true);
+        boolean invited =
+                store.db.queryForObject(
+                        """
+                        select exists(select from active_consultation q join accessible_case k on k.id=q.case_id
+                        join case_incident l on l.case_id=k.id where q.farm_id=? and q.invited_vet_id=? and l.incident_id=? and l.ended_at is null)
+                        """,
+                        Boolean.class,
+                        farm,
+                        s.user().id(),
+                        row.get("incident_id"));
+        if (!invited) IncidentService.visible(store, s, (UUID) row.get("incident_id"), true);
         require(client != null, 503, "STORAGE_OFFLINE");
         try (var stream =
                 client.getObject(

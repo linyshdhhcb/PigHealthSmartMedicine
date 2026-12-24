@@ -71,6 +71,12 @@ public class InboxService {
                           and c.role=w.role and c.account_id=?)
                         """);
             if (v.farm() != null) args.add(v.user().id());
+            if (v.farm() != null)
+                sql.append(
+                        " or (w.kind='CONSULT' and w.assignee=? and exists(select from"
+                                + " active_consultation q where q.id=w.source_id and"
+                                + " q.invited_vet_id=w.assignee)) ");
+            if (v.farm() != null) args.add(v.user().id());
             if (notifications)
                 sql.append(
                         """

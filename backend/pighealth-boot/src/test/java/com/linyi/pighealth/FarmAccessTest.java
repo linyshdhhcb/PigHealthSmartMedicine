@@ -192,6 +192,121 @@ class FarmAccessTest {
         assertThat(send("GET", path, null, 200).get("status").asText()).isEqualTo("IN_TRIAGE");
     }
 
+    @Test
+    void manualPlanLifecycle() throws Exception {
+        var f = fieldSetup();
+        var incident = claim(f);
+        post(incident + "/open-case", Map.of("reason", "check"));
+        var entry = send("GET", f.path() + "/casebook", null, 200).get(0);
+        String path = f.path() + "/cases/" + entry.get("id").asText();
+        token = f.worker();
+        send("GET", path, null, 404);
+        token = f.vet();
+        version = 1;
+        var source = send("GET", path, null, 200).at("/sources/0");
+        post(path + "/notes", Map.of("kind", "CONFIRMATION", "body", "confirmed"));
+        var now = java.time.OffsetDateTime.now();
+        var draft =
+                Map.of(
+                        "incidentId",
+                        source.get("id").asText(),
+                        "locationVersion",
+                        source.get("locationVersion").asLong(),
+                        "memberId",
+                        f.workerId(),
+                        "body",
+                        "observe",
+                        "feedbackRequired",
+                        "record",
+                        "dueAt",
+                        now.plusHours(2).toString(),
+                        "followUpDueAt",
+                        now.plusHours(5).toString(),
+                        "reason",
+                        "reviewed");
+        version = 2;
+        String plan = f.path() + "/plans/" + post(path + "/plans", draft).asText();
+        token = f.worker();
+        assertThat(send("GET", f.path() + "/work-items", null, 200).toString())
+                .doesNotContain("EXECUTION");
+        token = f.vet();
+        version = 1;
+        send("POST", plan + "/sign", Map.of("caseVersion", 2), 412);
+        post(plan + "/sign", Map.of("caseVersion", 3));
+        token = f.worker();
+        assertThat(send("GET", f.path() + "/work-items", null, 200).toString())
+                .contains("EXECUTION");
+        token = f.vet();
+        version = 2;
+        post(plan + "/pause", Map.of("caseVersion", 4, "reason", "verify"));
+        version = 3;
+        post(plan + "/resume", Map.of("caseVersion", 5, "reason", "ok"));
+        version = 6;
+        var newer = f.path() + "/plans/" + post(path + "/plans", draft).asText();
+        version = 1;
+        post(newer + "/supersede", Map.of("caseVersion", 7));
+        var plans = send("GET", path, null, 200).get("plans");
+        assertThat(plans.at("/0/status").asText()).isEqualTo("ACTIVE");
+        assertThat(plans.at("/1/status").asText()).isEqualTo("SUPERSEDED");
+    }
+
+    @Test
+    void consultationScope() throws Exception {
+        var f = fieldSetup();
+        var incident = claim(f);
+        post(incident + "/open-case", Map.of("reason", "check"));
+        var entry = send("GET", f.path() + "/casebook", null, 200).get(0);
+        String path = f.path() + "/cases/" + entry.get("id").asText();
+        db.update(
+                "insert into account(login_norm,password_hash,admin) select ?,password_hash,false"
+                        + " from account where login_norm=?",
+                "expert" + suffix,
+                "staff" + suffix);
+        token = f.owner();
+        version = 1;
+        var invite =
+                post(
+                        f.path() + "/invitations",
+                        Map.of(
+                                "targetIdentity",
+                                "expert" + suffix,
+                                "bindings",
+                                List.of(Map.of("role", "VET", "houseId", f.house()))));
+        var expert = sign("expert");
+        accept(invite);
+        select(f.farm());
+        send("GET", path, null, 404);
+        token = f.vet();
+        var people = send("GET", path, null, 200).get("people");
+        for (var person : people)
+            if (person.get("role").asText().equals("VET")) {
+                var q =
+                        post(
+                                path + "/consultations",
+                                Map.of(
+                                        "memberId",
+                                        person.get("memberId").asText(),
+                                        "body",
+                                        "verify",
+                                        "expiresAt",
+                                        java.time.OffsetDateTime.now().plusHours(1).toString()));
+                token = expert;
+                version = 2;
+                assertThat(send("GET", f.path() + "/work-items", null, 200).toString())
+                        .contains("CONSULT");
+                send("POST", path + "/plans", Map.of(), 403);
+                send("POST", path + "/notes", Map.of("kind", "CONFIRMATION", "body", "no"), 403);
+                post(path + "/notes", Map.of("kind", "OPINION", "body", "advice"));
+                token = f.vet();
+                version = 3;
+                post(path + "/revoke", Map.of("consultationId", q.asText()));
+                token = expert;
+                send("GET", path, null, 404);
+                return;
+            }
+        throw new AssertionError("no colleague");
+    }
+
     record Field(
             String farm,
             String owner,

@@ -1,0 +1,462 @@
+package com.linyi.pighealth.clinical;
+
+import static com.linyi.pighealth.system.ApiError.*;
+
+import com.linyi.pighealth.system.Access;
+import com.linyi.pighealth.system.ApiError;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.OffsetDateTime;
+import java.util.*;
+
+@Service
+@Transactional
+public class CaseService {
+    record Input(
+            UUID memberId,
+            UUID consultationId,
+            String kind,
+            String body,
+            OffsetDateTime expiresAt,
+            UUID incidentId,
+            Long locationVersion,
+            String feedbackRequired,
+            OffsetDateTime dueAt,
+            OffsetDateTime followUpDueAt,
+            String reason,
+            Long caseVersion) {}
+
+    private final JdbcTemplate db;
+    private final Access access;
+
+    CaseService(JdbcTemplate db, Access access) {
+        this.db = db;
+        this.access = access;
+    }
+
+    private static final String CASES =
+            """
+            with actor as (select ?::uuid uid)
+            select k.id,k.case_no as "caseNo",k.row_version as "rowVersion",k.current_round_id as "roundId",
+            k.owner_vet_id=uid as owner,k.updated_at as "updatedAt",a.login_norm as vet,
+            (select p.status from care_plan p where p.case_id=k.id and p.status in ('ACTIVE','PAUSED')) as "planStatus",
+            (select q.id from active_consultation q where q.case_id=k.id and q.invited_vet_id=uid limit 1) as "consultationId"
+            from actor,accessible_case k join account a on a.id=k.owner_vet_id
+            where k.farm_id=? and (k.owner_vet_id=uid or exists(select from active_consultation q where q.case_id=k.id and q.invited_vet_id=uid))
+            """;
+
+    private Map<String, Object> one(String sql, Object... args) {
+        return db.queryForList(sql, args).stream()
+                .findFirst()
+                .orElseThrow(() -> new ApiError(404, "NOT_FOUND"));
+    }
+
+    public Object list(UUID farm) {
+        return db.queryForList(
+                CASES + " order by k.updated_at desc", access.farm(farm, false).user().id(), farm);
+    }
+
+    public Object detail(UUID farm, UUID id) {
+        var actor = access.farm(farm, false).user().id();
+        var row = one(CASES + " and k.id=?", actor, farm, id);
+        boolean owner = (boolean) row.get("owner");
+        row.put(
+                "sources",
+                db.queryForList(
+                        """
+                                               select i.id,i.record_id as "recordId",i.description,i.occurred_at as "occurredAt",i.pen_id as "penId",
+                                               i.snapshot->>'batch_code' batch,i.snapshot->>'pen_name' pen,i.snapshot->>'house_name' house,
+                                               h.location_version as "locationVersion",h.head_count as stock,r.observed_count as "observedCount",r.notes as "inspectionNotes",
+                        (select string_agg(x.changes,E'\\n' order by x.created_at) from inspection_correction x where x.record_id=r.id) corrections,
+                                               (select string_agg(s.description,E'\\n' order by s.created_at) from incident_supplement s where s.incident_id=i.id) supplements
+                                               from case_incident l join incident i on i.id=l.incident_id
+                                               left join inspection_record r on r.id=i.record_id left join health_position h on h.farm_id=l.farm_id and h.pen_id=i.pen_id and h.batch_id=i.batch_id
+                                               where l.case_id=? and l.ended_at is null order by l.linked_at
+                        """,
+                        id));
+        row.put(
+                "files",
+                db.queryForList(
+                        """
+                        select f.id,f.incident_id as "incidentId" from health_file f join case_incident l on l.incident_id=f.incident_id
+                        where l.case_id=? and l.ended_at is null order by f.created_at
+                        """,
+                        id));
+        row.put(
+                "notes",
+                db.queryForList(
+                        """
+                        select n.id,n.kind,n.body,a.login_norm author,n.created_at as "createdAt" from case_note n join account a on a.id=n.author_id
+                        where n.case_id=? order by n.created_at desc
+                        """,
+                        id));
+        row.put(
+                "consultations",
+                db.queryForList(
+                        """
+                        select q.id,q.purpose,a.login_norm vet,q.expires_at as "expiresAt",q.revoked_at as "revokedAt",
+                        exists(select from active_consultation v where v.id=q.id) active
+                        from consultation q join account a on a.id=q.invited_vet_id where q.case_id=? and (? or q.invited_vet_id=?) order by q.created_at desc
+                        """,
+                        id,
+                        owner,
+                        actor));
+        row.put(
+                "plans",
+                db.queryForList(
+                        """
+                        select p.id,p.revision,p.status,p.content,p.row_version as "rowVersion",p.change_reason as reason,p.feedback_required as "feedbackRequired",
+                        p.due_at as "dueAt",p.follow_up_due_at as "followUpDueAt",p.incident_id as "incidentId",p.signed_at as "signedAt",
+                        p.confirmation_id as "confirmationId",a.login_norm worker from care_plan p left join account a on a.id=p.worker_id
+                        where p.case_id=? and (? or p.signed_at is not null) order by p.revision desc
+                        """,
+                        id,
+                        owner));
+        if (owner)
+            row.put(
+                    "people",
+                    db.queryForList(
+                            """
+                            select distinct c.member_id as "memberId",c.login_norm login,c.role,case when c.role='WORKER' then c.pen_id end as "penId"
+                            from duty_candidate c where c.farm_id=? and ((c.role='VET' and c.account_id<>?) or
+                            (c.role='WORKER' and exists(select from case_incident l join incident i on i.id=l.incident_id where l.case_id=? and l.ended_at is null and i.pen_id=c.pen_id)))
+                            """,
+                            farm,
+                            actor,
+                            id));
+        return row;
+    }
+
+    private void bump(UUID id, Long version) {
+        require(
+                db.update(
+                                "update clinical_case set"
+                                        + " row_version=row_version+1,updated_at=clock_timestamp()"
+                                        + " where id=? and row_version=?",
+                                id,
+                                version)
+                        == 1,
+                412,
+                "VERSION_MISMATCH");
+    }
+
+    public UUID change(UUID farm, UUID id, String action, Input in) {
+        var s = access.farm(farm, true);
+        var actor = s.user().id();
+        return access.command(
+                s.user(),
+                farm,
+                in,
+                null,
+                () -> {
+                    var row = one(CASES + " and k.id=?", actor, farm, id);
+                    boolean owner = (boolean) row.get("owner");
+                    require(
+                            owner || action.equals("notes") && "OPINION".equals(in.kind()),
+                            403,
+                            "ACTION_FORBIDDEN");
+                    bump(id, access.version());
+                    UUID round = (UUID) row.get("roundId");
+                    return switch (action) {
+                        case "notes" -> {
+                            require(
+                                    List.of("FACT", "QUESTION", "CONFIRMATION", "OPINION")
+                                                    .contains(field(in.kind(), 20))
+                                            && owner != "OPINION".equals(in.kind()),
+                                    422,
+                                    "INVALID_KIND");
+                            var note =
+                                    db.queryForObject(
+                                            "insert into"
+                                                + " case_note(farm_id,case_id,round_id,kind,author_id,body)"
+                                                + " values(?,?,?,?,?,?) returning id",
+                                            UUID.class,
+                                            farm,
+                                            id,
+                                            round,
+                                            in.kind(),
+                                            actor,
+                                            field(in.body(), 2000));
+                            if (!owner) {
+                                db.update(
+                                        "update work_item set"
+                                            + " status='DONE',closed_at=now(),row_version=row_version+1"
+                                            + " where kind='CONSULT' and source_id=? and"
+                                            + " status='OPEN'",
+                                        row.get("consultationId"));
+                                db.queryForList(
+                                        "select deliver_work(w,?) from work_item w where"
+                                                + " kind='CASE' and source_id=?",
+                                        "OPINION_" + note,
+                                        id);
+                            }
+                            yield note;
+                        }
+                        case "consultations" -> {
+                            require(
+                                    in.expiresAt() != null
+                                            && in.expiresAt().isAfter(OffsetDateTime.now()),
+                                    422,
+                                    "INVALID_TIME");
+                            var vet =
+                                    one(
+                                                    "select account_id from duty_candidate where"
+                                                            + " farm_id=? and member_id=? and"
+                                                            + " role='VET' and account_id<>?",
+                                                    farm,
+                                                    in.memberId(),
+                                                    actor)
+                                            .get("account_id");
+                            require(
+                                    db.queryForObject(
+                                            "select not exists(select from active_consultation"
+                                                    + " where case_id=? and invited_vet_id=?)",
+                                            Boolean.class,
+                                            id,
+                                            vet),
+                                    409,
+                                    "ALREADY_INVITED");
+                            UUID q =
+                                    db.queryForObject(
+                                            "insert into"
+                                                + " consultation(farm_id,case_id,invited_vet_id,purpose,expires_at)"
+                                                + " values(?,?,?,?,?) returning id",
+                                            UUID.class,
+                                            farm,
+                                            id,
+                                            vet,
+                                            field(in.body(), 500),
+                                            in.expiresAt());
+                            db.update(
+                                    "insert into"
+                                        + " work_item(space,farm_id,kind,source_id,title,assignee,due_at)"
+                                        + " values('FARM',?,'CONSULT',?,'病例会诊',?,?)",
+                                    farm,
+                                    q,
+                                    vet,
+                                    in.expiresAt());
+                            yield q;
+                        }
+                        case "revoke" -> {
+                            require(
+                                    db.update(
+                                                    "update consultation set"
+                                                        + " revoked_at=clock_timestamp() where id=?"
+                                                        + " and case_id=? and revoked_at is null",
+                                                    in.consultationId(),
+                                                    id)
+                                            == 1,
+                                    404,
+                                    "NOT_FOUND");
+                            db.update(
+                                    "update work_item set"
+                                        + " status='CANCELLED',closed_at=now(),row_version=row_version+1"
+                                        + " where kind='CONSULT' and source_id=? and status='OPEN'",
+                                    in.consultationId());
+                            yield in.consultationId();
+                        }
+                        case "plans" -> draft(farm, id, round, in);
+                        default -> throw new ApiError(400, "INVALID_REQUEST");
+                    };
+                });
+    }
+
+    private UUID draft(UUID farm, UUID id, UUID round, Input in) {
+        require(
+                in.dueAt() != null
+                        && in.followUpDueAt() != null
+                        && in.dueAt().isAfter(OffsetDateTime.now())
+                        && in.followUpDueAt().isAfter(in.dueAt()),
+                422,
+                "INVALID_TIME");
+        var source =
+                one(
+                        """
+                        select i.pen_id from case_incident l join incident i on i.id=l.incident_id join health_position h on
+                        h.farm_id=i.farm_id and h.pen_id=i.pen_id and h.batch_id=i.batch_id where l.case_id=? and l.incident_id=? and l.ended_at is null and h.location_version=?
+                        """,
+                        id,
+                        in.incidentId(),
+                        in.locationVersion());
+        Object worker =
+                in.memberId() == null
+                        ? null
+                        : one(
+                                        "select account_id from duty_candidate where farm_id=? and"
+                                                + " role='WORKER' and pen_id=? and member_id=?",
+                                        farm,
+                                        source.get("pen_id"),
+                                        in.memberId())
+                                .get("account_id");
+        var confirmation =
+                one(
+                                "select id from case_note where round_id=? and kind='CONFIRMATION'"
+                                        + " order by created_at desc limit 1",
+                                round)
+                        .get("id");
+        int revision =
+                db.queryForObject(
+                        "select coalesce(max(revision),0)+1 from care_plan where case_id=?",
+                        Integer.class,
+                        id);
+        db.update(
+                "update care_plan set status='SUPERSEDED',row_version=row_version+1 where case_id=?"
+                        + " and status='DRAFT'",
+                id);
+        return db.queryForObject(
+                """
+                insert into care_plan(farm_id,case_id,round_id,revision,incident_id,location_version,confirmation_id,content,feedback_required,worker_id,due_at,follow_up_due_at,change_reason)
+                values(?,?,?,?,?,?,?,?,?,?,?,?,?) returning id
+                """,
+                UUID.class,
+                farm,
+                id,
+                round,
+                revision,
+                in.incidentId(),
+                in.locationVersion(),
+                confirmation,
+                field(in.body(), 2000),
+                field(in.feedbackRequired(), 500),
+                worker,
+                in.dueAt(),
+                in.followUpDueAt(),
+                revision > 1 ? field(in.reason(), 240) : null);
+    }
+
+    public UUID transition(UUID farm, UUID plan, String action, Input in) {
+        var s = access.farm(farm, true);
+        var actor = s.user().id();
+        return access.command(
+                s.user(),
+                farm,
+                in,
+                action.equals("pause") || action.equals("resume") ? field(in.reason(), 240) : null,
+                () -> {
+                    var p =
+                            one(
+                                    """
+                                    select p.*,i.pen_id,k.case_no from care_plan p join accessible_case k on k.id=p.case_id and k.current_round_id=p.round_id
+                                    join incident i on i.id=p.incident_id where p.farm_id=? and p.id=? and k.owner_vet_id=? for update of p
+                                    """,
+                                    farm,
+                                    plan,
+                                    actor);
+                    UUID id = (UUID) p.get("case_id");
+                    require(
+                            (long) p.get("row_version") == access.version(),
+                            412,
+                            "VERSION_MISMATCH");
+                    bump(id, in.caseVersion());
+                    boolean pause = action.equals("pause"), resume = action.equals("resume");
+                    require(
+                            (pause ? "ACTIVE" : resume ? "PAUSED" : "DRAFT")
+                                    .equals(p.get("status")),
+                            409,
+                            "INVALID_TRANSITION");
+                    if (!pause) {
+                        require(
+                                db.queryForObject(
+                                        """
+                                        select exists(select from care_plan p join case_incident l on l.case_id=p.case_id and l.incident_id=p.incident_id and l.ended_at is null
+                                        join incident i on i.id=l.incident_id join health_position h on h.farm_id=p.farm_id and h.batch_id=i.batch_id and h.pen_id=i.pen_id
+                                        where p.id=? and p.location_version=h.location_version and p.due_at>clock_timestamp()
+                                        and p.confirmation_id=(select id from case_note where round_id=p.round_id and kind='CONFIRMATION' order by created_at desc limit 1)
+                                        and (p.worker_id is null or exists(select from duty_candidate c where c.farm_id=p.farm_id and c.role='WORKER' and c.account_id=p.worker_id and c.pen_id=i.pen_id)))
+                                        """,
+                                        Boolean.class,
+                                        plan),
+                                409,
+                                "RECHECK_PLAN");
+                    }
+                    if (pause || resume) {
+                        db.update(
+                                "update care_plan set status=?,row_version=row_version+1 where"
+                                        + " id=?",
+                                pause ? "PAUSED" : "ACTIVE",
+                                plan);
+                        if (pause) stop(plan, false);
+                        else {
+                            db.update(
+                                    "update execution_task set status='PENDING' where plan_id=? and"
+                                            + " status='PAUSED'",
+                                    plan);
+                            db.update(
+                                    """
+                                    update work_item set status='OPEN',closed_at=null,round_no=round_no+1,row_version=row_version+1
+                                    where kind='EXECUTION' and source_id in(select id from execution_task where plan_id=? and status='PENDING')
+                                    """,
+                                    plan);
+                        }
+                    } else {
+                        var current =
+                                db.queryForList(
+                                        "select id from care_plan where case_id=? and status in"
+                                                + " ('ACTIVE','PAUSED')",
+                                        UUID.class,
+                                        id);
+                        require(
+                                current.isEmpty() == action.equals("sign"),
+                                409,
+                                "INVALID_TRANSITION");
+                        if (!current.isEmpty()) {
+                            var previous = current.getFirst();
+                            stop(previous, true);
+                            db.update(
+                                    "update care_plan set"
+                                            + " status='SUPERSEDED',row_version=row_version+1 where"
+                                            + " id=?",
+                                    previous);
+                        }
+                        db.update(
+                                "update care_plan set"
+                                    + " status='ACTIVE',signed_at=clock_timestamp(),signed_by=?,row_version=row_version+1"
+                                    + " where id=?",
+                                actor,
+                                plan);
+                        UUID task =
+                                db.queryForObject(
+                                        "insert into execution_task(farm_id,plan_id,status)"
+                                                + " values(?,?,'PENDING') returning id",
+                                        UUID.class,
+                                        farm,
+                                        plan);
+                        db.update(
+                                """
+                                insert into work_item(space,farm_id,kind,source_id,title,assignee,queue,role,pen_id,due_at)
+                                select 'FARM',farm_id,'EXECUTION',?,?,worker_id,case when worker_id is null then 'MANAGER' end,'WORKER',?,due_at from care_plan where id=?
+                                """,
+                                task,
+                                "方案执行 · " + p.get("case_no") + " V" + p.get("revision"),
+                                p.get("pen_id"),
+                                plan);
+                    }
+                    db.update(
+                            "update work_item set"
+                                + " title=?,due_at=?,round_no=round_no+1,row_version=row_version+1"
+                                + " where kind='CASE' and source_id=?",
+                            (pause ? "方案暂停 · " : "病例复查 · ") + p.get("case_no"),
+                            p.get("follow_up_due_at"),
+                            id);
+                    return plan;
+                });
+    }
+
+    private void stop(UUID plan, boolean replace) {
+        db.update(
+                "update execution_task set status=case when ? and status='PENDING' then 'CANCELLED'"
+                        + " else 'PAUSED' end where plan_id=? and status in"
+                        + " ('PENDING','STARTED','BLOCKED')",
+                replace,
+                plan);
+        db.update(
+                """
+                update work_item set status='CANCELLED',closed_at=now(),row_version=row_version+1
+                where kind='EXECUTION' and status='OPEN' and source_id in(select id from execution_task where plan_id=?)
+                """,
+                plan);
+    }
+}

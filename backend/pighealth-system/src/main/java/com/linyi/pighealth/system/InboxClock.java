@@ -28,7 +28,7 @@ public class InboxClock {
         db.update(
                 """
                 update work_item set status='EXPIRED',closed_at=now(),row_version=row_version+1
-                where id in (select id from work_item where space<>'FARM' and status='OPEN' and due_at<=now()
+                where id in (select id from work_item where status='OPEN' and ((space<>'FARM' and due_at<=now()) or (kind='CONSULT' and not exists(select from active_consultation q where q.id=work_item.source_id)))
                              order by due_at,id limit 200 for update skip locked)
                 """);
         db.queryForList(
