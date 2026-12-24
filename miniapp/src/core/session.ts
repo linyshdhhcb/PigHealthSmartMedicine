@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue'
-import { outbox, uuid, RequestError } from './outbox'
+import { outbox, uuid, RequestError, requireIdentifier } from './outbox'
 type Identity = {
   user: { id: string; sessionId: string; login: string; spaceId: string | null; contextVersion: number }
   spaces: { id: string; name: string }[]
@@ -40,6 +40,8 @@ const messages: Record<string, string> = {
   SCOPE_CHANGED: '账号或猪场已切换，请刷新',
   MOVED: '存栏或栏位已变化，请核对原任务',
   CHANGED: '任务已变化，请核对最新记录',
+  INVALID_RECEIPT: '未收到有效业务编号，请联网核对回执',
+  KEY_REUSED: '编号已用于其他内容，请核对原记录后另建修订',
   DRAFT_EXPIRED: '草稿已过期或已移除',
   CONTEXT_CHANGED: '身份已变化，请刷新',
 }
@@ -174,7 +176,11 @@ export async function upload() {
   if (before !== scope.value) throw new RequestError(403, 'SCOPE_CHANGED')
   if (result.statusCode === 401) reset()
   if (result.statusCode < 200 || result.statusCode >= 300) throw Error('上传失败，可标记附件待补')
-  return (JSON.parse(result.data) as { id: string }).id
+  try {
+    return requireIdentifier(JSON.parse(result.data))
+  } catch {
+    throw Error('未收到有效附件编号，请重新上传或标记附件待补')
+  }
 }
 export async function photo(id: string) {
   const context = scope.value

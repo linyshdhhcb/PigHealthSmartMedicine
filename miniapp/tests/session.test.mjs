@@ -118,9 +118,9 @@ test('病例提交携带原始版本、场次和幂等编号', async () => {
     assert.equal(req.header['X-Context-Version'], '2')
     assert.equal(req.header['Idempotency-Key'], 'k')
     assert.deepEqual(JSON.parse(req.data), d.payload)
-    return ok('receipt')
+    return ok('11111111-1111-4111-8111-111111111111')
   }
-  assert.equal(await f.transmit(d), 'receipt')
+  assert.equal(await f.transmit(d), '11111111-1111-4111-8111-111111111111')
   assert.equal(data.size, 0)
 })
 test('会话已撤销时清理身份及本机草稿', async () => {
@@ -265,13 +265,13 @@ test('旧方案不自动改为补录，显式补录仅在原执行人有权限�
     planStatus: 'REPLACED',
     status: 'STARTED',
   }
-  route = (path, req) => (req.method === 'GET' ? ok(obj) : ok('received'))
+  route = (path, req) => (req.method === 'GET' ? ok(obj) : ok('11111111-1111-4111-8111-111111111111'))
   s.box.save(d)
   assert.equal((await f.previewDraft(d)).readOnly, true)
   await assert.rejects(f.transmit(d), /CHANGED/)
   const late = { ...d, key: 'late', path: d.path.replace('executions', 'late-feedback') }
   s.box.save(late)
-  assert.equal(await f.transmit(late), 'received')
+  assert.equal(await f.transmit(late), '11111111-1111-4111-8111-111111111111')
   obj.worker = false
   const moved = { ...late, key: 'moved' }
   s.box.save(moved)
@@ -298,4 +298,11 @@ test('巡检改派后旧执行人不能恢复现场文字，未发送写请求',
   }
   await assert.rejects(f.previewDraft(d), /ACTION_FORBIDDEN/)
   await assert.rejects(f.transmit(d), /ACTION_FORBIDDEN/)
+})
+test('上传返回无效编号或登录页时不允许挂接附件', async () => {
+  uni.chooseImage = async () => ({ tempFilePaths: ['sample.png'] })
+  for (const data of ['<html>login</html>', '{}', '{"id":"bad"}']) {
+    uni.uploadFile = async () => ({ statusCode: 200, data })
+    await assert.rejects(s.upload(), /未收到有效附件编号/)
+  }
 })

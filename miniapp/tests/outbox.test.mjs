@@ -47,9 +47,9 @@ test('断网不会标记成功，已收回执不重复写入', async () => {
   const seen = await submit(async (path, method) => {
     assert.equal(method, 'GET')
     assert.equal(path, '/submissions/key')
-    return { id: 'confirmed' }
+    return { id: '11111111-1111-4111-8111-111111111111' }
   })
-  assert.equal(seen.id, 'confirmed')
+  assert.equal(seen.id, '11111111-1111-4111-8111-111111111111')
   assert.equal(box.list(owner).length, 0)
 })
 test('服务端无回执才沿用原编号和原正文，双击只发送一次', async () => {
@@ -65,7 +65,7 @@ test('服务端无回执才沿用原编号和原正文，双击只发送一次',
     writes++
     assert.equal(id, 'key')
     assert.equal(body.clientEventId, id)
-    return { id: 'saved' }
+    return { id: '11111111-1111-4111-8111-111111111111' }
   }
   const outcomes = await Promise.allSettled([submit(send), submit(send)])
   assert.equal(writes, 1)
@@ -153,4 +153,38 @@ test('核验过程中超过保留期的草稿不得补写', async () => {
   )
   assert.equal(sent, false)
   assert.equal(box.list(owner).length, 0)
+})
+test('网关空响应和无效回执不清空草稿，后续有效回执才确认', async () => {
+  const { box, submit } = setup()
+  await assert.rejects(
+    submit(async () => '<html>login</html>'),
+    /INVALID_RECEIPT/,
+  )
+  for (const result of [null, {}, { id: 'bad' }, '11111111-1111-4111-8111-111111111111']) {
+    await assert.rejects(
+      submit(async (_, method) => {
+        assert.equal(method, 'GET')
+        return result
+      }),
+      /INVALID_RECEIPT/,
+    )
+    assert.equal(box.list(owner)[0].state, 'uncertain')
+  }
+  await submit(async () => ({ id: '11111111-1111-4111-8111-111111111111' }))
+  assert.equal(box.list(owner).length, 0)
+})
+test('编号与正文冲突后不使用其他提交的回执', async () => {
+  const { box, submit } = setup()
+  await assert.rejects(
+    submit(async () => {
+      throw new RequestError(409, 'KEY_REUSED')
+    }),
+    /KEY_REUSED/,
+  )
+  assert.equal(box.list(owner)[0].state, 'reused')
+  await assert.rejects(
+    submit(async () => assert.fail('must not replay')),
+    /KEY_REUSED/,
+  )
+  assert.equal(box.list(owner).length, 1)
 })

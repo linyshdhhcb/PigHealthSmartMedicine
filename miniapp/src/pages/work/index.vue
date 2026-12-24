@@ -94,6 +94,7 @@ const state: Record<string, string> = {
   uncertain: '待确认',
   sending: '发送中',
   conflict: '提交冲突',
+  reused: '编号冲突，请核对原记录后另建修订',
 }
 const context = scope.value
 const active = computed(() => context === scope.value && !!farm.value)
@@ -479,7 +480,7 @@ onShow(() => {
               <button @tap="preview = undefined">收起内容</button>
             </template>
             <button v-else :disabled="busy" @tap="inspectDraft(d)">核验并查看</button>
-            <button :disabled="busy" type="primary" @tap="run(() => send(d))">
+            <button v-if="d.state !== 'reused'" :disabled="busy" type="primary" @tap="run(() => send(d))">
               {{ d.state === 'draft' ? '提交' : '核对回执并尝试补传' }}
             </button>
             <button :disabled="busy" @tap="remove(d)">移除本地记录</button>

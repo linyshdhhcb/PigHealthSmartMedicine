@@ -8,7 +8,7 @@ export type Draft = Owner & {
   payload: Record<string, unknown>
   kind: 'health' | 'command'
   saved: number
-  state: 'draft' | 'sending' | 'uncertain' | 'conflict'
+  state: 'draft' | 'sending' | 'uncertain' | 'conflict' | 'reused'
 }
 type Store = {
   get: (key: string) => string
@@ -32,6 +32,12 @@ export class RequestError extends Error {
 }
 const prefix = 'muzhi:pending:'
 const ttl = 24 * 60 * 60 * 1000
+export function requireIdentifier(result: unknown, directCommand = false) {
+  const id = directCommand ? result : (result as { id?: unknown } | null)?.id
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))
+    throw new RequestError(502, 'INVALID_RECEIPT')
+  return id
+}
 function allowed(r: Draft) {
   if (!/^[a-zA-Z0-9-]+$/.test(r.key)) return false
   if (r.kind === 'health')
@@ -110,6 +116,7 @@ export function outbox(store: Store, now = Date.now) {
     const r = list(owner).find((x) => x.key === id)
     if (!r || !active()) throw new RequestError(403, 'SCOPE_CHANGED')
     if (locks.has(addressKey)) throw new RequestError(409, 'IN_PROGRESS')
+    if (r.state === 'reused') throw new RequestError(409, 'KEY_REUSED')
     locks.add(addressKey)
     const check = () => {
       if (!active() || !store.get(addressKey)) throw new RequestError(403, 'SCOPE_CHANGED')
@@ -127,6 +134,7 @@ export function outbox(store: Store, now = Date.now) {
             'GET',
           )
           check()
+          requireIdentifier(seen)
           store.remove(addressKey)
           return seen
         } catch (e) {
@@ -143,11 +151,14 @@ export function outbox(store: Store, now = Date.now) {
       mark('sending')
       const result = await send(r.path, 'POST', r.payload, r.version, r.key)
       check()
+      requireIdentifier(result, r.kind === 'command')
       store.remove(addressKey)
       return result
     } catch (e) {
       if (active() && store.get(addressKey)) {
         if (e instanceof RequestError && [401, 403, 404].includes(e.status)) store.remove(addressKey)
+        else if (e instanceof RequestError && e.status === 409 && e.message === 'KEY_REUSED')
+          mark('reused')
         else if (e instanceof RequestError && [409, 412, 422].includes(e.status)) mark('conflict')
         else if (r.state === 'sending') mark('uncertain')
       }
