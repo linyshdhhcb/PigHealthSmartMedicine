@@ -56,6 +56,8 @@ F10 在独立 PostgreSQL 库通过 14 项后端测试。两名值班兽医并发
 
 V51 [并发接诊](../api/triage.md)专项在独立库通过 ConcurrentClaimIT。两名候选人仅一人成功，另一人可见负责人但不可读详情，错误版本、撤班、非候选均不披露负责人。Web 生产构建通过，Chromium 模拟 412 验证提示及刷新。小程序 43 项测试与生产构建通过，未在真机复现并发。
 
+移动端新增[在线操作回执核对](../api/wechat.md)，覆盖接诊、新建病例、退回补充、开始巡检和开始处置。小程序 52 项测试、类型检查、生产构建通过。MobileReplayIT 通过本机 HTTP 验证接诊、建案、两版开始处置丢失响应后的回执核对。退回补充与开始巡检的断线场景目前仅有单元测试，微信真机弱网、进程退出与恢复待验。
+
 ## 早期功能验证
 
 在独立 PostgreSQL 测试库启用 PIGHEALTH_DB_TEST，JDK 25 执行 clean verify 通过 11 项，跳过 0 项。见 [FarmAccessTest](../../backend/pighealth-boot/src/test/java/com/linyi/pighealth/FarmAccessTest.java)。HTTP 与 MinIO 实测图片上传回读、无权下载、失败回滚、同键重试和存栏变更复核。定时任务扫描 6 条到期计划及 3 条逾期异常，复查未重复派单或提醒。Chromium 覆盖建计划、开始任务、草稿恢复、联合提交、回查图片和待办跳转，检查 390 和 1366 px 布局。Web 类型检查及生产构建通过，仍有大分包提醒。未跑微信真机、并发压测。
