@@ -46,11 +46,13 @@ public class TriageService {
         var s = access.farm(farm, true);
         var actor = s.user().id();
         if (action.equals("info-reassign")) s.manage();
+        if (!action.equals("claim")) field(body.reason(), 240);
+        // Clinical free text belongs only in the restricted event history.
         return access.command(
                 s.user(),
                 farm,
                 body,
-                action.equals("claim") ? null : field(body.reason(), 240),
+                null,
                 () -> {
                     var t =
                             db
@@ -70,14 +72,14 @@ public class TriageService {
                         if (!s.manager())
                             lookup(
                                     "select account_id from duty_candidate where farm_id=? and"
-                                        + " pen_id=? and account_id=?",
+                                            + " pen_id=? and account_id=?",
                                     farm,
                                     pen,
                                     actor);
                     } else if (!action.equals("info-reassign")) {
                         lookup(
                                 "select id from triage_actor where farm_id=? and id=? and"
-                                    + " account_id=?",
+                                        + " account_id=?",
                                 farm,
                                 id,
                                 actor);
@@ -126,7 +128,7 @@ public class TriageService {
                         require(
                                 db.queryForObject(
                                         "select not exists(select from incident where"
-                                            + " duplicate_of_id=?)",
+                                                + " duplicate_of_id=?)",
                                         Boolean.class,
                                         id),
                                 409,
@@ -166,13 +168,15 @@ public class TriageService {
                             route ? 1 : 0,
                             t.get("work_id"));
                     db.update(
-                            "insert into incident_event(farm_id,incident_id,actor_id,action,note)"
-                                + " values(?,?,?,?,?)",
+                            "insert into"
+                                + " incident_event(farm_id,incident_id,actor_id,action,note,feedback)"
+                                + " values(?,?,?,?,?,?)",
                             farm,
                             id,
                             actor,
                             action.toUpperCase(Locale.ROOT).replace('-', '_'),
-                            action.equals("claim") ? null : body.reason());
+                            action.equals("claim") ? null : body.reason(),
+                            next.equals("CLOSED") ? body.feedback() : null);
                     return id;
                 });
     }
@@ -202,7 +206,7 @@ public class TriageService {
         if (who == null
                 && db.queryForObject(
                         "select exists(select from farm_supervisor where farm_id=? and"
-                            + " account_id=?)",
+                                + " account_id=?)",
                         Boolean.class,
                         farm,
                         reporter)) who = reporter;
@@ -227,14 +231,14 @@ public class TriageService {
             key =
                     db.queryForObject(
                             "insert into clinical_case(farm_id,owner_vet_id) values(?,?) returning"
-                                + " id",
+                                    + " id",
                             UUID.class,
                             farm,
                             actor);
             UUID round =
                     db.queryForObject(
                             "insert into case_round(farm_id,case_id,round_no) values(?,?,1)"
-                                + " returning id",
+                                    + " returning id",
                             UUID.class,
                             farm,
                             key);
@@ -243,13 +247,13 @@ public class TriageService {
             key =
                     lookup(
                             "select id from accessible_case where farm_id=? and id=? and"
-                                + " owner_vet_id=?",
+                                    + " owner_vet_id=?",
                             farm,
                             existing,
                             actor);
             db.update(
                     "update clinical_case set updated_at=now(),row_version=row_version+1 where"
-                        + " id=?",
+                            + " id=?",
                     key);
         }
         db.update(

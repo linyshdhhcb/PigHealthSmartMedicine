@@ -165,6 +165,33 @@ class FarmAccessTest {
         assertThat(send("GET", f.path() + "/cases", null, 200).size()).isZero();
     }
 
+    @Test
+    void infoAssignmentAndNotices() throws Exception {
+        var f = fieldSetup();
+        var path = claim(f);
+        post(path + "/request-info", Map.of("reason", "missing"));
+        version++;
+        token = f.owner();
+        send(
+                "POST",
+                path + "/info-reassign",
+                Map.of("reason", "handoff", "memberId", f.vetId()),
+                422);
+        post(path + "/info-reassign", Map.of("reason", "handoff", "memberId", f.workerId()));
+        token = f.worker();
+        assertThat(send("GET", f.path() + "/notifications", null, 200).toString())
+                .contains("TRIAGE_CLAIM", "INFO");
+        assertThat(send("GET", f.path() + "/work-items?status=PENDING", null, 200).toString())
+                .contains("INFO")
+                .doesNotContain("INCIDENT");
+        version++;
+        post(path + "/supplements", Map.of("description", "returned"));
+        token = f.vet();
+        assertThat(send("GET", f.path() + "/notifications", null, 200).toString())
+                .contains("SUPPLEMENT_");
+        assertThat(send("GET", path, null, 200).get("status").asText()).isEqualTo("IN_TRIAGE");
+    }
+
     record Field(
             String farm,
             String owner,

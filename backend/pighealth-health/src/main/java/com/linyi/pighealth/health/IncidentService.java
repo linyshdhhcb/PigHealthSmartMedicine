@@ -121,11 +121,13 @@ x.mine or x.has_area or x.responder as "canRead",a.login_norm as reporter,b.logi
                     store.db.queryForList(
 """
 select action,happened_at as "happenedAt",case when ? or action='REQUEST_INFO'
- or (? and action='REQUEST_REVIEW') then note end note from incident_event
+ or (? and action='REQUEST_REVIEW') then note end note,case when ? or ? then feedback end feedback from incident_event
 where farm_id=? and incident_id=? order by id desc
 """,
                             row.get("canTriage"),
                             row.get("mine"),
+                            row.get("mine"),
+                            row.get("canTriage"),
                             farm,
                             id));
             row.put(

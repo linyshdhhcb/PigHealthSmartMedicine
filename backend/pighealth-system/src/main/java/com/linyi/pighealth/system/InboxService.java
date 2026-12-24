@@ -61,7 +61,7 @@ public class InboxService {
             sql.append("and (");
             sql.append(
                     "(w.assignee=? or (w.queue='VET' and exists(select from on_call v where"
-                        + " v.farm_id=w.farm_id and v.pen_id=w.pen_id and v.account_id=?))) ");
+                            + " v.farm_id=w.farm_id and v.pen_id=w.pen_id and v.account_id=?))) ");
             args.add(v.user().id());
             args.add(v.user().id());
             if (v.farm() != null)
