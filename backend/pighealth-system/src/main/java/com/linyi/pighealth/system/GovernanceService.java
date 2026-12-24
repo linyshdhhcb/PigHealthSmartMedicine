@@ -486,6 +486,15 @@ public class GovernanceService {
                     "VET".equals(b.role()) ? verifiedAt : null);
         db.update(
                 """
+                update work_item w set assignee=k.owner_vet_id,queue=null,round_no=w.round_no+1,row_version=w.row_version+1
+                from open_clinical_case k join membership m on m.account_id=k.owner_vet_id and m.farm_id=k.farm_id
+                where w.farm_id=? and m.id=? and w.kind='CASE' and w.status='OPEN' and w.queue='MANAGER'
+                and w.source_id=k.id
+                """,
+                farm,
+                member);
+        db.update(
+                """
                 update work_item set assignee=null,queue='MANAGER',round_no=round_no+1,row_version=row_version+1
                 where id in (select id from work_state where farm_id=? and current_status='UNASSIGNED'
                     and assignee=(select account_id from membership where id=?))

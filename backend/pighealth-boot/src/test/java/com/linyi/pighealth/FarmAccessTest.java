@@ -2944,6 +2944,43 @@ class FarmAccessTest {
         assertThat(updated.at("/plans/0/targetPen").asText()).isEqualTo("THIRD");
         assertThat(updated.at("/plans/0/locationVersion").asInt()).isEqualTo(2);
         assertThat(updated.at("/sources/0/penId").asText()).isEqualTo(f.pen());
+        token = f.owner();
+        version = 1;
+        String grants = f.path() + "/members/" + f.vetId() + "/grants";
+        send(
+                "PUT",
+                grants,
+                Map.of(
+                        "vetVerified",
+                        true,
+                        "bindings",
+                        List.of(Map.of("role", "VET", "penId", f.pen()))),
+                200);
+        String work =
+                f.path()
+                        + "/work-items/"
+                        + db.queryForObject(
+                                "select id from work_item where kind='CASE' and farm_id=?::uuid",
+                                UUID.class,
+                                f.farm());
+        assertThat(send("GET", work, null, 200).path("status").asText()).isEqualTo("UNASSIGNED");
+        token = f.vet();
+        send("GET", path, null, 404);
+        send("GET", work, null, 404);
+        token = f.owner();
+        version = 2;
+        send(
+                "PUT",
+                grants,
+                Map.of(
+                        "vetVerified",
+                        true,
+                        "bindings",
+                        List.of(Map.of("role", "VET", "houseId", f.house()))),
+                200);
+        token = f.vet();
+        assertThat(send("GET", work, null, 200).path("status").asText()).isEqualTo("OPEN");
+        send("GET", path, null, 200);
     }
 
     @Test
@@ -3010,6 +3047,108 @@ class FarmAccessTest {
         assertThat(frozen.at("/plans/0/rowVersion").asInt()).isEqualTo(3);
         version = 3;
         send("POST", plan + "/resume", Map.of("caseVersion", 6, "reason", "check"), 409);
+    }
+
+    @Test
+    void caseSuccession() throws Exception {
+        var f = fieldSetup();
+        var incident = claim(f);
+        post(incident + "/open-case", Map.of("reason", "check"));
+        var entry = send("GET", f.path() + "/casebook", null, 200).get(0);
+        String path = f.path() + "/cases/" + entry.get("id").asText();
+        db.update(
+                "insert into account(login_norm,password_hash,admin) select ?,password_hash,false"
+                        + " from account where login_norm=?",
+                "expert" + suffix,
+                "staff" + suffix);
+        token = f.owner();
+        version = 1;
+        var invite =
+                post(
+                        f.path() + "/invitations",
+                        Map.of(
+                                "targetIdentity",
+                                "expert" + suffix,
+                                "vetVerified",
+                                true,
+                                "bindings",
+                                List.of(Map.of("role", "VET", "houseId", f.house()))));
+        var expert = sign("expert");
+        accept(invite);
+        select(f.farm());
+        send("GET", path, null, 404);
+        token = f.vet();
+        var source = send("GET", path, null, 200).at("/sources/0");
+        post(path + "/notes", Map.of("kind", "CONFIRMATION", "body", "confirmed"));
+        var now = java.time.OffsetDateTime.now();
+        var draft =
+                Map.of(
+                        "incidentId",
+                        source.get("id").asText(),
+                        "locationVersion",
+                        source.get("locationVersion").asLong(),
+                        "memberId",
+                        f.workerId(),
+                        "body",
+                        "observe",
+                        "feedbackRequired",
+                        "record",
+                        "dueAt",
+                        now.plusHours(2).toString(),
+                        "followUpDueAt",
+                        now.plusHours(5).toString(),
+                        "reason",
+                        "reviewed");
+        version = 2;
+        String plan = f.path() + "/plans/" + post(path + "/plans", draft).asText();
+        token = f.worker();
+        assertThat(send("GET", f.path() + "/work-items", null, 200).toString())
+                .doesNotContain("EXECUTION");
+        token = f.vet();
+        version = 1;
+        send("POST", plan + "/sign", Map.of("caseVersion", 2), 412);
+        post(plan + "/sign", Map.of("caseVersion", 3));
+        var work =
+                db.queryForMap(
+                        "select id,row_version,due_at from work_item where kind='CASE' and"
+                                + " source_id=?::uuid",
+                        entry.get("id").asText());
+        String item = f.path() + "/work-items/" + work.get("id");
+        token = f.owner();
+        assertThat(send("GET", item + "/successors", null, 200).size()).isZero();
+        version = 1;
+        post(f.path() + "/members/" + f.vetId() + "/suspend", Map.of("reason", "departure"));
+        assertThat(send("GET", f.path() + "/work-items", null, 200).toString())
+                .contains("UNASSIGNED");
+        token = expert;
+        send("GET", item + "/successors", null, 403);
+        token = f.owner();
+        var candidates = send("GET", item + "/successors", null, 200);
+        assertThat(candidates.size()).isOne();
+        var cmd = Map.of("memberId", candidates.at("/0/memberId").asText(), "reason", "departure");
+        version = ((Number) work.get("row_version")).intValue() + 1;
+        send("POST", item + "/cancel", cmd, 404);
+        key = UUID.randomUUID().toString();
+        post(item + "/reassign", cmd);
+        post(item + "/reassign", cmd);
+        key = null;
+        send("POST", item + "/reassign", cmd, 412);
+        assertThat(
+                        db.queryForMap("select due_at from work_item where id=?", work.get("id"))
+                                .get("due_at"))
+                .isEqualTo(work.get("due_at"));
+        send("GET", path, null, 404);
+        token = expert;
+        var detail = send("GET", path, null, 200);
+        assertThat(detail.at("/plans/0/status").asText()).isEqualTo("PAUSED");
+        assertThat(detail.at("/notes/0/currentConfirmation").asBoolean(true)).isFalse();
+        assertThat(send("GET", f.path() + "/notifications", null, 200).toString())
+                .contains("REASSIGNED");
+        version = detail.get("rowVersion").asInt();
+        send("POST", path + "/plans", draft, 404);
+        post(path + "/notes", Map.of("kind", "CONFIRMATION", "body", "independent"));
+        version++;
+        post(path + "/plans", draft);
     }
 
     @Test

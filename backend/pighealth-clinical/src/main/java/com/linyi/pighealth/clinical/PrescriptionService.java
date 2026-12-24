@@ -122,7 +122,7 @@ public class PrescriptionService {
                                     jsonb_build_object('house_name',hp.house_name,'pen_name',hp.pen_name,
                                     'batch_code',hp.batch_code,'head_count',hp.head_count)::text as snapshot from accessible_case k
                                     join case_round r on r.id=k.current_round_id and r.closed_at is null
-                                    join case_note n on n.round_id=r.id and n.kind='CONFIRMATION' and n.author_id=k.owner_vet_id and n.id=?
+                                    join current_confirmation n on n.round_id=r.id and n.author_id=k.owner_vet_id and n.id=?
                                     and n.id=(select id from case_note where round_id=r.id and kind='CONFIRMATION' order by created_at desc,id desc limit 1)
                                     join case_incident l on l.case_id=k.id and l.ended_at is null join incident i on i.id=l.incident_id
                                     join lateral plan_positions(k.id,k.owner_vet_id) hp on hp.incident_id=i.id

@@ -48,6 +48,11 @@ class InboxController {
         inbox.read(farm, space, id);
     }
 
+    @GetMapping("/farms/{farm}/work-items/{id}/successors")
+    Object successors(@PathVariable UUID farm, @PathVariable UUID id) {
+        return inbox.successors(farm, id);
+    }
+
     @GetMapping("/farms/{farm}/duty-candidates")
     Object candidates(@PathVariable UUID farm) {
         return inbox.candidates(farm);

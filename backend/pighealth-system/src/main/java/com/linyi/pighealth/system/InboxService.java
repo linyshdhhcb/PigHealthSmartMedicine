@@ -114,6 +114,7 @@ public class InboxService {
             if (farm != null)
                 sql.append(
                         """
+                        and (w.kind<>'CASE' or w.current_status<>'UNASSIGNED')
                         and exists(select from duty_candidate c where c.farm_id=w.farm_id and c.pen_id=w.pen_id
                           and c.role=w.role and c.account_id=?)
                         """);
@@ -237,6 +238,75 @@ public class InboxService {
         require(db.update(sql, append(args, id)) == 1, 404, "NOT_FOUND");
     }
 
+    public Object successors(UUID farm, UUID work) {
+        var scope = access.farm(farm, false);
+        scope.manage();
+        return db.queryForList(
+                """
+                select member_id as "memberId",login_norm login,'VET' role,pen_id as "penId",pen,code
+                from case_successor where farm_id=? and work_id=? and account_id<>? order by login_norm
+                """,
+                farm,
+                work,
+                scope.user().id());
+    }
+
+    private void handover(UUID farm, UUID work, UUID id, UUID vet, UUID manager, String reason) {
+        require(
+                !vet.equals(manager)
+                        && db.update(
+                                        """
+                                        insert into case_handover(farm_id,case_id,previous_vet,next_vet,manager,reason)
+                                        select k.farm_id,k.id,k.owner_vet_id,c.account_id,?,?
+                                        from clinical_case k join case_successor c on c.farm_id=k.farm_id
+                                        where k.id=? and k.farm_id=? and c.work_id=? and c.account_id=?
+                                        """,
+                                        manager,
+                                        reason,
+                                        id,
+                                        farm,
+                                        work,
+                                        vet)
+                                == 1,
+                409,
+                "CASE_HANDOVER_UNAVAILABLE");
+        db.update(
+                "update clinical_case set"
+                    + " owner_vet_id=?,row_version=row_version+1,updated_at=clock_timestamp() where"
+                    + " id=?",
+                vet,
+                id);
+        db.update(
+                "update consultation set revoked_at=clock_timestamp() where case_id=? and"
+                    + " revoked_at is null",
+                id);
+        db.update(
+                """
+                update work_item set status='CANCELLED',closed_at=now(),row_version=row_version+1
+                where kind='CONSULT' and status='OPEN' and source_id in (select id from consultation where case_id=?)
+                """,
+                id);
+        db.update(
+                """
+                update care_plan set status=case when status='DRAFT' then 'SUPERSEDED' else 'PAUSED' end,
+                row_version=row_version+1 where case_id=? and status in ('DRAFT','ACTIVE')
+                """,
+                id);
+        db.update(
+                """
+                update execution_task set status='PAUSED' where status in ('PENDING','STARTED','BLOCKED')
+                and plan_id in (select id from care_plan where case_id=? and status='PAUSED')
+                """,
+                id);
+        db.update(
+                """
+                update work_item set status='CANCELLED',closed_at=now(),row_version=row_version+1
+                where kind='EXECUTION' and status='OPEN' and source_id in (
+                select t.id from execution_task t join care_plan p on p.id=t.plan_id where p.case_id=? and t.status='PAUSED')
+                """,
+                id);
+    }
+
     public Object candidates(UUID farm) {
         access.farm(farm, false).manage();
         return db.queryForList(
@@ -304,7 +374,10 @@ public class InboxService {
                 db.queryForList(
                         "select w.*"
                                 + visible(v, false, args)
-                                + " and w.kind='DUTY' and w.id=? for update of w",
+                                + (action.equals("reassign")
+                                        ? " and w.kind in ('DUTY','CASE')"
+                                        : " and w.kind='DUTY'")
+                                + " and w.id=? for update of w",
                         append(args, id));
         require(!rows.isEmpty(), 404, "NOT_FOUND");
         var row = rows.getFirst();
@@ -329,6 +402,15 @@ public class InboxService {
                                         (String) row.get("role"),
                                         (UUID) row.get("pen_id"));
                         require(!who.equals(row.get("assignee")), 409, "SAME_MEMBER");
+                        if ("CASE".equals(row.get("kind"))) {
+                            handover(
+                                    farm,
+                                    id,
+                                    (UUID) row.get("source_id"),
+                                    who,
+                                    v.user().id(),
+                                    body.reason());
+                        }
                         db.update(
                                 """
                                 update work_item set assignee=?,queue=null,round_no=round_no+1,row_version=row_version+1 where id=?

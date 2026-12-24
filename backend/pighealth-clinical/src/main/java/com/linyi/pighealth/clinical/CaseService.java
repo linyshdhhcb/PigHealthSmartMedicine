@@ -151,6 +151,7 @@ public class CaseService {
                 db.queryForList(
                         """
                         select n.id,n.round_id as "roundId",n.kind,n.body,a.login_norm author,n.created_at as "createdAt",
+                        exists(select from current_confirmation cc where cc.id=n.id) as "currentConfirmation",
                         w.adoption_id is not null as "needsReview",array_to_string(b.selected_evidence,',') as evidence
                         from case_note n join account a on a.id=n.author_id
                         left join case_adoption b on b.note_id=n.id left join adoption_warning w on w.adoption_id=b.id
@@ -513,7 +514,7 @@ public class CaseService {
         }
         var confirmation =
                 one(
-                                "select id from case_note where round_id=? and kind='CONFIRMATION'"
+                                "select id from current_confirmation where round_id=?"
                                         + " order by created_at desc limit 1",
                                 round)
                         .get("id");
@@ -625,7 +626,7 @@ public class CaseService {
                                         select exists(select from care_plan p join case_incident l on l.case_id=p.case_id and l.incident_id=p.incident_id and l.ended_at is null
                                         join incident i on i.id=l.incident_id join health_position h on h.farm_id=p.farm_id and h.batch_id=i.batch_id and h.pen_id=coalesce(p.target_pen_id,i.pen_id)
                                         where p.id=? and exists(select from duty_candidate v where v.farm_id=p.farm_id and v.role='VET' and v.account_id=? and v.pen_id=h.pen_id) and p.location_version=h.location_version
-                                        and p.confirmation_id=(select id from case_note where round_id=p.round_id and kind='CONFIRMATION' order by created_at desc limit 1)
+                                        and p.confirmation_id=(select id from current_confirmation where round_id=p.round_id order by created_at desc limit 1)
                                         and exists(select from plan_step s where s.plan_id=p.id)
 and not exists(select from plan_step s left join care_task_scope t on t.plan_id=s.plan_id and t.ordinal=s.ordinal
 where s.plan_id=p.id and (t.id is null or t.status not in ('DONE','CANCELLED')) and
