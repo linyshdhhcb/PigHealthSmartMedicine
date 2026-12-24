@@ -16,6 +16,34 @@ import {
   describe,
   destination,
 } from '../../core/session'
+type Reminders = {
+  configured: boolean
+  subscriptionId?: string
+  items?: { state: string; retries: number; id: string }[]
+}
+const reminders = ref<Reminders>()
+const failures = computed(
+  () => reminders.value?.items?.filter((r) => r.state === 'FAILED' && r.retries < 3) ?? [],
+)
+function reminder(action?: string) {
+  run(async () => {
+    if (action !== undefined) await api('/me/reminders' + action, 'POST', {})
+    reminders.value = await api<Reminders>('/me/reminders')
+  })
+}
+function consent() {
+  const id = reminders.value?.subscriptionId
+  const current = scope.value
+  uni.showModal({
+    title: id ? '退订外部提醒' : '订阅外部提醒',
+    content: id
+      ? '取消未发送的提醒，保留站内通知。'
+      : '所有空间的新待办会向组织网关发送账号标识和固定提醒模板，详情需登录查看。',
+    success: (r) => {
+      if (r.confirm && current === scope.value) reminder(id ? '/' + id + '/stop' : '')
+    },
+  })
+}
 const account = ref(''),
   password = ref(''),
   invite = ref(''),
@@ -50,6 +78,7 @@ const tasks = ref<Item[]>([]),
 watch(
   scope,
   () => {
+    reminders.value = undefined
     tasks.value = []
     notes.value = []
     cursor.value = ''
@@ -260,6 +289,36 @@ onShow(() => {
         >
       </template>
       <template v-if="!enabled || tab === 3">
+        <view class="card">
+          <view class="line"
+            ><view class="grow">外部待办提醒</view
+            ><button size="mini" :disabled="busy" @tap="reminder()">
+              {{ reminders ? '刷新' : '查看设置' }}
+            </button></view
+          >
+          <template v-if="reminders">
+            <view class="muted"
+              >{{ reminders.subscriptionId ? '已订阅' : '未订阅' }} ·
+              {{ reminders.configured ? '所有空间' : '网关暂不可用' }}</view
+            >
+            <button
+              v-if="reminders.subscriptionId || reminders.configured"
+              :disabled="busy"
+              @tap="consent"
+            >
+              {{ reminders.subscriptionId ? '退订提醒' : '订阅提醒' }}
+            </button>
+            <view v-for="r in failures" :key="r.id"
+              ><view class="muted">投递失败 · {{ r.id }}</view
+              ><button
+                :disabled="busy || !reminders.configured"
+                @tap="reminder('/deliveries/' + r.id + '/retry')"
+              >
+                重新投递
+              </button></view
+            >
+          </template>
+        </view>
         <view class="card">
           <button v-if="enabled" @tap="work('drafts')">草稿与补传</button
           ><button v-if="farm" :disabled="busy" @tap="change(null)">切换猪场或处理邀请</button>
