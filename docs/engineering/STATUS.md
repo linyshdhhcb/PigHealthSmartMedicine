@@ -54,6 +54,8 @@ F10 在独立 PostgreSQL 库通过 14 项后端测试。两名值班兽医并发
 
 见[首版业务验收记录](ACCEPTANCE.md)。V50 [本地完整验收](ACCEPTANCE.md)常规回归 36 项通过，覆盖[多标注与可选重排对照](../api/experiments.md)、同文合并的[检索方式](../api/answers.md)，覆盖[已发布资料重建索引](../api/knowledge.md)，另在隔离库完成双兽医并发接诊、跨场隔离、移动端弱网补传和恢复样本读写四项集成测试。小程序 42 项测试和生产构建通过。MobileReplayIT 覆盖[防疫改期后的回执与累计核对](../api/prevention.md)。处方按目标栏核验，见[转栏后的处方对象](../api/prescriptions.md)。已联测部分执行、转栏换版、目标栏派发、旧版执行草稿转补录、核实、终止与复查结案。移动端实际请求模块通过本机 HTTP 联测，微信换码和设备端 API 使用模拟实现。
 
+V51 [并发接诊](../api/triage.md)专项在独立库通过 ConcurrentClaimIT。两名候选人仅一人成功，另一人可见负责人但不可读详情，错误版本、撤班、非候选均不披露负责人。Web 生产构建通过，Chromium 模拟 412 验证提示及刷新。小程序 43 项测试与生产构建通过，未在真机复现并发。
+
 ## 早期功能验证
 
 在独立 PostgreSQL 测试库启用 PIGHEALTH_DB_TEST，JDK 25 执行 clean verify 通过 11 项，跳过 0 项。见 [FarmAccessTest](../../backend/pighealth-boot/src/test/java/com/linyi/pighealth/FarmAccessTest.java)。HTTP 与 MinIO 实测图片上传回读、无权下载、失败回滚、同键重试和存栏变更复核。定时任务扫描 6 条到期计划及 3 条逾期异常，复查未重复派单或提醒。Chromium 覆盖建计划、开始任务、草稿恢复、联合提交、回查图片和待办跳转，检查 390 和 1366 px 布局。Web 类型检查及生产构建通过，仍有大分包提醒。未跑微信真机、并发压测。
@@ -64,7 +66,7 @@ F10 在独立 PostgreSQL 库通过 14 项后端测试。两名值班兽医并发
 
 [V2 产品需求](../product/PRD.md) 已形成首版文档。一个账号可加入多个猪场，按场分配多个角色及责任区。平台管理员默认无权查看场内业务正文。授权必须同时满足同一条授权的动作与数据范围。具体用例见 [角色矩阵](../product/user-roles.md)。
 
-技术设计已覆盖 [系统边界](../architecture/system-design.md)、[数据库设计](../database/database-design.md)、[接口契约](../api/api-design.md) 和 [RAG 架构](../architecture/rag-design.md)。设计阶段用合成 TXT 核对了 JDocIndex 0.1.1 分块字段，在隔离 PostgreSQL 17 实例的最小测试表上验证了四个索引示例和唯一性冲突。迁移已覆盖到 V50，多端联调和检索质量评估待完成。
+技术设计已覆盖 [系统边界](../architecture/system-design.md)、[数据库设计](../database/database-design.md)、[接口契约](../api/api-design.md) 和 [RAG 架构](../architecture/rag-design.md)。设计阶段用合成 TXT 核对了 JDocIndex 0.1.1 分块字段，在隔离 PostgreSQL 17 实例的最小测试表上验证了四个索引示例和唯一性冲突。迁移已覆盖到 V51，多端联调和检索质量评估待完成。
 
 混合检索对照与知识授权审计已通过本地模型桩验收，下一步复核角色矩阵、模型停用和异常降级。F20 已接入消息跳转和图片回查，仍需真实设备联测。
 
