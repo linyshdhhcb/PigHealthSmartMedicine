@@ -18,6 +18,12 @@ import { useSession, type Row } from './session'
 const props = defineProps<{ page: string; directory: Record<string, Row[]> }>()
 const emit = defineEmits<{ saved: [] }>()
 const s = useSession()
+const movementNames: Record<string, string> = {
+  IN: '入栏',
+  OUT: '出栏',
+  TRANSFER: '转栏',
+  REGROUP: '拆并批次',
+}
 const visible = ref(false),
   label = ref(''),
   secret = ref(''),
@@ -31,6 +37,7 @@ const fresh = () => ({
   houseId: '',
   reason: '',
   invitationToken: '',
+  correctionChecked: false,
   vetVerified: false,
   validTo: null as Date | null,
   bindings: [{ role: 'WORKER', area: '' }],
@@ -85,6 +92,7 @@ let key = crypto.randomUUID()
 function open(action: string, record?: Row) {
   Object.assign(data, fresh())
   key = crypto.randomUUID()
+  if (action === '盘点更正') data.count = record?.effectiveCount ?? 0
   if (action === '调整授权' && record?.grantDetails) {
     const current: { role: string; houseId?: string; penId?: string }[] = JSON.parse(record.grantDetails)
     data.bindings = current.map((b) => ({
@@ -171,6 +179,16 @@ function save(decline = false) {
           penId: b.area.startsWith('p') ? b.area.slice(1) : null,
         })),
       }
+    } else if (action === '盘点更正') {
+      if (
+        !Number.isInteger(data.count) ||
+        data.count === row.value?.effectiveCount ||
+        !data.reason ||
+        !data.correctionChecked
+      )
+        throw Error('请修改头数、说明原因并确认本次更正')
+      path = s.base + '/stock-events/' + row.value!.id + '/corrections'
+      body = { count: data.count, reason: data.reason }
     } else if (action === '存栏变动') {
       path = s.base + '/stock-events'
       body = {
@@ -310,6 +328,28 @@ function closed() {
           <p>请核对责任区与有效期。系统将记录核验人和核验时间。</p>
         </ElFormItem>
       </template>
+      <template v-if="label === '盘点更正'">
+        <p>{{ movementNames[row?.type ?? ''] }} · {{ row?.movement }}</p>
+        <p>当前有效变动 {{ row?.effectiveCount }} 头</p>
+        <p v-if="row?.earTags">原流水耳标 · {{ row.earTags }}</p>
+        <ElFormItem label="正确的变动总头数">
+          <ElInputNumber
+            v-model="data.count"
+            :precision="0"
+            :min="0"
+            :max="2147483647"
+            @change="data.correctionChecked = false"
+          />
+        </ElFormItem>
+        <ElAlert
+          type="warning"
+          :closable="false"
+          title="填写实际变动量，不能填写盘点后的总存栏。填 0 将整笔冲销，涉及的耳标会回到原位置。"
+        />
+        <ElCheckbox v-model="data.correctionChecked" :disabled="data.count === row?.effectiveCount">
+          {{ data.count === 0 ? '确认整笔冲销' : '确认调整为 ' + data.count + ' 头' }}，保留原始记录
+        </ElCheckbox>
+      </template>
       <template v-if="label === '存栏变动'">
         <ElFormItem label="变动类型"
           ><ElSelect v-model="data.type"
@@ -371,7 +411,11 @@ function closed() {
       <ElButton v-if="label === '处理邀请'" :disabled="s.busy" @click="save(true)">拒绝</ElButton>
       <ElButton
         v-if="!secret"
-        :disabled="needsVerification && !data.vetVerified"
+        :disabled="
+          (needsVerification && !data.vetVerified) ||
+          (label === '盘点更正' &&
+            (!data.correctionChecked || !data.reason || data.count === row?.effectiveCount))
+        "
         type="primary"
         :loading="s.busy"
         @click="save()"

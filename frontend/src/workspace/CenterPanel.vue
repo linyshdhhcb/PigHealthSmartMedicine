@@ -248,6 +248,9 @@ async function inspect(row: Entry) {
   }
 }
 const auditEntities: Record<string, string> = {
+  stock_event: '存栏流水',
+  stock_entry: '存栏分录',
+  batch_balance: '栏位存栏',
   role_grant: '成员授权',
   clinical_case: '病例',
   case_handover: '病例交接',
@@ -276,6 +279,14 @@ const auditFields: Record<string, string> = {
   row_version: '数据版本',
   role: '角色',
   membership_id: '成员编号',
+  corrects_id: '原流水编号',
+  correction_no: '更正序号',
+  corrected_count: '更正后变动头数',
+  resulting_count: '结余头数',
+  delta: '变动头数',
+  head_count: '存栏头数',
+  event_id: '流水编号',
+  type: '类型',
   previous_vet: '原责任兽医',
   next_vet: '接任兽医',
   manager: '交接管理者',

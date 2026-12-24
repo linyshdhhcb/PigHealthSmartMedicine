@@ -157,7 +157,19 @@ const fields: Record<string, string[]> = {
   pens: ['code', 'house', 'name', 'enabled'],
   batches: ['code', 'openedAt', 'archived'],
   balances: ['code', 'pen', 'count'],
-  'stock-events': ['happenedAt', 'type', 'code', 'pen', 'delta', 'balance', 'earTags', 'reason'],
+  'stock-events': [
+    'happenedAt',
+    'type',
+    'code',
+    'pen',
+    'delta',
+    'balance',
+    'effectiveCount',
+    'earTags',
+    'reason',
+    'id',
+    'correctsId',
+  ],
   members: ['login', 'scopes', 'vetStatus', 'validTo', 'status'],
   invitations: ['login', 'vetStatus', 'expiresAt'],
   sessions: ['channel', 'deviceKey', 'expiresAt'],
@@ -178,7 +190,9 @@ const title: Record<string, string> = {
   count: '存栏（头）',
   happenedAt: '操作时间',
   type: '类型',
-  delta: '变动',
+  effectiveCount: '有效变动头数',
+  correctsId: '原流水编号',
+  delta: '当时变动',
   balance: '结余',
   earTags: '涉及耳标',
   reason: '原因',
@@ -202,6 +216,7 @@ const names: Record<string, string> = {
   IN: '入栏',
   OUT: '出栏',
   TRANSFER: '转栏',
+  CORRECTION: '盘点更正',
   REGROUP: '拆并批次',
 }
 function display(value: unknown, col: string) {
@@ -236,6 +251,8 @@ const create = computed(
 )
 function actions(r: Row) {
   switch (page.value) {
+    case 'stock-events':
+      return s.manager && !r.correctsId && r.effectiveCount ? ['盘点更正'] : []
     case 'accounts':
       if (r.admin) return r.login === s.me?.user.login ? [] : ['撤销管理权']
       return r.enabled ? ['重发验证码', '停用', ...(r.activated ? ['授予管理权'] : [])] : ['启用']
@@ -269,7 +286,7 @@ const canAct = computed(
   () =>
     page.value === 'sessions' ||
     page.value === 'handovers' ||
-    ((s.manager || s.platform) && !['audit-events', 'stock-events', 'balances'].includes(page.value)),
+    ((s.manager || s.platform) && !['audit-events', 'balances'].includes(page.value)),
 )
 function clear() {
   counterGeneration++
@@ -516,9 +533,13 @@ function act(label: string, row?: Row) {
             <ElTableColumn
               v-for="col in fields[page]"
               :key="col"
-              :label="title[col]"
+              :label="col === 'id' && page === 'stock-events' ? '流水编号' : title[col]"
               :min-width="
-                ['scopes', 'action', 'subject'].includes(col) ? 230 : /At|To/.test(col) ? 175 : 110
+                ['scopes', 'action', 'subject', 'correctsId', 'id'].includes(col)
+                  ? 230
+                  : /At|To/.test(col)
+                    ? 175
+                    : 110
               "
             >
               <template #default="{ row }"
@@ -537,7 +558,11 @@ function act(label: string, row?: Row) {
                 ><template v-else>{{ display(row[col], col) }}</template></template
               >
             </ElTableColumn>
-            <ElTableColumn v-if="canAct" label="操作" width="190" fixed="right"
+            <ElTableColumn
+              v-if="canAct"
+              label="操作"
+              :width="page === 'stock-events' ? 98 : 190"
+              fixed="right"
               ><template #default="{ row }">
                 <ElButton
                   v-for="label in actions(row as Row)"

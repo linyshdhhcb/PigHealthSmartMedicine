@@ -2,6 +2,11 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 
 export interface Row {
+  movement?: string
+  effectiveCount?: number
+  correctsId?: string
+  earTags?: string
+  type?: string
   earTag?: string
   grantId: string
   activated: boolean
@@ -82,6 +87,8 @@ const messages: Record<string, string> = {
   TAG_EXISTS: '本场已有此耳标，请核对历史档案',
   INVALID_ANIMALS: '请选择来源栏位的耳标，数量不能超过变动总数',
   ANIMAL_MOVED: '耳标已离开来源栏位，请刷新核对',
+  STOCK_HISTORY_CONFLICT: '已有后续流水或现场记录，不能直接更正，请核对批次与任务历史',
+  STOCK_ALREADY_CORRECTED: '数量未变化或原流水已冲销，请刷新后核对',
   TAGGED_REMAIN: '变动后存栏不足，请选择本次转移或出栏的耳标',
   ANIMAL_LINKED: '该耳标已关联此异常',
   INVALID_WINDOW: '请核对执行时间窗和截止时间',
