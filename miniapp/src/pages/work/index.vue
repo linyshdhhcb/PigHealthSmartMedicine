@@ -529,7 +529,9 @@ onShow(() => {
             <view
               >{{
                 d.decision
-                  ? categories[d.decision]
+                  ? d.category === 'care-tasks'
+                    ? '开始处置'
+                    : categories[d.decision]
                   : d.lateKey
                     ? '历史补录'
                     : categories[d.category] || '现场记录'

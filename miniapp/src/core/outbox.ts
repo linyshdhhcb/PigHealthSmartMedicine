@@ -43,14 +43,26 @@ export function requireIdentifier(result: unknown, directCommand = false) {
     throw new RequestError(502, 'INVALID_RECEIPT')
   return id
 }
-// These commands return the existing resource ID. Other commands may create a new record.
+// Commands competing for the same version share a target, even when they return an event ID.
 function exclusiveTarget(r: Draft) {
-  if (r.kind === 'receipt') return /^\/(incidents|inspection-tasks)\/([^/]+)\//.exec(r.path)
+  if (r.kind === 'receipt') return /^\/(incidents|inspection-tasks|care-tasks)\/([^/]+)\//.exec(r.path)
   return /^\/(prescriptions|prevention-targets)\/([^/]+)\//.exec(r.path)
 }
-function verifyResult(r: Draft, result: unknown, directCommand = false) {
+async function verifyResult(r: Draft, result: unknown, send: Send, directCommand = false) {
   const id = requireIdentifier(result, directCommand)
   const target = exclusiveTarget(r)
+  if (target?.[1] === 'care-tasks') {
+    const task = (await send('/care-tasks/' + target[2], 'GET')) as {
+      id: string
+      records?: { id: string; action: string }[]
+    }
+    if (
+      task?.id !== target[2] ||
+      !task.records?.some((entry) => entry.id === id && entry.action === 'START')
+    )
+      throw new RequestError(502, 'INVALID_RECEIPT')
+    return task
+  }
   if (target && id !== target[2]) throw new RequestError(502, 'INVALID_RECEIPT')
 }
 function allowed(r: Draft) {
@@ -65,7 +77,7 @@ function allowed(r: Draft) {
       r.state === 'uncertain' &&
       Number.isSafeInteger(r.version) &&
       !!r.version &&
-      /^\/(incidents\/[a-f0-9-]{36}\/(claim|open-case|request-info)|inspection-tasks\/[a-f0-9-]{36}\/start)$/.test(
+      /^\/(incidents\/[a-f0-9-]{36}\/(claim|open-case|request-info)|(inspection-tasks|care-tasks)\/[a-f0-9-]{36}\/start)$/.test(
         r.path,
       )
     )
@@ -197,8 +209,10 @@ export function outbox(store: Store, now = Date.now) {
     locks.add(slot)
     try {
       const result = await send(path, 'POST', body, version, key)
-      verifyResult(r, result, true)
+      if (!active()) throw new RequestError(403, 'SCOPE_CHANGED')
+      const verified = await verifyResult(r, result, send, true)
       store.remove(slot)
+      return verified
     } catch (e) {
       if (
         e instanceof RequestError &&
@@ -243,7 +257,8 @@ export function outbox(store: Store, now = Date.now) {
             'GET',
           )
           check()
-          verifyResult(r, seen)
+          await verifyResult(r, seen, send)
+          check()
           store.remove(addressKey)
           return seen
         } catch (e) {
@@ -262,7 +277,7 @@ export function outbox(store: Store, now = Date.now) {
       mark('sending')
       const result = await send(r.path, 'POST', r.payload, r.version, submissionKey)
       check()
-      verifyResult(r, result, r.kind === 'command')
+      await verifyResult(r, result, send, r.kind === 'command')
       store.remove(addressKey)
       return result
     } catch (e) {

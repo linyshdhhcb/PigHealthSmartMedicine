@@ -171,9 +171,16 @@ function guard(d: Handle) {
     throw new RequestError(409, 'CHANGED')
   return () => scope.value === context
 }
-export function onlineDecision(context: string, path: string, version: number, reason: string) {
+export function onlineDecision(context: string, path: string, version: number, reason?: string) {
   const identity = owner(context)
-  return box.online(identity, path, version, { reason }, field, () => scope.value === context)
+  return box.online(
+    identity,
+    path,
+    version,
+    reason === undefined ? {} : { reason },
+    field,
+    () => scope.value === context,
+  )
 }
 export function draftList() {
   return box.list(owner()).map(({ account, farm, key, saved, state, path, lateKey, kind }) => ({

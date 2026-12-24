@@ -73,7 +73,7 @@ try {
       const result = body ? JSON.parse(body) : null
       if (
         method === 'POST' &&
-        (url.includes('/incidents') || /\/(executions|late-feedback|feedback)$/.test(url)) &&
+        (url.includes('/incidents') || /\/(executions|late-feedback|feedback|start)$/.test(url)) &&
         response.ok
       ) {
         writes++
@@ -245,7 +245,14 @@ try {
   async function start(revision) {
     const task = (await s.field('/care-tasks')).find((t) => t.revision === revision)
     const path = '/care-tasks/' + task.id
-    await s.field(path + '/start', 'POST', {}, task.rowVersion)
+    await assert.rejects(
+      f.onlineDecision(s.scope.value, path + '/start', task.rowVersion),
+      /DECISION_UNCERTAIN/,
+    )
+    const pending = f.draftList().find((d) => d.decision === 'start')
+    assert.equal(pending.category, 'care-tasks')
+    const receipt = await f.transmit(pending)
+    assert.ok((await s.field(path)).records.some((r) => r.action === 'START' && r.id === receipt.id))
     const current = await s.field(path)
     assert.equal(current.status, 'STARTED')
     return {
@@ -375,8 +382,8 @@ try {
     (await read()).rowVersion,
   )
   assert.equal((await read()).phase, 'CLOSED')
-  assert.equal(writes, 5)
-  assert.equal(receipts, 6)
+  assert.equal(writes, 7)
+  assert.equal(receipts, 8)
   phase = 'prevention partial response lost'
   const windowStart = new Date(Date.now() - 3600000).toISOString()
   const windowEnd = new Date(Date.now() + 3600000).toISOString()
@@ -429,7 +436,7 @@ try {
   assert.equal((await f.previewDraft(partial)).readOnly, true)
   assert.equal((await f.transmit(partial)).id, entry.id)
   assert.equal((await fetchTarget()).completed, 1)
-  assert.equal(writes, 6)
+  assert.equal(writes, 8)
   phase = 'prevention finish and review'
   assert.equal(await replay(rest), entry.id)
   const check = await fetchTarget()
@@ -441,8 +448,8 @@ try {
   )
   await web(vet, path + '/review', { reason: 'verified' }, check.rowVersion)
   assert.equal((await fetchTarget()).status, 'CLOSED')
-  assert.equal(writes, 7)
-  assert.equal(receipts, 8)
+  assert.equal(writes, 9)
+  assert.equal(receipts, 10)
   await s.logout()
   process.stdout.write(JSON.stringify({ id, event, command, attachment }))
 } catch (error) {

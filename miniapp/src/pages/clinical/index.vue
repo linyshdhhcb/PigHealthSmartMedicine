@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { onLoad, onShow, onHide } from '@dcloudio/uni-app'
 import { photo, box, field, vet, farm, refresh, scope, describe, upload } from '../../core/session'
-import { owner, transmit } from '../../core/field'
+import { onlineDecision, owner, transmit } from '../../core/field'
 import { uuid, type Draft } from '../../core/outbox'
 type Summary = {
   files?: { id: string }[]
@@ -47,6 +47,7 @@ type Task = Summary & {
   content: string
   feedbackRequired: string
   records: {
+    id: string
     author: string
     occurredAt: string
     result: string
@@ -136,8 +137,11 @@ function assistant() {
 function start() {
   run(async () => {
     const t = task.value!
-    await field('/care-tasks/' + t.id + '/start', 'POST', {}, t.rowVersion)
-    task.value = await field<Task>('/care-tasks/' + t.id)
+    task.value = undefined
+    tasks.value = []
+    const verified = await onlineDecision(initial, '/care-tasks/' + t.id + '/start', t.rowVersion)
+    if (!active.value || !verified) return
+    task.value = verified as Task
     reset()
   })
 }

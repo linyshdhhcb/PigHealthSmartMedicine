@@ -343,3 +343,34 @@ test('无业务码的网关拒绝保留核对编号', async () => {
   )
   assert.equal(box.list(owner)[0].state, 'uncertain')
 })
+test('处置开始回执与该任务的 START 记录逐一核对', async () => {
+  const { box, draft } = setup()
+  box.discard(draft)
+  const path = '/care-tasks/' + incidentId
+  const record = incidentId.replace(/5$/, '9')
+  let action = 'BLOCK'
+  const relay = async (p, method) => {
+    if (method === 'POST') return record
+    if (p === path) return { id: incidentId, records: [{ action, id: record }] }
+    return { id: record }
+  }
+  await assert.rejects(
+    box.online(owner, path + '/start', 1, {}, relay, () => true),
+    /DECISION_UNCERTAIN/,
+  )
+  const [pending] = box.list(owner)
+  const recover = () =>
+    box.submit(
+      owner,
+      pending.key,
+      relay,
+      async () => assert.fail(),
+      () => true,
+    )
+  await assert.rejects(recover(), /INVALID_RECEIPT/)
+  action = 'START'
+  assert.deepEqual(await recover(), { id: record })
+  assert.deepEqual(box.list(owner), [])
+  const verified = await box.online(owner, path + '/start', 2, {}, relay, () => true)
+  assert.equal(verified.id, incidentId)
+})
