@@ -1,0 +1,113 @@
+openapi: 3.0.3
+info: { title: 牧知个体档案, version: 2.0.0 }
+servers: [{ url: /api/v1 }]
+security:
+  - Bearer: []
+paths:
+  /farms/{farm}/animals:
+    get:
+      summary: 场内可见个体
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 场内可见个体
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Animal' } }
+        default: { description: 请求或权限校验失败 }
+    post:
+      summary: 登记已有存栏个体
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Registration' }
+      responses:
+        '200':
+          description: 登记已有存栏个体
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/animals/{id}:
+    get:
+      summary: 归属历史与可见病例
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 归属历史与可见病例
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Detail' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/animals/{id}/cases:
+    post:
+      summary: 责任兽医关联病例
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Link' }
+      responses:
+        '200':
+          description: 责任兽医关联病例
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+components:
+  securitySchemes:
+    Bearer: { type: http, scheme: bearer }
+  parameters:
+    Context: { name: X-Context-Version, required: true, in: header, schema: { type: integer } }
+    Farm: { name: farm, required: true, in: path, schema: { type: string, format: uuid } }
+    Id: { name: id, required: true, in: path, schema: { type: string, format: uuid } }
+    Key: { name: Idempotency-Key, required: true, in: header, schema: { type: string, format: uuid } }
+    Version: { name: If-Match, required: true, in: header, schema: { type: string } }
+  schemas:
+    UUID: { type: string, format: uuid }
+    Object: { type: object, additionalProperties: true }
+    Registration:
+      type: object
+      required: [earTag, batchId, penId, locationVersion]
+      properties:
+        earTag: { type: string }
+        batchId: { $ref: '#/components/schemas/UUID' }
+        penId: { $ref: '#/components/schemas/UUID' }
+        locationVersion: { type: integer }
+    Link:
+      type: object
+      required: [caseId, incidentId]
+      properties:
+        caseId: { $ref: '#/components/schemas/UUID' }
+        incidentId: { $ref: '#/components/schemas/UUID' }
+    Animal:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        earTag: { type: string }
+        status: { enum: [ACTIVE, EXITED] }
+        rowVersion: { type: integer }
+    Detail:
+      allOf:
+        - $ref: '#/components/schemas/Animal'
+        - type: object
+          properties:
+            history: { type: array, items: { type: object } }
+            cases: { type: array, items: { type: object } }
+            candidates: { type: array, items: { type: object } }
