@@ -128,6 +128,7 @@ const messages: Record<string, string> = {
   TARGET_UNAVAILABLE: '目标账号不存在、不可用或已加入本场',
   DOMAIN_VALIDATION: '请检查必填字段与长度',
   VERSION_MISMATCH: '记录已变更，请关闭窗口并刷新后重试',
+  BATCH_PENDING: '仍有在办事项，请刷新归档清单并处理后重试',
   STOCK_REMAINS: '仍有存栏，无法停用或归档',
   ACTIVE_PENS: '请先停用下属栏位',
   INVALID_MOVEMENT: '请选择不同的来源和目标',

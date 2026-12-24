@@ -2,6 +2,8 @@
 import { ref, computed, reactive, watch } from 'vue'
 import {
   ElDialog,
+  ElTable,
+  ElTableColumn,
   ElCheckbox,
   ElForm,
   ElFormItem,
@@ -89,6 +91,37 @@ const parts = computed(() =>
   ),
 )
 let key = crypto.randomUUID()
+type Blocker = { id: string; kind: string; login?: string; queue?: string }
+const kinds: Record<string, string> = {
+  STOCK: '栏位存栏',
+  PLAN: '巡检计划',
+  TASK: '巡检任务',
+  INCIDENT: '异常上报',
+  CASE: '病例',
+  RX: '处方',
+  PREVENTION: '防疫计划',
+}
+const queues: Record<string, string> = { MANAGER: '场长', VET: '兽医队列' }
+const blockers = ref<Blocker[]>()
+const checking = ref(false)
+let checkNo = 0
+async function checkBatch() {
+  const request = ++checkNo
+  blockers.value = undefined
+  checking.value = true
+  s.error = ''
+  try {
+    const result = await s.api<Blocker[]>(s.base + '/batches/' + row.value?.id + '/blockers')
+    if (request === checkNo) blockers.value = result
+  } catch (error) {
+    if (request === checkNo) s.error = error instanceof Error ? error.message : '归档清单加载失败'
+  } finally {
+    if (request === checkNo) checking.value = false
+  }
+}
+const archiveBlocked = computed(
+  () => label.value === '归档' && (blockers.value?.length !== 0 || !data.reason),
+)
 function open(action: string, record?: Row) {
   Object.assign(data, fresh())
   key = crypto.randomUUID()
@@ -106,6 +139,8 @@ function open(action: string, record?: Row) {
   secret.value = ''
   visible.value = true
   s.error = ''
+  checkNo++
+  if (action === '归档') void checkBatch()
 }
 defineExpose({ open })
 function position(p: 'source' | 'target') {
@@ -118,6 +153,7 @@ function position(p: 'source' | 'target') {
   return { ...loc, version: current?.version ?? 0 }
 }
 function save(decline = false) {
+  if (archiveBlocked.value) return
   s.run(async () => {
     if (needsVerification.value && !data.vetVerified) throw new Error('请先核验兽医任职信息')
     const action = label.value
@@ -207,6 +243,8 @@ function save(decline = false) {
   })
 }
 function closed() {
+  checkNo++
+  blockers.value = undefined
   secret.value = ''
   data.invitationToken = ''
 }
@@ -393,6 +431,36 @@ function closed() {
         :closable="false"
         title="冻结将撤销待接受的邀请，中止未完成的问答、外部提醒和资料解析。恢复后不会自动重发，资料解析可手动重试。"
       />
+      <template v-if="label === '归档'">
+        <ElAlert
+          :closable="false"
+          :type="blockers?.length === 0 ? 'info' : 'warning'"
+          :title="
+            checking
+              ? '正在核对存栏和在办事项'
+              : !blockers
+                ? '暂时无法确认归档条件'
+                : blockers.length
+                  ? row?.code + ' · 请先清空存栏、暂停计划或结清以下事项'
+                  : row?.code + ' · 归档后，已暂停的巡检计划将结束，历史记录仍可查询。'
+          "
+        />
+        <ElTable v-if="blockers?.length" :data="blockers" max-height="300">
+          <ElTableColumn label="事项及编号" min-width="136"
+            ><template #default="{ row: item }"
+              >{{ kinds[item.kind] }}<br /><small class="reference">{{ item.id }}</small></template
+            ></ElTableColumn
+          >
+          <ElTableColumn label="负责人" min-width="100"
+            ><template #default="{ row: item }">{{
+              item.login || queues[item.queue] || '待分配'
+            }}</template></ElTableColumn
+          >
+        </ElTable>
+        <ElButton link type="primary" :loading="checking" :disabled="s.busy" @click="checkBatch"
+          >刷新归档清单</ElButton
+        >
+      </template>
       <ElFormItem v-if="reasonOnly || label === '存栏变动'" label="操作原因"
         ><ElInput v-model.trim="data.reason" maxlength="240" type="textarea"
       /></ElFormItem>
@@ -412,6 +480,7 @@ function closed() {
       <ElButton
         v-if="!secret"
         :disabled="
+          archiveBlocked ||
           (needsVerification && !data.vetVerified) ||
           (label === '盘点更正' &&
             (!data.correctionChecked || !data.reason || data.count === row?.effectiveCount))
@@ -425,6 +494,10 @@ function closed() {
   </ElDialog>
 </template>
 <style scoped>
+.reference {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
 .el-checkbox {
   max-width: 100%;
   height: auto;
