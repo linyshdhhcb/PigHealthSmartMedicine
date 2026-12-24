@@ -29,6 +29,11 @@ class CaseController {
         return cases.list(farm);
     }
 
+    @GetMapping("/cases/{id}/owner-access")
+    Object ownerAccess(@PathVariable UUID farm, @PathVariable UUID id) {
+        return cases.ownerAccess(farm, id);
+    }
+
     @GetMapping("/cases/{id}/consultations/{invitation}/access")
     Object consultationAccess(
             @PathVariable UUID farm, @PathVariable UUID id, @PathVariable UUID invitation) {

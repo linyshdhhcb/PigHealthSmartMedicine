@@ -554,6 +554,26 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/CaseDetail' }
         default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/cases/{id}/owner-access:
+    get:
+      summary: 责任兽医核对当前病例权限
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 仅返回当前病例编号和本次允许展示的最长毫秒数，后续每次请求独立核权
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [caseId, remainingMs]
+                properties:
+                  caseId: { type: string, format: uuid }
+                  remainingMs: { type: integer, maximum: 30000, minimum: 1 }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
   /farms/{farm}/cases/{id}/consultations/{invitation}/access:
     get:
       summary: 受邀兽医核对当前会诊授权

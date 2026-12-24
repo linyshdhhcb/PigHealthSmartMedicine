@@ -63,6 +63,18 @@ public class CaseService {
                 CASES + " order by k.updated_at desc", access.farm(farm, false).user().id(), farm);
     }
 
+    public Object ownerAccess(UUID farm, UUID id) {
+        var actor = access.farm(farm, false).user().id();
+        return one(
+                """
+                select k.id as "caseId",30000 as "remainingMs" from accessible_case k
+                where k.farm_id=? and k.id=? and k.owner_vet_id=?
+                """,
+                farm,
+                id,
+                actor);
+    }
+
     public Object consultationAccess(UUID farm, UUID id, UUID invitation) {
         var actor = access.farm(farm, false).user().id();
         return one(

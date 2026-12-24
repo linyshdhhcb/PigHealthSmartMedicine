@@ -2966,6 +2966,7 @@ class FarmAccessTest {
         assertThat(send("GET", work, null, 200).path("status").asText()).isEqualTo("UNASSIGNED");
         token = f.vet();
         send("GET", path, null, 404);
+        send("GET", path + "/owner-access", null, 404);
         send("GET", work, null, 404);
         token = f.owner();
         version = 2;
@@ -3108,6 +3109,8 @@ class FarmAccessTest {
         version = 1;
         send("POST", plan + "/sign", Map.of("caseVersion", 2), 412);
         post(plan + "/sign", Map.of("caseVersion", 3));
+        assertThat(send("GET", path + "/owner-access", null, 200).path("caseId"))
+                .isEqualTo(entry.get("id"));
         var work =
                 db.queryForMap(
                         "select id,row_version,due_at from work_item where kind='CASE' and"
@@ -3121,6 +3124,7 @@ class FarmAccessTest {
         assertThat(send("GET", f.path() + "/work-items", null, 200).toString())
                 .contains("UNASSIGNED");
         token = expert;
+        send("GET", path + "/owner-access", null, 404);
         send("GET", item + "/successors", null, 403);
         token = f.owner();
         var candidates = send("GET", item + "/successors", null, 200);
@@ -3139,6 +3143,7 @@ class FarmAccessTest {
                 .isEqualTo(work.get("due_at"));
         send("GET", path, null, 404);
         token = expert;
+        send("GET", path + "/owner-access", null, 200);
         var detail = send("GET", path, null, 200);
         assertThat(detail.at("/plans/0/status").asText()).isEqualTo("PAUSED");
         assertThat(detail.at("/notes/0/currentConfirmation").asBoolean(true)).isFalse();
