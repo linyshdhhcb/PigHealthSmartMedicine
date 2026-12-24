@@ -25,11 +25,17 @@ type Case = Summary & {
   }[]
   notes: { author: string; body: string; kind: string; needsReview: boolean; createdAt: string }[]
   consultations: { purpose: string; active: boolean }[]
-  plans?: { revision: number; status: string; content: string }[]
+  plans?: {
+    additionalTasks?: { ordinal: number; content: string }[]
+    revision: number
+    status: string
+    content: string
+  }[]
 }
 type Task = Summary & {
   worker: boolean
   revision: number
+  ordinal: number
   status: string
   workStatus: string
   validPosition: boolean
@@ -293,13 +299,18 @@ onShow(() => {
           ><view v-if="n.needsReview" class="warning">来源已变更，待复核</view>{{ n.body }}</view
         >
         <view v-for="p in record.plans" :key="p.revision"
-          ><view v-if="p.status === 'ACTIVE'">生效方案 V{{ p.revision }} · {{ p.content }}</view></view
+          ><view v-if="p.status === 'ACTIVE'"
+            >生效方案 V{{ p.revision }} · 任务 1 · {{ p.content
+            }}<view v-for="step in p.additionalTasks" :key="step.ordinal"
+              >任务 {{ step.ordinal }} · {{ step.content }}</view
+            ></view
+          ></view
         >
         <button v-if="record.owner && record.phase !== 'CLOSED'" @tap="assistant">进入病例助手</button
         ><view class="muted">专业确认、方案签发与正式复查请在 Web 办理。</view>
       </view>
       <view v-else-if="task" class="card">
-        <view class="heading">{{ task.caseNo }} · V{{ task.revision }}</view>
+        <view class="heading">{{ task.caseNo }} · V{{ task.revision }} · 任务 {{ task.ordinal }}</view>
         <view>{{ task.house }} · {{ task.pen }} · {{ task.batch }}</view>
         <view class="muted"
           >{{ labels[task.status] }} · 截止 {{ new Date(task.dueAt).toLocaleString() }}</view
@@ -342,7 +353,7 @@ onShow(() => {
       </template>
       <template v-else>
         <view v-for="t in tasks" :key="t.id" class="card" @tap="open(t.id)"
-          >{{ t.caseNo }} · V{{ t.revision }} ·
+          >{{ t.caseNo }} · V{{ t.revision }} · 任务 {{ t.ordinal }} ·
           {{ labels[t.workStatus === 'UNASSIGNED' ? 'UNASSIGNED' : t.status]
           }}<view class="muted">{{ t.house }} · {{ t.pen }} · {{ t.batch }}</view></view
         >
