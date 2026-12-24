@@ -73,6 +73,24 @@ export async function transmit(draft: Draft) {
           kind === 'inspection-tasks'
             ? (await field<Row[]>('/inspection-tasks')).find((t) => t.id === id)
             : await field<Row>('/' + kind + '/' + id)
+        if (kind === 'prevention-targets' && item) {
+          const t = item as Row & {
+            worker: boolean
+            ownerActive: boolean
+            blocked?: string
+            windowStart: string
+            windowEnd: string
+          }
+          if (!t.worker) throw new RequestError(403, 'ACTION_FORBIDDEN')
+          const when = Date.parse(String(d.payload.occurredAt))
+          if (
+            !t.ownerActive ||
+            t.status !== 'ASSIGNED' ||
+            t.blocked ||
+            !(when >= Date.parse(t.windowStart) && when < Date.parse(t.windowEnd))
+          )
+            throw new RequestError(412, 'PREVENTION_CONFLICT')
+        }
         if (kind === 'prescriptions' && item) {
           const rx = item as Row & { blocked?: string; worker: boolean }
           if (!rx.worker) throw new RequestError(403, 'ACTION_FORBIDDEN')

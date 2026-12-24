@@ -88,6 +88,9 @@ async function list(i: number) {
   if (i === 2) places.value = await positions()
   if (i < 2) rows.value = await field<Row[]>(i ? '/inspection-tasks' : '/incidents')
 }
+function prevention() {
+  if (!busy.value) uni.navigateTo({ url: '/pages/prevention/index' })
+}
 function prescriptions() {
   if (!busy.value) uni.navigateTo({ url: '/pages/prescriptions/index' })
 }
@@ -384,7 +387,8 @@ onShow(() => {
           ><button v-if="worker" class="grow" @tap="prescriptions">用药执行</button
           ><button v-if="vet" class="grow" @tap="clinical('cases')">病例与会诊</button></view
         >
-        <button v-if="mode === 0 && worker" type="primary" @tap="run(() => edit('临时上报'))">
+        <button @tap="prevention">防疫任务</button
+        ><button v-if="mode === 0 && worker" type="primary" @tap="run(() => edit('临时上报'))">
           临时异常上报
         </button>
         <template v-if="mode === 3">

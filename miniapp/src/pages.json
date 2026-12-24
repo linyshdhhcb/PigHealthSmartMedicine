@@ -4,7 +4,8 @@
     {"path":"pages/work/index","style":{"navigationBarTitleText":"现场工作"}},
     {"path":"pages/clinical/index","style":{"navigationBarTitleText":"临床工作"}},
     {"path":"pages/assistant/index","style":{"navigationBarTitleText":"牧知助手"}},
-    {"path":"pages/prescriptions/index","style":{"navigationBarTitleText":"用药执行"}}
+    {"path":"pages/prescriptions/index","style":{"navigationBarTitleText":"用药执行"}},
+    {"path":"pages/prevention/index","style":{"navigationBarTitleText":"防疫任务"}}
   ],
   "globalStyle": { "navigationBarBackgroundColor": "#f5f9f7" }
 }

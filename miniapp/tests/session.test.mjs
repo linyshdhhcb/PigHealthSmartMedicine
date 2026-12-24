@@ -174,3 +174,32 @@ test('用药补传重新验证执行资格与药品状态，不下发失效版�
   await assert.rejects(f.transmit(d), /RX_INVALID/)
   assert.equal(s.box.list(f.owner())[0].state, 'conflict')
 })
+test('防疫补传拒绝错过时间窗和移交后的旧派发', async () => {
+  const id = '11111111-1111-4111-8111-111111111111'
+  const d = {
+    ...draft(),
+    kind: 'command',
+    version: 3,
+    path: '/prevention-targets/' + id + '/feedback',
+    payload: { completed: 2, occurredAt: '2026-10-01T15:00:00Z' },
+  }
+  assert.equal(s.destination('PREVENTION', id), '/pages/prevention/index?mode=task&id=' + id)
+  s.box.save(d)
+  const t = {
+    worker: true,
+    status: 'ASSIGNED',
+    ownerActive: true,
+    rowVersion: 3,
+    windowStart: '2026-10-01T10:00:00Z',
+    windowEnd: '2026-10-01T15:00:00Z',
+  }
+  route = (path, req) => {
+    assert.equal(req.method, 'GET')
+    if (path.endsWith('/command-receipts/k')) return { statusCode: 404, data: {} }
+    return ok(t)
+  }
+  await assert.rejects(f.transmit(d), /PREVENTION_CONFLICT/)
+  t.worker = false
+  await assert.rejects(f.transmit(d), /ACTION_FORBIDDEN/)
+  assert.equal(data.size, 0)
+})
