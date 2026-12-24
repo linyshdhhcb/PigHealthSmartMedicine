@@ -183,8 +183,11 @@ public class Conversations {
 
     private static final String MESSAGES =
             """
-                       select m.id,m.role,m.sequence_no as "sequence",m.created_at as "createdAt",r.id as "runId",r.status,
+                       select m.id,m.reply_to as "replyTo",m.role,m.sequence_no as "sequence",m.created_at as "createdAt",r.id as "runId",r.status,
                        r.error_code as "errorCode",r.warnings::text as warnings,r.chat_id as "chatProfileId",
+                       (select title||' V'||revision from model_profile where id=r.chat_id) as "chatLabel",
+                       (select title||' V'||revision from model_profile where id=r.embedding_id) as "embeddingLabel",
+                       (select title||' V'||revision from model_profile where id=r.rerank_id) as "rerankLabel",
                        case when v.ok and d.ok then m.body end as body,not (v.ok and d.ok) as hidden,
             case when v.ok and d.ok then concat_ws(',',case when b.message_id is not null then 'D1' end,nullif(v.keys,'')) else '' end as "citationKeys"
                        from ai_conversation c join ai_message m on m.conversation_id=c.id left join answer_run r on r.message_id=m.id

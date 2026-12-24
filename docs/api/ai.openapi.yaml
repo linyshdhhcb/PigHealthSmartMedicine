@@ -385,6 +385,11 @@ components:
         id: { $ref: '#/components/schemas/UUID' }
         role: { type: string, enum: [USER, ASSISTANT] }
         body: { type: string, nullable: true }
+        replyTo: { type: string, format: uuid, nullable: true, description: 对应原问题的消息编号 }
+        chatProfileId: { type: string, format: uuid, nullable: true }
+        chatLabel: { type: string, nullable: true }
+        embeddingLabel: { type: string, nullable: true }
+        rerankLabel: { type: string, nullable: true }
         hidden: { type: boolean }
         citationKeys: { type: string }
         warnings: { type: string, nullable: true, description: JSON 数组字符串，PARTIAL_INDEX 表示授权资料中仅有部分索引匹配本次嵌入模型 }

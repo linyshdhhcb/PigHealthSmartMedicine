@@ -467,6 +467,7 @@ class FarmAccessTest {
                 "admin" + suffix);
         var editor = sign("editor");
         var chat = liveProfile("CHAT", f.farm());
+        var backup = liveProfile("CHAT", f.farm());
         var embed = liveProfile("EMBEDDING", f.farm());
         var rank = liveProfile("RERANK", f.farm());
         token = f.owner();
@@ -515,6 +516,48 @@ class FarmAccessTest {
                     assertThat(response.path("errorCode").asText()).isEqualTo("PROFILE_DISABLED");
                     assertThat(evidenceRequests).isEmpty();
                     send("POST", path, options, 409);
+                    var failedId = run.path("runId").asText();
+                    assertThat(response.path("chatLabel").asText()).isEqualTo("local V1");
+                    assertThat(response.path("embeddingLabel").asText()).isEqualTo("local V1");
+                    assertThat(response.path("rerankLabel").asText()).isEqualTo("local V1");
+                    var log =
+                            send(
+                                    "GET",
+                                    f.path() + "/conversations/" + thread + "/messages",
+                                    null,
+                                    200);
+                    var original = log.get(log.size() - 2);
+                    assertThat(original.path("id").asText())
+                            .isEqualTo(response.path("replyTo").asText());
+                    assertThat(original.path("body").asText()).isEqualTo(options.get("question"));
+                    var retry =
+                            send(
+                                    "POST",
+                                    path,
+                                    Map.of(
+                                            "question",
+                                            original.path("body").asText(),
+                                            "chatProfileId",
+                                            backup),
+                                    202);
+                    answerWorker.tick();
+                    var repeated =
+                            send(
+                                    "GET",
+                                    f.path() + "/answer-runs/" + retry.path("runId").asText(),
+                                    null,
+                                    200);
+                    assertThat(repeated.path("status").asText()).isEqualTo("COMPLETED");
+                    assertThat(repeated.path("chatLabel").asText()).isEqualTo("local V2");
+                    assertThat(repeated.path("chatProfileId").asText()).isEqualTo(backup);
+                    assertThat(repeated.path("replyTo").asText())
+                            .isNotEqualTo(original.path("id").asText());
+                    assertThat(evidenceRequests.keySet()).containsExactly("/chat");
+                    assertThat(
+                                    send("GET", f.path() + "/answer-runs/" + failedId, null, 200)
+                                            .path("status")
+                                            .asText())
+                            .isEqualTo("FAILED");
                     assertThat(send("GET", f.path() + "/casebook", null, 200).toString())
                             .contains(caseId);
                 }
