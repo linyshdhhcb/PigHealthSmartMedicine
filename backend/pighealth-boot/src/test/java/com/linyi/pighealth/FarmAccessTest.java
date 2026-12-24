@@ -1017,8 +1017,7 @@ class FarmAccessTest {
                     Map.of("completed", 1, "occurredAt", java.time.OffsetDateTime.now().toString()),
                     409);
             send("POST", next + "/execute", decision, 422);
-            post(
-                    next + "/execute",
+            var executionInput =
                     Map.of(
                             "reason",
                             "synthetic execution",
@@ -1027,7 +1026,18 @@ class FarmAccessTest {
                             "restrictionsChecked",
                             true,
                             "occurredAt",
-                            java.time.OffsetDateTime.now().toString()));
+                            java.time.OffsetDateTime.now().toString());
+            key = UUID.randomUUID().toString();
+            var executionId = post(next + "/execute", executionInput);
+            var receiptPath = f.path() + "/command-receipts/" + key;
+            assertThat(send("GET", receiptPath, null, 200).path("id").asText())
+                    .isEqualTo(executionId.asText());
+            assertThat(post(next + "/execute", executionInput)).isEqualTo(executionId);
+            key = null;
+            send("POST", next + "/execute", executionInput, 412);
+            token = f.owner();
+            send("GET", receiptPath, null, 404);
+            token = f.worker();
             post(
                     target + "/feedback",
                     Map.of(
