@@ -26,6 +26,164 @@ class FarmAccessTest {
 
     @Autowired com.linyi.pighealth.knowledge.IndexWorker indexWorker;
 
+    static com.sun.net.httpserver.HttpServer provider;
+    static final String providerKey = UUID.randomUUID().toString();
+
+    @org.springframework.test.context.DynamicPropertySource
+    static void modelEndpoints(org.springframework.test.context.DynamicPropertyRegistry registry)
+            throws Exception {
+        provider =
+                com.sun.net.httpserver.HttpServer.create(
+                        new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        provider.createContext(
+                "/",
+                exchange -> {
+                    try (exchange) {
+                        if (!("Bearer " + providerKey)
+                                .equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+                            exchange.sendResponseHeaders(401, -1);
+                            return;
+                        }
+                        var mapper = new ObjectMapper();
+                        var input = mapper.readTree(exchange.getRequestBody());
+                        var payload =
+                                switch (exchange.getRequestURI().getPath()) {
+                                    case "/chat" ->
+                                            Map.of(
+                                                    "choices",
+                                                    List.of(
+                                                            Map.of(
+                                                                    "message",
+                                                                    Map.of(
+                                                                            "content",
+                                                                            "synthetic"
+                                                                                + " response"))));
+                                    case "/embed" ->
+                                            Map.of(
+                                                    "data",
+                                                    java.util.stream.IntStream.range(
+                                                                    0, input.path("input").size())
+                                                            .mapToObj(
+                                                                    i ->
+                                                                            Map.of(
+                                                                                    "index",
+                                                                                    i,
+                                                                                    "embedding",
+                                                                                    List.of(3, 4)))
+                                                            .toList());
+                                    default ->
+                                            Map.of(
+                                                    "results",
+                                                    java.util.stream.IntStream.range(
+                                                                    0,
+                                                                    input.path("documents").size())
+                                                            .mapToObj(
+                                                                    i ->
+                                                                            Map.of(
+                                                                                    "index",
+                                                                                    i,
+                                                                                    "relevance_score",
+                                                                                    i + 0.5))
+                                                            .toList());
+                                };
+                        byte[] result = mapper.writeValueAsBytes(payload);
+                        exchange.sendResponseHeaders(200, result.length);
+                        exchange.getResponseBody().write(result);
+                    }
+                });
+        provider.start();
+        String url = "http://127.0.0.1:" + provider.getAddress().getPort();
+        var config =
+                new ObjectMapper()
+                        .writeValueAsString(
+                                Map.of(
+                                        "LOCAL",
+                                        Map.of(
+                                                "CHAT",
+                                                url + "/chat",
+                                                "EMBEDDING",
+                                                url + "/embed",
+                                                "RERANK",
+                                                url + "/rank")));
+        registry.add("PIGHEALTH_MODEL_ENDPOINTS", () -> config);
+        registry.add("PIGHEALTH_MODEL_LOCAL_KEY", () -> providerKey);
+    }
+
+    @org.junit.jupiter.api.AfterAll
+    static void stopProvider() {
+        if (provider != null) provider.stop(0);
+    }
+
+    @Autowired com.linyi.pighealth.ai.ModelRegistry registry;
+
+    @Test
+    void customProfiles() throws Exception {
+        setup();
+        sign("admin");
+        var path = "/platform/model-profiles";
+        for (String purpose : List.of("CHAT", "EMBEDDING", "RERANK")) {
+            var input =
+                    new HashMap<String, Object>(
+                            Map.of(
+                                    "code",
+                                    purpose + suffix,
+                                    "title",
+                                    "local",
+                                    "purpose",
+                                    purpose,
+                                    "endpointRef",
+                                    "LOCAL",
+                                    "modelName",
+                                    "test",
+                                    "modelRevision",
+                                    "v1",
+                                    "maxInputChars",
+                                    120,
+                                    "timeoutSeconds",
+                                    5,
+                                    "permittedScope",
+                                    "PUBLIC"));
+            if (purpose.equals("EMBEDDING")) input.put("dimensions", 2);
+            UUID id = UUID.fromString(post(path, input).asText());
+            String url = path + "/" + id;
+            version = 1;
+            send("POST", url + "/enable", Map.of(), 409);
+            assertThat(post(url + "/probe", Map.of()).get("verifiedAt").isNull()).isFalse();
+            version++;
+            post(url + "/enable", Map.of());
+            switch (purpose) {
+                case "CHAT" ->
+                        assertThat(registry.chat(id, null, false, "test"))
+                                .isEqualTo("synthetic response");
+                case "EMBEDDING" ->
+                        assertThat(registry.embed(id, null, List.of("1", "2")).get(1))
+                                .containsExactly(0.6f, 0.8f);
+                case "RERANK" ->
+                        assertThat(
+                                        registry.rerank(id, null, false, "test", List.of("1", "2"))
+                                                .getFirst()
+                                                .index())
+                                .isEqualTo(1);
+            }
+            assertThat(send("GET", url + "/calls", null, 200).toString())
+                    .doesNotContain("synthetic response", providerKey);
+            version++;
+            post(url + "/disable", Map.of());
+            assertThat(registry.available(id, null)).isFalse();
+            if (purpose.equals("EMBEDDING")) {
+                input.put("dimensions", 3);
+                version = 1;
+                var invalid = post(path, input).asText();
+                var result = post(path + "/" + invalid + "/probe", Map.of());
+                assertThat(result.get("verifiedAt").isNull()).isTrue();
+                assertThat(result.get("revision").asInt()).isEqualTo(2);
+            }
+        }
+        assertThat(send("GET", path, null, 200).toString()).doesNotContain(providerKey);
+        sign("owner");
+        send("GET", path, null, 403);
+    }
+
     @Test
     void knowledgeScope() throws Exception {
         var f = fieldSetup();
@@ -197,7 +355,7 @@ class FarmAccessTest {
             post(assignment + "/decisions", decision);
             send("GET", assignment + "/materials", null, 404);
             token = f.owner();
-            current = send("GET",path+"/index-jobs/"+job.get("jobId").asText(),null,200);
+            current = send("GET", path + "/index-jobs/" + job.get("jobId").asText(), null, 200);
             version = current.get("revisionVersion").asInt();
             var tests = path + "/retrieval-tests";
             var failure =
