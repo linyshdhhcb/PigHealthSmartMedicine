@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import {
   ElButton,
+  ElMessageBox,
   ElDrawer,
   ElCheckbox,
   ElInput,
@@ -38,11 +39,19 @@ type Metric = {
 const allMethods = ['BM25', 'VECTOR', 'RRF', 'RERANK'] as const
 type Method = (typeof allMethods)[number]
 const names = { BM25: '关键词', VECTOR: '向量', RRF: '混合', RERANK: '混合后重排' }
-type Question = { query: string; expected: string; expectedIds?: string[] } & Record<Method, Metric>
+type Application = { commit: string; dirty: string }
+type Question = {
+  baseline?: Record<Method, { rank: number; recallAt5: number; reciprocalRank: number }>
+  query: string
+  expected: string
+  expectedIds?: string[]
+} & Record<Method, Metric>
 type Detail = {
   report: {
     profile: { code: string; revision: number; modelRevision: string }
     reranker?: { id?: string; code: string; revision: number; modelRevision: string }
+    application?: Application
+    baseline?: { id?: string; application?: Application }
     settings: string
     questions: Question[]
   }
@@ -83,6 +92,49 @@ function targets(q: Question) {
 }
 function matched(q: Question, m: Method) {
   return q[m].matched ?? Number(q[m].rank > 0)
+}
+function revision(info?: Application) {
+  if (!info?.commit || info.commit === 'unknown') return '未记录提交号'
+  return (
+    info.commit.slice(0, 12) +
+    (info.dirty === 'true'
+      ? '（构建时含未提交改动）'
+      : info.dirty === 'false'
+        ? ''
+        : '（工作区状态未知）')
+  )
+}
+function difference(m: Method) {
+  const q = questions.value
+  if (!q.length || !q.every((x) => x.baseline?.[m])) return ''
+  const delta = (key: 'recallAt5' | 'reciprocalRank', scale: number, digits: number) => {
+    const n = (q.reduce((sum, x) => sum + (x[m][key] ?? 0) - x.baseline![m][key], 0) * scale) / q.length
+    return (n > 0 ? '+' : '') + n.toFixed(digits)
+  }
+  return (
+    '较基线 · 召回率 ' + delta('recallAt5', 100, 1) + ' 个百分点 · MRR ' + delta('reciprocalRank', 1, 3)
+  )
+}
+function repeat() {
+  guard(async () => {
+    const source = id.value
+    const note = data.value?.report.reranker?.id
+      ? '问题将发送到嵌入服务，问题与候选原文会发送到重排服务。'
+      : '问题将发送到嵌入服务。'
+    if (
+      !(await ElMessageBox.confirm(note + '请确认原题均为合成问题，且允许再次发送。', '按原配置复跑', {
+        confirmButtonText: '确认复跑',
+        cancelButtonText: '取消',
+      }).then(
+        () => true,
+        () => false,
+      ))
+    )
+      return
+    id.value = await s.api<string>(url + '/' + source + '/repeat', 'POST', { synthetic: true })
+    runs.value = await s.api<Run[]>(url)
+    await read()
+  })
 }
 function summary(m: Method) {
   const q = questions.value
@@ -210,6 +262,12 @@ function record(question: number, method: Method, rank: number, chunkId: string,
           :disabled="busy"
           >新实验</ElButton
         >
+        <ElButton type="primary" :disabled="busy" @click="repeat">按原配置复跑</ElButton>
+        <p :title="data.report.application?.commit">应用版本 · {{ revision(data.report.application) }}</p>
+        <p v-if="data.report.baseline?.id" :title="data.report.baseline.application?.commit">
+          基线报告 · {{ data.report.baseline.id }}<br />基线版本 ·
+          {{ revision(data.report.baseline.application) }}
+        </p>
         <p>
           {{ data.report.profile.code }} v{{ data.report.profile.revision }} ·
           {{ data.report.profile.modelRevision }}<br />{{ data.report.settings }}
@@ -222,6 +280,7 @@ function record(question: number, method: Method, rank: number, chunkId: string,
           <article v-for="m in methods" :key="m">
             <strong>{{ names[m] }}</strong>
             <p>{{ summary(m) }}</p>
+            <p v-if="difference(m)">{{ difference(m) }}</p>
           </article>
         </div>
         <p>
@@ -237,6 +296,10 @@ function record(question: number, method: Method, rank: number, chunkId: string,
                 {{ q[m].rank ? '第 ' + q[m].rank + ' 位命中' : '未命中' }} ·
                 {{ q[m].micros / 1000 }} ms</strong
               >
+              <p v-if="q.baseline?.[m]">
+                基线 · {{ q.baseline[m].rank ? '第 ' + q.baseline[m].rank + ' 位命中' : '未命中' }} ·
+                召回率 {{ (100 * q.baseline[m].recallAt5).toFixed(1) }}%
+              </p>
               <article v-for="(hit, j) in q[m].hits" :key="j">
                 <p>{{ j + 1 }}. {{ hit.body }}</p>
                 <div v-for="src in hit.sources" :key="src.chunkId">
