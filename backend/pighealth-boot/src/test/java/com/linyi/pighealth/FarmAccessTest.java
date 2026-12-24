@@ -2428,6 +2428,122 @@ class FarmAccessTest {
     }
 
     @Test
+    void transferredPlanTargets() throws Exception {
+        var f = fieldSetup();
+        var incident = claim(f);
+        post(incident + "/open-case", Map.of("reason", "check"));
+        var path =
+                f.path()
+                        + "/cases/"
+                        + send("GET", f.path() + "/casebook", null, 200).at("/0/id").asText();
+        version = 1;
+        post(path + "/notes", Map.of("kind", "CONFIRMATION", "body", "checked"));
+        token = f.owner();
+        var other = post(f.path() + "/houses", Map.of("name", "other", "code", "OTHER")).asText();
+        var pens = new ArrayList<String>();
+        for (String code : List.of("SECOND", "THIRD", "OUTSIDE"))
+            pens.add(
+                    post(
+                                    f.path() + "/pens",
+                                    Map.of(
+                                            "name",
+                                            code,
+                                            "code",
+                                            code,
+                                            "houseId",
+                                            code.equals("OUTSIDE") ? other : f.house()))
+                            .asText());
+        var stock = f.path() + "/stock-events";
+        String from = f.pen();
+        int count = 12;
+        for (String to : pens) {
+            post(
+                    stock,
+                    Map.of(
+                            "source",
+                            Map.of("batchId", f.batch(), "penId", from, "version", 1),
+                            "target",
+                            Map.of("batchId", f.batch(), "penId", to, "version", 0),
+                            "count",
+                            count,
+                            "reason",
+                            "move"));
+            from = to;
+            count -= 4;
+        }
+        token = f.vet();
+        var info = send("GET", path, null, 200);
+        var positions = info.get("positions");
+        assertThat(positions.size()).isEqualTo(3);
+        assertThat(positions.toString())
+                .contains(f.pen(), pens.get(0), pens.get(1))
+                .doesNotContain(pens.get(2));
+        var now = java.time.OffsetDateTime.now();
+        var draft =
+                new HashMap<String, Object>(
+                        Map.of(
+                                "incidentId",
+                                info.at("/sources/0/id").asText(),
+                                "targetPenId",
+                                pens.get(2),
+                                "locationVersion",
+                                1,
+                                "memberId",
+                                f.workerId(),
+                                "body",
+                                "observe",
+                                "feedbackRequired",
+                                "review",
+                                "dueAt",
+                                now.plusHours(2).toString(),
+                                "followUpDueAt",
+                                now.plusHours(4).toString()));
+        version = info.path("rowVersion").asInt();
+        send("POST", path + "/plans", draft, 404);
+        draft.put("targetPenId", pens.get(1));
+        send("POST", path + "/plans", draft, 404);
+        draft.put("locationVersion", 2);
+        var plan = f.path() + "/plans/" + post(path + "/plans", draft).asText();
+        version = 1;
+        post(plan + "/sign", Map.of("caseVersion", 3));
+        token = f.owner();
+        post(
+                stock,
+                Map.of(
+                        "source",
+                        Map.of("batchId", f.batch(), "penId", f.pen(), "version", 2),
+                        "count",
+                        1,
+                        "reason",
+                        "original pen"));
+        token = f.worker();
+        String tasks = f.path() + "/care-tasks";
+        var task = send("GET", tasks, null, 200).get(0);
+        assertThat(task.path("penId").asText()).isEqualTo(pens.get(1));
+        assertThat(task.path("validPosition").asBoolean()).isTrue();
+        post(tasks + "/" + task.path("id").asText() + "/start", Map.of());
+        token = f.owner();
+        post(
+                stock,
+                Map.of(
+                        "source",
+                        Map.of("batchId", f.batch(), "penId", pens.get(1), "version", 2),
+                        "count",
+                        1,
+                        "reason",
+                        "changed target"));
+        token = f.worker();
+        var paused = send("GET", tasks, null, 200).get(0);
+        assertThat(paused.get("status").asText()).isEqualTo("PAUSED");
+        assertThat(paused.get("validPosition").asBoolean()).isFalse();
+        token = f.vet();
+        var updated = send("GET", path, null, 200);
+        assertThat(updated.at("/plans/0/targetPen").asText()).isEqualTo("THIRD");
+        assertThat(updated.at("/plans/0/locationVersion").asInt()).isEqualTo(2);
+        assertThat(updated.at("/sources/0/penId").asText()).isEqualTo(f.pen());
+    }
+
+    @Test
     void positionChangeFreezesExecution() throws Exception {
         var f = fieldSetup();
         var incident = claim(f);

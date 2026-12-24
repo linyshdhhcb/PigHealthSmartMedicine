@@ -191,14 +191,15 @@ try {
   const read = () => web(vet, casePath)
   const record = await read()
   await web(vet, casePath + '/notes', { kind: 'CONFIRMATION', body: 'checked' }, record.rowVersion)
-  const issue = async (action) => {
+  const issue = async (action, position) => {
     const plan = await web(
       vet,
       casePath + '/plans',
       {
         incidentId: id,
-        locationVersion: record.sources[0].locationVersion,
-        memberId: workerId,
+        locationVersion: position?.locationVersion ?? record.sources[0].locationVersion,
+        targetPenId: position?.penId,
+        memberId: position ? null : workerId,
         body: 'observe',
         feedbackRequired: 'record',
         reason: 'reviewed',
@@ -227,7 +228,7 @@ try {
       version: current.rowVersion,
       path: path + '/executions',
       payload: {
-        actualTarget: 'P',
+        actualTarget: current.pen,
         completedItems: 'observe',
         result: 'mobile feedback',
         complete: true,
@@ -238,9 +239,48 @@ try {
   }
   const original = await start(1)
   const old = original.path.replace('/executions', '')
+  phase = 'partial'
+  await replay({ ...original, key: randomUUID(), payload: { ...original.payload, complete: false } })
+  original.version = (await s.field(old)).rowVersion
+  original.payload.occurredAt = new Date().toISOString()
+  original.payload.result = 'offline observation'
   s.box.save(original)
+  phase = 'transfer'
+  const to = await web(manager, '/pens', { houseId: p.houseId, code: 'Q', name: 'target pen' })
+  const unrelated = await web(manager, '/pens', { houseId: p.houseId, code: 'R', name: 'unrelated' })
+  await web(manager, '/stock-events', {
+    target: { penId: unrelated, batchId: p.batchId, version: 0 },
+    count: 3,
+    reason: 'separate stock',
+  })
+  await web(manager, '/stock-events', {
+    source: draft.position,
+    target: { penId: to, batchId: p.batchId, version: 0 },
+    count: p.count,
+    reason: 'move',
+  })
+  const moved = await read()
+  assert.equal(moved.phase, 'PAUSED')
+  assert.equal(moved.positions.length, 1)
+  assert.equal(moved.positions[0].penId, to)
+  assert.equal(moved.positions[0].stock, p.count)
+  assert.equal((await s.field(old)).validPosition, false)
+  await assert.rejects(issue('supersede', { ...moved.positions[0], penId: unrelated }), /NOT_FOUND/)
   phase = 'supersede'
-  await issue('supersede')
+  await issue('supersede', moved.positions[0])
+  const updated = await read()
+  assert.equal(updated.plans[0].targetPenId, to)
+  assert.equal(updated.plans[1].targetPenId, p.penId)
+  const pending = (await web(manager, '/care-tasks')).find((t) => t.revision === 2)
+  assert.equal(pending.workStatus, 'UNASSIGNED')
+  assert.equal(pending.penId, to)
+  await web(
+    manager,
+    '/care-tasks/' + pending.id + '/assign',
+    { memberId: workerId, reason: 'new location' },
+    pending.rowVersion,
+  )
+  assert.equal((await s.field('/care-tasks/' + pending.id)).pen, 'target pen')
   await assert.rejects(f.transmit(original), /CHANGED/)
   assert.equal((await f.previewDraft(original)).readOnly, true)
   const previous = await s.field(old)
@@ -305,8 +345,8 @@ try {
     (await read()).rowVersion,
   )
   assert.equal((await read()).phase, 'CLOSED')
-  assert.equal(writes, 4)
-  assert.equal(receipts, 5)
+  assert.equal(writes, 5)
+  assert.equal(receipts, 6)
   await s.logout()
   process.stdout.write(JSON.stringify({ id, event, command, attachment }))
 } catch (error) {
