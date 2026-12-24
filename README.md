@@ -30,6 +30,14 @@ npm --prefix miniapp run build
 
 按 Ctrl+C 停止应用。执行 `docker-compose -f deploy/compose.yaml down` 停止依赖并保留数据卷。仅安装 Compose 插件时将命令中的 `docker-compose` 换成 `docker compose`。
 
+## Codex 项目工具
+
+在受信任的仓库根目录启动 Codex。[项目技能与来源](.agents/SOURCES.md) 随 Git 分发。[项目级 MCP 配置](.codex/config.toml) 只对本项目生效。已有会话未列出新工具时重新打开项目。用 `codex mcp get context7` 和 `codex mcp get pighealth_postgres` 核对配置。
+
+- Context7 连接远程文档服务，仅发送公开的库名和技术问题，避免发送项目源码、业务数据或密钥。
+- Postgres MCP Pro 使用 Docker、固定镜像摘要和 restricted 模式。先启动本项目的 PostgreSQL。首次使用新开发库时，在仓库根目录执行 `./scripts/setup-postgres-mcp.ps1` 一次。已有本地凭据时无需重复运行。首次启动 MCP 时 Docker 需要能获取镜像。
+- 本地凭据位于 Git 忽略的 `.codex/postgres.local`，与开发库数据卷配套。只读角色可查询 public 中已有表及后续由 pighealth 创建的表。仅限本地开发数据。脚本不会覆盖已有文件或角色。禁止将连接串复制到提交或日志中。
+
 ## 工程边界
 
 | 目录 | 用途 |
