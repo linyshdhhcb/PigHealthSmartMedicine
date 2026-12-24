@@ -426,6 +426,8 @@ public class GovernanceService {
                         .isEmpty(),
                 409,
                 "FARM_UNAVAILABLE");
+        if (accept && !first)
+            validate(farm, new Invite(null, grants, null, row.get("vet_verified_at") != null));
         require(
                 db.update(
                                 """
@@ -442,7 +444,6 @@ public class GovernanceService {
                 db.update(
                         "update farm set status='ACTIVE',row_version=row_version+1 where id=?",
                         farm);
-            else validate(farm, new Invite(null, grants, null, row.get("vet_verified_at") != null));
             UUID member =
                     db.queryForObject(
                             """
