@@ -13,7 +13,6 @@ import {
   ElTableColumn,
   ElEmpty,
   ElTag,
-  ElMessage,
 } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import LoginPanel from '../workspace/LoginPanel.vue'
@@ -25,6 +24,7 @@ const directory = ref<Record<string, Row[]>>({})
 const records = ref<Row[]>([])
 const dialog = ref<InstanceType<typeof CommandDialog>>()
 const labels: Record<string, string> = {
+  handovers: '管理交接',
   accounts: '账号管理',
   farms: '猪场管理',
   houses: '场舍',
@@ -38,6 +38,7 @@ const labels: Record<string, string> = {
   sessions: '登录设备',
 }
 const icons: Record<string, string> = {
+  handovers: 'review',
   accounts: 'permission',
   farms: 'farm',
   houses: 'farm',
@@ -55,8 +56,10 @@ const menu = computed(() => [
   ...(s.manager ? ['stock-events', 'members', 'invitations'] : []),
   ...(s.manager || s.platform ? ['audit-events'] : []),
   'sessions',
+  'handovers',
 ])
 const fields: Record<string, string[]> = {
+  handovers: ['code', 'name', 'login', 'status', 'reason', 'expiresAt'],
   accounts: ['login', 'activated', 'enabled'],
   farms: ['code', 'name', 'timezone', 'status'],
   houses: ['code', 'name', 'enabled'],
@@ -95,6 +98,8 @@ const title: Record<string, string> = {
   validTo: '授权截止',
 }
 const names: Record<string, string> = {
+  PENDING: '待接任人确认',
+  ACCEPTED: '待平台复核',
   PREPARING: '筹备中',
   ACTIVE: '正常',
   FROZEN: '冻结',
@@ -127,6 +132,7 @@ const create = computed(
         pens: '新建栏位',
         batches: '新建批次',
         members: '邀请成员',
+        handovers: s.manager ? '发起交接' : '',
         invitations: '邀请成员',
         balances: '存栏变动',
         'stock-events': '存栏变动',
@@ -138,7 +144,12 @@ function actions(r: Row) {
     case 'accounts':
       return r.admin ? [] : r.enabled ? ['重发验证码', '停用'] : ['启用']
     case 'farms':
-      return [r.status === 'PREPARING' ? '重发邀请' : r.status === 'ACTIVE' ? '冻结' : '恢复']
+      return r.status === 'FROZEN'
+        ? ['恢复', '紧急接任']
+        : [r.status === 'PREPARING' ? '重发邀请' : '冻结']
+    case 'handovers':
+      if (r.recipient && r.status === 'PENDING') return ['接受交接', '取消交接']
+      return s.platform && r.status === 'ACCEPTED' ? ['确认交接', '取消交接'] : ['取消交接']
     case 'houses':
     case 'pens':
       return [r.enabled ? '停用' : '启用']
@@ -161,6 +172,7 @@ function actions(r: Row) {
 const canAct = computed(
   () =>
     page.value === 'sessions' ||
+    page.value === 'handovers' ||
     ((s.manager || s.platform) && !['audit-events', 'stock-events', 'balances'].includes(page.value)),
 )
 function clear() {
@@ -173,7 +185,11 @@ async function load(first = false) {
   if (s.farm) directory.value = await s.api('/farms/' + s.farm.id + '/directory')
   records.value =
     directory.value[page.value] ??
-    (await s.api((page.value === 'sessions' ? '/me' : s.base) + '/' + page.value))
+    (await s.api(
+      (page.value === 'sessions' || (page.value === 'handovers' && !s.platform) ? '/me' : s.base) +
+        '/' +
+        page.value,
+    ))
 }
 function refresh(first = false) {
   s.run(async () => {

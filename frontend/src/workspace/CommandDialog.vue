@@ -44,7 +44,16 @@ const reasonOnly = computed(
   () =>
     !granting.value &&
     !site.value &&
-    !['创建账号', '重发邀请', '处理邀请', '撤销', '存栏变动'].includes(label.value),
+    ![
+      '创建账号',
+      '重发邀请',
+      '处理邀请',
+      '撤销',
+      '存栏变动',
+      '确认交接',
+      '接受交接',
+      '取消交接',
+    ].includes(label.value),
 )
 const parts = computed(() =>
   (['source', 'target'] as const).filter((p) =>
@@ -91,7 +100,18 @@ function save(decline = false) {
     let path = s.base + '/' + props.page + (row.value ? '/' + row.value.id + '/' + suffix[action] : '')
     let method = 'POST'
     let body: unknown = { reason: data.reason }
-    if (action === '处理邀请') {
+    if (action === '发起交接' || action === '紧急接任') {
+      path = s.base + (row.value ? '/farms/' + row.value.id : '') + '/handovers'
+      body = { targetIdentity: data.targetIdentity, reason: data.reason }
+    } else if (props.page === 'handovers') {
+      const step = action === '确认交接' ? 'confirm' : action === '接受交接' ? 'accept' : 'cancel'
+      path =
+        (s.platform && step !== 'accept' ? '/platform' : '/me') +
+        '/handovers/' +
+        row.value?.id +
+        '/' +
+        step
+    } else if (action === '处理邀请') {
       path = '/invitations/' + (decline ? 'decline' : 'accept')
       body = { invitationToken: data.invitationToken }
     } else if (action === '创建账号') body = { login: data.login }
@@ -192,10 +212,22 @@ function closed() {
         ></ElFormItem>
       </template>
       <ElFormItem
-        v-if="['登记猪场', '重发邀请', '邀请成员'].includes(label)"
-        :label="label === '邀请成员' ? '受邀人账号' : '首任管理者账号'"
+        v-if="['登记猪场', '重发邀请', '邀请成员', '紧急接任', '发起交接'].includes(label)"
+        :label="
+          label === '邀请成员'
+            ? '受邀人账号'
+            : ['紧急接任', '发起交接'].includes(label)
+              ? '接任人账号'
+              : '首任管理者账号'
+        "
         ><ElInput v-model.trim="data.targetIdentity" placeholder="请输入已登记账号"
       /></ElFormItem>
+      <ElAlert
+        v-if="['确认交接', '接受交接', '取消交接'].includes(label)"
+        :closable="false"
+        type="warning"
+        :title="row?.name + ' · 接任人 ' + row?.login + '。平台确认后原管理者将失去管理权限。'"
+      />
       <template v-if="granting">
         <ElAlert
           type="info"

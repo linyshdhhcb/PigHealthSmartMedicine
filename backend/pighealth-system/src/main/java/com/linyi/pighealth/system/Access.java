@@ -158,7 +158,7 @@ public class Access {
             throw new ApiError(400, "KEY_REQUIRED");
         }
         String path = request.getMethod() + " " + request.getRequestURI();
-        String hash = digest(path + "\n" + input);
+        String hash = digest(path + "\n" + input + "\n" + reason);
         db.queryForList("select pg_advisory_xact_lock(?)", key.getLeastSignificantBits());
         var receipts =
                 db.queryForList(

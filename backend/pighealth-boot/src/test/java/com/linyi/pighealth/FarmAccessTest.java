@@ -22,6 +22,39 @@ import java.util.*;
 @EnabledIfEnvironmentVariable(named = "PIGHEALTH_DB_TEST", matches = "true")
 @Transactional
 class FarmAccessTest {
+    @Test
+    void handoverNeedsAcceptanceAndIndependentReview() throws Exception {
+        setup();
+        String admin = sign("admin");
+        var invite = register("M");
+        String owner = sign("owner");
+        accept(invite);
+        String farm = invite.get("id").asText();
+        select(farm);
+        String path = "/farms/" + farm;
+        var id =
+                post(
+                                path + "/handovers",
+                                Map.of("targetIdentity", "staff" + suffix, "reason", "transfer"))
+                        .asText();
+        token = admin;
+        epoch = 1;
+        send("POST", "/platform/handovers/" + id + "/confirm", Map.of(), 403);
+        String staff = sign("staff");
+        post("/me/handovers/" + id + "/accept", Map.of());
+        token = admin;
+        version = 2;
+        post("/platform/handovers/" + id + "/confirm", Map.of());
+        token = owner;
+        epoch = 2;
+        send("GET", path + "/members", null, 404);
+        token = staff;
+        epoch = 1;
+        select(farm);
+        send("GET", path + "/members", null, 200);
+    }
+
+    int version = 1;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate db;
@@ -36,7 +69,7 @@ class FarmAccessTest {
                 request(HttpMethod.valueOf(method), "/api/v1" + path)
                         .header("Authorization", "Bearer " + token)
                         .header("X-Context-Version", epoch)
-                        .header("If-Match", "\"1\"")
+                        .header("If-Match", "\"" + version + "\"")
                         .header("Idempotency-Key", key == null ? UUID.randomUUID() : key)
                         .contentType("application/json");
         if (body != null) req.content(json.writeValueAsBytes(body));

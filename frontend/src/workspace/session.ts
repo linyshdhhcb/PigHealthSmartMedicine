@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 
 export interface Row {
+  recipient: boolean
   id: string
   code: string
   login: string
@@ -31,6 +32,7 @@ interface Identity {
   bindings: { role: string }[]
 }
 const messages: Record<string, string> = {
+  HANDOVER_UNAVAILABLE: '请核对管理者状态，紧急接任仅用于原管理者已停用的冻结场',
   INVALID_LOGIN: '账号需为 3–64 位英文、数字或 . _ @ + -',
   INVALID_PASSWORD: '密码至少 12 个字符，最多 72 字节',
   INVALID_CREDENTIALS: '账号或密码错误，或账号不可用',
