@@ -1,4 +1,4 @@
-type Access = { consultationId: string; remainingMs: number }
+type Access = { consultationId?: string; caseId?: string; remainingMs: number }
 
 // One watcher per page. A late response cannot renew another invitation.
 export function consultationGuard(read: (path: string) => Promise<Access>, expired: () => void) {
@@ -20,23 +20,27 @@ export function consultationGuard(read: (path: string) => Promise<Access>, expir
     if (until && Date.now() >= until) deny()
     return until > 0
   }
-  function begin(id: string, invitation?: string) {
+  function begin(id: string, invitation?: string, owner = false) {
     stop()
     const current = generation
     async function check(): Promise<boolean> {
       const started = Date.now()
-      if (!invitation) {
+      if (!owner && !invitation) {
         deny()
         return false
       }
       try {
-        const grant = await read('/cases/' + id + '/consultations/' + invitation + '/access')
+        const grant = await read(
+          owner
+            ? '/cases/' + id + '/owner-access'
+            : '/cases/' + id + '/consultations/' + invitation + '/access',
+        )
         if (current !== generation) return false
         // Bound the time shown even if the next request hangs. Include round-trip latency.
         if (until && Date.now() >= until) throw Error('EXPIRED')
         const remaining = grant.remainingMs
-        if (grant.consultationId !== invitation || !Number.isSafeInteger(remaining) || remaining <= 0)
-          throw Error('INVALID_ACCESS')
+        const matches = owner ? grant.caseId === id : grant.consultationId === invitation
+        if (!matches || !Number.isSafeInteger(remaining) || remaining <= 0) throw Error('INVALID_ACCESS')
         until = started + Math.min(remaining, 30000)
         const delay = until - Date.now()
         if (delay <= 0) throw Error('EXPIRED')

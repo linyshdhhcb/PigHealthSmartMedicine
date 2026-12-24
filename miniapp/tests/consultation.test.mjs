@@ -5,7 +5,7 @@ import { compilePage } from './page-fixture.mjs'
 
 const grant = { consultationId: 'invite', remainingMs: 90000 }
 const summary = { id: 'case', owner: false, consultationId: 'invite', rowVersion: 3, caseNo: 'C-1' }
-async function guest(t, check, details = summary) {
+async function guest(t, check, details = summary, listing = summary) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 100000 })
   const save = t.mock.fn()
   const { page, hooks } = await compilePage('clinical', {
@@ -20,19 +20,55 @@ async function guest(t, check, details = summary) {
       describe: String,
       refresh: async () => {},
       field: async (path) => {
-        if (path === '/casebook') return [summary]
+        if (path === '/casebook') return [listing]
         if (path === '/cases/case') return { ...details, sources: [{ description: 'private' }] }
-        assert.equal(path, '/cases/case/consultations/invite/access')
+        assert.equal(
+          path,
+          listing.owner ? '/cases/case/owner-access' : '/cases/case/consultations/invite/access',
+        )
         return check()
       },
     },
   })
   const state = page.setup({}, { expose() {} })
   t.after(() => hooks.unload())
-  hooks.load({ mode: 'cases', id: 'invite' })
+  hooks.load({ mode: 'cases', id: listing.owner ? 'case' : 'invite' })
   await flush()
   return { state, hooks, save }
 }
+test('主诊交接后清理照片、病例与未提交内容', async (t) => {
+  const assigned = { ...summary, owner: true, consultationId: null }
+  let calls = 0
+  const { state } = await guest(
+    t,
+    () => {
+      if (calls++) throw Error('NOT_FOUND')
+      return { caseId: 'case', remainingMs: 30000 }
+    },
+    assigned,
+    assigned,
+  )
+  assert.equal(state.record.value.owner, true)
+  state.casePhoto('file')
+  await flush()
+  assert.equal(state.guestPhoto.value, 'local.png')
+  state.body.value = 'private'
+  t.mock.timers.tick(15000)
+  await flush()
+  assert.equal(calls, 2)
+  assert.equal(state.record.value, undefined)
+  assert.equal(state.guestPhoto.value, '')
+  assert.equal(state.body.value, '')
+  assert.equal(state.cases.value.length, 0)
+})
+
+test('主诊身份核对拒绝其他病例的响应', async (t) => {
+  const assigned = { ...summary, owner: true, consultationId: null }
+  const { state } = await guest(t, () => ({ caseId: 'other', remainingMs: 30000 }), assigned, assigned)
+  assert.equal(state.record.value, undefined)
+  assert.match(state.error.value, /授权/)
+})
+
 test('会诊到期清除病例和未确认意见，旧弹窗不能保存', async (t) => {
   const { state, save } = await guest(t, () => ({ ...grant, remainingMs: 5000 }))
   assert.equal(state.record.value.caseNo, 'C-1')

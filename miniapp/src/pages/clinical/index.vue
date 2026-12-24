@@ -135,37 +135,35 @@ let generation = 0
 const guard = consultationGuard(
   (path) => (active.value ? field(path) : Promise.reject()),
   () => {
-    clearGuest()
-    error.value = '会诊授权已失效或无法核实，请刷新病例列表'
+    clearCase()
+    error.value = '病例或会诊授权已失效或无法核实，请刷新病例列表'
   },
 )
-function clearGuest() {
+function clearCase() {
   generation++
   guard.stop()
   cases.value = []
-  if (!record.value?.owner) {
-    record.value = undefined
-    if (clinical.value) reset()
-  }
+  record.value = undefined
+  if (clinical.value) reset()
 }
 async function readCase(id: string) {
   const start = ++generation
-  const invitation = cases.value.find((row) => row.id === id)?.consultationId
+  const selected = cases.value.find((row) => row.id === id)
+  const invitation = selected?.consultationId
   const value = await field<Case>('/cases/' + id)
   if (!active.value || start !== generation) return
-  if (value.id !== id || value.consultationId !== invitation) {
-    clearGuest()
+  if (value.id !== id || value.owner !== selected?.owner || value.consultationId !== invitation) {
+    clearCase()
     throw Error('会诊邀请已变化，请重新选择病例')
   }
-  if (!value.owner && !(await guard.begin(id, value.consultationId))) return
+  if (!(await guard.begin(id, value.consultationId, value.owner))) return
   if (active.value && start === generation) record.value = value
 }
 function casePhoto(id: string) {
   const c = record.value
-  const visible = () => active.value && !!c && record.value === c && (c.owner || guard.valid())
+  const visible = () => active.value && !!c && record.value === c && guard.valid()
   if (!visible()) return
   run(async () => {
-    if (c?.owner) return photo(id)
     const path = await downloadPhoto(id)
     if (visible()) guestPhoto.value = path
   })
@@ -189,7 +187,8 @@ function open(id: string) {
   })
 }
 function assistant() {
-  if (record.value?.owner) uni.navigateTo({ url: '/pages/assistant/index?caseId=' + record.value.id })
+  if (record.value?.owner && guard.valid())
+    uni.navigateTo({ url: '/pages/assistant/index?caseId=' + record.value.id })
 }
 function start() {
   run(async () => {
@@ -251,8 +250,7 @@ function submit(action: string, now: boolean) {
       ).confirm
     )
       return
-    if (!active.value || c !== record.value || t !== task.value || (c && !c.owner && !guard.valid()))
-      return
+    if (!active.value || c !== record.value || t !== task.value || (c && !guard.valid())) return
     const draft: Draft = {
       ...owner(initial),
       key: uuid(),
@@ -310,9 +308,9 @@ onLoad((q) => {
 })
 onHide(() => {
   resume = true
-  clearGuest()
+  clearCase()
 })
-onUnload(clearGuest)
+onUnload(clearCase)
 onShow(() => {
   if (resume)
     run(async () => {
@@ -353,7 +351,7 @@ onShow(() => {
         <button v-for="(f, i) in record.files" :key="f.id" @tap="casePhoto(f.id)">
           现场照片 {{ i + 1 }}
         </button>
-        <view v-if="guestPhoto && !record.owner">
+        <view v-if="guestPhoto">
           <image :src="guestPhoto" mode="widthFix" style="width: 100%" />
           <button size="mini" @tap="guestPhoto = ''">收起照片</button>
         </view>

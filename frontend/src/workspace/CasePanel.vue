@@ -173,7 +173,7 @@ async function viewFile(id: string) {
   const original = detail.value
   try {
     const file = await s.api<Blob>(s.base + '/files/' + id + '/content')
-    if (original && original === detail.value && (original.owner || guard.valid()) && !photos.value[id])
+    if (original && original === detail.value && guard.valid() && !photos.value[id])
       photos.value[id] = URL.createObjectURL(file)
   } catch (e) {
     ElMessage.error(err(e))
@@ -183,16 +183,15 @@ let generation = 0
 const guard = consultationGuard(
   (path) => s.api(s.base + path),
   () => {
-    clearGuest()
-    error.value = '会诊授权已失效或无法核实，请刷新病例列表'
+    clearCase()
+    error.value = '病例或会诊授权已失效或无法核实，请刷新病例列表'
   },
 )
-function clearGuest() {
+function clearCase() {
   generation++
   guard.stop()
   loading.value = false
-  rows.value = rows.value.filter((r) => r.owner)
-  if (detail.value?.owner) return
+  rows.value = []
   clearImages()
   detail.value = undefined
   visible.value = false
@@ -201,8 +200,8 @@ function clearGuest() {
 let resumeTarget: string | undefined
 function visibility() {
   if (document.hidden) {
-    if (!detail.value?.owner) resumeTarget = detail.value?.consultationId ?? props.target
-    clearGuest()
+    resumeTarget = detail.value?.consultationId ?? detail.value?.id ?? props.target ?? ''
+    clearCase()
   } else if (resumeTarget !== undefined) {
     const target = resumeTarget
     resumeTarget = undefined
@@ -235,12 +234,12 @@ async function load(target = '') {
     if (row) {
       const data = await s.api<Detail>(s.base + '/cases/' + row.id)
       if (start !== generation) return
-      if (data.id !== row.id || data.consultationId !== row.consultationId) {
-        clearGuest()
+      if (data.id !== row.id || data.owner !== row.owner || data.consultationId !== row.consultationId) {
+        clearCase()
         error.value = '会诊邀请已变化，请重新选择病例'
         return
       }
-      if (!data.owner && !(await guard.begin(data.id, data.consultationId))) return
+      if (!(await guard.begin(data.id, data.consultationId, data.owner))) return
       if (start === generation) detail.value = data
     } else if (target) error.value = '会诊已到期或当前无权访问，请刷新列表'
   } catch (e) {
@@ -346,7 +345,7 @@ function show(code: string, p?: Plan, invitation = '') {
 async function submit() {
   const d = detail.value,
     f = form.value
-  if (!d || busy.value || (!d.owner && !guard.valid())) return
+  if (!d || busy.value || !guard.valid()) return
   if (
     ((note.value || ['plans', 'consultations'].includes(action.value)) && !f.body.trim()) ||
     (action.value === 'close' && (!f.conclusion.trim() || !f.summary.trim())) ||
