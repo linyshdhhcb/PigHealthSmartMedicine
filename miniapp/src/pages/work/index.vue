@@ -14,7 +14,7 @@ import {
   refresh,
   upload,
 } from '../../core/session'
-import { type Draft, uuid } from '../../core/outbox'
+import { type Draft, RequestError, uuid } from '../../core/outbox'
 import {
   type Row,
   type Position,
@@ -205,6 +205,7 @@ function open(row: Row) {
 function act(action: string, title: string) {
   run(async () => {
     const r = detail.value!
+    const generation = viewGeneration
     const reason = desc.value.trim()
     if (!['claim', 'start'].includes(action) && !reason) throw Error('请填写原因')
     if (
@@ -216,14 +217,33 @@ function act(action: string, title: string) {
       ).confirm
     )
       return
-    if (!active.value) return
-    await field(
-      (mode.value ? '/inspection-tasks/' : '/incidents/') + r.id + '/' + action,
-      'POST',
-      { reason },
-      r.rowVersion,
-    )
-    await list(mode.value)
+    if (!active.value || generation !== viewGeneration || detail.value !== r) return
+    try {
+      await field(
+        (mode.value ? '/inspection-tasks/' : '/incidents/') + r.id + '/' + action,
+        'POST',
+        { reason },
+        r.rowVersion,
+      )
+    } catch (e) {
+      if (!active.value || generation !== viewGeneration) return
+      if (action !== 'claim' || !(e instanceof RequestError) || ![404, 412].includes(e.status)) throw e
+      detail.value = undefined
+      rows.value = []
+      const message = e.vet
+        ? '本次接诊未生效，当前负责人为 ' + e.vet
+        : '接诊状态或权限已变更，请核对最新队列'
+      try {
+        await list(0)
+      } catch {
+        if (active.value && generation === viewGeneration)
+          error.value = message + '。队列刷新失败，请重试'
+        return
+      }
+      if (active.value && generation === viewGeneration) error.value = message
+      return
+    }
+    if (active.value && generation === viewGeneration) await list(mode.value)
   })
 }
 function picture() {

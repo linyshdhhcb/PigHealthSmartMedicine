@@ -28,9 +28,11 @@ type Send = (
 ) => Promise<unknown>
 export class RequestError extends Error {
   status: number
-  constructor(status: number, code: string) {
+  readonly vet?: string
+  constructor(status: number, code: string, vet?: string) {
     super(code)
     this.status = status
+    this.vet = vet
   }
 }
 const prefix = 'muzhi:pending:'

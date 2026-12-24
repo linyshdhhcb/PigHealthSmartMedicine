@@ -100,7 +100,12 @@ export async function api<T = unknown>(
   if (token !== current || scope.value !== context) throw new RequestError(403, 'SCOPE_CHANGED')
   if (res.statusCode < 200 || res.statusCode >= 300) {
     if (res.statusCode === 401 && current) reset()
-    throw new RequestError(res.statusCode, (res.data as { code?: string })?.code ?? 'FAILED')
+    const problem = res.data as { code?: string; vet?: string } | undefined
+    throw new RequestError(
+      res.statusCode,
+      problem?.code ?? 'FAILED',
+      problem?.code === 'TRIAGE_CLAIMED' && typeof problem.vet === 'string' ? problem.vet : undefined,
+    )
   }
   return res.data as T
 }
