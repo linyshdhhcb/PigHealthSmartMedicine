@@ -278,7 +278,11 @@ async function edit(value: string) {
   if (assigning.value) {
     saving.value = true
     try {
-      const available = await s.api<Candidate[]>(base.value + '/duty-candidates')
+      const endpoint =
+        value === '改派' && detail.value?.kind === 'CASE'
+          ? '/work-items/' + detail.value.workId + '/successors'
+          : '/duty-candidates'
+      const available = await s.api<Candidate[]>(base.value + endpoint)
       candidates.value = available.filter(
         (c) =>
           value === '分派任务' ||
@@ -588,6 +592,12 @@ async function submit() {
           >查看处置任务</ElButton
         >
         <ElButton
+          v-else-if="detail.kind === 'CASE' && detail.status === 'UNASSIGNED' && s.manager"
+          type="primary"
+          @click="edit('改派')"
+          >改派责任兽医</ElButton
+        >
+        <ElButton
           v-else-if="['CONSULT', 'CASE'].includes(detail.kind)"
           type="primary"
           @click="emit('field', 'casebook', detail.sourceId)"
@@ -642,6 +652,12 @@ async function submit() {
           ><ElDatePicker v-model="form.dueAt" type="datetime" placeholder="选择未来时间"
         /></ElFormItem>
       </template>
+      <ElAlert
+        v-if="command === '改派' && detail?.kind === 'CASE'"
+        type="warning"
+        :closable="false"
+        title="接任兽医须覆盖全部关联栏位。交接将撤销原会诊、停用草稿并暂停执行，接任人需重新确认并制定方案。原截止时间保留。"
+      />
       <ElFormItem v-if="assigning" label="负责人 · 角色 · 栏位">
         <ElSelect
           v-model="form.selected"

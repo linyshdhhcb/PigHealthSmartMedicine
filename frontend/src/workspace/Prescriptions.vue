@@ -29,7 +29,7 @@ type Case = {
   rowVersion: number
   roundId: string
   people: Member[]
-  notes: { id: string; body: string; kind: string; roundId: string }[]
+  notes: { id: string; body: string; kind: string; roundId: string; currentConfirmation: boolean }[]
   positions: CasePosition[]
   sources: {
     id: string
@@ -139,11 +139,7 @@ function resetTarget() {
 const workers = computed(() =>
   draft.value?.people.filter((x) => x.role === 'WORKER' && x.penId === source.value?.penId),
 )
-const notes = computed(() =>
-  draft.value?.notes
-    .filter((x) => x.kind === 'CONFIRMATION' && x.roundId === draft.value?.roundId)
-    .slice(0, 1),
-)
+const notes = computed(() => draft.value?.notes.filter((x) => x.currentConfirmation).slice(0, 1))
 const lines = computed<(Medicine & { requirements: string; medicineRevisionId: string })[]>(() =>
   JSON.parse(detail.value?.lines || '[]'),
 )

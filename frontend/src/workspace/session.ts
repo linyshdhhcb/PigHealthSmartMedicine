@@ -65,6 +65,7 @@ const messages: Record<string, string> = {
   MEDIA_UNSUPPORTED: '仅支持有效的 JPEG 和 PNG 图片',
   FILE_TOO_LARGE: '每张图片最多 8 MB，最多 1600 万像素',
   KEY_REUSED: '原提交标识已使用，请刷新并核实提交结果',
+  CASE_HANDOVER_UNAVAILABLE: '病例状态或兽医任职已变化，请刷新待办后重新选择接任人',
   INELIGIBLE_MEMBER: '成员没有该栏位的有效角色，请重新选择',
   EVIDENCE_REQUIRED: '请至少选择一条已发布的公开依据',
   CORPUS_CHANGED: '该模型的已发布资料已增减，请新建实验重新标注',

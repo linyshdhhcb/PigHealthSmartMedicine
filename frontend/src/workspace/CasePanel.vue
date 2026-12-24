@@ -105,6 +105,7 @@ type Detail = Summary & {
     id: string
     roundId: string
     kind: string
+    currentConfirmation: boolean
     body: string
     author: string
     createdAt: string
@@ -552,9 +553,7 @@ async function submit() {
             <ElButton
               v-if="detail.owner && detail.phase !== 'CLOSED'"
               type="primary"
-              :disabled="
-                !detail.notes.some((n) => n.kind === 'CONFIRMATION' && n.roundId === detail?.roundId)
-              "
+              :disabled="!detail.notes.some((n) => n.currentConfirmation)"
               @click="show('plans')"
               >{{ detail.plans.length ? '拟定新版' : '拟定方案' }}</ElButton
             >
