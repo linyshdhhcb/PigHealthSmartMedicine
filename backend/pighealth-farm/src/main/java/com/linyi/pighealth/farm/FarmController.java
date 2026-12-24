@@ -1,0 +1,49 @@
+package com.linyi.pighealth.farm;
+
+import com.linyi.pighealth.farm.FarmService.*;
+
+import org.springframework.web.bind.annotation.*;
+
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/farms/{farm}")
+class FarmController {
+    private final FarmService service;
+
+    FarmController(FarmService service) {
+        this.service = service;
+    }
+
+    record Reason(String reason) {}
+
+    @GetMapping("/directory")
+    Object directory(@PathVariable UUID farm) {
+        return service.directory(farm);
+    }
+
+    @GetMapping("/stock-events")
+    Object ledger(@PathVariable UUID farm) {
+        return service.ledger(farm);
+    }
+
+    @PostMapping("/{kind:houses|pens|batches}")
+    UUID create(@PathVariable UUID farm, @PathVariable String kind, @RequestBody Site body) {
+        return service.create(farm, kind, body);
+    }
+
+    @PostMapping("/{kind:houses|pens|batches}/{id}/{action:enable|disable|archive}")
+    UUID state(
+            @PathVariable UUID farm,
+            @PathVariable String kind,
+            @PathVariable UUID id,
+            @PathVariable String action,
+            @RequestBody Reason body) {
+        return service.state(farm, kind, id, action, body.reason());
+    }
+
+    @PostMapping("/stock-events")
+    UUID move(@PathVariable UUID farm, @RequestBody Movement body) {
+        return service.move(farm, body);
+    }
+}

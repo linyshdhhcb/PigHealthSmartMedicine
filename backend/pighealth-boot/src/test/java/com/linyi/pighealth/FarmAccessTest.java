@@ -1,0 +1,202 @@
+package com.linyi.pighealth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+
+import com.fasterxml.jackson.databind.*;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpMethod;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.*;
+
+@SpringBootTest(properties = "jdocindex.directory=target/access-test-index")
+@AutoConfigureMockMvc
+@EnabledIfEnvironmentVariable(named = "PIGHEALTH_DB_TEST", matches = "true")
+@Transactional
+class FarmAccessTest {
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @Autowired JdbcTemplate db;
+    String token = "";
+    int epoch = 1;
+    String key;
+    String password = UUID.randomUUID().toString();
+    String suffix = UUID.randomUUID().toString().substring(0, 8);
+
+    JsonNode send(String method, String path, Object body, int expected) throws Exception {
+        var req =
+                request(HttpMethod.valueOf(method), "/api/v1" + path)
+                        .header("Authorization", "Bearer " + token)
+                        .header("X-Context-Version", epoch)
+                        .header("If-Match", "\"1\"")
+                        .header("Idempotency-Key", key == null ? UUID.randomUUID() : key)
+                        .contentType("application/json");
+        if (body != null) req.content(json.writeValueAsBytes(body));
+        var res = mvc.perform(req).andReturn().getResponse();
+        assertThat(res.getStatus()).as(path).isEqualTo(expected);
+        return json.readTree(res.getContentAsByteArray());
+    }
+
+    JsonNode post(String path, Object body) throws Exception {
+        return send("POST", path, body, 200);
+    }
+
+    String sign(String name) throws Exception {
+        epoch = 1;
+        token =
+                send(
+                                "POST",
+                                "/auth/sessions",
+                                Map.of(
+                                        "login",
+                                        name + suffix,
+                                        "password",
+                                        password,
+                                        "deviceKey",
+                                        "test"),
+                                201)
+                        .get("accessToken")
+                        .asText();
+        return token;
+    }
+
+    void select(String id) throws Exception {
+        send("PUT", "/me/context", Map.of("spaceId", id, "contextVersion", epoch), 200);
+        epoch++;
+    }
+
+    void setup() throws Exception {
+        var hash =
+                new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder()
+                        .encode(password);
+        for (String name : List.of("admin", "owner", "staff"))
+            db.update(
+                    "insert into account(login_norm,password_hash,admin) values(?,?,?)",
+                    name + suffix,
+                    hash,
+                    name.equals("admin"));
+    }
+
+    JsonNode register(String code) throws Exception {
+        return post(
+                "/platform/farms",
+                Map.of(
+                        "code",
+                        code + suffix,
+                        "name",
+                        "Test",
+                        "timezone",
+                        "Asia/Shanghai",
+                        "targetIdentity",
+                        "owner" + suffix));
+    }
+
+    void accept(JsonNode invite) throws Exception {
+        post("/invitations/accept", Map.of("invitationToken", invite.get("challenge").asText()));
+    }
+
+    @Test
+    void scopeAndBalances() throws Exception {
+        setup();
+        send("GET", "/me", null, 401);
+        sign("admin");
+        var a = register("A");
+        var b = register("B");
+        String id = a.get("id").asText(),
+                path = "/farms/" + id,
+                other = "/farms/" + b.get("id").asText();
+        send("GET", path + "/directory", null, 404);
+        String owner = sign("owner");
+        accept(a);
+        accept(b);
+        select(id);
+        send("GET", other + "/directory", null, 404);
+        send("POST", other + "/houses", Map.of("name", "test", "code", "X"), 404);
+        send("GET", "/platform/accounts", null, 403);
+        String house = post(path + "/houses", Map.of("code", "H", "name", "house")).asText();
+        String pen =
+                post(path + "/pens", Map.of("code", "P", "name", "one", "houseId", house)).asText();
+        String pen2 =
+                post(path + "/pens", Map.of("code", "Q", "name", "two", "houseId", house)).asText();
+        String batch = post(path + "/batches", Map.of("code", "B")).asText();
+        var position = Map.of("batchId", batch, "penId", pen, "version", 0);
+        var input = Map.of("target", position, "count", 20, "reason", "in");
+        key = UUID.randomUUID().toString();
+        var receipt = post(path + "/stock-events", input);
+        assertThat(post(path + "/stock-events", input)).isEqualTo(receipt);
+        key = null;
+        send("POST", path + "/pens/" + pen + "/disable", Map.of("reason", "test"), 409);
+        send("POST", path + "/stock-events", input, 412);
+        post(
+                path + "/stock-events",
+                Map.of(
+                        "source",
+                        Map.of("batchId", batch, "penId", pen, "version", 1),
+                        "target",
+                        Map.of("batchId", batch, "penId", pen2, "version", 0),
+                        "count",
+                        8,
+                        "reason",
+                        "transfer"));
+        var balances = send("GET", path + "/directory", null, 200).get("balances");
+        assertThat(balances.get(0).get("count").asInt() + balances.get(1).get("count").asInt())
+                .isEqualTo(20);
+        var invite =
+                post(
+                        path + "/invitations",
+                        Map.of(
+                                "targetIdentity",
+                                "staff" + suffix,
+                                "bindings",
+                                List.of(
+                                        Map.of("role", "WORKER", "penId", pen),
+                                        Map.of("role", "VET"))));
+        String staff = sign("staff");
+        accept(invite);
+        select(id);
+        var view = send("GET", path + "/directory", null, 200);
+        assertThat(view.get("pens").size()).isOne();
+        assertThat(view.get("balances").get(0).get("count").asInt()).isEqualTo(12);
+        send("POST", path + "/stock-events", input, 403);
+        token = owner;
+        var members = send("GET", path + "/members", null, 200);
+        for (var m : members)
+            if (m.get("login").asText().startsWith("staff"))
+                post(
+                        path + "/members/" + m.get("id").asText() + "/suspend",
+                        Map.of("reason", "test"));
+        token = staff;
+        send("GET", path + "/directory", null, 404);
+        String session = send("GET", "/me", null, 200).at("/user/sessionId").asText();
+        send("DELETE", "/me/sessions/" + session, null, 204);
+        send("GET", "/me", null, 401);
+    }
+
+    @Test
+    void resetRevokesSessions() throws Exception {
+        setup();
+        String admin = sign("admin");
+        var staff = sign("staff");
+        token = admin;
+        var id =
+                db.queryForObject(
+                        "select id from account where login_norm=?", UUID.class, "staff" + suffix);
+        var challenge =
+                post("/platform/accounts/" + id + "/challenge", Map.of("reason", "reset"))
+                        .get("challenge")
+                        .asText();
+        var body = Map.of("challenge", challenge, "newPassword", UUID.randomUUID().toString());
+        send("POST", "/auth/password-resets", body, 204);
+        send("POST", "/auth/password-resets", body, 400);
+        token = staff;
+        send("GET", "/me", null, 401);
+    }
+}
