@@ -2021,6 +2021,124 @@ class FarmAccessTest {
     }
 
     @Test
+    @EnabledIfEnvironmentVariable(named = "PIGHEALTH_INGEST_TEST", matches = "true")
+    void reportExports() throws Exception {
+        var f = fieldSetup();
+        var url = f.path() + "/exports";
+        var trend = f.path() + "/reports/trends";
+        token = f.worker();
+        send("GET", trend, null, 403);
+        send("POST", f.path() + "/incidents", f.report(), 201);
+        token = f.owner();
+        var board = send("GET", trend + "?houseId=" + f.house(), null, 200);
+        assertThat(board.path("items").size()).isEqualTo(7);
+        assertThat(board.at("/items/6/received").asInt()).isOne();
+        var params =
+                Map.of(
+                        "trends",
+                        Map.of(
+                                "houseId",
+                                f.house(),
+                                "from",
+                                board.path("to").asText(),
+                                "to",
+                                board.path("to").asText()));
+        send("POST", url, params, 403);
+        var admin = sign("admin");
+        String permissions = "/platform/report-permissions";
+        String grant = null;
+        for (var row : send("GET", permissions, null, 200))
+            if (row.path("login").asText().equals("owner" + suffix))
+                grant = row.get("grantId").asText();
+        assertThat(grant).isNotNull();
+        String permission =
+                post(permissions, Map.of("grantId", grant, "enable", true, "reason", "qa"))
+                        .asText();
+        String audit =
+                "/platform/exports/"
+                        + post(
+                                        "/platform/exports",
+                                        Map.of("audit", Map.of("actor", "admin" + suffix)))
+                                .asText();
+        post(audit + "/generate", Map.of());
+        assertThat(reportCsv(audit))
+                .contains("UTC", "SUCCESS")
+                .doesNotContain(suffix, "qa", "/api/");
+        token = f.owner();
+        epoch = 2;
+        db.update(
+                "update report_export set expires_at=clock_timestamp() where id=?::uuid",
+                audit.substring(audit.lastIndexOf('/') + 1));
+        token = admin;
+        epoch = 1;
+        send("GET", audit + "/content", null, 404);
+        token = f.owner();
+        epoch = 2;
+        String first = url + "/" + post(url, params).asText();
+        String second = url + "/" + post(url, params).asText();
+        post(first + "/generate", Map.of());
+        var csv = reportCsv(first);
+        assertThat(csv)
+                .contains(board.path("to").asText() + ",0,0,1,0,,,0,0")
+                .doesNotContain("test", suffix, f.house());
+        token = admin;
+        epoch = 1;
+        post(
+                permissions,
+                Map.of(
+                        "grantId",
+                        grant,
+                        "permissionId",
+                        permission,
+                        "enable",
+                        false,
+                        "reason",
+                        "qa revoke"));
+        token = f.owner();
+        epoch = 2;
+        send("GET", first + "/content", null, 403);
+        send("POST", second + "/generate", Map.of(), 403);
+        token = admin;
+        epoch = 1;
+        post(permissions, Map.of("grantId", grant, "enable", true, "reason", "new"));
+        token = f.owner();
+        epoch = 2;
+        send("GET", first + "/content", null, 404);
+        assertThat(
+                        send("GET", f.path() + "/audit-events?action=EXPORT_CANCELLED", null, 200)
+                                .path("items")
+                                .size())
+                .isEqualTo(2);
+        var frozen = post(url, params).asText();
+        db.update("update farm set status='FROZEN' where id=?::uuid", f.farm());
+        send("GET", url, null, 404);
+        db.update("update farm set status='ACTIVE' where id=?::uuid", f.farm());
+        send("POST", url + "/" + frozen + "/generate", Map.of(), 404);
+        reportFiles.cleanup();
+        assertThat(
+                        db.queryForObject(
+                                "select cleaned_at is not null and filters='{}'::jsonb from"
+                                    + " report_export where id=?::uuid",
+                                Boolean.class,
+                                frozen))
+                .isTrue();
+    }
+
+    @Autowired com.linyi.pighealth.farm.ReportFiles reportFiles;
+
+    String reportCsv(String path) throws Exception {
+        var res =
+                mvc.perform(
+                                request(HttpMethod.GET, "/api/v1" + path + "/content")
+                                        .header("Authorization", "Bearer " + token)
+                                        .header("X-Context-Version", epoch))
+                        .andReturn()
+                        .getResponse();
+        assertThat(res.getStatus()).isEqualTo(200);
+        return new String(res.getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    @Test
     void inspectionAndIncidentsShareOneSubmission() throws Exception {
         var f = fieldSetup();
         String path = f.path();
