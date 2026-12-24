@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.*;
 
 @RestController
-@RequestMapping("/api/v1/me/reminders")
+@RequestMapping("/api/v1")
 @Transactional
 public class ReminderController {
     private final Access access;
@@ -25,7 +25,7 @@ public class ReminderController {
         this.inbox = inbox;
     }
 
-    @GetMapping
+    @GetMapping("/me/reminders")
     public Object status() {
         var user = access.current();
         var result = new LinkedHashMap<String, Object>();
@@ -52,7 +52,7 @@ order by (state='FAILED') desc,created_at desc limit 30
         return result;
     }
 
-    @PostMapping
+    @PostMapping("/me/reminders")
     public UUID subscribe() {
         var user = access.current();
         require(gateway.configured(), 409, "REMINDER_UNAVAILABLE");
@@ -73,7 +73,7 @@ order by (state='FAILED') desc,created_at desc limit 30
                 });
     }
 
-    @PostMapping("/{id}/stop")
+    @PostMapping("/me/reminders/{id}/stop")
     public UUID stop(@PathVariable UUID id) {
         var user = access.current();
         return access.command(
@@ -96,9 +96,17 @@ order by (state='FAILED') desc,created_at desc limit 30
                 });
     }
 
-    @PostMapping("/deliveries/{id}/retry")
+    @PostMapping("/me/reminders/deliveries/{id}/retry")
     public UUID retry(@PathVariable UUID id) {
-        var user = access.current();
+        return retry(id, access.current(), false);
+    }
+
+    @PostMapping("/platform/failures/{id}/retry")
+    public UUID platformRetry(@PathVariable UUID id) {
+        return retry(id, access.platform(), true);
+    }
+
+    private UUID retry(UUID id, Access.User user, boolean operator) {
         require(gateway.configured(), 409, "REMINDER_UNAVAILABLE");
         return access.command(
                 user,
@@ -109,20 +117,23 @@ order by (state='FAILED') desc,created_at desc limit 30
                     var rows =
                             db.queryForList(
 """
-select d.notification_id from reminder_delivery d join reminder_subscription s on s.id=d.subscription_id
-where d.id=? and s.account_id=? and s.revoked_at is null and d.state='FAILED' and d.retries<3
+select d.notification_id,s.account_id from reminder_delivery d join reminder_subscription s on s.id=d.subscription_id
+where d.id=? and (? or s.account_id=?) and s.revoked_at is null and d.state='FAILED' and d.retries<3
 and d.created_at>clock_timestamp()-interval '24 hours' for update of d
 """,
-                                    UUID.class,
                                     id,
+                                    operator,
                                     user.id());
                     require(
-                            !rows.isEmpty() && inbox.canRemind(user.id(), rows.getFirst()),
+                            !rows.isEmpty()
+                                    && inbox.canRemind(
+                                            (UUID) rows.getFirst().get("account_id"),
+                                            (UUID) rows.getFirst().get("notification_id")),
                             404,
                             "NOT_FOUND");
                     db.update(
                             "update reminder_delivery set"
-                                + " state='WAITING',retries=retries+1,window_start=attempt,next_at=clock_timestamp(),last_error=null"
+                                + " state='WAITING',retries=retries+1,window_start=attempt,failed_at=null,next_at=clock_timestamp(),last_error=null"
                                 + " where id=?",
                             id);
                     return id;

@@ -84,12 +84,14 @@ and d.created_at>clock_timestamp()-interval '24 hours' and s.revoked_at is null 
         db.update(
 """
 update reminder_delivery set state=?,lease_until=null,last_error=?,next_at=clock_timestamp()+?*interval '1 second',
+failed_at=case when ?='FAILED' then clock_timestamp() end,
 sent_at=case when ?='SENT' then clock_timestamp() end
 where id=? and state='SENDING' and attempt=? and lease_until>clock_timestamp()
 """,
                 state,
                 result,
                 n == 1 ? 30 : 120,
+                state,
                 state,
                 j.id,
                 j.attempt);

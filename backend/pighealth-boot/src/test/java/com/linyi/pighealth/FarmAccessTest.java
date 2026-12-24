@@ -274,6 +274,13 @@ class FarmAccessTest {
         String status = "/platform/index-jobs/" + jobId;
         var failed = send("GET", status, null, 200);
         assertThat(failed.get("errorCode").asText()).isEqualTo("WORKER_LOST");
+        var entry =
+                send("GET", "/platform/failures?kind=DOCUMENT&id=" + jobId, null, 200)
+                        .at("/items/0");
+        assertThat(entry.path("retryable").asBoolean()).isTrue();
+        assertThat(entry.path("scope").asText()).isEqualTo("PUBLIC");
+        assertThat(entry.toString())
+                .doesNotContain("fixture", "check.txt", "fileId", "farmId", "revisionId");
         version = failed.get("rowVersion").asInt();
         var retry = send("POST", status + "/retry", Map.of(), 202);
         indexWorker.tick();
@@ -285,6 +292,11 @@ class FarmAccessTest {
         assertThat(result.get("history").size()).isEqualTo(2);
         send("POST", status + "/retry", Map.of(), 409);
         assertThat(send("GET", status, null, 200).get("retryable").asBoolean()).isFalse();
+        assertThat(
+                        send("GET", "/platform/failures?kind=DOCUMENT&id=" + jobId, null, 200)
+                                .path("items")
+                                .size())
+                .isZero();
         assertThat(result.get("report").asText()).contains("inputSha256");
         assertThat(send("GET", path, null, 200).size()).isOne();
     }
@@ -338,6 +350,24 @@ class FarmAccessTest {
         var local = publishMarker(f.path(), "onlyalpha", f.vet(), 2, embed);
         token = editor;
         epoch = 1;
+        var privateFailure =
+                db.queryForObject(
+                        "insert into"
+                            + " index_job(farm_id,revision_id,attempt,state,error_code,finished_at)"
+                            + " values(?::uuid,?::uuid,2,'FAILED','onlyalpha internal"
+                            + " detail',now()) returning id",
+                        UUID.class,
+                        f.farm(),
+                        local.revision);
+        var failure =
+                send("GET", "/platform/failures?kind=DOCUMENT&id=" + privateFailure, null, 200)
+                        .at("/items/0");
+        assertThat(failure.path("scope").asText()).isEqualTo("PRIVATE");
+        assertThat(failure.path("errorCode").asText()).isEqualTo("OTHER");
+        assertThat(failure.path("retryable").asBoolean()).isFalse();
+        assertThat(failure.toString())
+                .doesNotContain(f.farm(), local.revision, local.fileId, "onlyalpha");
+        send("POST", "/platform/index-jobs/" + privateFailure + "/retry", Map.of(), 404);
         send("GET", "/platform/knowledge-files/" + local.fileId + "/content", null, 404);
         send("GET", f.path() + "/knowledge-files/" + local.fileId + "/content", null, 404);
         send("GET", f.path() + "/cases/" + caseId, null, 404);
@@ -468,8 +498,8 @@ class FarmAccessTest {
         assertThat(
                         db.queryForObject(
                                 "select count(*) from notification where recipient=(select id from"
-                                    + " account where login_norm=?) and event like"
-                                    + " 'ADOPTION_RECHECK_%'",
+                                        + " account where login_norm=?) and event like"
+                                        + " 'ADOPTION_RECHECK_%'",
                                 Integer.class, "admin" + suffix))
                 .isOne();
         assertThat(send("GET", casePath, null, 200).at("/notes/0/needsReview").asBoolean())
@@ -2726,12 +2756,29 @@ class FarmAccessTest {
         reminderCode = 400;
         assertThat(reminderWorker.deliver()).isTrue();
         assertThat(send("GET", api, null, 200).at("/items/0/attempt").asInt()).isEqualTo(2);
+        String delivery = reminderKeys.getLast();
+        String lookup = "/platform/failures?kind=REMINDER&id=" + delivery;
+        String retryAsAdmin = "/platform/failures/" + delivery + "/retry";
+        send("GET", lookup, null, 403);
+        send("POST", retryAsAdmin, Map.of(), 403);
+        var admin = sign("admin");
+        var failure = send("GET", lookup, null, 200).at("/items/0");
+        assertThat(failure.path("errorCode").asText()).isEqualTo("REJECTED");
+        assertThat(failure.path("failedAt").asText()).isNotBlank();
+        assertThat(failure.toString())
+                .doesNotContain("private details", sub, f.farm(), suffix, "recipient", "account");
+        post(retryAsAdmin, Map.of());
+        assertThat(send("GET", lookup, null, 200).path("items").size()).isZero();
         token = f.owner();
+        epoch = 2;
         post(jobs, input);
         token = f.worker();
         post(api + "/" + sub + "/stop", Map.of());
         assertThat(reminderWorker.deliver()).isFalse();
         assertThat(reminderBodies).hasSize(5);
+        token = admin;
+        epoch = 1;
+        send("POST", retryAsAdmin, Map.of(), 404);
         assertThat(
                         db.queryForObject(
                                 "select count(*) from reminder_delivery where"
