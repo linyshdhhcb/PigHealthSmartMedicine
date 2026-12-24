@@ -18,7 +18,14 @@ import java.util.*;
     "/api/v1/farms/{farm}/retrieval-experiments"
 })
 public class RetrievalExperiments {
-    record Label(String query, UUID chunkId) {}
+    record Label(String query, UUID chunkId, List<UUID> additionalChunkIds) {
+        List<UUID> expected() {
+            var ids = new ArrayList<UUID>();
+            ids.add(chunkId);
+            if (additionalChunkIds != null) ids.addAll(additionalChunkIds);
+            return ids;
+        }
+    }
 
     record Run(UUID profileId, List<Label> labels, boolean synthetic) {}
 
@@ -158,12 +165,30 @@ order by p.source_id,c.ordinal
                 });
     }
 
-    private static Object metric(List<Hit> hits, UUID expected, long start) {
+    static Map<String, Object> metric(List<Hit> hits, List<UUID> expected, long start) {
         int rank = 0;
-        for (int i = 0; i < hits.size(); i++)
-            if (hits.get(i).sources().stream().anyMatch(s -> s.chunkId().equals(expected)))
-                rank = i + 1;
-        return Map.of("hits", hits, "rank", rank, "micros", (System.nanoTime() - start) / 1000);
+        var found = new HashSet<UUID>();
+        for (int i = 0; i < Math.min(5, hits.size()); i++) {
+            for (var source : hits.get(i).sources()) {
+                if (expected.contains(source.chunkId())) {
+                    found.add(source.chunkId());
+                    if (rank == 0) rank = i + 1;
+                }
+            }
+        }
+        return Map.of(
+                "hits",
+                hits,
+                "rank",
+                rank,
+                "matched",
+                found.size(),
+                "recallAt5",
+                (double) found.size() / expected.size(),
+                "reciprocalRank",
+                rank == 0 ? 0d : 1d / rank,
+                "micros",
+                (System.nanoTime() - start) / 1000);
     }
 
     @PostMapping
@@ -214,18 +239,18 @@ where p.farm_id is not distinct from ?::uuid and b.embedding_profile_id=? order 
                                     .distinct()
                                     .toArray(UUID[]::new);
                     var seen = new HashSet<String>();
-                    for (var l : input.labels)
+                    var allowed = new HashSet<UUID>();
+                    chunks.forEach(c -> allowed.add(c.source().chunkId()));
+                    for (var l : input.labels) {
+                        require(l != null && seen.add(field(l.query, 240)), 400, "INVALID_LABEL");
+                        var expected = l.expected();
                         require(
-                                l != null
-                                        && seen.add(field(l.query, 240))
-                                        && chunks.stream()
-                                                .anyMatch(
-                                                        c ->
-                                                                c.source()
-                                                                        .chunkId()
-                                                                        .equals(l.chunkId)),
+                                expected.size() <= 20
+                                        && new HashSet<>(expected).size() == expected.size()
+                                        && allowed.containsAll(expected),
                                 400,
                                 "INVALID_LABEL");
+                    }
                     var rows = new ArrayList<Object>();
                     for (var l : input.labels) {
                         var query = l.query.strip();
@@ -234,7 +259,7 @@ where p.farm_id is not distinct from ?::uuid and b.embedding_profile_id=? order 
                         var bm =
                                 metric(
                                         KnowledgeSearch.compare(chunks, lexical, List.of()),
-                                        l.chunkId,
+                                        l.expected(),
                                         start);
                         start = System.nanoTime();
                         var vector = models.queryVector(input.profileId, farm, query);
@@ -250,13 +275,13 @@ where p.farm_id is not distinct from ?::uuid and b.embedding_profile_id=? order 
                         var dense =
                                 metric(
                                         KnowledgeSearch.compare(chunks, List.of(), nearest),
-                                        l.chunkId,
+                                        l.expected(),
                                         start);
                         start = System.nanoTime();
                         var hybrid =
                                 metric(
                                         KnowledgeSearch.compare(chunks, lexical, nearest),
-                                        l.chunkId,
+                                        l.expected(),
                                         start);
                         rows.add(
                                 Map.of(
@@ -264,6 +289,8 @@ where p.farm_id is not distinct from ?::uuid and b.embedding_profile_id=? order 
                                         query,
                                         "expected",
                                         l.chunkId,
+                                        "expectedIds",
+                                        l.expected(),
                                         "BM25",
                                         bm,
                                         "VECTOR",

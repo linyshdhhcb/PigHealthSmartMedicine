@@ -1355,6 +1355,26 @@ class FarmAccessTest {
             if (global && step == 1) {
                 var url = path + "/retrieval-experiments";
                 var chunk = send("GET", url + "/labels", null, 200).get(0).path("id").asText();
+                for (String invalid : List.of(chunk, UUID.randomUUID().toString())) {
+                    send(
+                            "POST",
+                            url,
+                            Map.of(
+                                    "synthetic",
+                                    true,
+                                    "profileId",
+                                    embed,
+                                    "labels",
+                                    List.of(
+                                            Map.of(
+                                                    "query",
+                                                    "token1",
+                                                    "chunkId",
+                                                    chunk,
+                                                    "additionalChunkIds",
+                                                    List.of(invalid)))),
+                            400);
+                }
                 var run =
                         post(
                                         url,
@@ -1378,6 +1398,9 @@ class FarmAccessTest {
                 assertThat(questions.size()).isEqualTo(2);
                 for (var method : List.of("BM25", "VECTOR", "RRF"))
                     assertThat(questions.get(0).path(method).path("rank").asInt()).isOne();
+                assertThat(questions.at("/0/BM25/recallAt5").asDouble()).isEqualTo(1d);
+                assertThat(questions.at("/0/BM25/reciprocalRank").asDouble()).isEqualTo(1d);
+                assertThat(questions.at("/1/BM25/reciprocalRank").asDouble(-1)).isZero();
                 assertThat(questions.get(1).path("BM25").path("rank").asInt()).isZero();
                 var sample =
                         Map.of(

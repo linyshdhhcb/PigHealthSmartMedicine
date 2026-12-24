@@ -183,6 +183,12 @@ components:
             properties:
               query: { type: string, maxLength: 240 }
               chunkId: { $ref: '#/components/schemas/UUID' }
+              additionalChunkIds:
+                type: array
+                uniqueItems: true
+                maxItems: 19
+                description: 其他标注片段，不能重复主片段，须来自同一实验语料
+                items: { $ref: '#/components/schemas/UUID' }
     Sample:
       type: object
       required: [question, method, rank, chunkId, supported]

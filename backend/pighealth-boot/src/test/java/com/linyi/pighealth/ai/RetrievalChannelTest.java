@@ -40,4 +40,34 @@ class RetrievalChannelTest {
                                         && "VECTOR".equals(s.retrieval()));
         assertThat(keyword.source().retrieval()).isNull();
     }
+
+    @Test
+    void recallCountsDistinctEvidenceAndRankUsesFirstMatch() {
+        var first = chunk("a").source();
+        var second = chunk("b").source();
+        var other = chunk("c").source();
+        var absent = chunk("unseen").source();
+        var miss = new KnowledgeSearch.Hit("other", List.of(other));
+        var hits =
+                List.of(
+                        miss,
+                        new KnowledgeSearch.Hit("merged", List.of(first, second)),
+                        new KnowledgeSearch.Hit("duplicate", List.of(first)),
+                        miss,
+                        miss,
+                        new KnowledgeSearch.Hit("late", List.of(absent)));
+        assertThat(
+                        RetrievalExperiments.metric(
+                                hits,
+                                List.of(first.chunkId(), second.chunkId(), absent.chunkId()),
+                                System.nanoTime()))
+                .containsEntry("rank", 2)
+                .containsEntry("matched", 2)
+                .containsEntry("recallAt5", 2d / 3)
+                .containsEntry("reciprocalRank", 0.5d);
+        assertThat(RetrievalExperiments.metric(hits, List.of(absent.chunkId()), System.nanoTime()))
+                .containsEntry("rank", 0)
+                .containsEntry("recallAt5", 0d)
+                .containsEntry("reciprocalRank", 0d);
+    }
 }
