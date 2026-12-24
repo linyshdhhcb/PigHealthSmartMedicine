@@ -51,6 +51,7 @@ type Item = {
   reason: string
   reviewNote: string
   assignee: string
+  successors?: { login: string; memberId: string }[]
   workers?: { login: string; memberId: string }[]
   eligiblePenIds?: string[]
   history: {
@@ -106,6 +107,8 @@ const states: Record<string, string> = {
   CANCELLED: '已取消',
 }
 const issues: Record<string, string> = {
+  VET_INACTIVE: '责任兽医失权，等待管理者交接',
+  VET_HANDOVER: '已交接，需核对剩余任务',
   MISSED: '已错过时间窗',
   MOVED: '存栏或栏位发生变化',
   REASSIGN: '执行人权限已变更',
@@ -115,6 +118,7 @@ const issues: Record<string, string> = {
 const actions: Record<string, string> = {
   confirm: '确认整批计划',
   discard: '取消整批草稿',
+  handover: '交接防疫计划',
   assign: '派发任务',
   feedback: '提交现场记录',
   review: '复查完成',
@@ -153,6 +157,9 @@ const shown = computed(() =>
   rows.value.filter((x) => (x.title + x.code + x.batch + x.pen).includes(filter.value)),
 )
 const siblings = computed(() => rows.value.filter((x) => x.planId === d.value?.planId))
+const unfinished = computed(() =>
+  siblings.value.filter((x) => !['CLOSED', 'CANCELLED'].includes(x.status)),
+)
 function balance(id: string) {
   return positions.value.find((b) => b.batchId === f.value.batchId && b.penId === id)
 }
@@ -181,6 +188,7 @@ const options = computed(() => {
     if (!siblings.value.some((x) => x.blocked)) out.push('confirm')
     out.push('discard')
   }
+  if (r.successors?.length) out.push('handover')
   if (r.manager && r.status === 'READY' && !r.blocked && r.ownerActive) out.push('assign')
   if (r.worker && r.status === 'ASSIGNED' && !r.blocked && r.ownerActive) out.push('feedback')
   if (r.vet && r.status === 'REVIEW') out.push('review')
@@ -262,7 +270,16 @@ async function submit(action: string) {
       }
     }
   } else if (r) {
-    if (['confirm', 'discard'].includes(action)) {
+    if (action === 'handover') {
+      if (!member.value || !reason.value) throw Error('请选择接任兽医并说明交接原因')
+      url = plans + '/' + r.planId + '/handover'
+      version = r.planVersion
+      body = {
+        memberId: member.value,
+        reason: reason.value,
+        versions: Object.fromEntries(unfinished.value.map((x) => [x.id, x.rowVersion])),
+      }
+    } else if (['confirm', 'discard'].includes(action)) {
       url = plans + '/' + r.planId + '/' + action
       version = r.planVersion
       body = {}
@@ -291,7 +308,11 @@ async function submit(action: string) {
         ' · ' +
         r.batch +
         ' · ' +
-        (['confirm', 'discard'].includes(action) ? siblings.value.length + ' 个栏位' : r.pen),
+        (action === 'handover'
+          ? unfinished.value.length + ' 个未结栏位将同时交接'
+          : ['confirm', 'discard'].includes(action)
+            ? siblings.value.length + ' 个栏位'
+            : r.pen),
       actions[action]!,
       { confirmButtonText: actions[action], cancelButtonText: '取消' },
     ).then(
@@ -347,7 +368,9 @@ onMounted(() => run(() => load(props.target)))
         <ElTableColumn label="状态" min-width="125"
           ><template #default="{ row }"
             ><ElTag :type="row.blocked || row.status === 'HOLD' ? 'warning' : 'primary'">{{
-              issues[row.blocked] || states[row.status]
+              !row.ownerActive && row.manager && !['CANCELLED', 'CLOSED'].includes(row.status)
+                ? '待交接'
+                : issues[row.blocked] || states[row.status]
             }}</ElTag></template
           ></ElTableColumn
         >
@@ -491,6 +514,31 @@ onMounted(() => run(() => load(props.target)))
           </ElCard>
         </template>
         <ElForm label-position="top">
+          <template v-if="d.successors">
+            <ElAlert
+              type="warning"
+              :closable="false"
+              title="整批交接后，未完成任务暂停，已完成栏位仍需复查。已关闭或取消的栏位不受影响。"
+            />
+            <p v-for="x in unfinished" :key="x.id">
+              {{ x.house }} · {{ x.pen }} · {{ states[x.status] }} · 已完成 {{ x.completed }} /
+              {{ x.targetCount }} 头
+            </p>
+            <ElFormItem v-if="d.successors.length" label="接任兽医">
+              <ElSelect v-model="member" placeholder="选择覆盖全部未结栏位的兽医">
+                <ElOption
+                  v-for="v in d.successors"
+                  :key="v.memberId"
+                  :label="v.login"
+                  :value="v.memberId"
+                />
+              </ElSelect>
+            </ElFormItem>
+            <p v-else>暂无覆盖全部未结栏位及历史位置的其他兽医，请检查成员分工。</p>
+            <ElFormItem v-if="d.successors.length" label="交接原因">
+              <ElInput v-model.trim="reason" type="textarea" maxlength="240" />
+            </ElFormItem>
+          </template>
           <ElFormItem v-if="options.includes('assign')" label="指定执行人"
             ><ElSelect v-model="member" placeholder="选择有权限的养殖人员"
               ><ElOption

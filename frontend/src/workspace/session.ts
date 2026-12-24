@@ -86,6 +86,7 @@ const messages: Record<string, string> = {
   ANIMAL_LINKED: '该耳标已关联此异常',
   INVALID_WINDOW: '请核对执行时间窗和截止时间',
   INVALID_TARGET: '请检查栏位、完成头数和关联处方',
+  PREVENTION_HANDOVER_UNAVAILABLE: '责任兽医或接任权限已变化，请刷新后重新核对',
   PREVENTION_CONFLICT: '计划编号、时间窗或任务状态冲突，请刷新并核对',
   RX_EXECUTION_REQUIRED: '请先核对关联处方的实际执行记录',
   RX_OPEN: '目标仍有关联处方，请先撤回或核实解除限制',
