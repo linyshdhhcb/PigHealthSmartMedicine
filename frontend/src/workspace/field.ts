@@ -30,6 +30,13 @@ export interface FieldRow {
   occurredAt: string
   affectedCount: number
   countUnknown: boolean
+  canTriage: boolean
+  canRespond: boolean
+  firstAcceptedAt: string
+  caseNo: string
+  feedback: string
+  originalStatus: string
+  events: { action: string; happenedAt: string; note: string; feedback: string }[]
   mine: boolean
   canRead: boolean
   description: string
@@ -66,6 +73,23 @@ export const options: Record<string, string> = {
   FINISHED: '已派发',
   PAUSED: '已暂停',
   WAITING: '待接诊',
+  IN_TRIAGE: '接诊中',
+  NEEDS_INFO: '待补充',
+  REVIEW: '待复核',
+  IN_CASE: '已建案',
+  DUPLICATE: '已判重',
+  CLOSED: '已关闭',
+  CLAIM: '接诊',
+  REQUEST_INFO: '退回补充',
+  INFO_REASSIGN: '改派补充',
+  SUPPLEMENT: '已补充',
+  REQUEST_REVIEW: '申请复核',
+  REOPEN: '重新接诊',
+  CLOSE: '关闭异常',
+  TRANSFER: '转交管理者',
+  RELEASED: '退回管理队列',
+  LINK: '关联原件',
+  OPEN_CASE: '关联病例',
   UNASSIGNED: '待分派',
   NORMAL: '正常',
   ABNORMAL: '异常',

@@ -26,7 +26,9 @@ const page = ref('sessions')
 const counts = ref({ pending: 0, unread: 0 })
 const revision = ref(0)
 const target = ref('')
-const fieldPage = computed(() => page.value === 'inspection' || page.value === 'incidents')
+const fieldPage = computed(
+  () => page.value === 'triage' || page.value === 'inspection' || page.value === 'incidents',
+)
 const center = computed(() => page.value === 'center' || page.value === 'audit-events')
 let counterGeneration = 0
 async function recount() {
@@ -52,6 +54,7 @@ const dialog = ref<InstanceType<typeof CommandDialog>>()
 const labels: Record<string, string> = {
   inspection: '健康巡检',
   incidents: '异常上报',
+  triage: '接诊队列',
   handovers: '管理交接',
   accounts: '账号管理',
   farms: '猪场管理',
@@ -80,6 +83,7 @@ const icons: Record<string, string> = {
 }
 const menu = computed(() => [
   ...(s.farm ? ['inspection', 'incidents'] : []),
+  ...(s.farm && s.me?.bindings.some((b) => b.role === 'VET') ? ['triage'] : []),
   ...(s.platform ? ['farms', 'accounts'] : s.farm ? ['houses', 'pens', 'batches', 'balances'] : []),
   ...(s.manager ? ['stock-events', 'members', 'invitations'] : []),
   ...(s.manager || s.platform ? ['audit-events'] : []),
@@ -325,7 +329,8 @@ function act(label: string, row?: Row) {
         <FieldPanel
           v-if="fieldPage && s.farm"
           :key="s.farm.id + page + revision"
-          :incidents="page === 'incidents'"
+          :incidents="page !== 'inspection'"
+          :triage="page === 'triage'"
           :target="target"
           @changed="updateBadge"
           @open="navigate"

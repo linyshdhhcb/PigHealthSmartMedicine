@@ -6,6 +6,8 @@ import {
   ElCard,
   ElTable,
   ElTableColumn,
+  ElSelect,
+  ElOption,
   ElSegmented,
   ElTag,
   ElEmpty,
@@ -16,11 +18,12 @@ import {
   ElInput,
   ElMessage,
 } from 'element-plus'
+import TriageDialog from './TriageDialog.vue'
 import FieldEditor from './FieldEditor.vue'
 import { useSession, type Row } from './session'
 import { options, time, err, type FieldRow, type Candidate, type Position } from './field'
 const s = useSession()
-const props = defineProps<{ incidents: boolean; target: string }>()
+const props = defineProps<{ triage: boolean; incidents: boolean; target: string }>()
 const emit = defineEmits<{ changed: []; open: [page: string, id: string] }>()
 const tabs = computed(() =>
   props.incidents
@@ -45,14 +48,30 @@ const rows = ref<FieldRow[]>([]),
 const loading = ref(false),
   error = ref(''),
   query = ref('')
+const stage = ref('处理中')
+const stages = ['处理中', '待接诊', '待补充', '待复核', '已分流', '全部']
+function matches(r: FieldRow) {
+  if (!props.triage) return true
+  const active = ['WAITING', 'NEEDS_INFO', 'REVIEW', 'IN_TRIAGE'].includes(r.status)
+  return (
+    r.canTriage &&
+    (stage.value === '全部' ||
+      (stage.value === '处理中'
+        ? active
+        : stage.value === '已分流'
+          ? !active
+          : options[r.status] === stage.value))
+  )
+}
 const visibleRows = computed(() =>
   rows.value.filter(
     (r) =>
-      !query.value ||
-      [r.name, r.batch, r.house, r.pen, r.login, r.reporter, r.vet, r.id]
-        .join(' ')
-        .toLowerCase()
-        .includes(query.value.toLowerCase()),
+      matches(r) &&
+      (!query.value ||
+        [r.name, r.batch, r.house, r.pen, r.login, r.reporter, r.vet, r.id]
+          .join(' ')
+          .toLowerCase()
+          .includes(query.value.toLowerCase())),
   ),
 )
 const editor = ref<InstanceType<typeof FieldEditor>>()
@@ -124,8 +143,21 @@ function actions(r: FieldRow) {
     out.push(r.status === 'ACTIVE' ? '暂停计划' : '恢复计划')
   else if (records.value && mine) out.push('追加更正')
   else if (reports.value) {
-    if (s.manager) out.push('分派兽医')
-    if (r.mine || r.vet === s.me?.user.login) out.push('补充材料')
+    if (s.manager && ['WAITING', 'UNASSIGNED'].includes(r.status)) out.push('分派兽医')
+    if (s.manager && r.status === 'NEEDS_INFO') out.push('改派补充')
+    if (r.canTriage) {
+      if (r.status === 'WAITING') out.push('接诊')
+      if (r.status === 'IN_TRIAGE') out.push('新建病例', '关联病例', '退回补充', '判定重复', '关闭异常')
+      if (r.status === 'REVIEW') out.push('重新接诊', '维持关闭')
+      if (r.vet && ['WAITING', 'IN_TRIAGE', 'REVIEW', 'NEEDS_INFO'].includes(r.status)) out.push('转交')
+    }
+    if (r.mine && r.status === 'CLOSED') out.push('申请复核')
+    if (
+      r.canRespond ||
+      (['WAITING', 'IN_TRIAGE', 'UNASSIGNED'].includes(r.status) &&
+        (r.mine || r.vet === s.me?.user.login))
+    )
+      out.push('补充材料')
   } else if (tab.value === 'vet-shifts' && r.status === 'ACTIVE') out.push('取消值班')
   return out
 }
@@ -139,7 +171,22 @@ function state(r: FieldRow) {
         : '值班中'
   return options[r.outcome || r.status] ?? '—'
 }
+const dialog = ref<InstanceType<typeof TriageDialog>>()
+const commands: Record<string, string> = {
+  接诊: 'claim',
+  新建病例: 'open-case',
+  关联病例: 'open-case',
+  退回补充: 'request-info',
+  判定重复: 'link',
+  关闭异常: 'close',
+  维持关闭: 'close',
+  重新接诊: 'reopen',
+  转交: 'transfer',
+  申请复核: 'request-review',
+  改派补充: 'info-reassign',
+}
 function edit(a: string, r?: FieldRow) {
+  if (r && commands[a]) return dialog.value?.show(r, a, commands[a])
   drawer.value = false
   editor.value?.show(a, r)
 }
@@ -186,13 +233,22 @@ onUnmounted(() => small.removeEventListener('change', responsive))
 </script>
 <template>
   <div class="field">
-    <section class="hero">
+    <section class="hero" :class="{ triage }">
       <div class="title">
-        <img :src="incidents ? '/icons/incident.svg' : '/icons/inspection.svg'" alt="" width="52" />
-        <h1>{{ incidents ? '异常上报' : '健康巡检' }}</h1>
+        <img
+          :src="
+            triage ? '/icons/triage.svg' : incidents ? '/icons/incident.svg' : '/icons/inspection.svg'
+          "
+          alt=""
+          width="52"
+        />
+        <h1>{{ triage ? '接诊队列' : incidents ? '异常上报' : '健康巡检' }}</h1>
       </div>
       <p>{{ s.farm?.name }} · {{ s.manager ? '全场' : '我的责任区' }}</p>
-      <ElButton v-if="incidents" type="primary" :disabled="loading" @click="edit('临时上报')"
+      <ElButton v-if="triage" type="primary" @click="stage = '待接诊'"
+        >待接诊 · {{ rows.filter((r) => r.canTriage && r.status === 'WAITING').length }}</ElButton
+      >
+      <ElButton v-else-if="incidents" type="primary" :disabled="loading" @click="edit('临时上报')"
         >临时上报</ElButton
       >
       <ElButton v-else-if="s.manager" type="primary" :disabled="loading" @click="edit('新建计划')"
@@ -202,7 +258,16 @@ onUnmounted(() => small.removeEventListener('change', responsive))
     </section>
     <ElCard shadow="never">
       <div class="toolbar">
-        <ElSegmented v-model="tab" :options="tabs" :disabled="loading" />
+        <ElSelect v-if="triage && focus" v-model="stage" aria-label="接诊状态"
+          ><ElOption v-for="item in stages" :key="item" :value="item" :label="item"
+        /></ElSelect>
+        <ElSegmented
+          v-else-if="triage"
+          v-model="stage"
+          :options="stages"
+          style="max-width: 100%; overflow: auto"
+        />
+        <ElSegmented v-else v-model="tab" :options="tabs" :disabled="loading" />
         <ElInput v-model.trim="query" placeholder="搜索批次、人员或编号" clearable style="width: 205px" />
         <ElButton @click="load()" :loading="loading">刷新</ElButton>
         <ElButton v-if="create && !reports" type="primary" @click="edit(create)" :disabled="loading">{{
@@ -219,6 +284,9 @@ onUnmounted(() => small.removeEventListener('change', responsive))
             <ElTag v-if="row.priority === 'HIGH'" type="danger" size="small">紧急</ElTag>
             {{ reports ? row.id.slice(0, 8).toUpperCase() : row.name || row.login }}
             <p v-if="row.batch">{{ row.house }} / {{ row.pen }} · {{ row.batch }}</p>
+            <p v-if="triage && ['WAITING', 'IN_TRIAGE', 'NEEDS_INFO', 'REVIEW'].includes(row.status)">
+              截止 {{ time(row.dueAt) }}
+            </p>
             <p v-if="focus">
               {{ state(row as FieldRow) }} ·
               {{ time(row.occurredAt || row.observedAt || row.dueAt || row.nextAt || row.startsAt) }}
@@ -280,7 +348,7 @@ onUnmounted(() => small.removeEventListener('change', responsive))
             <ElButton link type="primary" @click="inspect(row as FieldRow)">详情</ElButton>
             <template v-if="!focus"
               ><ElButton
-                v-for="a in actions(row as FieldRow)"
+                v-for="a in actions(row as FieldRow).slice(0, 1)"
                 :key="a"
                 type="primary"
                 link
@@ -344,11 +412,28 @@ onUnmounted(() => small.removeEventListener('change', responsive))
               link
               type="primary"
               @click="emit('open', 'incidents', r.id)"
-              >{{ r.id.slice(0, 8).toUpperCase() }}</ElButton
+              >{{ r.id.slice(0, 8).toUpperCase() }} · {{ options[r.status] }}</ElButton
             ></ElDescriptionsItem
           >
         </template>
         <template v-if="reports">
+          <ElDescriptionsItem v-if="detail.firstAcceptedAt" label="首次接诊">{{
+            time(detail.firstAcceptedAt)
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detail.caseNo" label="关联病例">{{
+            detail.caseNo
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detail.originalStatus" label="原件进度">{{
+            options[detail.originalStatus]
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detail.feedback" label="兽医反馈">{{
+            detail.feedback
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detail.events?.length" label="处理记录"
+            ><p v-for="(e, i) in detail.events" :key="i">
+              {{ time(e.happenedAt) }} · {{ options[e.action] }} {{ e.note }} {{ e.feedback }}
+            </p></ElDescriptionsItem
+          >
           <ElDescriptionsItem label="发现时间">{{ time(detail.occurredAt) }}</ElDescriptionsItem>
           <ElDescriptionsItem label="上报人">{{ detail.reporter }}</ElDescriptionsItem>
           <ElDescriptionsItem label="分派情况">{{
@@ -390,6 +475,7 @@ onUnmounted(() => small.removeEventListener('change', responsive))
       />
     </template>
   </ElDrawer>
+  <TriageDialog ref="dialog" :rows="rows" :candidates="candidates" @saved="saved" />
   <FieldEditor ref="editor" :positions="positions" :candidates="candidates" @saved="saved" />
 </template>
 <style scoped>
@@ -450,6 +536,21 @@ p {
   }
   .toolbar {
     gap: 8px;
+  }
+}
+.hero.triage {
+  background:
+    linear-gradient(90deg, #d6f9eb, transparent 44%) right center/530px 100% no-repeat,
+    #d6f9eb url('/brand/triage.png') right center/auto 100% no-repeat;
+}
+@media (max-width: 760px) {
+  .hero.triage {
+    background-size:
+      100% 100%,
+      auto 84%;
+    background-position:
+      right center,
+      right bottom;
   }
 }
 </style>

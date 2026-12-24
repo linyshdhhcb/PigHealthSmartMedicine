@@ -104,6 +104,13 @@ const labels: Record<string, string> = {
   READ: '已读',
   UNREAD: '未读',
   ASSIGNED: '新待办',
+  TRIAGE_CLAIM: '兽医已接诊',
+  TRIAGE_CLOSE: '异常已关闭',
+  TRIAGE_LINK: '已关联原件',
+  TRIAGE_OPEN_CASE: '异常已关联病例',
+  TRIAGE_TRANSFER: '接诊已转交',
+  TRIAGE_REOPEN: '复核后重新接诊',
+  TRIAGE_RELEASED: '待重新分派',
   REASSIGNED: '任务改派',
   URGENT: '紧急提醒',
   SUCCESS: '成功',
@@ -502,12 +509,17 @@ async function submit() {
           </ElTable>
         </article>
       </template>
-      <div v-else-if="['OPEN', 'UNASSIGNED'].includes(detail.status)" class="tools">
+      <div
+        v-else-if="
+          ['OPEN', 'UNASSIGNED'].includes(detail.status) || ['INFO', 'INCIDENT'].includes(detail.kind)
+        "
+        class="tools"
+      >
         <ElButton v-if="detail.kind === 'INVITATION'" type="primary" @click="emit('invite')"
           >处理邀请</ElButton
         >
         <ElButton
-          v-else-if="['INSPECTION', 'INCIDENT'].includes(detail.kind)"
+          v-else-if="['INSPECTION', 'INCIDENT', 'INFO'].includes(detail.kind)"
           type="primary"
           @click="
             emit('field', detail.kind === 'INSPECTION' ? 'inspection' : 'incidents', detail.sourceId)
