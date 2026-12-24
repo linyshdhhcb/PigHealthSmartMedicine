@@ -269,12 +269,37 @@ class FarmAccessTest {
     @Test
     @EnabledIfEnvironmentVariable(named = "PIGHEALTH_INGEST_TEST", matches = "true")
     void privatePublication() throws Exception {
+        publication(false);
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "PIGHEALTH_INGEST_TEST", matches = "true")
+    void catalogPublication() throws Exception {
+        publication(true);
+    }
+
+    void publication(boolean global) throws Exception {
         var f = fieldSetup();
-        var path = f.path();
+        String editor = f.owner();
+        if (global) {
+            db.update(
+                    "insert into account(login_norm,password_hash,admin) select"
+                        + " ?,password_hash,true from account where login_norm=?",
+                    "editor" + suffix,
+                    "admin" + suffix);
+            editor = sign("editor");
+        }
+        var path = global ? "/platform" : f.path();
         var library =
                 post(
                                 path + "/knowledge-bases",
-                                Map.of("code", "FIELD", "title", "reference", "audience", "VET"))
+                                Map.of(
+                                        "code",
+                                        "FIELD" + suffix,
+                                        "title",
+                                        "reference",
+                                        "audience",
+                                        global ? "ALL" : "VET"))
                         .asText();
         var route = path + "/knowledge-bases/" + library + "/revisions";
         String previous = null;
@@ -326,13 +351,19 @@ class FarmAccessTest {
             source = path + "/sources/" + current.get("sourceId").asText();
             String rev = path + "/revisions/" + revision;
             String reviewer = send("GET", rev + "/reviewers", null, 200).get(0).get("id").asText();
+            if (global)
+                reviewer =
+                        db.queryForObject(
+                                "select id::text from account where login_norm=?",
+                                String.class,
+                                "admin" + suffix);
             var until = java.time.OffsetDateTime.now().plusDays(1).toString();
             version = current.get("revisionVersion").asInt();
             var self =
                     db.queryForObject(
                             "select id from account where login_norm=?",
                             UUID.class,
-                            "owner" + suffix);
+                            (global ? "editor" : "owner") + suffix);
             send(
                     "POST",
                     rev + "/review-assignments",
@@ -345,10 +376,12 @@ class FarmAccessTest {
                             .asText();
             String assignment = "/review-assignments/" + q;
             token = f.worker();
+            epoch = 2;
             send("GET", assignment + "/materials", null, 404);
             token = f.vet();
-            assertThat(send("GET", path + "/work-items", null, 200).toString())
-                    .contains("DOCUMENT_REVIEW");
+            if (!global)
+                assertThat(send("GET", path + "/work-items", null, 200).toString())
+                        .contains("DOCUMENT_REVIEW");
             var read = send("GET", assignment + "/materials", null, 200);
             version = 1;
             var decision =
@@ -366,7 +399,8 @@ class FarmAccessTest {
             decision.put("reportDigest", read.get("reportDigest").asText());
             post(assignment + "/decisions", decision);
             send("GET", assignment + "/materials", null, 404);
-            token = f.owner();
+            token = editor;
+            epoch = global ? 1 : 2;
             current = send("GET", path + "/index-jobs/" + job.get("jobId").asText(), null, 200);
             version = current.get("revisionVersion").asInt();
             var tests = path + "/retrieval-tests";
@@ -409,6 +443,61 @@ class FarmAccessTest {
             send("POST", source + "/publish", change, 412);
             previous = passed.get("buildId").asText();
             assertThat(post(tests, Map.of("query", "token" + n)).size()).isOne();
+            if (global) {
+                var hit = send("GET", "/platform/catalog-evidence?query=token1", null, 200).get(0);
+                var input = new HashMap<String, Object>();
+                input.put("kind", "DISEASE");
+                input.put("code", "DEMO" + suffix);
+                input.put("title", "Example");
+                input.put("category", "training");
+                input.put("summary", "sample summary");
+                input.put("cautions", "training only");
+                input.put("reviewerId", reviewer);
+                input.put("expiresAt", until);
+                input.put(
+                        "evidence",
+                        List.of(
+                                Map.of(
+                                        "chunkId",
+                                        hit.get("chunkId").asText(),
+                                        "buildId",
+                                        previous)));
+                var id = post("/platform/catalog-entries", input).asText();
+                String detail = f.path() + "/diseases/" + id,
+                        release = "/platform/catalog-revisions/" + id + "/publish",
+                        decide = "/catalog-reviews/" + id + "/decisions";
+                version = 1;
+                send("POST", release, Map.of("reason", "early"), 409);
+                token = f.worker();
+                epoch = 2;
+                send("GET", detail, null, 404);
+                var approval = Map.of("decision", "APPROVE", "reason", "checked");
+                send("POST", decide, approval, 404);
+                token = f.vet();
+                assertThat(send("GET", "/catalog-reviews", null, 200).toString())
+                        .contains("token1");
+                post(decide, approval);
+                token = editor;
+                epoch = 1;
+                version = 2;
+                post(release, Map.of("reason", "approved"));
+                token = f.worker();
+                epoch = 2;
+                assertThat(send("GET", detail, null, 200).toString())
+                        .contains("sample summary", "token1");
+                send("GET", f.path() + "/medicines/" + id, null, 404);
+                token = editor;
+                epoch = 1;
+                version = current.get("sourceVersion").asInt() + 1;
+                change.put("expectedActiveBuildId", previous);
+                send("POST", source + "/withdraw", change, 202);
+                token = f.worker();
+                epoch = 2;
+                var stale = send("GET", detail, null, 200);
+                assertThat(stale.get("valid").asBoolean()).isFalse();
+                assertThat(stale.toString()).doesNotContain("token1", "sample summary");
+                return;
+            }
             if (step == 3) {
                 assertThat(post(tests, Map.of("query", "token2")).size()).isZero();
                 version++;
