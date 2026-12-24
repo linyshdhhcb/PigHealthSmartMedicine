@@ -95,6 +95,7 @@ const stages: Record<string, string> = {
   QUEUED: '排队中',
   RUNNING: '处理中',
   STORAGE_OFFLINE: '文件存储暂不可用',
+  FARM_FROZEN: '猪场冻结时已中止，确认资料仍有效后可重试',
   WORKER_LOST: '上次处理超时中断',
   TIMEOUT: '解析超时',
   PROCESS_FAILED: '处理异常',

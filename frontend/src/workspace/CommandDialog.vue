@@ -347,6 +347,12 @@ function closed() {
           ><ElInputNumber v-model="data.count" :min="1" :precision="0"
         /></ElFormItem>
       </template>
+      <ElAlert
+        v-if="label === '冻结'"
+        type="warning"
+        :closable="false"
+        title="冻结将撤销待接受的邀请，中止未完成的问答、外部提醒和资料解析。恢复后不会自动重发，资料解析可手动重试。"
+      />
       <ElFormItem v-if="reasonOnly || label === '存栏变动'" label="操作原因"
         ><ElInput v-model.trim="data.reason" maxlength="240" type="textarea"
       /></ElFormItem>

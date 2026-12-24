@@ -33,6 +33,7 @@ const open = ref(false),
   more = ref(false),
   items = ref<Failure[]>([])
 const reasons: Record<string, string> = {
+  FARM_FROZEN: '猪场冻结时已中止',
   WORKER_LOST: '处理进程中断',
   TIMEOUT: '任务超时',
   PROCESS_FAILED: '处理失败',
