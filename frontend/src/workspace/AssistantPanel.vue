@@ -110,6 +110,7 @@ const hints: Record<string, string> = {
   EMBEDDING_UNAVAILABLE: '嵌入模型不可用，已使用关键词',
   RERANK_UNAVAILABLE: '重排不可用，已保留融合排序',
   INSUFFICIENT_EVIDENCE: '可用依据不足，请补充资料名称或具体条件。',
+  MODEL_TIMEOUT: '生成超时，可查看已有依据或重新提问。',
   MODEL_INPUT_LIMIT: '超过模型输入上限，请缩短问题或选择其他模型。',
   PROFILE_DISABLED: '所选模型已停用，请重新选择。',
   ACCESS_CHANGED: '授权已变更，请刷新后重试。',
@@ -138,6 +139,65 @@ function locations(raw: string) {
 }
 let controller: AbortController | undefined,
   alive = true
+let generation = 0
+const stale = new Error('页面已切换')
+async function request<T = unknown>(...args: Parameters<typeof s.api>): Promise<T> {
+  const expected = generation
+  if (!alive || document.hidden) throw stale
+  try {
+    const data = await s.api<T>(...args)
+    if (expected !== generation || !alive) throw stale
+    return data
+  } catch (e) {
+    if (expected !== generation || !alive) throw stale
+    throw e
+  }
+}
+function clearEvidence() {
+  drawer.value = adopting.value = confirmed.value = false
+  citation.value = candidate.value = undefined
+  references.value = []
+  selected.value = []
+  edited.value = ''
+}
+function conceal() {
+  generation++
+  disconnect()
+  busy.value = false
+  clearEvidence()
+  messages.value = []
+  threads.value = []
+  houses.value = []
+  cases.value = []
+  models.value = []
+  creating.value = false
+}
+type ReviewDraft = { id: string; version?: number; text: string; keys: string[] }
+let interrupted: ReviewDraft | undefined
+function visibility() {
+  if (document.hidden) {
+    if (!busy.value && adopting.value && candidate.value) {
+      interrupted = {
+        id: candidate.value.id,
+        version: citation.value?.caseVersion,
+        text: edited.value,
+        keys: [...selected.value],
+      }
+    }
+    conceal()
+    return
+  }
+  const draft = interrupted
+  interrupted = undefined
+  void run(async () => {
+    await initialize(false)
+    if (!draft) return
+    const m = messages.value.find(
+      (x) => x.id === draft.id && !x.hidden && x.status === 'COMPLETED' && x.citationKeys?.includes('D1'),
+    )
+    if (m) await readSource(m, 'D1', true, draft)
+  })
+}
 function disconnect() {
   controller?.abort()
   watching.value = ''
@@ -145,27 +205,34 @@ function disconnect() {
 }
 onUnmounted(() => {
   alive = false
-  disconnect()
+  document.removeEventListener('visibilitychange', visibility)
+  conceal()
 })
 async function run(work: () => Promise<void>) {
-  if (busy.value) return
+  if (busy.value || !alive || document.hidden) return
+  const expected = generation
   busy.value = true
   error.value = ''
   try {
     await work()
   } catch (e) {
-    error.value = err(e)
+    if (expected === generation && alive) {
+      error.value = err(e)
+      clearEvidence()
+      messages.value = []
+      disconnect()
+    }
   } finally {
-    busy.value = false
+    if (expected === generation) busy.value = false
   }
 }
 async function bottom() {
   await nextTick()
   if (log.value) log.value.scrollTop = log.value.scrollHeight
 }
-async function history(id: string) {
-  const data = await s.api<Message[]>(path + '/' + id + '/messages')
-  if (id !== active.value || !alive) return
+async function history(id: string, signal?: AbortSignal) {
+  const data = await request<Message[]>(path + '/' + id + '/messages')
+  if (signal?.aborted || id !== active.value || !alive) return
   messages.value = data
   await bottom()
 }
@@ -188,7 +255,7 @@ async function follow(id: string, runId: string) {
       }
       if (signal.aborted) return
       partial.value = ''
-      await history(id)
+      await history(id, signal)
       if (ongoing.value?.runId !== runId) break
       await new Promise((resolve) => setTimeout(resolve, 1500))
     }
@@ -196,6 +263,7 @@ async function follow(id: string, runId: string) {
     if (!signal.aborted) {
       error.value = err(e)
       messages.value = []
+      clearEvidence()
     }
   } finally {
     if (!signal.aborted) disconnect()
@@ -206,7 +274,7 @@ async function select(id: string) {
   disconnect()
   active.value = id
   messages.value = []
-  drawer.value = false
+  clearEvidence()
   question.value = s.draft('question:' + id) || ''
   choice.value = { CHAT: 'none', EMBEDDING: 'none', RERANK: 'none' }
   if (!id) return
@@ -214,9 +282,9 @@ async function select(id: string) {
   if (ongoing.value && alive) void follow(id, ongoing.value.runId)
 }
 async function load() {
-  const list = await s.api<Thread[]>(path)
+  const list = await request<Thread[]>(path)
   threads.value = list
-  models.value = await s.api(base + '/model-profiles')
+  models.value = await request(base + '/model-profiles')
   await select(list.some((t) => t.id === active.value) ? active.value : list[0]?.id || '')
 }
 function start(target = '') {
@@ -227,22 +295,24 @@ function start(target = '') {
   title.value = target ? '病例核对 · ' + (cases.value.find((x) => x.id === target)?.caseNo || '') : ''
   creating.value = true
 }
-onMounted(() =>
-  run(async () => {
-    await load()
-    houses.value = await s.api(base + '/conversation-houses')
-    if (s.me?.bindings.some((b) => b.role === 'VET'))
-      cases.value = (await s.api<typeof cases.value>(base + '/casebook')).filter(
-        (c) => c.owner && c.phase !== 'CLOSED',
-      )
-    if (props.target) {
-      const thread = threads.value.find((c) => c.caseId === props.target)
-      if (thread) await select(thread.id)
-      else if (cases.value.some((c) => c.id === props.target)) start(props.target)
-      else error.value = '该病例已关闭或当前无分析权限'
-    }
-  }),
-)
+async function initialize(target: boolean) {
+  await load()
+  houses.value = await request(base + '/conversation-houses')
+  if (s.me?.bindings.some((b) => b.role === 'VET'))
+    cases.value = (await request<typeof cases.value>(base + '/casebook')).filter(
+      (c) => c.owner && c.phase !== 'CLOSED',
+    )
+  if (target && props.target) {
+    const thread = threads.value.find((c) => c.caseId === props.target)
+    if (thread) await select(thread.id)
+    else if (cases.value.some((c) => c.id === props.target)) start(props.target)
+    else error.value = '该病例已关闭或当前无分析权限'
+  }
+}
+onMounted(() => {
+  document.addEventListener('visibilitychange', visibility)
+  void run(() => initialize(true))
+})
 function create() {
   run(async () => {
     if (
@@ -251,7 +321,7 @@ function create() {
       (mode.value === 'stats' && !days.value)
     )
       return
-    const id = await s.api<string>(path, 'POST', {
+    const id = await request<string>(path, 'POST', {
       title: title.value,
       publicOnly: mode.value === 'knowledge' && publicOnly.value,
       caseId: mode.value === 'case' ? caseId.value : null,
@@ -260,7 +330,7 @@ function create() {
     })
     creating.value = false
     title.value = ''
-    threads.value = await s.api(path)
+    threads.value = await request(path)
     await select(id)
   })
 }
@@ -269,7 +339,7 @@ function send() {
   run(async () => {
     const id = active.value
     const selected = (v: string) => (v === 'none' ? null : v)
-    const created = await s.api<{ runId: string }>(path + '/' + id + '/answers', 'POST', {
+    const created = await request<{ runId: string }>(path + '/' + id + '/answers', 'POST', {
       question: question.value.trim(),
       chatProfileId: selected(choice.value.CHAT),
       embeddingProfileId: selected(choice.value.EMBEDDING),
@@ -283,7 +353,7 @@ function send() {
 }
 function stop(id: string) {
   run(async () => {
-    await s.api(base + '/answer-runs/' + id + '/cancel', 'POST', {})
+    await request(base + '/answer-runs/' + id + '/cancel', 'POST', {})
     disconnect()
     await history(active.value)
   })
@@ -295,7 +365,7 @@ function adopt() {
     return
   const id = d.caseId
   run(async () => {
-    await s.api(
+    await request(
       base + '/cases/' + id + '/adoptions',
       'POST',
       {
@@ -313,29 +383,38 @@ function adopt() {
   })
 }
 function source(m: Message, key: string, review = false) {
-  run(async () => {
-    citation.value = undefined
-    try {
-      citation.value = await s.api(base + '/messages/' + m.id + '/citations/' + key)
-      if (review) {
-        references.value = await Promise.all(
-          m.citationKeys
-            .split(',')
-            .filter((k) => k.startsWith('K'))
-            .map((k) => s.api<Citation>(base + '/messages/' + m.id + '/citations/' + k)),
-        )
-        candidate.value = m
-        edited.value = m.body.slice(0, 2000)
-        confirmed.value = false
-        selected.value = m.citationKeys.split(',')
-        adopting.value = true
-      } else drawer.value = true
-    } catch {
-      messages.value = []
-      await history(active.value)
-      ElMessage.warning('当前已无法查看这份依据')
-    }
-  })
+  void run(() => readSource(m, key, review))
+}
+async function readSource(m: Message, key: string, review: boolean, draft?: ReviewDraft) {
+  citation.value = undefined
+  try {
+    citation.value = await request(base + '/messages/' + m.id + '/citations/' + key)
+    if (review) {
+      references.value = await Promise.all(
+        m.citationKeys
+          .split(',')
+          .filter((k) => k.startsWith('K'))
+          .map((k) => request<Citation>(base + '/messages/' + m.id + '/citations/' + k)),
+      )
+      candidate.value = m
+      const keys = m.citationKeys.split(',')
+      const restore =
+        draft &&
+        draft.version === citation.value?.caseVersion &&
+        !citation.value?.changed &&
+        !references.value.some((r) => r.archived)
+      edited.value = restore ? draft.text : m.body.slice(0, 2000)
+      confirmed.value = false
+      selected.value = restore ? draft.keys.filter((k) => keys.includes(k)) : keys
+      adopting.value = true
+    } else drawer.value = true
+  } catch (e) {
+    if (e === stale || !alive || document.hidden) return
+    clearEvidence()
+    messages.value = []
+    await history(active.value)
+    ElMessage.warning('当前已无法查看这份依据')
+  }
 }
 </script>
 <template>
@@ -357,7 +436,7 @@ function source(m: Message, key: string, review = false) {
           :label="t.title + ' · ' + time(t.updatedAt)"
         />
       </ElSelect>
-      <ElButton :disabled="busy" @click="run(load)">刷新</ElButton>
+      <ElButton :disabled="busy" @click="run(() => initialize(false))">刷新</ElButton>
       <ElButton :disabled="busy" type="primary" @click="start()">新建会话</ElButton>
     </div>
     <ElAlert v-if="error" type="error" :title="error" />
