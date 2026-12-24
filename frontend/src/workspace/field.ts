@@ -34,6 +34,8 @@ export interface FieldRow {
   canRespond: boolean
   firstAcceptedAt: string
   caseNo: string
+  caseProgress: string
+  confirmed: boolean
   feedback: string
   originalStatus: string
   events: { action: string; happenedAt: string; note: string; feedback: string }[]

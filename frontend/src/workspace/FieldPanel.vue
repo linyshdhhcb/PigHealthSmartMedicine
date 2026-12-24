@@ -420,9 +420,17 @@ onUnmounted(() => small.removeEventListener('change', responsive))
           <ElDescriptionsItem v-if="detail.firstAcceptedAt" label="首次接诊">{{
             time(detail.firstAcceptedAt)
           }}</ElDescriptionsItem>
-          <ElDescriptionsItem v-if="detail.caseNo" label="关联病例">{{
-            detail.caseNo
-          }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detail.caseNo" label="关联病例"
+            >{{ detail.caseNo }} ·
+            {{
+              detail.caseProgress === 'ACTIVE'
+                ? '执行中'
+                : detail.caseProgress === 'PAUSED'
+                  ? '已暂停'
+                  : '评估中'
+            }}
+            · {{ detail.confirmed ? '已专业确认' : '待专业确认' }}</ElDescriptionsItem
+          >
           <ElDescriptionsItem v-if="detail.originalStatus" label="原件进度">{{
             options[detail.originalStatus]
           }}</ElDescriptionsItem>

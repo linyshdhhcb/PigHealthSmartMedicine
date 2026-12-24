@@ -1,0 +1,527 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import {
+  ElAlert,
+  ElImage,
+  ElButton,
+  ElCard,
+  ElTag,
+  ElInput,
+  ElDialog,
+  ElForm,
+  ElFormItem,
+  ElSelect,
+  ElOption,
+  ElDatePicker,
+  ElEmpty,
+  ElMessage,
+  ElDivider,
+} from 'element-plus'
+import { useSession } from './session'
+import { time, err } from './field'
+type Summary = {
+  id: string
+  caseNo: string
+  owner: boolean
+  vet: string
+  consultationId: string
+  planStatus: string
+  rowVersion: number
+}
+type Plan = {
+  id: string
+  status: string
+  revision: number
+  rowVersion: number
+  content: string
+  worker: string
+  dueAt: string
+  followUpDueAt: string
+  feedbackRequired: string
+  reason: string
+  incidentId: string
+  confirmationId: string
+  signedAt: string
+}
+type Detail = Summary & {
+  files: { id: string; incidentId: string }[]
+  sources: {
+    id: string
+    recordId: string
+    observedCount: number
+    inspectionNotes: string
+    corrections: string
+    house: string
+    pen: string
+    batch: string
+    description: string
+    supplements: string
+    occurredAt: string
+    stock: number
+    penId: string
+    locationVersion: number
+  }[]
+  notes: { id: string; kind: string; body: string; author: string; createdAt: string }[]
+  consultations: {
+    id: string
+    purpose: string
+    active: boolean
+    vet: string
+    expiresAt: string
+    revokedAt: string
+  }[]
+  plans: Plan[]
+  people?: { role: string; memberId: string; login: string; penId: string }[]
+}
+const props = defineProps<{ target: string }>()
+const emit = defineEmits<{ changed: []; open: [page: string, id: string] }>()
+const s = useSession()
+const rows = ref<Summary[]>([]),
+  detail = ref<Detail>(),
+  filter = ref(''),
+  loading = ref(false),
+  error = ref('')
+const labels: Record<string, string> = {
+  FACT: '现场事实',
+  QUESTION: '待核实项',
+  OPINION: '会诊意见',
+  CONFIRMATION: '专业确认',
+  DRAFT: '草稿',
+  ACTIVE: '执行中',
+  PAUSED: '已暂停',
+  SUPERSEDED: '历史版本',
+  consultations: '邀请会诊',
+  revoke: '撤销会诊',
+  plans: '拟定方案',
+  sign: '签发方案',
+  supersede: '签发新版',
+  pause: '暂停方案',
+  resume: '确认恢复',
+}
+const shown = computed(() =>
+  rows.value.filter((r) => (r.caseNo + r.vet).toLowerCase().includes(filter.value.toLowerCase())),
+)
+const photos = ref<Record<string, string>>({})
+function clearImages() {
+  for (const url of Object.values(photos.value)) URL.revokeObjectURL(url)
+  photos.value = {}
+}
+async function viewFile(id: string) {
+  const original = detail.value
+  try {
+    const file = await s.api<Blob>(s.base + '/files/' + id + '/content')
+    if (original === detail.value && !photos.value[id]) photos.value[id] = URL.createObjectURL(file)
+  } catch (e) {
+    ElMessage.error(err(e))
+  }
+}
+const expiry = window.setInterval(() => {
+  const d = detail.value
+  if (!d || d.owner) return
+  const active = d.consultations.some((q) => q.active && new Date(q.expiresAt).getTime() > Date.now())
+  if (!active) {
+    clearImages()
+    detail.value = undefined
+    visible.value = false
+    error.value = '会诊授权已到期'
+  }
+}, 1000)
+onUnmounted(() => {
+  detail.value = undefined
+  clearImages()
+  window.clearInterval(expiry)
+})
+async function load(target = '') {
+  clearImages()
+  loading.value = true
+  error.value = ''
+  detail.value = undefined
+  try {
+    rows.value = await s.api(s.base + '/casebook')
+    const row = target
+      ? rows.value.find((r) => r.id === target || r.consultationId === target)
+      : rows.value[0]
+    if (row) detail.value = await s.api(s.base + '/cases/' + row.id)
+    else if (target) error.value = '会诊已到期或当前无权访问，请刷新列表'
+  } catch (e) {
+    error.value = err(e)
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(() => load(props.target))
+const visible = ref(false),
+  busy = ref(false),
+  action = ref(''),
+  failure = ref(''),
+  plan = ref<Plan>()
+function empty() {
+  return {
+    memberId: '',
+    consultationId: '',
+    incidentId: '',
+    body: '',
+    reason: '',
+    feedbackRequired: '',
+    dueAt: undefined as Date | undefined,
+    followUpDueAt: undefined as Date | undefined,
+    expiresAt: undefined as Date | undefined,
+  }
+}
+const form = ref(empty())
+const source = computed(() => detail.value?.sources.find((v) => v.id === form.value.incidentId))
+const people = computed(() =>
+  detail.value?.people?.filter((p) =>
+    action.value === 'consultations'
+      ? p.role === 'VET'
+      : p.role === 'WORKER' && p.penId === source.value?.penId,
+  ),
+)
+const note = computed(() => ['FACT', 'QUESTION', 'OPINION', 'CONFIRMATION'].includes(action.value))
+const needsReason = computed(
+  () =>
+    ['pause', 'resume'].includes(action.value) ||
+    (action.value === 'plans' && !!detail.value?.plans.length),
+)
+const current = computed(() => detail.value?.plans.find((p) => ['ACTIVE', 'PAUSED'].includes(p.status)))
+function show(code: string, p?: Plan, invitation = '') {
+  action.value = code
+  plan.value = p
+  failure.value = ''
+  form.value = empty()
+  form.value.consultationId = invitation
+  if (code === 'plans') {
+    const old = detail.value?.plans[0]
+    form.value.incidentId = old?.incidentId || detail.value?.sources[0]?.id || ''
+    form.value.body = old?.content || ''
+    form.value.feedbackRequired = old?.feedbackRequired || ''
+  }
+  visible.value = true
+}
+async function submit() {
+  const d = detail.value,
+    f = form.value
+  if (!d || busy.value) return
+  if (
+    ((note.value || ['plans', 'consultations'].includes(action.value)) && !f.body.trim()) ||
+    (needsReason.value && !f.reason.trim()) ||
+    (action.value === 'plans' &&
+      (!source.value?.stock || !f.dueAt || !f.followUpDueAt || !f.feedbackRequired.trim())) ||
+    (action.value === 'consultations' && (!f.memberId || !f.expiresAt))
+  ) {
+    failure.value = '请填写必填项并核对有效对象'
+    return
+  }
+  busy.value = true
+  try {
+    const path = plan.value ? '/plans/' + plan.value.id + '/' : '/cases/' + d.id + '/'
+    await s.api(
+      s.base + path + (note.value ? 'notes' : action.value),
+      'POST',
+      {
+        ...f,
+        memberId: f.memberId || undefined,
+        incidentId: f.incidentId || undefined,
+        consultationId: f.consultationId || undefined,
+        kind: note.value ? action.value : undefined,
+        caseVersion: d.rowVersion,
+        locationVersion: source.value?.locationVersion,
+      },
+      plan.value?.rowVersion ?? d.rowVersion,
+    )
+    visible.value = false
+    ElMessage.success('已保存')
+    emit('changed')
+    await load(d.id)
+  } catch (e) {
+    failure.value = err(e) + '，请检查权限、期限和版本，必要时刷新病例'
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+<template>
+  <div class="casebook">
+    <header>
+      <h1><img src="/icons/case.svg" alt="" width="48" height="48" />病例与会诊</h1>
+      <p>{{ s.farm?.name }} · 我的病例和有效会诊</p>
+    </header>
+    <ElAlert v-if="error" type="error" :title="error" />
+    <div class="layout">
+      <ElCard shadow="never"
+        ><div class="line">
+          <ElInput v-model="filter" placeholder="病例号或兽医" clearable style="flex: 1" /><ElButton
+            :loading="loading"
+            @click="load(detail?.id)"
+            >刷新</ElButton
+          >
+        </div>
+        <ElEmpty v-if="!shown.length && !loading" description="暂无病例" :image-size="65" />
+        <div v-for="r in shown" :key="r.id" class="item">
+          <ElButton
+            :disabled="loading"
+            :type="r.id === detail?.id ? 'primary' : 'default'"
+            @click="load(r.id)"
+            >{{ r.caseNo }}</ElButton
+          >
+          <ElTag>{{ r.owner ? labels[r.planStatus] || '评估中' : '受邀会诊' }}</ElTag>
+          <p>责任兽医 · {{ r.vet }}</p>
+        </div>
+      </ElCard>
+      <div v-if="detail" class="stack">
+        <ElCard shadow="never"
+          ><h2>{{ detail.caseNo }} · 现场资料</h2>
+          <div class="item" v-for="v in detail.sources" :key="v.id">
+            <strong>{{ v.house }} / {{ v.pen }} · {{ v.batch }}</strong>
+            <p>
+              {{ time(v.occurredAt) }} · {{ v.recordId ? '巡检上报' : '临时上报' }} ·
+              {{ v.stock ? '当前 ' + v.stock + ' 头' : '原位置已无存栏' }}
+            </p>
+            <p>{{ v.description }}</p>
+            <p v-if="v.recordId">
+              巡检观察 {{ v.observedCount }} 头 · {{ v.inspectionNotes || '无备注' }}
+              {{ v.corrections ? ' · 更正 ' + v.corrections : '' }}
+            </p>
+            <div class="line">
+              <template
+                v-for="(f, index) in detail.files.filter((f) => f.incidentId === v.id)"
+                :key="f.id"
+              >
+                <ElImage
+                  v-if="photos[f.id]"
+                  :src="photos[f.id]"
+                  fit="cover"
+                  style="width: 96px; height: 96px"
+                  :preview-src-list="[photos[f.id]!]"
+                  preview-teleported
+                />
+                <ElButton v-else link type="primary" @click="viewFile(f.id)"
+                  >现场图片 {{ index + 1 }}</ElButton
+                ></template
+              >
+            </div>
+            <p v-if="v.supplements">补充 · {{ v.supplements }}</p>
+            <ElButton v-if="detail.owner" link type="primary" @click="emit('open', 'incidents', v.id)"
+              >回查异常与附件</ElButton
+            >
+          </div></ElCard
+        >
+        <ElCard shadow="never"
+          ><h2>专业记录</h2>
+          <div class="line">
+            <ElButton
+              v-for="k in detail.owner ? ['FACT', 'QUESTION', 'CONFIRMATION'] : ['OPINION']"
+              :key="k"
+              :type="k === 'CONFIRMATION' ? 'primary' : 'default'"
+              @click="show(k)"
+              >{{ labels[k] }}</ElButton
+            >
+          </div>
+          <div v-for="n in detail.notes" :key="n.id" class="item">
+            <ElTag>{{ labels[n.kind] }}</ElTag> {{ n.author }} · {{ time(n.createdAt) }}
+            <p>{{ n.body }}</p>
+          </div>
+          <ElDivider />
+          <div class="line">
+            <img src="/icons/consultation.svg" width="32" height="32" alt="" />
+            <h2>病例会诊</h2>
+            <ElButton v-if="detail.owner" @click="show('consultations')">邀请会诊</ElButton>
+          </div>
+          <div v-for="q in detail.consultations" :key="q.id" class="item">
+            {{ q.vet }} ·
+            {{ q.active ? '有效至 ' + time(q.expiresAt) : q.revokedAt ? '已撤销' : '已失效' }}
+            <p>{{ q.purpose }}</p>
+            <ElButton
+              v-if="q.active && detail.owner"
+              link
+              type="danger"
+              @click="show('revoke', undefined, q.id)"
+              >撤销会诊</ElButton
+            >
+          </div>
+        </ElCard>
+        <ElCard shadow="never"
+          ><div class="line">
+            <h2>方案版本</h2>
+            <ElButton
+              v-if="detail.owner"
+              type="primary"
+              :disabled="!detail.notes.some((n) => n.kind === 'CONFIRMATION')"
+              @click="show('plans')"
+              >{{ detail.plans.length ? '拟定新版' : '拟定方案' }}</ElButton
+            >
+          </div>
+          <p v-if="!detail.plans.length">责任兽医完成专业确认后可拟定方案。草稿不会派发任务。</p>
+          <div class="item" v-for="p in detail.plans" :key="p.id">
+            <strong>V{{ p.revision }} · {{ labels[p.status] }}</strong> ·
+            {{ p.worker || '待管理者分派' }} ·
+            {{ detail.sources.find((v) => v.id === p.incidentId)?.batch }}
+            <p>{{ p.content }}</p>
+            <p>反馈项 · {{ p.feedbackRequired }}</p>
+            <p>截止 {{ time(p.dueAt) }} · 复查 {{ time(p.followUpDueAt) }}</p>
+            <p>依据 · {{ detail.notes.find((n) => n.id === p.confirmationId)?.body }}</p>
+            <p v-if="p.reason">变更原因 · {{ p.reason }}</p>
+            <p v-if="p.signedAt">签发于 {{ time(p.signedAt) }}</p>
+            <div v-if="detail.owner" class="line">
+              <ElButton
+                v-if="p.status === 'DRAFT'"
+                type="primary"
+                @click="show(current ? 'supersede' : 'sign', p)"
+                >{{ current ? '签发新版' : '签发方案' }}</ElButton
+              >
+              <ElButton v-if="p.status === 'ACTIVE'" type="warning" @click="show('pause', p)"
+                >暂停方案</ElButton
+              >
+              <ElButton v-if="p.status === 'PAUSED'" @click="show('resume', p)">确认恢复</ElButton>
+            </div>
+          </div>
+        </ElCard>
+      </div>
+    </div>
+  </div>
+  <ElDialog
+    v-model="visible"
+    :title="labels[action]"
+    width="min(94vw,520px)"
+    append-to-body
+    :close-on-click-modal="false"
+  >
+    <ElForm label-position="top" @submit.prevent="submit">
+      <ElAlert v-if="failure" type="error" :title="failure" :closable="false" />
+      <p>{{ detail?.caseNo }} {{ plan ? ' · V' + plan.revision + ' · ' + plan.content : '' }}</p>
+      <ElAlert
+        v-if="action === 'supersede'"
+        type="warning"
+        title="签发后旧版停止执行，未开始的任务将撤销，已开始的任务需核对进度。"
+        :closable="false"
+      />
+      <ElAlert
+        v-if="action === 'revoke'"
+        title="撤销后立即收回该次会诊的病例访问权限。"
+        :closable="false"
+      />
+      <ElFormItem v-if="action === 'plans'" required label="处置对象"
+        ><ElSelect v-model="form.incidentId" @change="form.memberId = ''"
+          ><ElOption
+            v-for="v in detail?.sources"
+            :key="v.id"
+            :value="v.id"
+            :disabled="!v.stock"
+            :label="[v.house, v.pen, v.batch, v.id.slice(0, 8)].join(' · ')" /></ElSelect
+      ></ElFormItem>
+      <ElFormItem
+        v-if="action === 'plans' || action === 'consultations'"
+        :label="action === 'plans' ? '执行人（留空由管理者分派）' : '受邀兽医'"
+        ><ElSelect v-model="form.memberId" filterable clearable
+          ><ElOption
+            v-for="v in people"
+            :key="v.memberId"
+            :value="v.memberId"
+            :label="v.login" /></ElSelect
+      ></ElFormItem>
+      <ElFormItem
+        v-if="note || ['plans', 'consultations'].includes(action)"
+        required
+        :label="note ? labels[action] : action === 'plans' ? '工作内容' : '会诊目的'"
+        ><ElInput
+          v-model="form.body"
+          type="textarea"
+          :rows="3"
+          :maxlength="action === 'consultations' ? 500 : 2000"
+          show-word-limit
+      /></ElFormItem>
+      <ElFormItem v-if="action === 'consultations'" label="授权截止" required
+        ><ElDatePicker v-model="form.expiresAt" type="datetime"
+      /></ElFormItem>
+      <template v-if="action === 'plans'">
+        <ElFormItem required label="反馈项"
+          ><ElInput v-model="form.feedbackRequired" maxlength="500"
+        /></ElFormItem>
+        <ElFormItem required label="执行截止"
+          ><ElDatePicker v-model="form.dueAt" type="datetime"
+        /></ElFormItem>
+        <ElFormItem required label="复查时间"
+          ><ElDatePicker v-model="form.followUpDueAt" type="datetime"
+        /></ElFormItem>
+      </template>
+      <ElFormItem v-if="needsReason" required label="变更原因"
+        ><ElInput v-model="form.reason" maxlength="240"
+      /></ElFormItem>
+    </ElForm>
+    <template #footer
+      ><ElButton @click="visible = false">取消</ElButton
+      ><ElButton type="primary" :loading="busy" @click="submit">确认提交</ElButton></template
+    >
+  </ElDialog>
+</template>
+<style scoped>
+.casebook,
+.stack {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+header {
+  padding: 22px;
+  border-radius: 16px;
+  background:
+    linear-gradient(90deg, #d6f9eb, transparent 65%) right center/420px 100% no-repeat,
+    #d6f9eb url('/brand/triage.png') right center/auto 100% no-repeat;
+}
+h1,
+.line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+h1,
+h2 {
+  color: #134737;
+  font-size: 20px;
+  font-weight: 650;
+  margin: 0;
+}
+h2 {
+  font-size: 17px;
+  margin: 8px 0;
+}
+.layout {
+  display: grid;
+  grid-template-columns: 265px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.item {
+  border-top: 1px solid var(--el-border-color-lighter);
+  padding-top: 14px;
+  margin-top: 14px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+p {
+  font-size: 14px;
+  color: #48635c;
+  line-height: 1.7;
+  margin: 6px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  header {
+    background-size:
+      100% 100%,
+      auto 70%;
+    background-position:
+      right center,
+      right bottom;
+    padding: 14px;
+  }
+  header p {
+    max-width: 52%;
+  }
+}
+</style>

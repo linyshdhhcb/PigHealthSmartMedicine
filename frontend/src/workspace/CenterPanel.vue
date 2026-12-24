@@ -30,6 +30,7 @@ const emit = defineEmits<{
   changed: []
 }>()
 function eventLabel(event: string) {
+  if (event?.startsWith('OPINION_')) return '已收到会诊意见'
   return event?.startsWith('SUPPLEMENT_') ? '补充材料' : (labels[event] ?? event)
 }
 const viewport = window.matchMedia('(max-width: 760px)')
@@ -511,12 +512,19 @@ async function submit() {
       </template>
       <div
         v-else-if="
-          ['OPEN', 'UNASSIGNED'].includes(detail.status) || ['INFO', 'INCIDENT'].includes(detail.kind)
+          ['OPEN', 'UNASSIGNED'].includes(detail.status) ||
+          ['INFO', 'INCIDENT', 'CONSULT', 'CASE'].includes(detail.kind)
         "
         class="tools"
       >
         <ElButton v-if="detail.kind === 'INVITATION'" type="primary" @click="emit('invite')"
           >处理邀请</ElButton
+        >
+        <ElButton
+          v-else-if="['CONSULT', 'CASE'].includes(detail.kind)"
+          type="primary"
+          @click="emit('field', 'casebook', detail.sourceId)"
+          >查看病例</ElButton
         >
         <ElButton
           v-else-if="['INSPECTION', 'INCIDENT', 'INFO'].includes(detail.kind)"

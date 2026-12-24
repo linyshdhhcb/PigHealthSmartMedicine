@@ -18,6 +18,7 @@ import {
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import LoginPanel from '../workspace/LoginPanel.vue'
 import CenterPanel from '../workspace/CenterPanel.vue'
+import CasePanel from '../workspace/CasePanel.vue'
 import FieldPanel from '../workspace/FieldPanel.vue'
 import CommandDialog from '../workspace/CommandDialog.vue'
 import { useSession, type Row } from '../workspace/session'
@@ -55,6 +56,7 @@ const labels: Record<string, string> = {
   inspection: '健康巡检',
   incidents: '异常上报',
   triage: '接诊队列',
+  casebook: '病例与会诊',
   handovers: '管理交接',
   accounts: '账号管理',
   farms: '猪场管理',
@@ -83,7 +85,7 @@ const icons: Record<string, string> = {
 }
 const menu = computed(() => [
   ...(s.farm ? ['inspection', 'incidents'] : []),
-  ...(s.farm && s.me?.bindings.some((b) => b.role === 'VET') ? ['triage'] : []),
+  ...(s.farm && s.me?.bindings.some((b) => b.role === 'VET') ? ['triage', 'casebook'] : []),
   ...(s.platform ? ['farms', 'accounts'] : s.farm ? ['houses', 'pens', 'batches', 'balances'] : []),
   ...(s.manager ? ['stock-events', 'members', 'invitations'] : []),
   ...(s.manager || s.platform ? ['audit-events'] : []),
@@ -218,7 +220,7 @@ async function load(first = false) {
   clear()
   if (first || (page.value !== 'center' && !menu.value.includes(page.value))) page.value = menu.value[0]!
   await recount()
-  if (center.value || fieldPage.value) {
+  if (center.value || fieldPage.value || page.value === 'casebook') {
     revision.value++
     return
   }
@@ -326,8 +328,15 @@ function act(label: string, row?: Row) {
               : '暂无可用猪场，请使用管理者提供的邀请码加入。'
           "
         />
+        <CasePanel
+          v-if="page === 'casebook' && s.farm"
+          :key="s.farm.id + revision"
+          :target="target"
+          @changed="updateBadge"
+          @open="navigate"
+        />
         <FieldPanel
-          v-if="fieldPage && s.farm"
+          v-else-if="fieldPage && s.farm"
           :key="s.farm.id + page + revision"
           :incidents="page !== 'inspection'"
           :triage="page === 'triage'"
