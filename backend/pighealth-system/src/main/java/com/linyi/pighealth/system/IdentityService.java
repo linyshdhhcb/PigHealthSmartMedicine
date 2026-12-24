@@ -52,9 +52,11 @@ public class IdentityService {
             if (name.isBlank() && pass.isBlank()) return;
             db.update(
                     """
-                    insert into account(login_norm,password_hash,admin)
-                    select ?,?,true where not exists(select 1 from account)
-                    on conflict do nothing
+                    with initial as (
+                        insert into account(login_norm,password_hash,admin)
+                        select ?,?,true where not exists(select 1 from account)
+                        on conflict do nothing returning id
+                    ) insert into admin_grant(account_id) select id from initial
                     """,
                     login(name),
                     password(pass));

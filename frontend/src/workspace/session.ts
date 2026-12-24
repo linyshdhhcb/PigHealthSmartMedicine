@@ -1,8 +1,9 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { ElMessage } from 'element-plus'
 
 export interface Row {
+  grantId: string
+  activated: boolean
   recipient: boolean
   id: string
   code: string
@@ -107,7 +108,6 @@ export const useSession = defineStore('workspace', () => {
     } catch (e) {
       error.value =
         e instanceof Error && !(e instanceof TypeError) ? e.message : '连接失败，请检查网络和后端服务'
-      ElMessage.error(error.value)
     } finally {
       busy.value = false
     }

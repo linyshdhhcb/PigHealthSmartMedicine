@@ -60,7 +60,7 @@ const menu = computed(() => [
 ])
 const fields: Record<string, string[]> = {
   handovers: ['code', 'name', 'login', 'status', 'reason', 'expiresAt'],
-  accounts: ['login', 'activated', 'enabled'],
+  accounts: ['login', 'activated', 'enabled', 'admin'],
   farms: ['code', 'name', 'timezone', 'status'],
   houses: ['code', 'name', 'enabled'],
   pens: ['code', 'house', 'name', 'enabled'],
@@ -79,6 +79,7 @@ const title: Record<string, string> = {
   status: '状态',
   login: '账号',
   activated: '已激活',
+  admin: '平台管理员',
   enabled: '已启用',
   house: '所属舍',
   openedAt: '建档时间',
@@ -142,7 +143,8 @@ const create = computed(
 function actions(r: Row) {
   switch (page.value) {
     case 'accounts':
-      return r.admin ? [] : r.enabled ? ['重发验证码', '停用'] : ['启用']
+      if (r.admin) return r.login === s.me?.user.login ? [] : ['撤销管理权']
+      return r.enabled ? ['重发验证码', '停用', ...(r.activated ? ['授予管理权'] : [])] : ['启用']
     case 'farms':
       return r.status === 'FROZEN'
         ? ['恢复', '紧急接任']

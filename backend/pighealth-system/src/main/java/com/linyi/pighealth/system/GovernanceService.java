@@ -38,8 +38,9 @@ public class GovernanceService {
             case "accounts" ->
                     db.queryForList(
                             """
-                            select id,login_norm as login,admin,enabled,password_hash is not null as activated,
-                            row_version as "rowVersion" from account order by login_norm
+                            select a.id,login_norm as login,admin,enabled,password_hash is not null as activated,
+                            row_version as "rowVersion",g.id as "grantId" from account a left join admin_grant g
+                            on g.account_id=a.id and g.revoked_at is null order by login_norm
                             """);
             case "farms" ->
                     db.queryForList(
@@ -48,6 +49,61 @@ public class GovernanceService {
                             """);
             default -> audit(null);
         };
+    }
+
+    public UUID admin(UUID id, boolean promote, String reason) {
+        var u = access.platform();
+        require(id != null, 400, "INVALID_REQUEST");
+        return access.command(
+                u,
+                null,
+                id,
+                field(reason, 240),
+                () -> {
+                    UUID account = id;
+                    if (!promote)
+                        account =
+                                db
+                                        .queryForList(
+                                                "select account_id from admin_grant where id=? and"
+                                                    + " revoked_at is null for update",
+                                                UUID.class,
+                                                id)
+                                        .stream()
+                                        .findFirst()
+                                        .orElseThrow(() -> new ApiError(404, "NOT_FOUND"));
+                    // A different enabled administrator must remain in control.
+                    require(!account.equals(u.id()), 403, "ACTION_FORBIDDEN");
+                    require(
+                            db.update(
+                                            """
+                                            update account set admin=?,row_version=row_version+1,challenge_digest=null
+                                            where id=? and enabled and password_hash is not null and admin<>? and row_version=?
+                                            """,
+                                            promote,
+                                            account,
+                                            promote,
+                                            access.version())
+                                    == 1,
+                            412,
+                            "VERSION_MISMATCH");
+                    db.update(
+                            "update device_session set revoked_at=now() where account_id=? and"
+                                + " revoked_at is null",
+                            account);
+                    if (promote)
+                        return db.queryForObject(
+                                "insert into admin_grant(account_id,granted_by) values(?,?)"
+                                    + " returning id",
+                                UUID.class,
+                                account,
+                                u.id());
+                    db.update(
+                            "update admin_grant set revoked_at=now(),revoked_by=? where id=?",
+                            u.id(),
+                            id);
+                    return id;
+                });
     }
 
     private Object audit(UUID farm) {
@@ -111,11 +167,11 @@ public class GovernanceService {
                     if (!enable) {
                         db.update(
                                 "update device_session set revoked_at=now() where account_id=? and"
-                                    + " revoked_at is null",
+                                        + " revoked_at is null",
                                 id);
                         db.update(
                                 "update invitation set status='REVOKED' where (target=? or"
-                                    + " issued_by=?) and status='PENDING'",
+                                        + " issued_by=?) and status='PENDING'",
                                 id,
                                 id);
                         db.update(
@@ -210,7 +266,7 @@ public class GovernanceService {
                     if (freeze)
                         db.update(
                                 "update invitation set status='REVOKED' where farm_id=? and"
-                                    + " status='PENDING'",
+                                        + " status='PENDING'",
                                 farm);
                     return farm;
                 });
@@ -393,7 +449,7 @@ public class GovernanceService {
     private void replace(UUID farm, UUID member, UUID issuer, List<Binding> grants, Object until) {
         db.update(
                 "update role_grant set revoked_at=now() where membership_id=? and revoked_at is"
-                    + " null",
+                        + " null",
                 member);
         for (Binding b : grants)
             db.update(

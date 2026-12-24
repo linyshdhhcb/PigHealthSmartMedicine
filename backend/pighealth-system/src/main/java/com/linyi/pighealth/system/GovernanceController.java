@@ -17,6 +17,18 @@ class GovernanceController {
 
     record Input(String login, String targetIdentity, String reason, String invitationToken) {}
 
+    record Admin(UUID targetAccountId, String reason) {}
+
+    @PostMapping("/platform/admin-grants")
+    Object promote(@RequestBody Admin body) {
+        return service.admin(body.targetAccountId(), true, body.reason());
+    }
+
+    @PostMapping("/platform/admin-grants/{id}/revoke")
+    Object revokeAdmin(@PathVariable UUID id, @RequestBody Admin body) {
+        return service.admin(id, false, body.reason());
+    }
+
     @GetMapping("/platform/{kind:accounts|farms|audit-events}")
     Object list(@PathVariable String kind) {
         return service.platform(kind);

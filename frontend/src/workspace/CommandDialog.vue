@@ -100,7 +100,11 @@ function save(decline = false) {
     let path = s.base + '/' + props.page + (row.value ? '/' + row.value.id + '/' + suffix[action] : '')
     let method = 'POST'
     let body: unknown = { reason: data.reason }
-    if (action === '发起交接' || action === '紧急接任') {
+    if (action === '授予管理权' || action === '撤销管理权') {
+      path =
+        '/platform/admin-grants' + (action === '撤销管理权' ? '/' + row.value?.grantId + '/revoke' : '')
+      body = { reason: data.reason, targetAccountId: row.value?.id }
+    } else if (action === '发起交接' || action === '紧急接任') {
       path = s.base + (row.value ? '/farms/' + row.value.id : '') + '/handovers'
       body = { targetIdentity: data.targetIdentity, reason: data.reason }
     } else if (props.page === 'handovers') {
@@ -227,6 +231,12 @@ function closed() {
         :closable="false"
         type="warning"
         :title="row?.name + ' · 接任人 ' + row?.login + '。平台确认后原管理者将失去管理权限。'"
+      />
+      <ElAlert
+        v-if="label.endsWith('管理权')"
+        type="warning"
+        :closable="false"
+        :title="'将变更 ' + row?.login + ' 的平台管理权限，该账号所有设备将立即退出。'"
       />
       <template v-if="granting">
         <ElAlert

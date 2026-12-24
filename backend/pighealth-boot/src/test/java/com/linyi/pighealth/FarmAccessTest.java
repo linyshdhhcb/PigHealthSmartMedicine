@@ -23,6 +23,30 @@ import java.util.*;
 @Transactional
 class FarmAccessTest {
     @Test
+    void platformGrantRevokesExistingSessionsAndCannotRevokeSelf() throws Exception {
+        setup();
+        String old = sign("staff");
+        String admin = sign("admin");
+        UUID target =
+                db.queryForObject(
+                        "select id from account where login_norm=?", UUID.class, "staff" + suffix);
+        var grant =
+                post("/platform/admin-grants", Map.of("targetAccountId", target, "reason", "test"))
+                        .asText();
+        token = old;
+        send("GET", "/me", null, 401);
+        var promoted = sign("staff");
+        send("GET", "/platform/accounts", null, 200);
+        String path = "/platform/admin-grants/" + grant + "/revoke";
+        version = 2;
+        send("POST", path, Map.of("reason", "test"), 403);
+        token = admin;
+        post(path, Map.of("reason", "test"));
+        token = promoted;
+        send("GET", "/platform/accounts", null, 401);
+    }
+
+    @Test
     void handoverNeedsAcceptanceAndIndependentReview() throws Exception {
         setup();
         String admin = sign("admin");
