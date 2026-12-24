@@ -1,0 +1,155 @@
+import { computed, ref } from 'vue'
+import { outbox, uuid, RequestError } from './outbox'
+type Identity = {
+  user: { id: string; sessionId: string; login: string; spaceId: string | null; contextVersion: number }
+  spaces: { id: string; name: string }[]
+  bindings: { role: string; houseId?: string; penId?: string }[]
+}
+export const me = ref<Identity>()
+export const farm = computed(() => me.value?.spaces.find((row) => row.id === me.value?.user.spaceId))
+export const worker = computed(() => me.value?.bindings.some((row) => row.role === 'WORKER'))
+export const vet = computed(() => me.value?.bindings.some((row) => row.role === 'VET'))
+export const scope = computed(() =>
+  [
+    me.value?.user.sessionId,
+    farm.value?.id,
+    me.value?.user.contextVersion,
+    JSON.stringify(me.value?.bindings),
+  ].join(':'),
+)
+export const box = outbox({
+  get: (k) => uni.getStorageSync(k),
+  set: (k, v) => uni.setStorageSync(k, v),
+  remove: (k) => uni.removeStorageSync(k),
+  keys: () => uni.getStorageInfoSync().keys,
+})
+let token = ''
+function reset() {
+  const id = me.value?.user.id
+  token = ''
+  me.value = undefined
+  if (id) box.clear(id)
+}
+const messages: Record<string, string> = {
+  WECHAT_NOT_BOUND: '请先使用牧知账号绑定当前微信',
+  WECHAT_ALREADY_BOUND: '已存在绑定，请直接登录或在 Web 核对账号',
+  WECHAT_NOT_CONFIGURED: '服务端尚未配置微信登录',
+  WECHAT_CODE_INVALID: '微信凭证过期，请重新登录',
+  WECHAT_UNAVAILABLE: '微信服务暂不可用',
+  SCOPE_CHANGED: '账号或猪场已切换，请刷新',
+  CONTEXT_CHANGED: '身份已变化，请刷新',
+}
+export function describe(e: unknown) {
+  if (e instanceof RequestError)
+    return (
+      messages[e.message] ??
+      (
+        {
+          401: '登录失效或验证失败',
+          403: '当前身份无权操作',
+          404: '记录不存在或已撤回',
+          409: '记录有变化，请刷新核对',
+          412: '版本已更新，请重新核对',
+          422: '请核对填写内容',
+        } as Record<number, string>
+      )[e.status] ??
+      '请求失败，请核对输入或服务状态'
+    )
+  return e instanceof Error ? e.message : '网络异常，请稍后重试'
+}
+function url(path: string) {
+  const origin = String(import.meta.env.VITE_API_ORIGIN || '').replace(/\/$/, '')
+  if (!/^(https:\/\/[\w.-]+|http:\/\/(localhost|127\.0\.0\.1))(:\d+)?$/.test(origin))
+    throw Error('请配置小程序 API 服务地址')
+  return origin + '/api/v1' + path
+}
+function headers(version?: number, key = uuid()) {
+  const h: Record<string, string> = {
+    'X-Context-Version': String(me.value?.user.contextVersion ?? 1),
+    'Idempotency-Key': key,
+  }
+  if (token) h.Authorization = 'Bearer ' + token
+  if (version !== undefined) h['If-Match'] = '"' + version + '"'
+  return h
+}
+export async function api<T = unknown>(
+  path: string,
+  method: 'GET' | 'POST' | 'DELETE' | 'PUT' = 'GET',
+  body?: unknown,
+  version?: number,
+  key?: string,
+): Promise<T> {
+  const current = token,
+    context = scope.value
+  const address = url(path)
+  const res = await uni.request({
+    url: address,
+    method,
+    data: body === undefined ? undefined : JSON.stringify(body),
+    header: { ...headers(version, key), 'Content-Type': 'application/json' },
+    timeout: 15000,
+  })
+  if (token !== current || scope.value !== context) throw new RequestError(403, 'SCOPE_CHANGED')
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    if (res.statusCode === 401 && current) reset()
+    throw new RequestError(res.statusCode, (res.data as { code?: string })?.code ?? 'FAILED')
+  }
+  return res.data as T
+}
+export function field<T = unknown>(
+  path: string,
+  method: 'GET' | 'POST' | 'PUT' = 'GET',
+  body?: unknown,
+  version?: number,
+  key?: string,
+) {
+  if (!farm.value) throw new RequestError(403, 'SCOPE_CHANGED')
+  return api<T>('/farms/' + farm.value.id + path, method, body, version, key)
+}
+export async function refresh() {
+  const next = await api<Identity>('/me')
+  const old = me.value
+  if (
+    old?.user.spaceId &&
+    (!next.spaces.some((s) => s.id === old.user.spaceId) ||
+      JSON.stringify(next.bindings) !== JSON.stringify(old.bindings))
+  )
+    box.clear(old.user.id, old.user.spaceId)
+  me.value = next
+}
+export async function login(bind?: { login: string; password: string }) {
+  const { code } = await uni.login({ provider: 'weixin' })
+  if (!code) throw Error('请在微信中登录')
+  const res = await api<{ accessToken: string }>('/auth/wechat-sessions', 'POST', {
+    code,
+    bind: !!bind,
+    ...bind,
+  })
+  token = res.accessToken
+  try {
+    await refresh()
+  } catch (e) {
+    reset()
+    throw e
+  }
+}
+export async function select(spaceId: string | null) {
+  me.value = await api<Identity>('/me/context', 'PUT', {
+    spaceId,
+    contextVersion: me.value?.user.contextVersion,
+  })
+}
+export async function logout(unlink = false) {
+  if (unlink) {
+    const items = await api<{ id: string }[]>('/me/wechat-bindings')
+    if (items.length !== 1) throw Error('请在 Web 登录设备页核对绑定')
+    await api('/me/wechat-bindings/' + items[0].id, 'DELETE')
+    reset()
+  } else {
+    try {
+      await api('/me/sessions/' + me.value?.user.sessionId, 'DELETE')
+    } finally {
+      reset()
+    }
+  }
+}
