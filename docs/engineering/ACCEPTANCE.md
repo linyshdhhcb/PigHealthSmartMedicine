@@ -20,22 +20,28 @@ Web 生产构建通过。使用 Chromium 和模拟接口，触发 visibilitychan
 2. 在病例采纳抽屉修改记录并勾选确认。返回时重新读取会话、病例快照和引用。版本未变且引用有效时恢复编辑文字，确认框清空。
 3. 再次隐藏并变更病例版本。返回后旧编辑内容未带入新版本。未模拟真实用户同时提交，提交结果以病例记录为准。
 
-微信小程序通过 `npm --prefix miniapp test` 全部 26 项测试和生产构建。[助手生命周期测试](../../miniapp/tests/assistant.test.mjs) 编译实际页面脚本，用模拟生命周期和延迟请求检查引用、目录、提问和新会话。隐藏后返回，旧响应不能重新展示原文、清空新输入或触发额外刷新。微信真机切换和真实服务撤权仍需联调。
+微信小程序通过 `npm --prefix miniapp test` 全部 29 项测试和生产构建。[助手生命周期测试](../../miniapp/tests/assistant.test.mjs) 编译实际页面脚本，用模拟生命周期和延迟请求检查引用、目录、提问和新会话。隐藏后返回，旧响应不能重新展示原文、清空新输入或触发额外刷新。微信真机切换和真实服务撤权仍需联调。
 
 ## 微信草稿恢复与补传
 
 [会话测试](../../miniapp/tests/session.test.mjs) 使用模拟服务验证重新登录、断网、跨场同编号、病例责任转交、巡检改派、旧方案只读核对和主动补录。核验失败不得展示正文或发送业务写请求。[本地队列测试](../../miniapp/tests/outbox.test.mjs) 覆盖核验中途超过 24 小时的情形。尚未在真机上验证微信进程退出、存储回收与网络恢复。
 
+[MobileReplayIT](../../backend/pighealth-boot/src/test/java/com/linyi/pighealth/MobileReplayIT.java) 在回环地址随机端口启动 Spring Boot。[Node 驱动](../../miniapp/tests/mobile-replay.mjs) 加载小程序的实际会话、现场和草稿模块，以内存存储及 fetch 适配 uni 接口。微信换码使用测试身份。异常和补充材料各在服务端成功提交后丢弃一次响应，随后分别查 submissions 和 command-receipts。检查以下结果。
+
+- Web 会话仅查到一条异常、一条补充记录，业务编号一致。另一个账号无法读取任一回执。
+- 上传合成 PNG 并绑定上报。小程序回读内容与原图逐字节一致，Web 会话可见同一附件编号。
+- 旧版补充被拦截。同一事件编号换正文返回 KEY_REUSED，客户端冻结该条记录，不把原回执当成修订成功。
+
 ## 执行方法
 
-使用 JDK 25、启用 vector 的独立 PostgreSQL 测试库和隔离 MinIO。配置 DB_URL、DB_USER、DB_PASSWORD 以及 MINIO_ENDPOINT、MINIO_USER、MINIO_PASSWORD、MINIO_BUCKET。仅在当前终端或本地忽略文件提供密钥。全量回归使用可回滚测试事务，独立 IT 跨线程提交数据，必须另建名称以 muzhi_qa_race_ 开头的临时库并隔离对象存储。测试结束后按环境管理流程清理合成数据。
+移动端集成测试需要 Node 24 和项目依赖，先运行 `npm --prefix miniapp ci`。使用 JDK 25、启用 vector 的独立 PostgreSQL 测试库和隔离 MinIO。配置 DB_URL、DB_USER、DB_PASSWORD 以及 MINIO_ENDPOINT、MINIO_USER、MINIO_PASSWORD、MINIO_BUCKET。仅在当前终端或本地忽略文件提供密钥。全量回归使用可回滚测试事务，独立 IT 跨线程提交数据，必须另建名称以 muzhi_qa_race_ 开头的临时库并隔离对象存储。测试结束后按环境管理流程清理合成数据。
 
 ```powershell
 $env:PIGHEALTH_DB_TEST = 'true'
 $env:PIGHEALTH_INGEST_TEST = 'true'
 mvn -f backend/pom.xml clean verify
 # 切换 DB_URL 至上述临时库后执行
-mvn -f backend/pom.xml clean test "-Dtest=ConcurrentClaimIT,CrossFarmIT" "-Dsurefire.failIfNoSpecifiedTests=false"
+mvn -f backend/pom.xml clean test "-Dtest=ConcurrentClaimIT,CrossFarmIT,MobileReplayIT" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-V42 时常规回归通过 31 项，另在 V42 临时库按上述命令执行两项 IT 通过，均无跳过。核对 pighealth-boot 的 Surefire 报告是否实际执行，不能只看 Maven 退出状态。
+V42 时常规回归通过 31 项，另在 V42 临时库按上述命令执行三项 IT 通过，均无跳过。核对 pighealth-boot 的 Surefire 报告是否实际执行，不能只看 Maven 退出状态。
