@@ -1,40 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
-import { parse, compileScript } from 'vue/compiler-sfc'
-import ts from 'typescript'
-import * as vue from 'vue'
-import { compileFunction } from 'node:vm'
 import { setImmediate as flush } from 'node:timers/promises'
-
-// Exercise the actual setup script with delayed network replies and WeChat lifecycle hooks.
-const filename = 'src/pages/assistant/index.vue'
-const { descriptor } = parse(await readFile(filename, 'utf8'), { filename })
-const script = compileScript(descriptor, { id: 'assistant' })
-const hooks = {},
-  mock = {}
-const modules = {
-  vue,
-  '@dcloudio/uni-app': {
-    onShow: (f) => (hooks.show = f),
-    onHide: (f) => (hooks.hide = f),
-    onLoad: (f) => (hooks.load = f),
-    onUnload: (f) => (hooks.unload = f),
-  },
-  '../../core/session': {
-    farm: { value: {} },
-    scope: { value: 'F' },
-    describe: String,
-    refresh: async () => {},
-    field: (...args) => mock.request(...args),
-  },
-}
-const code = ts.transpileModule(script.content, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText
-const exports = {}
-compileFunction(code, ['exports', 'require'], { filename })(exports, (id) => modules[id])
-const page = exports.default
+import { compilePage } from './page-fixture.mjs'
+const { page, hooks, mock } = await compilePage('assistant')
 for (const task of ['source', 'detail', 'ask', 'create'])
   test('ignore late ' + task + ' after hiding and returning', async () => {
     const state = page.setup({}, { expose() {} })

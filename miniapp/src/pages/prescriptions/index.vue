@@ -10,6 +10,8 @@ type Rx = {
   status: string
   rowVersion: number
   revision: number
+  locationVersion: number
+  targetPenId: string
   caseNo: string
   house: string
   pen: string
@@ -50,14 +52,20 @@ const labels: Record<string, string> = {
   RELEASED: '限制已解除',
 }
 function run(fn: () => Promise<void>) {
-  if (!allowed.value || busy.value) return
+  if (!allowed.value || busy.value || hidden) return
   busy.value = true
   error.value = ''
+  const epoch = visibilityEpoch
   fn()
-    .catch((e) => (error.value = describe(e)))
-    .finally(() => (busy.value = false))
+    .catch((e) => {
+      if (epoch === visibilityEpoch) error.value = describe(e)
+    })
+    .finally(() => {
+      if (epoch === visibilityEpoch) busy.value = false
+    })
 }
-let generation = 0
+let generation = 0,
+  visibilityEpoch = 0
 async function load(id = '') {
   const seq = ++generation
   detail.value = undefined
@@ -90,12 +98,16 @@ function submit(block: boolean) {
         await uni.showModal({
           title: action,
           content:
-            d.caseNo + ' · V' + d.revision + ' · ' + d.pen + ' · ' + d.batch + '，确认按当前时间记录？',
+            [d.caseNo, 'V' + d.revision, d.house, d.pen, d.batch, '存栏版本 ' + d.locationVersion].join(
+              ' · ',
+            ) + '，确认按当前时间记录？',
         })
       ).confirm ||
       detail.value !== d
     )
       return
+    if (!block && Date.parse(d.validUntil) <= Date.now()) throw Error('处方已过期，请重新核对')
+    const epoch = visibilityEpoch
     const draft: Draft = {
       ...owner(initial),
       kind: 'command',
@@ -105,6 +117,7 @@ function submit(block: boolean) {
       state: 'draft',
       path: '/prescriptions/' + d.id + (block ? '/block' : '/execute'),
       version: d.rowVersion,
+      prescriptionTarget: { penId: d.targetPenId, version: d.locationVersion },
       payload: {
         reason: reason.value.trim(),
         targetChecked: target.value,
@@ -119,6 +132,7 @@ function submit(block: boolean) {
     } catch (e) {
       throw Error(describe(e) + '。请在工作页草稿中核对回执，勿重复执行。')
     }
+    if (epoch !== visibilityEpoch || !allowed.value) return
     uni.showToast({ title: '服务端已接收' })
     await load()
   })
@@ -127,6 +141,9 @@ let timer: ReturnType<typeof setInterval> | undefined,
   hidden = false
 function hide() {
   hidden = true
+  visibilityEpoch++
+  busy.value = false
+  target.value = limits.value = false
   generation++
   clearInterval(timer)
   detail.value = undefined
@@ -136,8 +153,9 @@ function hide() {
 onLoad((q) => run(() => load(q?.id || '')))
 onShow(() => {
   timer = setInterval(() => (now.value = Date.now()), 1000)
-  if (hidden) run(() => load())
+  const resume = hidden
   hidden = false
+  if (resume) run(() => load())
 })
 onHide(hide)
 onUnload(hide)
@@ -157,7 +175,10 @@ onUnload(hide)
       <view v-if="detail" class="card">
         <view class="heading">{{ detail.caseNo }} · V{{ detail.revision }}</view>
         <view>{{ detail.house }} · {{ detail.pen }} · {{ detail.batch }}</view>
-        <view class="muted">有效期至 {{ new Date(detail.validUntil).toLocaleString() }}</view>
+        <view class="muted"
+          >存栏版本 {{ detail.locationVersion }} · 有效期至
+          {{ new Date(detail.validUntil).toLocaleString() }}</view
+        >
         <view v-if="!ready" class="warning"
           >{{ labels[detail.status] }} · 当前不可执行，请联系责任兽医核对。</view
         >

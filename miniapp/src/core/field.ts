@@ -137,8 +137,19 @@ async function validate(
         throw new RequestError(412, 'PREVENTION_CONFLICT')
     }
     if (kind === 'prescriptions' && item) {
-      const rx = item as Row & { blocked?: string; worker: boolean }
+      const rx = item as Row & {
+        blocked?: string
+        worker: boolean
+        targetPenId: string
+        locationVersion: number
+      }
       if (!rx.worker) throw new RequestError(403, 'ACTION_FORBIDDEN')
+      if (
+        d.prescriptionTarget &&
+        (d.prescriptionTarget.penId !== rx.targetPenId ||
+          d.prescriptionTarget.version !== rx.locationVersion)
+      )
+        throw new RequestError(412, 'MOVED')
       if (rx.status !== 'ACTIVE' || (rx.blocked && d.path.endsWith('/execute')))
         throw new RequestError(412, 'RX_INVALID')
     }

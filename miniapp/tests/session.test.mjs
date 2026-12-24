@@ -400,3 +400,22 @@ test('补录前复核执行人、页面和任务版本，重复确认仅生成�
   await f.transmit(f.draftList()[0])
   assert.equal(data.size, 0)
 })
+test('处方补传时核对目标栏和存栏版本，即使处方版本未变化也不跨栏提交', async () => {
+  const d = {
+    ...note(),
+    path: '/prescriptions/11111111-1111-4111-8111-111111111111/execute',
+    prescriptionTarget: { penId: 'p', version: 2 },
+  }
+  s.box.save(d)
+  const rx = { worker: true, status: 'ACTIVE', rowVersion: 4, targetPenId: 'other', locationVersion: 2 }
+  route = (path, req) => {
+    assert.equal(req.method, 'GET')
+    if (path.endsWith('/command-receipts/k')) return { statusCode: 404, data: { code: 'NOT_FOUND' } }
+    return ok(rx)
+  }
+  await assert.rejects(f.transmit(d), /MOVED/)
+  rx.targetPenId = 'p'
+  rx.locationVersion = 3
+  await assert.rejects(f.transmit(d), /MOVED/)
+  assert.equal(f.draftList()[0].state, 'conflict')
+})

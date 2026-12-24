@@ -4,6 +4,7 @@ export type Draft = Owner & {
   lateKey?: string
   title: string
   path: string
+  prescriptionTarget?: { penId: string; version: number }
   position?: { batchId: string; penId: string; version: number }
   version?: number
   payload: Record<string, unknown>
