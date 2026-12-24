@@ -22,7 +22,7 @@ public class AnswerWorker {
     private final ObjectMapper json;
     private final BusinessFacts facts;
     private final Semaphore slots = new Semaphore(4);
-    private static final Pattern KEY = Pattern.compile("\\[([KD])(\\d+)]");
+    private static final Pattern KEY = Pattern.compile("\\[([KD])([^\\[\\]\\r\\n]*)]");
 
     AnswerWorker(
             JdbcTemplate db,
@@ -118,23 +118,46 @@ public class AnswerWorker {
                         j.run));
     }
 
+    private List<String> history(Job j) {
+        var reader = j.reader;
+        return db.queryForList(
+                """
+                select h.body from (
+                    select q.body,q.sequence_no,a.id from ai_message q join ai_message a on a.reply_to=q.id
+                    join answer_run r on r.message_id=a.id
+                    where q.conversation_id=? and r.status='COMPLETED'
+                    order by q.sequence_no desc limit 3
+                ) h where (select count(*) from visible_citations(?,?,?,?,h.id)) =
+                    (select count(*) from message_citation k where k.message_id=h.id)
+                order by h.sequence_no
+                """,
+                String.class,
+                j.conversation,
+                reader.session(),
+                reader.account(),
+                reader.farm(),
+                reader.context());
+    }
+
     private void answer(Job j) {
         var business = facts.read(j.message, true);
-        var history =
-                db.queryForList(
-                        """
-                        select q.body from ai_message q join ai_message a on a.reply_to=q.id join answer_run r on r.message_id=a.id
-                        where q.conversation_id=? and r.status='COMPLETED' order by q.sequence_no desc limit 3
-                        """,
-                        String.class,
-                        j.conversation);
-        if (business != null) history.clear();
-        Collections.reverse(history);
+        boolean clinical = business != null && business.clinical();
+        List<String> history = business == null ? history(j) : List.of();
+        Runnable beforeCall =
+                () -> {
+                    if (!running(j)) throw new ApiError(409, "ANSWER_CANCELLED");
+                    facts.read(j.message, true);
+                    if (!history.isEmpty() && !history.equals(history(j)))
+                        throw new ApiError(409, "ACCESS_CHANGED");
+                };
+
         var result =
                 search.search(
                         j.reader,
                         new KnowledgeSearch.Query(
-                                j.question, j.reader.publicOnly(), j.embed, j.rank));
+                                j.question, j.reader.publicOnly(), j.embed, j.rank),
+                        clinical,
+                        beforeCall);
         if (result.hits().isEmpty() && !history.isEmpty() && running(j)) {
             String expanded = j.question + " " + history.getLast();
             result =
@@ -144,7 +167,9 @@ public class AnswerWorker {
                                     expanded.substring(0, Math.min(2048, expanded.length())),
                                     j.reader.publicOnly(),
                                     j.embed,
-                                    j.rank));
+                                    j.rank),
+                            clinical,
+                            beforeCall);
         }
         var hits = result.hits();
         if (!running(j)) return;
@@ -181,14 +206,8 @@ public class AnswerWorker {
         search.check(j.reader, hits);
         String answer;
         try {
-            facts.read(j.message, true);
-            if (!running(j)) return;
-            answer =
-                    models.chat(
-                            j.chat,
-                            j.reader.modelFarm(),
-                            business != null && business.clinical(),
-                            prompt);
+            beforeCall.run();
+            answer = models.chat(j.chat, j.reader.modelFarm(), clinical, prompt);
         } catch (ApiError ex) {
             finish(j, result, "FAILED", ex.getMessage(), null);
             return;

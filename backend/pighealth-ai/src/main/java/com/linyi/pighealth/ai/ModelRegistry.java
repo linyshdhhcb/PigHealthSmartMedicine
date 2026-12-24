@@ -14,7 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 
 @Service
-@Transactional
 public class ModelRegistry implements KnowledgeModels {
     record Profile(
             String code,
@@ -77,11 +76,13 @@ public class ModelRegistry implements KnowledgeModels {
         }
     }
 
+    @Transactional
     public Object endpoints() {
         access.platform();
         return endpoints.options();
     }
 
+    @Transactional
     public Object profiles() {
         access.platform();
         var rows = db.queryForList(SELECT + " order by purpose,code,revision desc");
@@ -89,6 +90,7 @@ public class ModelRegistry implements KnowledgeModels {
         return rows;
     }
 
+    @Transactional
     public Object availableProfiles(UUID farm) {
         access.farm(farm, false);
         var rows =
@@ -112,6 +114,7 @@ public class ModelRegistry implements KnowledgeModels {
         return rows;
     }
 
+    @Transactional
     public Object calls(UUID id) {
         access.platform();
         return db.queryForList(
@@ -122,6 +125,7 @@ public class ModelRegistry implements KnowledgeModels {
                 id);
     }
 
+    @Transactional
     public UUID register(Profile input) {
         var user = access.platform();
         return access.command(
@@ -189,6 +193,7 @@ public class ModelRegistry implements KnowledgeModels {
                 });
     }
 
+    @Transactional
     public Object change(UUID id, String action) {
         var user = access.platform();
         var result =
@@ -273,33 +278,40 @@ public class ModelRegistry implements KnowledgeModels {
     }
 
     public void validateSelection(UUID id, String purpose, UUID farm, boolean clinical) {
-        if (id != null)
-            require(
-                    authorized(id, purpose, farm, clinical)
-                            .get("permittedScope")
-                            .equals(clinical ? "CLINICAL" : farm == null ? "PUBLIC" : "FARM"),
-                    403,
-                    "MODEL_SCOPE");
+        if (id != null) selected(id, purpose, farm, clinical);
     }
 
-    @Transactional(noRollbackFor = ApiError.class)
+    private Map<String, Object> selected(UUID id, String purpose, UUID farm, boolean clinical) {
+        var p = authorized(id, purpose, farm, clinical);
+        require(
+                p.get("permittedScope")
+                        .equals(clinical ? "CLINICAL" : farm == null ? "PUBLIC" : "FARM"),
+                403,
+                "MODEL_SCOPE");
+        return p;
+    }
+
     public String chat(UUID profile, UUID farm, boolean clinical, String prompt) {
-        return invoke(authorized(profile, "CHAT", farm, clinical), "CHAT", List.of(prompt), null)
+        return invoke(selected(profile, "CHAT", farm, clinical), "CHAT", List.of(prompt), null)
                 .message;
     }
 
-    @Transactional(noRollbackFor = ApiError.class)
+    float[] searchVector(UUID profile, UUID farm, boolean clinical, String text) {
+        return invoke(selected(profile, "EMBEDDING", farm, clinical), "QUERY", List.of(text), null)
+                .vectors
+                .getFirst();
+    }
+
     public float[] queryVector(UUID profile, UUID farm, String text) {
         return invoke(authorized(profile, "EMBEDDING", farm, false), "QUERY", List.of(text), null)
                 .vectors
                 .getFirst();
     }
 
-    @Transactional(noRollbackFor = ApiError.class)
     public List<Ranked> rerank(
             UUID profile, UUID farm, boolean clinical, String query, List<String> documents) {
         return invoke(
-                        authorized(profile, "RERANK", farm, clinical),
+                        selected(profile, "RERANK", farm, clinical),
                         "RERANK",
                         documents,
                         field(query, 4096))

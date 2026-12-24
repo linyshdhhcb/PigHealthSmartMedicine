@@ -117,8 +117,8 @@ public class KnowledgeSearch {
         require(count == ids.length, 409, "EVIDENCE_CHANGED");
     }
 
-    private List<UUID> nearest(Reader r, UUID model, String query) {
-        float[] vector = models.queryVector(model, r.modelFarm(), query);
+    private List<UUID> nearest(Reader r, UUID model, boolean clinical, String query) {
+        float[] vector = models.searchVector(model, r.modelFarm(), clinical, query);
         return db.queryForList(
                 """
                 select e.chunk_id from readable_knowledge(?,?,?,?,?) p join index_build b on b.id=p.build_id
@@ -200,6 +200,10 @@ public class KnowledgeSearch {
     }
 
     public Result search(Reader reader, Query input) {
+        return search(reader, input, false, () -> {});
+    }
+
+    Result search(Reader reader, Query input, boolean clinical, Runnable beforeCall) {
         String query = field(input.query(), 2048);
         require(reader.publicOnly == input.publicOnly(), 403, "MODEL_SCOPE");
         check(reader, List.of());
@@ -212,24 +216,27 @@ public class KnowledgeSearch {
         if (embed != null) {
             if (chunks.stream().noneMatch(c -> embed.equals(c.embedding)))
                 warnings.add("NO_MATCHING_INDEX");
-            else
+            else {
+                beforeCall.run();
+                check(reader, List.of());
                 try {
-                    check(reader, List.of());
-                    fuse(scores, nearest(reader, embed, query));
+                    fuse(scores, nearest(reader, embed, clinical, query));
                 } catch (ApiError ex) {
                     if ("ACCESS_CHANGED".equals(ex.getMessage())) throw ex;
                     warnings.add("EMBEDDING_UNAVAILABLE");
                 }
+            }
         }
         List<Hit> pool = pool(chunks, scores);
-        check(reader, pool);
         if (input.rerankProfileId() != null && !pool.isEmpty()) {
+            beforeCall.run();
+            check(reader, pool);
             try {
                 var rank =
                         models.rerank(
                                 input.rerankProfileId(),
                                 reader.modelFarm(),
-                                false,
+                                clinical,
                                 query,
                                 pool.stream().map(Hit::body).toList());
                 var original = pool;

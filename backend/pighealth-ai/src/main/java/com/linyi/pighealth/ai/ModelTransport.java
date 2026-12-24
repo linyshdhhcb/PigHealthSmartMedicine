@@ -35,12 +35,15 @@ class ModelTransport {
                                     HttpRequest.BodyPublishers.ofByteArray(
                                             json.writeValueAsBytes(payload)));
             if (route.needsKey()) request.header("Authorization", "Bearer " + endpoints.key(route));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
             var response = client.send(request.build(), HttpResponse.BodyHandlers.ofPublisher());
             var stream = new LimitedBody();
             response.body().subscribe(stream);
             try {
                 if (response.statusCode() / 100 != 2) throw new ApiError(502, "MODEL_HTTP_ERROR");
-                return json.readTree(stream.result.get(seconds, TimeUnit.SECONDS));
+                return json.readTree(
+                        stream.result.get(
+                                Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS));
             } finally {
                 stream.cancel();
             }
