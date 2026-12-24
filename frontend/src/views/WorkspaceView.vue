@@ -5,6 +5,7 @@ import {
   ElSelect,
   ElOption,
   ElButton,
+  ElPopconfirm,
   ElMenu,
   ElMenuItem,
   ElCard,
@@ -57,6 +58,13 @@ const timer = window.setInterval(() => {
 }, 30000)
 onUnmounted(() => window.clearInterval(timer))
 const directory = ref<Record<string, Row[]>>({})
+const bindings = ref<{ id: string; createdAt: string }[]>([])
+function unlink(id: string) {
+  s.run(async () => {
+    await s.api('/me/wechat-bindings/' + id, 'DELETE')
+    await load()
+  })
+}
 const records = ref<Row[]>([])
 const dialog = ref<InstanceType<typeof CommandDialog>>()
 const labels: Record<string, string> = {
@@ -124,7 +132,7 @@ const fields: Record<string, string[]> = {
   'stock-events': ['happenedAt', 'type', 'code', 'pen', 'delta', 'balance', 'reason'],
   members: ['login', 'scopes', 'validTo', 'status'],
   invitations: ['login', 'expiresAt'],
-  sessions: ['deviceKey', 'expiresAt'],
+  sessions: ['channel', 'deviceKey', 'expiresAt'],
 }
 const title: Record<string, string> = {
   code: '编码',
@@ -147,6 +155,7 @@ const title: Record<string, string> = {
   reason: '原因',
   action: '动作',
   subject: '关联编号',
+  channel: '登录渠道',
   deviceKey: '设备',
   expiresAt: '到期时间',
   scopes: '角色与范围',
@@ -166,6 +175,7 @@ const names: Record<string, string> = {
   REGROUP: '拆并批次',
 }
 function display(value: unknown, col: string) {
+  if (col === 'channel') return value === 'MINIAPP' ? '微信小程序' : 'Web'
   if (typeof value === 'boolean') return value ? '是' : '否'
   if (value == null) return '—'
   if (/(At|To)$/.test(col)) return new Date(String(value)).toLocaleString('zh-CN', { hour12: false })
@@ -235,6 +245,7 @@ function clear() {
   counterGeneration++
   counts.value = { pending: 0, unread: 0 }
   records.value = []
+  bindings.value = []
   directory.value = {}
 }
 async function load(first = false) {
@@ -254,6 +265,7 @@ async function load(first = false) {
     return
   }
   if (s.farm) directory.value = await s.api('/farms/' + s.farm.id + '/directory')
+  if (page.value === 'sessions') bindings.value = await s.api('/me/wechat-bindings')
   records.value =
     directory.value[page.value] ??
     (await s.api(
@@ -428,6 +440,21 @@ function act(label: string, row?: Row) {
               @click="act(create)"
               >{{ create }}</ElButton
             >
+          </div>
+          <div v-if="page === 'sessions'">
+            <p v-if="!bindings.length">暂未绑定微信，可在牧知小程序中验证账号并绑定。</p>
+            <p v-for="item in bindings" :key="item.id">
+              微信绑定于 {{ new Date(item.createdAt).toLocaleString() }}
+              <ElPopconfirm
+                title="解绑会退出关联的小程序设备，确定继续？"
+                width="260"
+                @confirm="unlink(item.id)"
+              >
+                <template #reference
+                  ><ElButton type="danger" link :disabled="s.busy">解绑微信</ElButton></template
+                >
+              </ElPopconfirm>
+            </p>
           </div>
           <ElTable :data="records" stripe :key="page">
             <ElTableColumn
