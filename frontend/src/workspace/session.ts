@@ -33,6 +33,11 @@ interface Identity {
   bindings: { role: string }[]
 }
 const messages: Record<string, string> = {
+  INELIGIBLE_MEMBER: '成员没有该栏位的有效角色，请重新选择',
+  INVALID_DEADLINE: '截止时间必须晚于现在',
+  WORK_CLOSED: '任务已结束，请刷新',
+  SAME_MEMBER: '请选择其他负责人',
+  INVALID_REQUEST: '请核对筛选条件或输入格式',
   HANDOVER_UNAVAILABLE: '请核对管理者状态，紧急接任仅用于原管理者已停用的冻结场',
   INVALID_LOGIN: '账号需为 3–64 位英文、数字或 . _ @ + -',
   INVALID_PASSWORD: '密码至少 12 个字符，最多 72 字节',

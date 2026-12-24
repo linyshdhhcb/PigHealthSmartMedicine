@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, onUnmounted } from 'vue'
 import {
   ElConfigProvider,
   ElSelect,
@@ -13,13 +13,36 @@ import {
   ElTableColumn,
   ElEmpty,
   ElTag,
+  ElBadge,
 } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import LoginPanel from '../workspace/LoginPanel.vue'
+import CenterPanel from '../workspace/CenterPanel.vue'
 import CommandDialog from '../workspace/CommandDialog.vue'
 import { useSession, type Row } from '../workspace/session'
 const s = useSession()
 const page = ref('sessions')
+const counts = ref({ pending: 0, unread: 0 })
+const revision = ref(0)
+const center = computed(() => page.value === 'center' || page.value === 'audit-events')
+let counterGeneration = 0
+async function recount() {
+  if (!s.me) return
+  const generation = ++counterGeneration
+  const base = s.farm || s.platform ? s.base : '/me'
+  const next = await s.api<typeof counts.value>(base + '/inbox-counts')
+  if (generation === counterGeneration) counts.value = next
+}
+function updateBadge() {
+  const scope = s.me?.user.contextVersion
+  recount().catch(() => {
+    if (s.me && scope === s.me.user.contextVersion && !s.busy) refresh()
+  })
+}
+const timer = window.setInterval(() => {
+  if (!document.hidden && !s.busy && s.me) updateBadge()
+}, 30000)
+onUnmounted(() => window.clearInterval(timer))
 const directory = ref<Record<string, Row[]>>({})
 const records = ref<Row[]>([])
 const dialog = ref<InstanceType<typeof CommandDialog>>()
@@ -48,7 +71,6 @@ const icons: Record<string, string> = {
   'stock-events': 'transfer',
   members: 'members',
   invitations: 'inbox',
-  'audit-events': 'audit',
   sessions: 'profile',
 }
 const menu = computed(() => [
@@ -69,7 +91,6 @@ const fields: Record<string, string[]> = {
   'stock-events': ['happenedAt', 'type', 'code', 'pen', 'delta', 'balance', 'reason'],
   members: ['login', 'scopes', 'validTo', 'status'],
   invitations: ['login', 'expiresAt'],
-  'audit-events': ['happenedAt', 'login', 'action', 'subject', 'reason'],
   sessions: ['deviceKey', 'expiresAt'],
 }
 const title: Record<string, string> = {
@@ -178,12 +199,19 @@ const canAct = computed(
     ((s.manager || s.platform) && !['audit-events', 'stock-events', 'balances'].includes(page.value)),
 )
 function clear() {
+  counterGeneration++
+  counts.value = { pending: 0, unread: 0 }
   records.value = []
   directory.value = {}
 }
 async function load(first = false) {
   clear()
-  if (first || !menu.value.includes(page.value)) page.value = menu.value[0]!
+  if (first || (page.value !== 'center' && !menu.value.includes(page.value))) page.value = menu.value[0]!
+  await recount()
+  if (center.value) {
+    revision.value++
+    return
+  }
   if (s.farm) directory.value = await s.api('/farms/' + s.farm.id + '/directory')
   records.value =
     directory.value[page.value] ??
@@ -212,6 +240,14 @@ function change(space: string) {
     clear()
     await s.select(space || null)
     await load(true)
+  })
+}
+function openHandover(id: string) {
+  s.run(async () => {
+    page.value = 'handovers'
+    await load()
+    records.value = records.value.filter((row) => row.id === id)
+    if (!records.value.length) throw new Error('交接已结束或无权查看，请刷新')
   })
 }
 function navigate(key: string) {
@@ -247,6 +283,15 @@ function act(label: string, row?: Row) {
           <ElOption value="personal" :label="s.me.user.admin ? '平台管理' : '个人空间'" />
           <ElOption v-for="f in s.me.spaces" :key="f.id" :value="f.id" :label="f.name + ' · ' + f.code" />
         </ElSelect>
+        <ElBadge :value="counts.unread" :hidden="!counts.unread" :max="99">
+          <ElButton
+            :disabled="s.busy"
+            :type="page === 'center' ? 'primary' : 'default'"
+            @click="navigate('center')"
+          >
+            <img src="/icons/inbox.svg" alt="" width="26" />消息中心 · {{ counts.pending }} 待办
+          </ElButton>
+        </ElBadge>
         <ElButton plain type="primary" :disabled="s.busy" @click="act('处理邀请')">处理邀请</ElButton>
         <span>{{ s.me.user.login }}</span
         ><ElButton link :disabled="s.busy" @click="act('退出登录', { id: s.me.user.sessionId } as Row)"
@@ -270,7 +315,15 @@ function act(label: string, row?: Row) {
               : '暂无可用猪场，请使用管理者提供的邀请码加入。'
           "
         />
-        <ElCard shadow="never">
+        <CenterPanel
+          v-if="center"
+          :key="revision"
+          :audit="page === 'audit-events'"
+          @source="openHandover"
+          @invite="act('处理邀请')"
+          @changed="updateBadge"
+        />
+        <ElCard v-else shadow="never">
           <div class="heading">
             <img :src="'/icons/' + icons[page] + '.svg'" alt="" width="48" />
             <h1>{{ labels[page] }}</h1>

@@ -1,0 +1,602 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, reactive, watch } from 'vue'
+import {
+  ElAlert,
+  ElButton,
+  ElCard,
+  ElDatePicker,
+  ElDialog,
+  ElDrawer,
+  ElEmpty,
+  ElForm,
+  ElFormItem,
+  ElInput,
+  ElMessage,
+  ElOption,
+  ElSegmented,
+  ElSelect,
+  ElTable,
+  ElTableColumn,
+  ElTag,
+  ElDescriptions,
+  ElDescriptionsItem,
+} from 'element-plus'
+import { useSession } from './session'
+const props = defineProps<{ audit: boolean }>()
+const emit = defineEmits<{ source: [id: string]; invite: []; changed: [] }>()
+const viewport = window.matchMedia('(max-width: 760px)')
+const compact = ref(viewport.matches)
+function resize() {
+  compact.value = viewport.matches
+}
+viewport.addEventListener('change', resize)
+onUnmounted(() => viewport.removeEventListener('change', resize))
+const s = useSession()
+interface Entry {
+  id: string
+  workId: string
+  kind: string
+  status: string
+  title: string
+  priority: string
+  dueAt: string
+  overdue: boolean
+  rowVersion: number
+  role: string
+  penId: string
+  pen: string
+  login: string
+  event: string
+  readAt: string
+  createdAt: string
+  resolution: string
+  round: number
+  outcome: string
+  action: string
+  subject: string
+  requestId: string
+  reason: string
+  changes: string
+  happenedAt: string
+  sourceId: string
+}
+interface Candidate {
+  memberId: string
+  login: string
+  role: string
+  penId: string
+  code: string
+  pen: string
+}
+const tab = ref(props.audit ? 'audit-events' : 'work-items')
+const personal = ref(!s.platform && !s.farm)
+const base = computed(() => (personal.value ? '/me' : s.base))
+const task = computed(() => tab.value === 'work-items')
+const rows = ref<Entry[]>([]),
+  loading = ref(false),
+  error = ref(''),
+  next = ref<string | null>(null)
+const history = ref<string[]>([])
+const detail = ref<Entry>()
+const drawer = ref(false)
+const status = ref(props.audit ? '' : 'PENDING'),
+  date = ref<Date>(),
+  from = ref<Date>(),
+  actor = ref(''),
+  action = ref(''),
+  trace = ref('')
+const labels: Record<string, string> = {
+  OPEN: '待办理',
+  PENDING: '未办结',
+  OVERDUE: '已逾期',
+  DONE: '已办结',
+  CANCELLED: '已取消',
+  UNASSIGNED: '待改派',
+  EXPIRED: '已过期',
+  READ: '已读',
+  UNREAD: '未读',
+  ASSIGNED: '新待办',
+  REASSIGNED: '任务改派',
+  URGENT: '紧急提醒',
+  SUCCESS: '成功',
+  DENIED: '拒绝',
+  FAILED: '失败',
+  WORKER: '养殖人员',
+  VET: '兽医',
+  ACCEPTED: '已接受',
+  DECLINED: '已拒绝',
+  CONFIRMED: '已确认',
+  REVOKED: '已撤销',
+}
+const options = computed(() =>
+  props.audit
+    ? ['SUCCESS', 'DENIED', 'FAILED']
+    : task.value
+      ? ['PENDING', 'OVERDUE', 'UNASSIGNED', 'DONE', 'CANCELLED', 'EXPIRED']
+      : ['UNREAD', 'READ'],
+)
+const caption = computed(() => (props.audit ? '操作审计' : task.value ? '统一待办' : '站内通知'))
+const time = (v: string) => (v ? new Date(v).toLocaleString('zh-CN', { hour12: false }) : '—')
+const failure = (e: unknown) =>
+  e instanceof Error && !(e instanceof TypeError) ? e.message : '无法连接服务，请稍后重试'
+let generation = 0
+async function load(cursor = '') {
+  const current = ++generation
+  loading.value = true
+  rows.value = []
+  error.value = ''
+  next.value = null
+  const q = new URLSearchParams({ limit: '15' })
+  if (cursor) q.set('cursor', cursor)
+  if (status.value) q.set(props.audit ? 'outcome' : 'status', status.value)
+  if (actor.value) q.set('actor', actor.value)
+  if (action.value) q.set('action', action.value)
+  if (trace.value) q.set('requestId', trace.value)
+  if (from.value) q.set('from', from.value.toISOString())
+  if (date.value) q.set(props.audit ? 'to' : 'dueBefore', date.value.toISOString())
+  try {
+    const page = await s.api<{ items: Entry[]; nextCursor: string | null }>(
+      base.value + '/' + tab.value + '?' + q,
+    )
+    if (current !== generation) return
+    rows.value = page.items
+    next.value = page.nextCursor
+  } catch (e) {
+    if (current === generation) error.value = failure(e)
+  } finally {
+    if (current === generation) loading.value = false
+  }
+}
+function search() {
+  history.value = []
+  load()
+}
+function reset() {
+  status.value = task.value ? 'PENDING' : ''
+  date.value = undefined
+  from.value = undefined
+  actor.value = ''
+  action.value = ''
+  trace.value = ''
+  search()
+}
+function forward() {
+  if (next.value) {
+    history.value.push(next.value)
+    load(next.value)
+  }
+}
+function back() {
+  history.value.pop()
+  load(history.value.at(-1))
+}
+watch([tab, personal], reset)
+onMounted(search)
+async function inspect(row: Entry) {
+  const current = ++generation
+  const url = base.value + '/' + tab.value
+  loading.value = true
+  error.value = ''
+  try {
+    if (props.audit) {
+      const response = await s.api<{ items: Entry[] }>(base.value + '/audit-events?id=' + row.id)
+      if (current !== generation) return
+      const item = response.items[0]
+      if (!item) throw new Error('记录不存在或无权查看')
+      detail.value = item
+      drawer.value = true
+      return
+    }
+    const result = await s.api<Entry>(url + '/' + row.id)
+    if (current !== generation) return
+    if (!task.value && !result.readAt) {
+      await s.api(url + '/' + row.id + '/read', 'PUT')
+      if (current !== generation) return
+      row.readAt = new Date().toISOString()
+      emit('changed')
+    }
+    detail.value = result
+    drawer.value = true
+    if (status.value === 'UNREAD') rows.value = rows.value.filter((r) => r.id !== row.id)
+  } catch (e) {
+    if (current !== generation) return
+    error.value = failure(e)
+    rows.value = []
+  } finally {
+    if (current === generation) loading.value = false
+  }
+}
+const changes = computed(() => (detail.value?.changes ? JSON.parse(detail.value.changes) : []))
+const command = ref(''),
+  formOpen = ref(false),
+  saving = ref(false),
+  formError = ref('')
+const candidates = ref<Candidate[]>([])
+const form = reactive({
+  title: '',
+  priority: 'NORMAL',
+  dueAt: undefined as Date | undefined,
+  selected: undefined as number | undefined,
+  reason: '',
+})
+const assigning = computed(() => ['分派任务', '改派'].includes(command.value))
+let key = crypto.randomUUID()
+async function edit(value: string) {
+  key = crypto.randomUUID()
+  command.value = value
+  formError.value = ''
+  Object.assign(form, {
+    title: '',
+    priority: 'NORMAL',
+    dueAt: undefined,
+    selected: undefined,
+    reason: '',
+  })
+  candidates.value = []
+  formOpen.value = true
+  if (assigning.value) {
+    saving.value = true
+    try {
+      const available = await s.api<Candidate[]>(base.value + '/duty-candidates')
+      candidates.value = available.filter(
+        (c) =>
+          value === '分派任务' ||
+          (c.penId === detail.value?.penId &&
+            c.role === detail.value.role &&
+            c.login !== detail.value.login),
+      )
+    } catch (e) {
+      formError.value = failure(e)
+    } finally {
+      saving.value = false
+    }
+  }
+}
+async function submit() {
+  const create = command.value === '分派任务'
+  const person = form.selected == null ? undefined : candidates.value[form.selected]
+  if (assigning.value && !person) {
+    formError.value = '请先选择具备责任区权限的成员'
+    return
+  }
+  if (create ? !form.title || !form.dueAt : !form.reason) {
+    formError.value = '请填写完整信息'
+    return
+  }
+  saving.value = true
+  formError.value = ''
+  const suffix = command.value === '改派' ? 'reassign' : command.value === '办结' ? 'complete' : 'cancel'
+  try {
+    await s.api(
+      base.value + '/work-items' + (create ? '' : '/' + detail.value!.workId + '/' + suffix),
+      'POST',
+      {
+        title: form.title,
+        priority: form.priority,
+        dueAt: form.dueAt,
+        memberId: person?.memberId,
+        penId: person?.penId,
+        role: person?.role,
+        reason: form.reason,
+      },
+      create ? undefined : detail.value?.rowVersion,
+      key,
+    )
+    formOpen.value = false
+    drawer.value = false
+    ElMessage.success(command.value + '成功')
+    emit('changed')
+    search()
+  } catch (e) {
+    formError.value = failure(e)
+  } finally {
+    saving.value = false
+  }
+}
+</script>
+<template>
+  <ElCard shadow="never">
+    <div class="tools">
+      <img
+        :src="'/icons/' + (audit ? 'audit' : task ? 'assignment' : 'inbox') + '.svg'"
+        alt=""
+        width="48"
+      />
+      <h1>{{ caption }}</h1>
+      <ElSegmented
+        v-if="!audit"
+        v-model="tab"
+        :options="[
+          { label: '待办', value: 'work-items' },
+          { label: '通知', value: 'notifications' },
+        ]"
+      />
+      <ElButton v-if="!audit && (s.platform || s.farm)" @click="personal = !personal">{{
+        personal ? '返回当前空间' : '个人收件箱'
+      }}</ElButton>
+      <ElButton v-if="task && s.manager && !personal" type="primary" @click="edit('分派任务')"
+        >分派任务</ElButton
+      >
+    </div>
+    <p>
+      {{
+        audit
+          ? '当前空间的操作记录 · 点击详情核对变更前后状态'
+          : personal
+            ? '个人收件箱 · 入场邀请与管理者接任'
+            : s.platform
+              ? '平台空间 · 管理交接复核'
+              : s.farm?.name + ' · ' + (s.manager ? '全场任务' : '本人任务')
+      }}{{ !audit && !task ? ' · 查看即标记已读，待办仍需办理' : '' }}
+    </p>
+    <div class="tools filters">
+      <template v-if="audit">
+        <ElInput v-model.trim="actor" placeholder="操作账号" clearable aria-label="操作账号" />
+        <ElInput v-model.trim="action" placeholder="动作关键词" clearable aria-label="动作关键词" />
+        <ElInput v-model.trim="trace" placeholder="追踪编号" clearable aria-label="追踪编号" />
+        <ElDatePicker v-model="from" type="datetime" placeholder="开始时间" />
+      </template>
+      <ElSelect v-model="status" clearable placeholder="全部状态" aria-label="状态"
+        ><ElOption v-for="v in options" :key="v" :label="labels[v]" :value="v"
+      /></ElSelect>
+      <ElDatePicker
+        v-if="task || audit"
+        v-model="date"
+        type="datetime"
+        :placeholder="audit ? '结束时间之前' : '截止时间之前'"
+      />
+      <ElButton type="primary" plain @click="search" :loading="loading">查询</ElButton
+      ><ElButton @click="reset">重置</ElButton>
+    </div>
+    <ElAlert v-if="error" type="error" :title="error" :closable="false" />
+    <ElTable :key="tab + compact" :data="rows" stripe>
+      <ElTableColumn v-if="compact" :label="caption" min-width="145">
+        <template #default="{ row }">
+          <template v-if="audit">
+            <ElTag :type="row.outcome === 'SUCCESS' ? 'success' : 'danger'" size="small">{{
+              labels[row.outcome]
+            }}</ElTag>
+            {{ row.login }}
+            <p>{{ row.action }}</p>
+            <p>{{ time(row.happenedAt) }}</p>
+          </template>
+          <template v-else>
+            <ElTag v-if="!task && !row.readAt" size="small">未读</ElTag>
+            <ElTag :type="row.overdue || row.priority === 'URGENT' ? 'danger' : 'info'" size="small"
+              >{{ row.priority === 'URGENT' ? '紧急 · ' : '' }}{{ labels[row.status]
+              }}{{ row.overdue ? ' · 逾期' : '' }}</ElTag
+            >
+            <p>{{ row.title }}</p>
+            <p>
+              {{ task ? row.login : labels[row.event] }} · {{ time(task ? row.dueAt : row.createdAt) }}
+            </p>
+          </template>
+        </template>
+      </ElTableColumn>
+      <template v-else-if="audit">
+        <ElTableColumn label="操作时间" min-width="170"
+          ><template #default="{ row }">{{ time(row.happenedAt) }}</template></ElTableColumn
+        >
+        <ElTableColumn prop="login" label="操作账号" min-width="120" />
+        <ElTableColumn prop="action" label="动作" min-width="230" show-overflow-tooltip />
+        <ElTableColumn prop="reason" label="原因" min-width="160" show-overflow-tooltip />
+        <ElTableColumn label="结果" width="95"
+          ><template #default="{ row }"
+            ><ElTag :type="row.outcome === 'SUCCESS' ? 'success' : 'danger'">{{
+              labels[row.outcome]
+            }}</ElTag></template
+          ></ElTableColumn
+        >
+      </template>
+      <template v-else>
+        <ElTableColumn label="事项" min-width="220"
+          ><template #default="{ row }">
+            <ElTag v-if="!task && !row.readAt" size="small">未读</ElTag>
+            <ElTag v-if="row.priority === 'URGENT'" type="danger" size="small">紧急</ElTag>
+            {{ row.title }}
+          </template></ElTableColumn
+        >
+        <ElTableColumn v-if="!task" label="消息类型" width="120"
+          ><template #default="{ row }">{{ labels[row.event] ?? row.event }}</template></ElTableColumn
+        >
+        <ElTableColumn v-if="task" label="负责人" min-width="115"
+          ><template #default="{ row }">{{
+            row.login ?? (s.platform ? '平台队列' : '待改派')
+          }}</template></ElTableColumn
+        >
+        <ElTableColumn :label="task ? '截止时间' : '收到时间'" min-width="180"
+          ><template #default="{ row }">{{
+            time(task ? row.dueAt : row.createdAt)
+          }}</template></ElTableColumn
+        >
+        <ElTableColumn label="当前状态" width="145"
+          ><template #default="{ row }"
+            ><ElTag :type="row.overdue ? 'danger' : row.status === 'OPEN' ? 'primary' : 'info'"
+              >{{ labels[row.status] }}{{ row.overdue ? ' · 逾期' : '' }}</ElTag
+            ></template
+          ></ElTableColumn
+        >
+      </template>
+      <ElTableColumn width="83" label="操作" fixed="right"
+        ><template #default="{ row }"
+          ><ElButton link type="primary" :disabled="loading" @click="inspect(row as Entry)"
+            >详情</ElButton
+          ></template
+        ></ElTableColumn
+      >
+      <template #empty
+        ><ElEmpty
+          image="/brand/inbox-empty.png"
+          :image-size="150"
+          :description="loading ? '正在加载' : error ? '未能加载，请重试' : '暂无符合条件的记录'"
+      /></template>
+    </ElTable>
+    <div class="pages">
+      <ElButton :disabled="loading || !history.length" @click="back">上一页</ElButton
+      ><span>第 {{ history.length + 1 }} 页</span
+      ><ElButton :disabled="loading || !next" @click="forward">下一页</ElButton>
+    </div>
+  </ElCard>
+  <ElDrawer
+    v-model="drawer"
+    :title="audit ? '审计详情' : '事项详情'"
+    size="min(530px,96vw)"
+    destroy-on-close
+  >
+    <template v-if="detail">
+      <ElDescriptions :column="1" border>
+        <template v-if="audit">
+          <ElDescriptionsItem label="操作账号">{{ detail.login }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="动作">{{ detail.action }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="结果">{{ labels[detail.outcome] }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="对象">{{ detail.subject ?? '—' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="原因">{{ detail.reason ?? '—' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="时间">{{ time(detail.happenedAt) }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="追踪编号">{{ detail.requestId }}</ElDescriptionsItem>
+        </template>
+        <template v-else>
+          <ElDescriptionsItem label="事项">{{ detail.title }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="状态"
+            >{{ labels[detail.status] }}{{ detail.overdue ? ' · 已逾期' : '' }}</ElDescriptionsItem
+          >
+          <ElDescriptionsItem label="截止时间">{{ time(detail.dueAt) }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="负责人"
+            >{{ detail.login ?? '队列' }} {{ labels[detail.role] }} {{ detail.pen }}</ElDescriptionsItem
+          >
+          <ElDescriptionsItem label="轮次">{{ detail.round }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="业务编号">{{
+            detail.kind === 'DUTY' ? detail.workId : detail.sourceId
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detail.resolution" label="处理结果">{{
+            labels[detail.resolution] ?? detail.resolution
+          }}</ElDescriptionsItem>
+        </template>
+      </ElDescriptions>
+      <template v-if="audit">
+        <article v-for="(change, i) in changes" :key="i">
+          <h3>{{ change.entity }}</h3>
+          <ElTable
+            :data="
+              Array.from(
+                new Set([...Object.keys(change.before ?? {}), ...Object.keys(change.after ?? {})]),
+              ).map((k) => ({
+                field: k,
+                before: change.before?.[k] ?? '—',
+                after: change.after?.[k] ?? '—',
+              }))
+            "
+          >
+            <ElTableColumn label="字段" prop="field" /><ElTableColumn
+              label="变更前"
+              prop="before"
+            /><ElTableColumn label="变更后" prop="after" />
+          </ElTable>
+        </article>
+      </template>
+      <div v-else-if="['OPEN', 'UNASSIGNED'].includes(detail.status)" class="tools">
+        <ElButton v-if="detail.kind === 'INVITATION'" type="primary" @click="emit('invite')"
+          >处理邀请</ElButton
+        >
+        <ElButton
+          v-else-if="detail.kind !== 'DUTY'"
+          type="primary"
+          @click="emit('source', detail.sourceId)"
+          >查看管理交接</ElButton
+        >
+        <template v-else>
+          <ElButton v-if="s.me?.user.login === detail.login" type="primary" @click="edit('办结')"
+            >办结</ElButton
+          >
+          <template v-if="s.manager"
+            ><ElButton type="primary" @click="edit('改派')">改派</ElButton
+            ><ElButton @click="edit('取消任务')">取消任务</ElButton></template
+          >
+        </template>
+      </div>
+    </template></ElDrawer
+  >
+  <ElDialog
+    v-model="formOpen"
+    :title="command"
+    width="min(92vw,490px)"
+    :close-on-click-modal="false"
+    :show-close="!saving"
+    :close-on-press-escape="!saving"
+  >
+    <ElForm label-position="top" @submit.prevent="submit">
+      <template v-if="command === '分派任务'">
+        <ElFormItem label="任务名称"><ElInput v-model.trim="form.title" maxlength="100" /></ElFormItem>
+        <ElFormItem label="紧急程度"
+          ><ElSegmented
+            v-model="form.priority"
+            :options="[
+              { label: '普通', value: 'NORMAL' },
+              { label: '紧急', value: 'URGENT' },
+            ]"
+        /></ElFormItem>
+        <ElFormItem label="截止时间"
+          ><ElDatePicker v-model="form.dueAt" type="datetime" placeholder="选择未来时间"
+        /></ElFormItem>
+      </template>
+      <ElFormItem v-if="assigning" label="负责人 · 角色 · 栏位">
+        <ElSelect
+          v-model="form.selected"
+          filterable
+          placeholder="选择有效责任区内的成员"
+          no-data-text="暂无符合要求的成员，请检查成员与分工"
+        >
+          <ElOption
+            v-for="(c, i) in candidates"
+            :key="i"
+            :value="i"
+            :label="[c.login, labels[c.role], c.code, c.pen].join(' · ')"
+          /> </ElSelect
+      ></ElFormItem>
+      <ElFormItem v-if="command !== '分派任务'" :label="command === '办结' ? '办理结果' : '操作原因'"
+        ><ElInput type="textarea" maxlength="240" v-model.trim="form.reason"
+      /></ElFormItem>
+      <ElAlert v-if="formError" type="error" :title="formError" :closable="false" />
+    </ElForm>
+    <template #footer
+      ><ElButton :disabled="saving" @click="formOpen = false">取消</ElButton
+      ><ElButton type="primary" :loading="saving" @click="submit">确认</ElButton></template
+    >
+  </ElDialog>
+</template>
+<style scoped>
+.tools,
+.pages {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.tools {
+  margin: 14px 0;
+}
+.tools h1 {
+  font-weight: 600;
+  font-size: 21px;
+  margin-right: auto;
+}
+.filters > * {
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+.filters :is(.el-input, .el-select) {
+  width: 155px;
+}
+.pages {
+  justify-content: flex-end;
+  margin-top: 16px;
+  font-size: 13px;
+}
+p {
+  color: #536670;
+  font-size: 14px;
+}
+h3 {
+  font-weight: 600;
+  margin: 18px 0 8px;
+}
+</style>
