@@ -1,0 +1,356 @@
+<script setup lang="ts">
+import { ref, computed } from 'vue'
+import { onLoad, onShow, onHide } from '@dcloudio/uni-app'
+import { box, field, vet, farm, refresh, scope, describe, upload } from '../../core/session'
+import { owner, transmit } from '../../core/field'
+import { uuid, type Draft } from '../../core/outbox'
+type Summary = { id: string; caseNo: string; rowVersion: number }
+type Case = Summary & {
+  owner: boolean
+  roundNo: number
+  phase: string
+  vet: string
+  sources?: {
+    description: string
+    pen: string
+    batch: string
+    inspectionNotes: string
+    supplements: string
+  }[]
+  notes: { author: string; body: string; kind: string; needsReview: boolean; createdAt: string }[]
+  consultations: { purpose: string; active: boolean }[]
+  plans?: { revision: number; status: string; content: string }[]
+}
+type Task = Summary & {
+  worker: boolean
+  revision: number
+  status: string
+  workStatus: string
+  validPosition: boolean
+  planStatus: string
+  house: string
+  batch: string
+  pen: string
+  dueAt: string
+  content: string
+  feedbackRequired: string
+  records: {
+    author: string
+    occurredAt: string
+    result: string
+    completedItems: string
+    actualTarget: string
+    verificationStatus: string
+    action: string
+  }[]
+}
+const labels: Record<string, string> = {
+  PENDING: '待执行',
+  STARTED: '执行中',
+  CANCELLED: '已撤销',
+  BLOCKED: '受阻',
+  PAUSED: '已暂停',
+  DONE: '已完成',
+  UNASSIGNED: '待分派',
+  LATE: '历史补传',
+  COMPLETE: '全部完成',
+  PARTIAL: '部分完成',
+  BLOCK: '受阻',
+  START: '开始',
+  TERMINATE: '终止',
+  ASSIGN: '分派',
+  FACT: '事实',
+  OPINION: '会诊意见',
+  CONFIRMATION: '专业确认',
+  QUESTION: '问题',
+  AI_DRAFT: '助手草稿',
+  VERIFIED: '已核实',
+}
+const initial = scope.value
+const active = computed(() => scope.value === initial && !!farm.value)
+const cases = ref<Case[]>([]),
+  tasks = ref<Task[]>([]),
+  record = ref<Case>(),
+  task = ref<Task>(),
+  busy = ref(false),
+  error = ref(''),
+  clinical = ref(false)
+const current = computed(
+  () =>
+    task.value?.validPosition &&
+    task.value.planStatus === 'ACTIVE' &&
+    !['CANCELLED', 'DONE'].includes(task.value.status),
+)
+const body = ref(''),
+  target = ref(''),
+  items = ref(''),
+  reason = ref(''),
+  day = ref(''),
+  time = ref(''),
+  files = ref<string[]>([])
+function run(action: () => Promise<void>) {
+  if (busy.value || !active.value) return
+  busy.value = true
+  error.value = ''
+  action()
+    .catch((e) => (error.value = describe(e)))
+    .finally(() => (busy.value = false))
+}
+function reset() {
+  body.value = target.value = items.value = reason.value = ''
+  files.value = []
+  const now = new Date()
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString()
+  day.value = local.slice(0, 10)
+  time.value = local.slice(11, 16)
+}
+async function list() {
+  task.value = undefined
+  record.value = undefined
+  reset()
+  if (clinical.value) cases.value = await field<Case[]>('/casebook')
+  else tasks.value = await field<Task[]>('/care-tasks')
+}
+function open(id: string) {
+  run(async () => {
+    reset()
+    if (clinical.value) record.value = await field<Case>('/cases/' + id)
+    else task.value = await field<Task>('/care-tasks/' + id)
+  })
+}
+function start() {
+  run(async () => {
+    const t = task.value!
+    await field('/care-tasks/' + t.id + '/start', 'POST', {}, t.rowVersion)
+    task.value = await field<Task>('/care-tasks/' + t.id)
+    reset()
+  })
+}
+function picture() {
+  run(async () => {
+    files.value.push(await upload())
+  })
+}
+function submit(action: string, now: boolean) {
+  run(async () => {
+    const c = record.value,
+      t = task.value
+    const subject = c ?? t!
+    if (action !== 'BLOCK' && !body.value.trim()) throw Error('请填写记录内容')
+    let path = '',
+      payload: Record<string, unknown> = {}
+    if (c) {
+      path = '/cases/' + c.id + '/notes'
+      payload = { kind: c.owner ? 'FACT' : 'OPINION', body: body.value.trim() }
+    } else if (t) {
+      if (!items.value.trim() || !target.value.trim() || (action === 'BLOCK' && !reason.value.trim()))
+        throw Error('请核对对象、完成项和受阻原因')
+      const occurred = new Date(day.value + 'T' + time.value + ':00')
+      if (Math.floor(occurred.getTime() / 60000) === Math.floor(Date.now() / 60000))
+        occurred.setTime(Date.now())
+      if (!Number.isFinite(occurred.getTime()) || occurred.getTime() > Date.now())
+        throw Error('请核对实际发生时间')
+      path =
+        '/care-tasks/' +
+        t.id +
+        '/' +
+        (action === 'BLOCK' ? 'block' : action === 'LATE' ? 'late-feedback' : 'executions')
+      payload = {
+        actualTarget: target.value.trim(),
+        completedItems: items.value.trim(),
+        result: body.value.trim(),
+        reason: reason.value.trim(),
+        occurredAt: occurred.toISOString(),
+        complete: action === 'COMPLETE',
+        attachmentIds: files.value,
+      }
+    }
+    const title = labels[action] + ' · ' + subject.caseNo
+    if (
+      !(
+        await uni.showModal({
+          title: labels[action],
+          content: subject.caseNo + (now ? '，确认提交？' : '，保存至本机 24 小时？'),
+        })
+      ).confirm
+    )
+      return
+    const draft: Draft = {
+      ...owner(),
+      key: uuid(),
+      kind: 'command',
+      state: 'draft',
+      title,
+      path,
+      payload,
+      version: subject.rowVersion,
+      saved: Date.now(),
+    }
+    box.save(draft)
+    task.value = undefined
+    record.value = undefined
+    reset()
+    tasks.value = []
+    cases.value = []
+    if (now) {
+      try {
+        await transmit(draft)
+      } catch (e) {
+        throw Error(describe(e) + '。请返回工作页，在草稿中核对提交结果。')
+      }
+    }
+    uni.showToast({ title: now ? '服务端已接收' : '草稿已保存' })
+    await list()
+  })
+}
+const actions = computed(() => {
+  if (record.value)
+    return record.value.phase === 'CLOSED' ? [] : [record.value.owner ? 'FACT' : 'OPINION']
+  const t = task.value
+  if (!t?.worker) return []
+  if (!current.value) return ['LATE']
+  if (t.status === 'STARTED') return ['PARTIAL', 'COMPLETE', 'BLOCK']
+  return t.status === 'PENDING' ? ['BLOCK'] : []
+})
+let resume = false
+onLoad((q) => {
+  clinical.value = q?.mode === 'cases' && !!vet.value
+  run(list)
+})
+onHide(() => (resume = true))
+onShow(() => {
+  if (resume)
+    run(async () => {
+      await refresh()
+      try {
+        if (record.value || task.value) {
+          const old = (record.value ?? task.value)!
+          const latest = await field<Summary>((record.value ? '/cases/' : '/care-tasks/') + old.id)
+          if (latest.rowVersion !== old.rowVersion) throw Error('方案或病例已变化，请重新打开并核对')
+        } else await list()
+      } catch (e) {
+        record.value = undefined
+        task.value = undefined
+        cases.value = []
+        tasks.value = []
+        reset()
+        throw e
+      }
+    })
+  resume = false
+})
+</script>
+<template>
+  <view class="screen">
+    <view v-if="!active" class="warning">访问权限已变化，请返回首页</view>
+    <template v-else>
+      <view class="line"
+        ><view class="grow heading">{{ clinical ? '病例与会诊' : '方案执行' }}</view
+        ><button size="mini" :disabled="busy" @tap="run(list)">
+          {{ task || record ? '返回列表' : '刷新' }}
+        </button></view
+      >
+      <view v-if="error" class="warning">{{ error }}</view>
+      <view v-if="busy" class="muted">处理中…</view>
+      <view v-if="record" class="card">
+        <view class="heading">{{ record.caseNo }} · 第 {{ record.roundNo }} 轮</view>
+        <view>{{ record.owner ? '责任兽医' : '受邀会诊' }} · {{ record.vet }}</view>
+        <view v-for="(s, i) in record.sources" :key="i" class="card"
+          >{{ s.batch }} · {{ s.pen }}<view>{{ s.description }}</view
+          ><view>{{ s.inspectionNotes }}</view
+          ><view>{{ s.supplements }}</view></view
+        >
+        <view v-for="(c, i) in record.consultations" :key="i"
+          >{{ c.active ? '会诊中' : '已结束' }} · {{ c.purpose }}</view
+        >
+        <view v-for="(n, i) in record.notes" :key="i" class="card"
+          ><view class="muted"
+            >{{ labels[n.kind] }} · {{ n.author }} · {{ new Date(n.createdAt).toLocaleString() }}</view
+          ><view v-if="n.needsReview" class="warning">来源已变更，待复核</view>{{ n.body }}</view
+        >
+        <view v-for="p in record.plans" :key="p.revision"
+          ><view v-if="p.status === 'ACTIVE'">生效方案 V{{ p.revision }} · {{ p.content }}</view></view
+        >
+        <view class="muted">专业确认、方案签发与正式复查请在 Web 办理。</view>
+      </view>
+      <view v-else-if="task" class="card">
+        <view class="heading">{{ task.caseNo }} · V{{ task.revision }}</view>
+        <view>{{ task.house }} · {{ task.pen }} · {{ task.batch }}</view>
+        <view class="muted"
+          >{{ labels[task.status] }} · 截止 {{ new Date(task.dueAt).toLocaleString() }}</view
+        >
+        <view v-if="!current" class="warning"
+          >任务已结束或执行条件变化。仅可补录既往事实，不可据此继续执行。</view
+        >
+        <template v-else
+          ><view>{{ task.content }}</view
+          ><view>{{ task.feedbackRequired }}</view></template
+        >
+        <view v-for="(r, i) in task.records" :key="i" class="card">
+          <view class="muted"
+            >{{ labels[r.action] }} · {{ r.author }} · {{ new Date(r.occurredAt).toLocaleString() }}</view
+          >
+          <view>{{ r.actualTarget }} {{ r.completedItems }} {{ r.result }}</view>
+          <view v-if="r.action === 'LATE'">{{
+            r.verificationStatus === 'VERIFIED' ? '已核实' : '待兽医核实'
+          }}</view>
+        </view>
+        <button
+          v-if="task.worker && current && task.status === 'PENDING'"
+          type="primary"
+          :disabled="busy"
+          @tap="start"
+        >
+          开始执行
+        </button>
+      </view>
+      <template v-else-if="clinical">
+        <view v-for="c in cases" :key="c.id" class="card" @tap="open(c.id)"
+          >{{ c.caseNo }} · {{ c.owner ? '负责病例' : '受邀会诊'
+          }}<view class="muted"
+            >第 {{ c.roundNo }} 轮 · {{ c.vet }} {{ c.phase === 'CLOSED' ? '已结案' : '' }}</view
+          ></view
+        >
+      </template>
+      <template v-else>
+        <view v-for="t in tasks" :key="t.id" class="card" @tap="open(t.id)"
+          >{{ t.caseNo }} · V{{ t.revision }} ·
+          {{ labels[t.workStatus === 'UNASSIGNED' ? 'UNASSIGNED' : t.status]
+          }}<view class="muted">{{ t.house }} · {{ t.pen }} · {{ t.batch }}</view></view
+        >
+      </template>
+      <view v-if="!busy && !error && !(clinical ? cases.length : tasks.length)" class="card muted"
+        >暂无记录</view
+      >
+      <view v-if="actions.length" class="card">
+        <template v-if="task">
+          <view>实际发生时间</view>
+          <view class="line"
+            ><picker class="grow" mode="date" :value="day" @change="day = $event.detail.value">{{
+              day
+            }}</picker
+            ><picker class="grow" mode="time" :value="time" @change="time = $event.detail.value">{{
+              time
+            }}</picker></view
+          >
+          <input v-model="target" :maxlength="240" placeholder="实际栏位和批次" />
+          <textarea v-model="items" :maxlength="1000" placeholder="已完成项目，未完成请说明" />
+          <input v-if="current" v-model="reason" :maxlength="240" placeholder="受阻时填写原因" />
+          <button :disabled="busy || files.length >= 6" @tap="picture">
+            添加现场照片（{{ files.length }}/6）
+          </button>
+        </template>
+        <textarea
+          v-model="body"
+          :maxlength="record ? 2000 : 1000"
+          :placeholder="record ? (record.owner ? '追加现场事实或复查反馈' : '填写会诊意见') : '执行结果'"
+        />
+        <view v-for="a in actions" :key="a" class="line"
+          ><button class="grow" type="primary" :disabled="busy" @tap="submit(a, true)">
+            {{ labels[a] }}</button
+          ><button :disabled="busy" @tap="submit(a, false)">存草稿</button></view
+        >
+      </view>
+    </template>
+  </view>
+</template>

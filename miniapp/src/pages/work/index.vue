@@ -76,6 +76,9 @@ async function list(i: number) {
   if (i === 2) places.value = await positions()
   if (i < 2) rows.value = await field<Row[]>(i ? '/inspection-tasks' : '/incidents')
 }
+function clinical(mode: string) {
+  if (!busy.value) uni.navigateTo({ url: '/pages/clinical/index?mode=' + mode })
+}
 function show(i: number) {
   run(() => list(i))
 }
@@ -351,6 +354,10 @@ onShow(() => {
             {{ name }}
           </button></view
         >
+        <view class="line"
+          ><button class="grow" @tap="clinical('care')">方案执行</button
+          ><button v-if="vet" class="grow" @tap="clinical('cases')">病例与会诊</button></view
+        >
         <button v-if="mode === 0 && worker" type="primary" @tap="run(() => edit('临时上报'))">
           临时异常上报
         </button>
@@ -361,7 +368,13 @@ onShow(() => {
           <view v-for="d in drafts" :key="d.key" class="card">
             <view>{{ d.title }} · {{ state[d.state] }}</view
             ><view class="muted" selectable>{{ d.key }}</view>
-            <view>{{ d.payload.description || d.payload.notes }}</view>
+            <view>{{
+              d.payload.description ||
+              d.payload.notes ||
+              d.payload.body ||
+              d.payload.result ||
+              d.payload.reason
+            }}</view>
             <button :disabled="busy" type="primary" @tap="run(() => send(d))">
               {{ d.state === 'draft' ? '提交' : '核对回执并尝试补传' }}
             </button>
