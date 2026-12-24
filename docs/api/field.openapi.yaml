@@ -624,6 +624,18 @@ paths:
                 feedbackRequired: { type: string }
                 dueAt: { type: string, format: date-time }
                 followUpDueAt: { type: string, format: date-time }
+                additionalTasks:
+                  type: array
+                  maxItems: 19
+                  description: 附加任务与首项共用处置对象，执行截止均须早于复查
+                  items:
+                    type: object
+                    required: [body, feedbackRequired, dueAt]
+                    properties:
+                      body: { type: string, maxLength: 2000 }
+                      feedbackRequired: { type: string, maxLength: 500 }
+                      dueAt: { type: string, format: date-time }
+                      memberId: { $ref: '#/components/schemas/Id' }
                 memberId: { $ref: '#/components/schemas/Id' }
                 reason: { type: string }
       responses:

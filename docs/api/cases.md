@@ -23,3 +23,13 @@
 | plans/{id}/pause 或 resume | caseVersion、reason |
 
 对 404 重新核对范围，412 刷新版本，409 检查现行方案和授权、存栏、期限。不要自动覆盖他人变更。
+
+## 同一版本拆分执行任务
+
+[窄屏拟定页](../design/previews/plan-steps.png) · [回填与复查](executions.md)
+
+V41 保留已有方案和执行编号，原任务为序号 1。POST /cases/{id}/plans 的 body、feedbackRequired、dueAt、可选 memberId 仍对应首项。additionalTasks 按数组顺序追加同结构任务，最多 19 项。所有任务共用异常对象和专业确认，执行截止均须晚于当前时间且早于复查。未选执行人的任务由管理者分派。
+
+读取病例时 plans 下的 additionalTasks 返回 ordinal、content、feedbackRequired、dueAt 和拟定时的 worker。实际执行人应以 tasks 的 worker 为准。执行端以任务 UUID 办理，使用版本与 ordinal 区分同一方案中的工作。不同执行人仅能读取自己获派的任务。
+
+签发时一次创建全部任务和待办。完成一项不会提前结束方案。全部完成或逐项终止后才进入复查。位置变更一次暂停全部未完项，病例和方案各递增一次版本。暂停后恢复只重新派发暂停项，已完成项保持原状。
