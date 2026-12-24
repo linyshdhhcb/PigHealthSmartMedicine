@@ -59,6 +59,7 @@ V52 起，管理者先在本场核实受邀人的任职、责任范围及有效�
 
 - 三个空间都提供 GET /inbox-counts、/work-items、/notifications、列表下的 /{id} 详情及 PUT /notifications/{id}/read。可按 status、dueBefore 过滤。UNASSIGNED 表示待改派，PENDING 包括待办理与待改派，OVERDUE 仅含已过期仍可办理的事项。
 - 场内 GET /duty-candidates 返回有效组合。POST /work-items 提交 title、memberId、role、penId、priority 和 dueAt。POST /work-items/{id}/reassign、/complete、/cancel 均传 reason，改派另传 memberId。遵循幂等键与版本要求。无效责任区返回 422，版本过期返回 412，事项已结束返回 409。
+- V58 起，临床及防疫变更快照按表增加责任人、版本、交接双方及操作人编号。处方仅记录状态、关联编号、人员和动作等追踪字段，不采集开具依据、限制内容或解除证据。病例正文、方案内容和防疫复查备注也不进入变更快照。旧快照不回填。
 - 平台和场内审计按 actor、action、outcome、from、to、requestId 或 id 查询。时间区间左闭右开。changes 为 JSON 数组字符串或空值，按追踪编号和空间关联白名单字段。变更前后状态仅覆盖已接入的表，旧数据不追补。审计记录禁止常规更新、删除与清空。认证或授权错误等已处理的 API 失败独立提交，仅使用已验证的身份与场域，未确认场域的拒绝记录留在平台。
 
 ## 实现边界

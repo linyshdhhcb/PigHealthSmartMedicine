@@ -66,6 +66,10 @@ mvn -f backend/pom.xml -Pqa-it clean test "-Dtest=ConcurrentClaimIT,CrossFarmIT,
 
 模型连接专项使用本地 HTTP 服务。ModelEndpointsTest 三项及 customProfiles、modelFaults、mixedEvidence 通过。覆盖端点配置错误、凭证隔离、重复 JSON 键和多段响应、超大索引、超时与降级。整理测试夹具后重跑 ModelEndpointsTest 和 customProfiles 四项通过。Web 生产构建通过，Chromium 模拟维度错误核对提示和启用禁用状态，390 px 抽屉内容无横向溢出，36 px 模型图标在浅深背景核对。没有调用真实模型。
 
+V57 preventionHandover 测试两栏目标，覆盖停权、恢复后只回到待调整、再次失权、错误执行人、旧版本、重复交接、保留完成量与复查、原执行人访问拒绝。Chromium 模拟两栏交接，核对 If-Match 和两项目标版本，390 px 抽屉无横向溢出，防疫图标按 44 px 核对浅深背景。
+
+V58 专项通过 preventionHandover、caseSuccession、personalInboxAndHistory 和 executedPrescriptionHandover。新增断言检查病例和防疫交接审计，不含专业确认正文、处置要求或防疫复查说明。Web 生产构建通过，Chromium 模拟防疫交接的责任人前后编号，390 px 视口下抽屉可用宽度和内容宽度均为 374 px。
+
 V56 的 activePrescriptionHandover、executedPrescriptionHandover 和 catalogPublication 验证执行中、执行完毕及资料变更暂停后三种交接路径，检查旧执行版本拒绝、收尾操作互斥、事件作者及原任务关闭。Chromium 使用模拟数据核对接任操作和 390 px 抽屉，处方图标按 44 px 核对浅深背景。
 
 V55 的 caseSuccession 覆盖成员停用、管理端候选、越权拒绝、改派幂等、旧版本冲突、保留期限、接任人通知、旧方案暂停及重新确认。transferredPlanTargets 覆盖缩小权限后仍负责来源栏但不再覆盖目标栏的情况，待办自动转为待改派，恢复完整授权后重新可见。Chromium 模拟接口验证改派请求的成员和版本、390 px 弹窗无横向溢出。
@@ -78,7 +82,7 @@ Web 在 `16c7274` 单独完成生产构建。Chromium 拦截 API 使用合成响
 
 V52 专项覆盖管理与兽医权限不跨场或跨舍叠加、未核验邀请拒绝后撤销重发、历史双岗保留饲养员权限。Chromium 模拟接口下检查授权确认，390 px 视口弹窗内容宽度与可用宽度均为 359 px，成员图标以 48 px 在浅深背景核对。核验依据是管理者确认，未连接外部执业登记系统。
 
-提交 `c1697bd` 在干净工作区通过 V56 验收。常规回归 44 项、隔离库集成测试 4 项均无失败、错误和跳过。启动包核对 56 份迁移和 Git 版本。Web 生产构建、小程序 63 项测试及生产构建通过，构建产物核对 7 页与指定 AppID。核对 pighealth-boot 的 Surefire 报告是否实际执行，不能只看 Maven 退出状态。
+提交 `a29a93a` 在干净工作区通过 V57 验收。常规回归 48 项、隔离库集成测试 4 项均无失败、错误和跳过。启动包核对 57 份迁移和 Git 版本。Web 生产构建、小程序 63 项测试及生产构建通过，构建产物核对 7 页与指定 AppID。核对 pighealth-boot 的 Surefire 报告是否实际执行，不能只看 Maven 退出状态。
 
 ## 本地完整验收脚本
 
@@ -102,5 +106,5 @@ python scripts/restore-drill.py --container pighealth-v2-postgres-1 --database m
 - 仅从指定联测库读取。使用源容器内的 pg_dump，备份暂存在内存。相同镜像启动无网络临时 PostgreSQL，数据目录为 512 MiB tmpfs。单事务还原后对照 public 下每张表的行数及排序后的行摘要，最后复查源库未发生数据变化。
 - 依据还原库读取照片、公共与私有知识原件、已发布导出对象。优先使用源对象版本号，未启用版本控制时按 ETag 条件读取当前对象。V50 起三类对象均核验库内长度和 SHA-256，再对照复制前后字节和媒体类型。
 - 临时桶中开启版本控制，每类首个对象模拟一次误覆盖，按首次写入版本号取回并重新写入。脚本退出时按本次写入的版本号清理临时对象，删除临时桶并停止自建容器。源桶版本策略保持不变。
-- V56 实测 90 张表、40 张现场照片、14 份知识原件、2 个导出文件，临时桶按版本恢复 3 类样本。CrossFarmIT 与 reportExports 分别验证照片和 CSV 在等长篡改、截短、追加均返回 409，还原后重新下载与原件一致。
+- V57 实测 91 张表、42 张现场照片、16 份知识原件、2 个导出文件，临时桶按版本恢复 3 类样本。CrossFarmIT 与 reportExports 分别验证照片和 CSV 在等长篡改、截短、追加均返回 409，还原后重新下载与原件一致。
 - 源测试桶未启用版本控制。此演练未证明能从已损坏源桶还原旧副本，也未覆盖生产备份保留期、角色与授权恢复、异地灾备或密钥轮换。生产须另行保存一致时间点的数据库与对象版本清单、角色授权和密钥引用。
