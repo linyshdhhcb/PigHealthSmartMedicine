@@ -2415,6 +2415,77 @@ class FarmAccessTest {
     }
 
     @Test
+    void batchLocationHistory() throws Exception {
+        var f = fieldSetup();
+        var base = f.path();
+        String url = base + "/batches/" + f.batch() + "/locations", stock = base + "/stock-events";
+        token = f.worker();
+        send("GET", url, null, 403);
+        token = f.owner();
+        send("GET", base + "/batches/" + UUID.randomUUID() + "/locations", null, 404);
+        send("GET", url + "?cursor=" + UUID.randomUUID(), null, 400);
+        send("GET", url + "?limit=101", null, 400);
+        var pen =
+                post(base + "/pens", Map.of("code", "P2", "houseId", f.house(), "name", "second"))
+                        .asText();
+        var move =
+                post(
+                                stock,
+                                Map.of(
+                                        "source",
+                                        Map.of(
+                                                "batchId", f.batch(), "penId", f.pen(), "version",
+                                                1),
+                                        "target",
+                                        Map.of("batchId", f.batch(), "penId", pen, "version", 0),
+                                        "count",
+                                        6,
+                                        "reason",
+                                        "move"))
+                        .asText();
+        var page = send("GET", url + "?limit=1", null, 200);
+        assertThat(page.path("items").size()).isEqualTo(2);
+        assertThat(page.at("/items/0/count").asInt()).isEqualTo(14);
+        assertThat(page.at("/items/1/count").asInt()).isEqualTo(6);
+        assertThat(page.path("nextCursor").asText()).isEqualTo(move);
+        var older = send("GET", url + "?cursor=" + move, null, 200);
+        var at = page.at("/items/0/fromAt").asText();
+        assertThat(older.at("/items/0/toAt").asText()).isEqualTo(at);
+        assertThat(older.at("/items/0/nextEventId").asText()).isEqualTo(move);
+        assertThat(older.path("items").size()).isOne();
+        post(stock + "/" + move + "/corrections", Map.of("count", 0, "reason", "undo"));
+        var past = send("GET", url + "?at=" + at, null, 200);
+        assertThat(past.path("items").size()).isEqualTo(2);
+        assertThat(past.at("/items/0/count").asInt()).isEqualTo(14);
+        var now = send("GET", url + "?at=" + java.time.Instant.now(), null, 200);
+        assertThat(now.path("items").size()).isOne();
+        assertThat(now.at("/items/0/count").asInt()).isEqualTo(20);
+        assertThat(now.at("/items/0/correctsId").asText()).isEqualTo(move);
+        var next = post(base + "/batches", Map.of("code", "B2")).asText();
+        post(
+                stock,
+                Map.of(
+                        "source",
+                        Map.of("batchId", f.batch(), "penId", f.pen(), "version", 3),
+                        "target",
+                        Map.of("batchId", next, "penId", pen, "version", 0),
+                        "count",
+                        20,
+                        "reason",
+                        "split"));
+        post(base + "/batches/" + f.batch() + "/archive", Map.of("reason", "out"));
+        var history = send("GET", url, null, 200);
+        assertThat(history.at("/items/0/peerBatch").asText()).isEqualTo("B2");
+        assertThat(history.at("/items/0/count").asInt()).isZero();
+        assertThat(
+                        send("GET", url + "?at=" + java.time.Instant.now(), null, 200)
+                                .path("items")
+                                .size())
+                .isZero();
+        assertThat(send("GET", url + "?at=" + at, null, 200)).isEqualTo(past);
+    }
+
+    @Test
     void frozenSuccessionKeepsInboxOnly() throws Exception {
         var f = fieldSetup();
         var base = f.path();

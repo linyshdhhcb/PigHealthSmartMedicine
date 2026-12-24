@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.OffsetDateTime;
 import java.util.*;
 
 @Service
@@ -97,6 +98,72 @@ public class FarmService {
             batches.removeIf(b -> !visibleBatches.contains(b.get("id")));
         }
         return Map.of("houses", houses, "pens", pens, "batches", batches, "balances", balances);
+    }
+
+    public Object locations(UUID farm, UUID batch, OffsetDateTime at, UUID cursor, int limit) {
+        access.farm(farm, false).manage();
+        require(
+                limit > 0
+                        && limit <= 100
+                        && (at == null || (cursor == null && !at.isAfter(OffsetDateTime.now()))),
+                400,
+                "INVALID_REQUEST");
+        require(
+                !db.queryForList("select id from herd_batch where farm_id=? and id=?", farm, batch)
+                        .isEmpty(),
+                404,
+                "NOT_FOUND");
+        var args = new ArrayList<Object>(List.of(farm, batch));
+        String filter = "";
+        if (at != null) {
+            filter = " and i.from_at<=? and (i.to_at is null or i.to_at>?)";
+            args.add(at);
+            args.add(at);
+        } else if (cursor != null) {
+            var times =
+                    db.queryForList(
+                            """
+                            select e.happened_at from stock_event e join stock_entry l on e.id=l.event_id
+                            where l.farm_id=? and l.batch_id=? and e.id=?
+                            """,
+                            OffsetDateTime.class,
+                            farm,
+                            batch,
+                            cursor);
+            require(!times.isEmpty(), 400, "INVALID_CURSOR");
+            filter = " and (i.from_at,i.event_id)<(?,?)";
+            args.add(times.getFirst());
+            args.add(cursor);
+        }
+        // Rank whole events so transfers never straddle page boundaries.
+        String source = at == null ? "stock_interval" : "batch_location";
+        if (at == null) args.add(limit + 1);
+        var items =
+                db.queryForList(
+                        """
+                        with matches as (
+                            select i.*,dense_rank() over(order by i.from_at desc,i.event_id desc) as seq
+                            from %s i where i.farm_id=? and i.batch_id=? %s
+                        )
+                        select m.event_id as "eventId",m.pen_id as "penId",p.name as pen,h.name as house,
+                        e.type,e.corrects_id as "correctsId",m.delta,m.resulting_count as count,
+                        to_char(m.from_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "fromAt",
+                        to_char(m.to_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "toAt",
+                        m.next_event_id as "nextEventId",peer.code as "peerBatch",other.name as "peerPen",m.seq
+                        from matches m join stock_event e on e.id=m.event_id join pen p on p.id=m.pen_id join house h on h.id=p.house_id
+                        left join stock_entry x on x.farm_id=m.farm_id and x.event_id=m.event_id
+                            and (x.batch_id,x.pen_id)<>(m.batch_id,m.pen_id)
+                        left join herd_batch peer on peer.id=x.batch_id left join pen other on other.id=x.pen_id
+                        %s order by m.seq,m.delta,m.pen_id
+                        """
+                                .formatted(source, filter, at == null ? "where m.seq<=?" : ""),
+                        args.toArray());
+        var result = new LinkedHashMap<String, Object>();
+        boolean more = at == null && items.removeIf(row -> (long) row.get("seq") > limit);
+        items.forEach(row -> row.remove("seq"));
+        result.put("items", items);
+        result.put("nextCursor", more ? items.getLast().get("eventId") : null);
+        return result;
     }
 
     public Object ledger(UUID farm) {

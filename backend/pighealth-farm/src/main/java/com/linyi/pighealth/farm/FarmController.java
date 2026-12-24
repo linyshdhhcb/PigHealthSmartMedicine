@@ -4,6 +4,7 @@ import com.linyi.pighealth.farm.FarmService.*;
 
 import org.springframework.web.bind.annotation.*;
 
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 @RestController
@@ -28,6 +29,16 @@ class FarmController {
     @GetMapping("/batches/{id}/blockers")
     Object blockers(@PathVariable UUID farm, @PathVariable UUID id) {
         return service.blockers(farm, id);
+    }
+
+    @GetMapping("/batches/{id}/locations")
+    Object locations(
+            @PathVariable UUID farm,
+            @PathVariable UUID id,
+            @RequestParam(required = false) OffsetDateTime at,
+            @RequestParam(required = false) UUID cursor,
+            @RequestParam(defaultValue = "30") int limit) {
+        return service.locations(farm, id, at, cursor, limit);
     }
 
     @GetMapping("/stock-events")
