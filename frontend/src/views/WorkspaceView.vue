@@ -17,6 +17,7 @@ import {
 } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import LoginPanel from '../workspace/LoginPanel.vue'
+import DashboardPanel from '../workspace/DashboardPanel.vue'
 import CenterPanel from '../workspace/CenterPanel.vue'
 import AssistantPanel from '../workspace/AssistantPanel.vue'
 import CatalogPanel from '../workspace/CatalogPanel.vue'
@@ -59,6 +60,7 @@ const directory = ref<Record<string, Row[]>>({})
 const records = ref<Row[]>([])
 const dialog = ref<InstanceType<typeof CommandDialog>>()
 const labels: Record<string, string> = {
+  dashboard: '工作台',
   inspection: '健康巡检',
   incidents: '异常上报',
   triage: '接诊队列',
@@ -97,6 +99,7 @@ const icons: Record<string, string> = {
   sessions: 'profile',
 }
 const menu = computed(() => [
+  ...(s.farm || s.platform ? ['dashboard'] : []),
   ...(s.farm ? ['inspection', 'incidents', 'care'] : []),
   ...(s.farm && s.me?.bindings.some((b) => b.role === 'VET') ? ['triage', 'casebook'] : []),
   ...(s.platform ? ['farms', 'accounts'] : s.farm ? ['houses', 'pens', 'batches', 'balances'] : []),
@@ -236,9 +239,11 @@ function clear() {
 }
 async function load(first = false) {
   clear()
+  if (first) target.value = ''
   if (first || (page.value !== 'center' && !menu.value.includes(page.value))) page.value = menu.value[0]!
   await recount()
   if (
+    page.value === 'dashboard' ||
     center.value ||
     fieldPage.value ||
     page.value === 'casebook' ||
@@ -352,10 +357,11 @@ function act(label: string, row?: Row) {
               : '暂无可用猪场，请使用管理者提供的邀请码加入。'
           "
         />
+        <DashboardPanel v-if="page === 'dashboard'" :key="s.base + revision" @open="navigate" />
         <AssistantPanel
           :target="target"
           @open="navigate"
-          v-if="page === 'assistant' && s.farm"
+          v-else-if="page === 'assistant' && s.farm"
           :key="s.base + revision"
         />
         <CatalogPanel
@@ -401,6 +407,7 @@ function act(label: string, row?: Row) {
           @open="navigate"
         />
         <CenterPanel
+          :target="target"
           v-else-if="center"
           :key="revision"
           :audit="page === 'audit-events'"

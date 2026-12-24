@@ -9,6 +9,7 @@ import {
   ElSelect,
   ElOption,
   ElSegmented,
+  ElSwitch,
   ElTag,
   ElEmpty,
   ElDrawer,
@@ -57,7 +58,14 @@ const loading = ref(false),
   query = ref('')
 const stage = ref('处理中')
 const stages = ['处理中', '待接诊', '待补充', '待复核', '已分流', '全部']
+const today = ref(props.target.startsWith('today|'))
 function matches(r: FieldRow) {
+  if (tasks.value && today.value) {
+    const [, zone, date] = props.target.split('|')
+    if (!zone || !date) return false
+    const fmt = new Intl.DateTimeFormat('zh-CN', { timeZone: zone })
+    return fmt.format(new Date(r.dueAt)) === fmt.format(new Date(date)) && r.status !== 'CANCELLED'
+  }
   if (!props.triage) return true
   const active = ['WAITING', 'NEEDS_INFO', 'REVIEW', 'IN_TRIAGE'].includes(r.status)
   return (
@@ -125,7 +133,8 @@ async function load(target = '') {
         }
       })
     rows.value = list
-    if (target) {
+    if (target === 'new-incident' && reports.value) edit('临时上报')
+    else if (target && !target.startsWith('today|')) {
       const hit = list.find((x) => x.id === target)
       if (!hit) throw new Error('该事项已移交或无权访问，请刷新待办')
       await inspect(hit)
@@ -275,7 +284,16 @@ onUnmounted(() => small.removeEventListener('change', responsive))
           style="max-width: 100%; overflow: auto"
         />
         <ElSegmented v-else v-model="tab" :options="tabs" :disabled="loading" />
-        <ElInput v-model.trim="query" placeholder="搜索批次、人员或编号" clearable style="width: 205px" />
+        <ElSwitch
+          v-if="tasks && target.startsWith('today|')"
+          v-model="today"
+          active-text="今日到期"
+        /><ElInput
+          v-model.trim="query"
+          placeholder="搜索批次、人员或编号"
+          clearable
+          style="width: 205px"
+        />
         <ElButton @click="load()" :loading="loading">刷新</ElButton>
         <ElButton v-if="create && !reports" type="primary" @click="edit(create)" :disabled="loading">{{
           create

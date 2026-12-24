@@ -22,7 +22,7 @@ import {
   ElDescriptionsItem,
 } from 'element-plus'
 import { useSession } from './session'
-const props = defineProps<{ audit: boolean }>()
+const props = defineProps<{ audit: boolean; target: string }>()
 const emit = defineEmits<{
   source: [id: string]
   field: [page: string, id: string]
@@ -202,7 +202,10 @@ function back() {
   load(history.value.at(-1))
 }
 watch([tab, personal], reset)
-onMounted(search)
+onMounted(async () => {
+  await load()
+  if (props.target && !props.audit) await inspect({ id: props.target } as Entry)
+})
 async function inspect(row: Entry) {
   const current = ++generation
   const url = base.value + '/' + tab.value
