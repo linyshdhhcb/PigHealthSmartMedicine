@@ -2415,6 +2415,60 @@ class FarmAccessTest {
     }
 
     @Test
+    void managerInheritsReviewQueue() throws Exception {
+        var f = fieldSetup();
+        var base = f.path();
+        var reviews = base + "/stock-reviews";
+        var stock = base + "/stock-events";
+        var event = send("GET", stock, null, 200).at("/0/id").asText();
+        token = f.worker();
+        send("POST", base + "/incidents", f.report(), 201);
+        token = f.owner();
+        var review =
+                post(stock + "/" + event + "/reviews", Map.of("count", 17, "reason", "late"))
+                        .asText();
+        var resolve = reviews + "/" + review + "/resolve";
+        var snapshot = send("GET", reviews, null, 200).at("/0/snapshot").asText();
+        var body =
+                Map.of("status", "DISMISSED", "reason", "verified original", "snapshot", snapshot);
+        var id =
+                post(
+                                base + "/handovers",
+                                Map.of("targetIdentity", "staff" + suffix, "reason", "transfer"))
+                        .asText();
+        token = f.worker();
+        post("/me/handovers/" + id + "/accept", Map.of());
+        send("GET", reviews, null, 403);
+        var messages = base + "/notifications?status=UNREAD";
+        assertThat(send("GET", messages, null, 200).toString()).doesNotContain(review);
+        sign("admin");
+        version = 2;
+        key = UUID.randomUUID().toString();
+        var confirm = "/platform/handovers/" + id + "/confirm";
+        post(confirm, Map.of());
+        post(confirm, Map.of());
+        key = null;
+        token = f.owner();
+        epoch = 2;
+        version = 1;
+        send("GET", reviews, null, 404);
+        send("POST", resolve, body, 404);
+        send("GET", messages, null, 404);
+        token = f.worker();
+        assertThat(send("GET", base + "/work-items?status=PENDING", null, 200).toString())
+                .contains(review);
+        assertThat(send("GET", messages, null, 200).toString()).containsOnlyOnce(review);
+        assertThat(send("GET", reviews, null, 200).at("/0/snapshot").asText()).isEqualTo(snapshot);
+        post(resolve, body);
+        assertThat(send("GET", base + "/work-items?status=PENDING", null, 200).toString())
+                .doesNotContain(review);
+        var result = send("GET", reviews, null, 200).get(0);
+        assertThat(result.path("resolver").asText()).isEqualTo("staff" + suffix);
+        assertThat(result.path("login").asText()).isEqualTo("owner" + suffix);
+        assertThat(result.path("status").asText()).isEqualTo("DISMISSED");
+    }
+
+    @Test
     void stockReviewLifecycle() throws Exception {
         var f = fieldSetup();
         var stock = f.path() + "/stock-events";
@@ -2438,7 +2492,7 @@ class FarmAccessTest {
         assertThat(
                         db.queryForObject(
                                 "select count(*) from notification n join work_item w on"
-                                    + " n.work_id=w.id where w.source_id=?::uuid",
+                                        + " n.work_id=w.id where w.source_id=?::uuid",
                                 Integer.class,
                                 id.asText()))
                 .isPositive();

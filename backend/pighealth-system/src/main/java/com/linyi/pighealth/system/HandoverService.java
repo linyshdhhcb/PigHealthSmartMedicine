@@ -52,7 +52,7 @@ public class HandoverService {
                     require(
                             !db.queryForList(
                                             "select id from farm where id=? and status=? for"
-                                                + " update",
+                                                    + " update",
                                             farm,
                                             emergency ? "FROZEN" : "ACTIVE")
                                     .isEmpty(),
@@ -159,7 +159,7 @@ public class HandoverService {
                     }
                     db.update(
                             "update manager_handover set status=?,row_version=row_version+1 where"
-                                + " id=?",
+                                    + " id=?",
                             state,
                             id);
                     if (platform) access.audit(user, farm, "HANDOVER_" + state, id, null);
@@ -217,5 +217,13 @@ public class HandoverService {
                 farm,
                 members.getFirst(),
                 approver);
+        // Notify the new supervisor through the normal delivery trigger. Keep ownership
+        // of assigned work and the original deadlines unchanged.
+        db.update(
+                """
+                update work_item set round_no=round_no+1,row_version=row_version+1
+                where farm_id=? and space='FARM' and queue='MANAGER' and status='OPEN'
+                """,
+                farm);
     }
 }
