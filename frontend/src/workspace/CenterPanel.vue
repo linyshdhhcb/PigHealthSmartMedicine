@@ -30,6 +30,7 @@ const emit = defineEmits<{
   changed: []
 }>()
 function eventLabel(event: string) {
+  if (event?.startsWith('ADOPTION_RECHECK_')) return '辅助草稿引用已撤回，请复核病例'
   if (event?.startsWith('TRIAGE_CASE_CLOSE_')) return '病例已结案'
   if (event?.startsWith('TRIAGE_CASE_REOPEN_')) return '病例已重开'
   if (event?.startsWith('CARE_'))

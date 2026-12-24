@@ -4,6 +4,11 @@ import {
   ElAlert,
   ElButton,
   ElCard,
+  ElCollapse,
+  ElCollapseItem,
+  ElCheckbox,
+  ElCheckboxGroup,
+  ElInputNumber,
   ElDialog,
   ElDrawer,
   ElEmpty,
@@ -17,9 +22,18 @@ import {
   ElSelect,
   ElTag,
 } from 'element-plus'
+import BusinessSummary from './BusinessSummary.vue'
 import { useSession } from './session'
 import { err, time } from './field'
-type Thread = { id: string; title: string; publicOnly: boolean; updatedAt: string }
+type Thread = {
+  caseId?: string
+  houseId?: string
+  windowDays?: number
+  id: string
+  title: string
+  publicOnly: boolean
+  updatedAt: string
+}
 type Model = { id: string; purpose: string; permittedScope: string; title: string; revision: number }
 type Message = {
   id: string
@@ -35,6 +49,14 @@ type Message = {
   chatProfileId: string
 }
 type Citation = {
+  kind?: string
+  caseId?: string
+  caseNo?: string
+  caseVersion?: number
+  facts?: string
+  asOf?: string
+  house?: string
+  changed?: boolean
   key: string
   title: string
   revision: number
@@ -43,6 +65,24 @@ type Citation = {
   ranges: string
   archived: boolean
 }
+const props = defineProps<{ target: string }>()
+const emit = defineEmits<{ open: [page: string, id: string] }>()
+const mode = ref<'knowledge' | 'stats' | 'case'>('knowledge'),
+  house = ref(''),
+  days = ref(7),
+  caseId = ref('')
+const houses = ref<{ id: string; name: string; code: string }[]>([]),
+  cases = ref<{ id: string; owner: boolean; caseNo: string; phase: string }[]>([])
+const references = ref<Citation[]>([])
+const unselected = computed(() =>
+  [...edited.value.matchAll(/\[([KD]\d+)\]/g)].some((match) => !selected.value.includes(match[1]!)),
+)
+const adopting = ref(false),
+  candidate = ref<Message>(),
+  selected = ref<string[]>([]),
+  confirmed = ref(false),
+  edited = ref('')
+const factValues = computed(() => JSON.parse(citation.value?.facts || '{}'))
 const s = useSession(),
   base = s.base,
   path = base + '/conversations'
@@ -79,7 +119,10 @@ const pending = (m: Message) => ['RUNNING', 'QUEUED'].includes(m.status)
 const ongoing = computed(() => messages.value.find(pending))
 function options(k: string) {
   return models.value.filter(
-    (m) => m.purpose === k && m.permittedScope === (current.value?.publicOnly ? 'PUBLIC' : 'FARM'),
+    (m) =>
+      m.purpose === k &&
+      m.permittedScope ===
+        (current.value?.caseId ? 'CLINICAL' : current.value?.publicOnly ? 'PUBLIC' : 'FARM'),
   )
 }
 function modelLabel(id: string) {
@@ -176,10 +219,45 @@ async function load() {
   models.value = await s.api(base + '/model-profiles')
   await select(list.some((t) => t.id === active.value) ? active.value : list[0]?.id || '')
 }
-onMounted(() => run(load))
+function start(target = '') {
+  mode.value = target ? 'case' : 'knowledge'
+  house.value = ''
+  caseId.value = target
+  publicOnly.value = false
+  title.value = target ? '病例核对 · ' + (cases.value.find((x) => x.id === target)?.caseNo || '') : ''
+  creating.value = true
+}
+onMounted(() =>
+  run(async () => {
+    await load()
+    houses.value = await s.api(base + '/conversation-houses')
+    if (s.me?.bindings.some((b) => b.role === 'VET'))
+      cases.value = (await s.api<typeof cases.value>(base + '/casebook')).filter(
+        (c) => c.owner && c.phase !== 'CLOSED',
+      )
+    if (props.target) {
+      const thread = threads.value.find((c) => c.caseId === props.target)
+      if (thread) await select(thread.id)
+      else if (cases.value.some((c) => c.id === props.target)) start(props.target)
+      else error.value = '该病例已关闭或当前无分析权限'
+    }
+  }),
+)
 function create() {
   run(async () => {
-    const id = await s.api<string>(path, 'POST', { title: title.value, publicOnly: publicOnly.value })
+    if (
+      !title.value ||
+      (mode.value === 'case' && !caseId.value) ||
+      (mode.value === 'stats' && !days.value)
+    )
+      return
+    const id = await s.api<string>(path, 'POST', {
+      title: title.value,
+      publicOnly: mode.value === 'knowledge' && publicOnly.value,
+      caseId: mode.value === 'case' ? caseId.value : null,
+      houseId: (mode.value === 'stats' && house.value) || null,
+      windowDays: mode.value === 'stats' ? days.value : null,
+    })
     creating.value = false
     title.value = ''
     threads.value = await s.api(path)
@@ -210,12 +288,48 @@ function stop(id: string) {
     await history(active.value)
   })
 }
-function source(m: Message, key: string) {
+function adopt() {
+  const d = citation.value,
+    m = candidate.value
+  if (!d?.caseId || !m || !confirmed.value || !edited.value.trim() || !selected.value.includes('D1'))
+    return
+  const id = d.caseId
+  run(async () => {
+    await s.api(
+      base + '/cases/' + id + '/adoptions',
+      'POST',
+      {
+        messageId: m.id,
+        selectedEvidence: selected.value,
+        editedText: edited.value.trim(),
+        confirmed: true,
+      },
+      d.caseVersion,
+    )
+    adopting.value = false
+    drawer.value = false
+    ElMessage.success('已写入独立草稿，请在病例中继续专业核对')
+    emit('open', 'casebook', id)
+  })
+}
+function source(m: Message, key: string, review = false) {
   run(async () => {
     citation.value = undefined
     try {
       citation.value = await s.api(base + '/messages/' + m.id + '/citations/' + key)
-      drawer.value = true
+      if (review) {
+        references.value = await Promise.all(
+          m.citationKeys
+            .split(',')
+            .filter((k) => k.startsWith('K'))
+            .map((k) => s.api<Citation>(base + '/messages/' + m.id + '/citations/' + k)),
+        )
+        candidate.value = m
+        edited.value = m.body.slice(0, 2000)
+        confirmed.value = false
+        selected.value = m.citationKeys.split(',')
+        adopting.value = true
+      } else drawer.value = true
     } catch {
       messages.value = []
       await history(active.value)
@@ -244,7 +358,7 @@ function source(m: Message, key: string) {
         />
       </ElSelect>
       <ElButton :disabled="busy" @click="run(load)">刷新</ElButton>
-      <ElButton :disabled="busy" type="primary" @click="creating = true">新建会话</ElButton>
+      <ElButton :disabled="busy" type="primary" @click="start()">新建会话</ElButton>
     </div>
     <ElAlert v-if="error" type="error" :title="error" />
     <ElEmpty v-if="!current && !busy" description="创建个人会话，选择资料范围和模型" />
@@ -253,9 +367,17 @@ function source(m: Message, key: string) {
         :type="current.publicOnly ? 'warning' : 'info'"
         :closable="false"
         :title="
-          current.publicOnly
-            ? '仅查公共资料。所选公共模型会接收问题，请勿输入猪场或病例信息。'
-            : '检索公共和本场授权资料。仅使用本场获准的模型，请勿输入个人或病例信息。'
+          current.caseId
+            ? '病例辅助 · 仅使用临床授权模型。发送问题及本轮关联上报的结构化摘要，生成内容须人工核对。'
+            : current.windowDays
+              ? '近 ' +
+                current.windowDays +
+                ' 天 · ' +
+                (houses.find((h) => h.id === current?.houseId)?.name || '全部授权范围') +
+                ' · 按上报接收时间统计，业务数字请核对 D1 快照。'
+              : current.publicOnly
+                ? '仅查公共资料。所选公共模型会接收问题，请勿输入猪场或病例信息。'
+                : '检索公共和本场授权资料。仅使用本场获准的模型，请勿输入个人或病例信息。'
         "
       />
       <div ref="log" class="log" role="log" aria-label="会话记录">
@@ -288,7 +410,19 @@ function source(m: Message, key: string) {
               type="primary"
               link
               @click="source(m, key)"
-              >[{{ key }}] 查看原文</ElButton
+              >[{{ key }}] {{ key === 'D1' ? '业务快照' : '查看原文' }}</ElButton
+            >
+            <ElButton
+              v-if="
+                current.caseId &&
+                m.chatProfileId &&
+                m.status === 'COMPLETED' &&
+                m.citationKeys?.includes('D1')
+              "
+              link
+              type="primary"
+              @click="source(m, 'D1', true)"
+              >核对与采纳</ElButton
             >
           </template>
         </article>
@@ -328,7 +462,29 @@ function source(m: Message, key: string) {
   <ElDialog v-model="creating" title="新建个人会话" width="min(95vw,460px)">
     <ElForm label-position="top" @submit.prevent="create">
       <ElFormItem label="会话名称"><ElInput v-model.trim="title" maxlength="120" /></ElFormItem>
-      <ElFormItem label="会话资料范围"
+      <ElFormItem label="问答类型"
+        ><ElRadioGroup v-model="mode"
+          ><ElRadio value="knowledge">资料检索</ElRadio><ElRadio value="stats">异常统计</ElRadio
+          ><ElRadio v-if="cases.length" value="case">病例辅助</ElRadio></ElRadioGroup
+        ></ElFormItem
+      >
+      <ElFormItem v-if="mode === 'case'" label="本人负责的未结病例"
+        ><ElSelect v-model="caseId" filterable
+          ><ElOption v-for="c in cases" :key="c.id" :value="c.id" :label="c.caseNo" /></ElSelect
+      ></ElFormItem>
+      <template v-if="mode === 'stats'"
+        ><ElFormItem label="统计范围"
+          ><ElSelect v-model="house" clearable placeholder="全部授权范围"
+            ><ElOption
+              v-for="h in houses"
+              :key="h.id"
+              :label="h.name + ' · ' + h.code"
+              :value="h.id" /></ElSelect
+        ></ElFormItem>
+        <ElFormItem label="近几天（按 24 小时计算）"
+          ><ElInputNumber v-model="days" :min="1" :max="90" :precision="0" /></ElFormItem
+      ></template>
+      <ElFormItem v-if="mode === 'knowledge'" label="会话资料范围"
         ><ElRadioGroup v-model="publicOnly"
           ><ElRadio :value="false">公共和本场资料</ElRadio
           ><ElRadio :value="true">仅公共资料</ElRadio></ElRadioGroup
@@ -340,12 +496,86 @@ function source(m: Message, key: string) {
     ></ElDialog
   >
   <ElDrawer v-model="drawer" title="引用原文" size="min(98vw,620px)" destroy-on-close>
-    <template v-if="citation"
+    <BusinessSummary
+      v-if="citation?.facts"
+      :values="factValues"
+      :as-of="citation.asOf"
+      :case-no="citation.caseNo"
+      :house="citation.house"
+      :changed="citation.changed"
+    />
+    <template v-else-if="citation"
       ><h3>{{ citation.key }} · {{ citation.title }} V{{ citation.revision }}</h3>
       <ElAlert v-if="citation.archived" type="warning" title="此为回答时的历史版本，请核对最新资料。" />
       <p>分块 {{ citation.ordinal + 1 }} · {{ locations(citation.ranges) }}</p>
       <p>{{ citation.body }}</p></template
     ></ElDrawer
+  >
+  <ElDrawer v-model="adopting" title="核对病例辅助草稿" size="min(96vw,720px)" destroy-on-close>
+    <template v-if="candidate && citation"
+      ><ElAlert v-if="error" type="error" :title="error" />
+      <BusinessSummary
+        :values="factValues"
+        :as-of="citation.asOf"
+        :case-no="citation.caseNo"
+        :changed="citation.changed"
+      />
+      <ElAlert
+        v-if="references.some((k) => k.archived)"
+        title="资料已换版，请重新分析"
+        type="warning"
+        :closable="false"
+      />
+      <ElCollapse v-if="references.length"
+        ><ElCollapseItem
+          v-for="doc in references"
+          :key="doc.key"
+          :title="doc.key + ' · ' + doc.title + ' V' + doc.revision"
+          ><p>分块 {{ doc.ordinal + 1 }} · {{ locations(doc.ranges) }}</p>
+          <p>{{ doc.body }}</p></ElCollapseItem
+        ></ElCollapse
+      >
+      <h3>模型原文</h3>
+      <p>{{ candidate.body }}</p>
+      <h3>选择采纳依据</h3>
+      <ElCheckboxGroup v-model="selected" @change="confirmed = false"
+        ><ElCheckbox
+          v-for="k in candidate.citationKeys.split(',')"
+          :key="k"
+          :value="k"
+          :disabled="k === 'D1'"
+          >{{ k }}</ElCheckbox
+        ></ElCheckboxGroup
+      >
+      <h3>人工核对后的记录</h3>
+      <ElAlert
+        v-if="unselected"
+        type="warning"
+        title="正文中的引用未全部勾选，请核对"
+        :closable="false"
+      /><ElInput
+        v-model="edited"
+        @input="confirmed = false"
+        type="textarea"
+        :rows="5"
+        maxlength="2000"
+        show-word-limit
+      />
+      <ElCheckbox v-model="confirmed">已核对所选依据，仅写入草稿</ElCheckbox>
+      <ElButton
+        type="primary"
+        :loading="busy"
+        :disabled="
+          !confirmed ||
+          !edited.trim() ||
+          citation.changed ||
+          unselected ||
+          references.some((k) => k.archived)
+        "
+        @click="adopt"
+        >确认采纳</ElButton
+      >
+    </template></ElDrawer
   >
 </template>
 <style scoped>

@@ -352,7 +352,12 @@ function act(label: string, row?: Row) {
               : '暂无可用猪场，请使用管理者提供的邀请码加入。'
           "
         />
-        <AssistantPanel v-if="page === 'assistant' && s.farm" :key="s.base + revision" />
+        <AssistantPanel
+          :target="target"
+          @open="navigate"
+          v-if="page === 'assistant' && s.farm"
+          :key="s.base + revision"
+        />
         <CatalogPanel
           v-else-if="page === 'catalog' || page === 'catalogReviews'"
           :review="page === 'catalogReviews'"

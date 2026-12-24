@@ -81,7 +81,16 @@ type Detail = Summary & {
     decision: string
     reviewedAt: string
   }[]
-  notes: { id: string; roundId: string; kind: string; body: string; author: string; createdAt: string }[]
+  notes: {
+    evidence?: string
+    needsReview?: boolean
+    id: string
+    roundId: string
+    kind: string
+    body: string
+    author: string
+    createdAt: string
+  }[]
   consultations: {
     id: string
     purpose: string
@@ -118,6 +127,7 @@ const labels: Record<string, string> = {
   DONE: '已完成',
   FACT: '现场事实',
   QUESTION: '待核实项',
+  AI_DRAFT: '已采纳的辅助草稿',
   OPINION: '会诊意见',
   CONFIRMATION: '专业确认',
   DRAFT: '草稿',
@@ -351,6 +361,13 @@ async function submit() {
         >
         <ElCard shadow="never"
           ><h2>专业记录</h2>
+          <ElButton
+            v-if="detail.owner && detail.phase !== 'CLOSED'"
+            type="primary"
+            link
+            @click="emit('open', 'assistant', detail.id)"
+            >病例辅助分析</ElButton
+          >
           <div class="line">
             <ElButton
               v-for="k in detail.phase === 'CLOSED'
@@ -367,6 +384,13 @@ async function submit() {
           <div v-for="n in detail.notes" :key="n.id" class="item">
             <ElTag>{{ labels[n.kind] }}</ElTag> {{ n.author }} · {{ time(n.createdAt) }}
             <p>{{ n.body }}</p>
+            <p v-if="n.evidence">采纳依据 · {{ n.evidence }}</p>
+            <ElAlert
+              v-if="n.needsReview"
+              type="warning"
+              :closable="false"
+              title="引用来源已撤回，请重新核对本条记录"
+            />
           </div>
           <ElDivider />
           <div class="line">
