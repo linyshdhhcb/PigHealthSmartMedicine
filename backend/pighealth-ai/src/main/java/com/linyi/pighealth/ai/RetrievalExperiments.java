@@ -2,10 +2,12 @@ package com.linyi.pighealth.ai;
 
 import static com.linyi.pighealth.system.ApiError.*;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.linyi.pighealth.ai.KnowledgeSearch.*;
 import com.linyi.pighealth.system.Access;
 
+import org.springframework.boot.info.GitProperties;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -31,13 +33,21 @@ public class RetrievalExperiments {
 
     record Sample(int question, String method, int rank, UUID chunkId, Boolean supported) {}
 
+    record Repeat(boolean synthetic) {}
+
+    private final Optional<GitProperties> git;
     private final Access access;
     private final JdbcTemplate db;
     private final ObjectMapper mapper;
     private final ModelRegistry models;
 
     RetrievalExperiments(
-            Access access, JdbcTemplate db, ObjectMapper mapper, ModelRegistry models) {
+            Access access,
+            JdbcTemplate db,
+            ObjectMapper mapper,
+            ModelRegistry models,
+            Optional<GitProperties> git) {
+        this.git = git;
         this.access = access;
         this.db = db;
         this.mapper = mapper;
@@ -209,6 +219,56 @@ order by p.source_id,c.ordinal
     @PostMapping
     @Transactional
     public UUID run(@PathVariable(required = false) UUID farm, @RequestBody Run input) {
+        return execute(farm, input, null, null);
+    }
+
+    @PostMapping("/{id}/repeat")
+    @Transactional
+    public UUID repeat(
+            @PathVariable(required = false) UUID farm,
+            @PathVariable UUID id,
+            @RequestBody Repeat confirmation) {
+        manager(farm, true);
+        require(confirmation.synthetic(), 400, "INVALID_EXPERIMENT");
+        var original = report(farm, id);
+        var profile =
+                db.queryForObject(
+                        "select profile_id from retrieval_experiment where id=? and farm_id is not"
+                            + " distinct from ?::uuid",
+                        UUID.class,
+                        id,
+                        farm);
+        var rank = original.at("/reranker/id");
+        var labels = new ArrayList<Label>();
+        for (var row : original.path("questions")) {
+            UUID primary = UUID.fromString(row.path("expected").asText());
+            var additional = new ArrayList<UUID>();
+            for (var item : row.path("expectedIds")) {
+                UUID target = UUID.fromString(item.asText());
+                if (!target.equals(primary)) additional.add(target);
+            }
+            labels.add(new Label(row.path("query").asText(), primary, additional));
+        }
+        return execute(
+                farm,
+                new Run(
+                        profile,
+                        rank.isTextual() ? UUID.fromString(rank.asText()) : null,
+                        labels,
+                        true),
+                id,
+                original);
+    }
+
+    private Map<String, String> application() {
+        return Map.of(
+                "commit",
+                git.map(GitProperties::getCommitId).orElse("unknown"),
+                "dirty",
+                git.map(g -> g.get("dirty")).orElse("unknown"));
+    }
+
+    private UUID execute(UUID farm, Run input, UUID baselineId, JsonNode original) {
         var u = manager(farm, true);
         require(
                 input.synthetic
@@ -255,6 +315,13 @@ where p.farm_id is not distinct from ?::uuid and b.embedding_profile_id=? order 
                                     .map(c -> c.source().buildId())
                                     .distinct()
                                     .toArray(UUID[]::new);
+                    if (original != null)
+                        require(
+                                mapper.valueToTree(
+                                                Arrays.stream(builds).map(UUID::toString).toList())
+                                        .equals(original.path("builds")),
+                                409,
+                                "CORPUS_CHANGED");
                     var seen = new HashSet<String>();
                     var allowed = new HashSet<UUID>();
                     chunks.forEach(c -> allowed.add(c.source().chunkId()));
@@ -332,12 +399,32 @@ where p.farm_id is not distinct from ?::uuid and b.embedding_profile_id=? order 
                                     "RERANK",
                                     metric(KnowledgeSearch.diversify(ranked), l.expected(), start));
                         }
+                        if (original != null) {
+                            var prior = original.path("questions").get(rows.size());
+                            var baseline = new LinkedHashMap<String, Object>();
+                            for (var method : List.of("BM25", "VECTOR", "RRF", "RERANK")) {
+                                var metric = prior.path(method);
+                                if (!metric.has("rank")) continue;
+                                int position = metric.path("rank").asInt();
+                                baseline.put(
+                                        method,
+                                        Map.of(
+                                                "rank",
+                                                position,
+                                                "recallAt5",
+                                                metric.path("recallAt5")
+                                                        .asDouble(position == 0 ? 0d : 1d),
+                                                "reciprocalRank",
+                                                position == 0 ? 0d : 1d / position));
+                            }
+                            row.put("baseline", baseline);
+                        }
                         rows.add(row);
                     }
                     manager(farm, true);
                     var profile =
                             db.queryForMap(
-                                    "select code,revision,model_revision as"
+                                    "select id,code,revision,model_revision as"
                                         + " \"modelRevision\",dimensions from model_profile where"
                                         + " id=?",
                                     input.profileId);
@@ -346,14 +433,24 @@ where p.farm_id is not distinct from ?::uuid and b.embedding_profile_id=? order 
                                     ? Map.of()
                                     : db.queryForMap(
                                             "select id,code,revision,model_revision as"
-                                                + " \"modelRevision\" from model_profile where"
-                                                + " id=?",
+                                                    + " \"modelRevision\" from model_profile where"
+                                                    + " id=?",
                                             input.rerankProfileId);
                     String payload;
                     try {
                         payload =
                                 mapper.writeValueAsString(
                                         Map.of(
+                                                "application",
+                                                application(),
+                                                "baseline",
+                                                original == null
+                                                        ? Map.of()
+                                                        : Map.of(
+                                                                "id",
+                                                                baselineId,
+                                                                "application",
+                                                                original.path("application")),
                                                 "profile",
                                                 profile,
                                                 "reranker",
@@ -369,7 +466,7 @@ where p.farm_id is not distinct from ?::uuid and b.embedding_profile_id=? order 
                                                                 ? "no rerank"
                                                                 : "RRF + rerank"),
                                                 "version",
-                                                "F24-v2"));
+                                                "F24-v3"));
                     } catch (Exception e) {
                         throw new IllegalStateException(e);
                     }

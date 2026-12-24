@@ -426,6 +426,31 @@ class FarmAccessTest {
         assertThat(active.path("candidateId").isNull()).isTrue();
         assertThat(send("GET", doc.source + "/history", null, 200).at("/0/action").asText())
                 .isEqualTo("REINDEX");
+        var experiments = f.path() + "/retrieval-experiments";
+        var chunk = send("GET", experiments + "/labels", null, 200).at("/0/id").asText();
+        var report =
+                experiments
+                        + "/"
+                        + post(
+                                        experiments,
+                                        Map.of(
+                                                "synthetic",
+                                                true,
+                                                "profileId",
+                                                embed,
+                                                "labels",
+                                                List.of(
+                                                        Map.of(
+                                                                "query",
+                                                                "scopefixture",
+                                                                "chunkId",
+                                                                chunk))))
+                                .asText();
+        publishMarker(f.path(), "extra", f.vet(), 2, embed);
+        send("GET", report, null, 200);
+        evidenceRequests.clear();
+        send("POST", report + "/repeat", Map.of("synthetic", true), 409);
+        assertThat(evidenceRequests).isEmpty();
     }
 
     @Test
@@ -749,7 +774,7 @@ class FarmAccessTest {
                                 path + "/knowledge-bases",
                                 Map.of(
                                         "code",
-                                        "LIB" + suffix,
+                                        "LIB" + UUID.randomUUID().toString().substring(0, 8),
                                         "title",
                                         marker,
                                         "audience",
@@ -1389,6 +1414,18 @@ class FarmAccessTest {
                 var report = send("GET", four, null, 200).path("report");
                 assertThat(report.at("/reranker/id").asText()).isEqualTo(rank);
                 assertThat(report.at("/questions/0/RERANK/rank").asInt()).isOne();
+                assertThat(report.at("/application/commit").asText())
+                        .matches("unknown|[a-f0-9]{40,64}");
+                send("POST", four + "/repeat", Map.of("synthetic", false), 400);
+                var replay = url + "/" + post(four + "/repeat", Map.of("synthetic", true)).asText();
+                var rerun = send("GET", replay, null, 200).path("report");
+                assertThat(rerun.at("/baseline/id").asText())
+                        .isEqualTo(four.substring(four.lastIndexOf('/') + 1));
+                assertThat(rerun.at("/questions/0/baseline/RERANK/recallAt5").asDouble())
+                        .isEqualTo(1d);
+                assertThat(rerun.path("builds")).isEqualTo(report.path("builds"));
+                assertThat(rerun.path("reranker")).isEqualTo(report.path("reranker"));
+                assertThat(rerun.path("profile")).isEqualTo(report.path("profile"));
                 var rating =
                         Map.of(
                                 "question",
@@ -1447,7 +1484,10 @@ class FarmAccessTest {
                 send("POST", detail + "/samples", sample, 409);
                 assertThat(send("GET", detail, null, 200).path("samples").size()).isOne();
             }
-            if (global && step == 2) send("GET", experiment, null, 404);
+            if (global && step == 2) {
+                send("GET", experiment, null, 404);
+                send("POST", experiment + "/repeat", Map.of("synthetic", true), 404);
+            }
             String answerPath = null, citationPath = null;
             var search = f.path() + "/knowledge-search";
             int savedVersion = version;

@@ -77,6 +77,25 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/UUID' }
         default: { description: 请求或权限校验失败 }
+  /platform/retrieval-experiments/{id}/repeat:
+    post:
+      summary: 按原题、构建与模型配置复跑
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Repeat' }
+      responses:
+        '200':
+          description: 按原题、构建与模型配置复跑
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
   /farms/{farm}/retrieval-experiments:
     get:
       summary: 最近五十次实验
@@ -155,6 +174,26 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/UUID' }
         default: { description: 请求或权限校验失败 }
+  /farms/{farm}/retrieval-experiments/{id}/repeat:
+    post:
+      summary: 按原题、构建与模型配置复跑
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Repeat' }
+      responses:
+        '200':
+          description: 按原题、构建与模型配置复跑
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
 components:
   securitySchemes:
     Bearer: { type: http, scheme: bearer }
@@ -193,6 +232,11 @@ components:
                 maxItems: 19
                 description: 其他标注片段，不能重复主片段，须来自同一实验语料
                 items: { $ref: '#/components/schemas/UUID' }
+    Repeat:
+      type: object
+      required: [synthetic]
+      properties:
+        synthetic: { type: boolean, enum: [true] }
     Sample:
       type: object
       required: [question, method, rank, chunkId, supported]
