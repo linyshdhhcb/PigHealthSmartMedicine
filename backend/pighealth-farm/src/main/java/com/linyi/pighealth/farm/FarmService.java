@@ -183,7 +183,10 @@ public class FarmService {
                     select 'STOCK',z.pen_id,null::uuid,'MANAGER' from batch_balance z
                         join batch b on z.batch_id=b.id and z.farm_id=b.farm_id where z.head_count>0
                     union all
-                    select 'PLAN',p.id,m.account_id,null from plans p join membership m on m.id=p.member_id
+                    select 'STOCK_REVIEW',r.id,null,'MANAGER' from stock_review r join stock_entry l on r.event_id=l.event_id
+                    join batch b on b.id=l.batch_id and b.farm_id=r.farm_id where r.status='OPEN'
+                union all
+                select 'PLAN',p.id,m.account_id,null from plans p join membership m on m.id=p.member_id
                         where p.status='ACTIVE'
                     union all
                     select 'TASK',t.id,w.assignee,w.queue from inspection_task t join plans p on p.id=t.plan_id

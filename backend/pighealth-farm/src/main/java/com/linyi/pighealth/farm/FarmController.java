@@ -11,7 +11,10 @@ import java.util.UUID;
 class FarmController {
     private final FarmService service;
 
-    FarmController(FarmService service) {
+    private final StockReviews reviews;
+
+    FarmController(FarmService service, StockReviews reviews) {
+        this.reviews = reviews;
         this.service = service;
     }
 
@@ -50,6 +53,24 @@ class FarmController {
     @PostMapping("/stock-events/{id}/corrections")
     UUID correct(@PathVariable UUID farm, @PathVariable UUID id, @RequestBody Correction input) {
         return service.correct(farm, id, input);
+    }
+
+    @GetMapping("/stock-reviews")
+    Object reviews(@PathVariable UUID farm) {
+        return reviews.list(farm);
+    }
+
+    @PostMapping("/stock-events/{id}/reviews")
+    UUID request(@PathVariable UUID farm, @PathVariable UUID id, @RequestBody Correction input) {
+        return reviews.request(farm, id, input);
+    }
+
+    @PostMapping("/stock-reviews/{id}/resolve")
+    UUID resolve(
+            @PathVariable UUID farm,
+            @PathVariable UUID id,
+            @RequestBody StockReviews.Decision input) {
+        return reviews.resolve(farm, id, input);
     }
 
     @PostMapping("/stock-events")

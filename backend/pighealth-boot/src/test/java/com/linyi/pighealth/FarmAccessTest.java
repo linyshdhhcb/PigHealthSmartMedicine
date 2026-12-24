@@ -2415,6 +2415,76 @@ class FarmAccessTest {
     }
 
     @Test
+    void stockReviewLifecycle() throws Exception {
+        var f = fieldSetup();
+        var stock = f.path() + "/stock-events";
+        var reviews = f.path() + "/stock-reviews";
+        String event = send("GET", stock, null, 200).at("/0/id").asText();
+        var path = stock + "/" + event + "/reviews";
+        var body = Map.of("count", 17, "reason", "late");
+        send("POST", path, body, 409);
+        token = f.worker();
+        send("GET", reviews, null, 403);
+        send("POST", path, body, 403);
+        send("POST", f.path() + "/incidents", f.report(), 201);
+        token = f.owner();
+        key = UUID.randomUUID().toString();
+        var id = post(path, body);
+        assertThat(post(path, body)).isEqualTo(id);
+        key = null;
+        send("POST", path, body, 409);
+        var before = send("GET", reviews, null, 200).at("/0/snapshot").asText();
+        assertThat(before).contains("INCIDENT").doesNotContain("description");
+        assertThat(
+                        db.queryForObject(
+                                "select count(*) from notification n join work_item w on"
+                                    + " n.work_id=w.id where w.source_id=?::uuid",
+                                Integer.class,
+                                id.asText()))
+                .isPositive();
+        post(
+                stock,
+                Map.of(
+                        "source",
+                        Map.of("batchId", f.batch(), "penId", f.pen(), "version", 1),
+                        "count",
+                        20,
+                        "reason",
+                        "out"));
+        var blockers = send("GET", f.path() + "/batches/" + f.batch() + "/blockers", null, 200);
+        assertThat(blockers.toString()).contains("STOCK_REVIEW");
+        var resolve = reviews + "/" + id.asText() + "/resolve";
+        send(
+                "POST",
+                resolve,
+                Map.of("status", "VERIFIED", "reason", "checked", "snapshot", before),
+                412);
+        var after = send("GET", reviews, null, 200).at("/0/snapshot").asText();
+        assertThat(after).contains("MOVEMENT");
+        var decision = Map.of("status", "VERIFIED", "reason", "checked", "snapshot", after);
+        key = UUID.randomUUID().toString();
+        assertThat(post(resolve, decision)).isEqualTo(id);
+        assertThat(post(resolve, decision)).isEqualTo(id);
+        key = null;
+        send("POST", resolve, decision, 412);
+        assertThat(send("GET", reviews, null, 200).at("/0/status").asText()).isEqualTo("VERIFIED");
+        assertThat(
+                        db.queryForObject(
+                                "select status from work_item where source_id=?::uuid",
+                                String.class,
+                                id.asText()))
+                .isEqualTo("DONE");
+        assertThat(
+                        db.queryForObject(
+                                "select count(*) from stock_event where corrects_id=?::uuid",
+                                Integer.class,
+                                event))
+                .isZero();
+        assertThat(send("GET", f.path() + "/audit-events?action=resolve", null, 200).toString())
+                .contains("proposed_count");
+    }
+
+    @Test
     void archiveChecksPendingWork() throws Exception {
         var f = fieldSetup();
         String base = f.path() + "/batches/" + f.batch(), blockers = base + "/blockers";
