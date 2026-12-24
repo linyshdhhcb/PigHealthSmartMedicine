@@ -68,7 +68,7 @@ mvn -f backend/pom.xml -Pqa-it clean test "-Dtest=ConcurrentClaimIT,CrossFarmIT,
 
 V57 preventionHandover 测试两栏目标，覆盖停权、恢复后只回到待调整、再次失权、错误执行人、旧版本、重复交接、保留完成量与复查、原执行人访问拒绝。Chromium 模拟两栏交接，核对 If-Match 和两项目标版本，390 px 抽屉无横向溢出，防疫图标按 44 px 核对浅深背景。
 
-V59–V60 专项通过 stockCorrections、stockCorrectionAfterIncident、animalTransfers、transferredPlanTargets、normalRecordAndStockRecheck。检查入栏调整、跨栏两端守恒、整笔冲销耳标归位、出栏冲销恢复状态、幂等及审计、后续流水和已报异常阻断。Web 构建通过，Chromium 模拟 390 px 转栏冲销，弹窗宽度与内容宽度均为 359 px，核对请求携带零头数、原因及 If-Match。未完成真机与多人并发盘点验证。
+V59–V60 专项通过 stockCorrections、stockCorrectionAfterIncident、animalTransfers、transferredPlanTargets、normalRecordAndStockRecheck。检查入栏调整、跨栏两端守恒、整笔冲销耳标归位、出栏冲销恢复状态、幂等及审计、后续流水和已报异常阻断。Web 构建通过，Chromium 模拟 390 px 转栏冲销，弹窗宽度与内容宽度均为 359 px，核对请求携带零头数、原因及 If-Match。未完成真机验证。
 
 V58 专项通过 preventionHandover、caseSuccession、personalInboxAndHistory 和 executedPrescriptionHandover。新增断言检查病例和防疫交接审计，不含专业确认正文、处置要求或防疫复查说明。Web 生产构建通过，Chromium 模拟防疫交接的责任人前后编号，390 px 视口下抽屉可用宽度和内容宽度均为 374 px。
 
@@ -83,6 +83,8 @@ V53–V54 的 freezeCancelsDispatchOnlyForAffectedFarm 覆盖平台冻结、甲�
 Web 在 `16c7274` 单独完成生产构建。Chromium 拦截 API 使用合成响应，按提交登录表单前的资源请求清单汇总登录页加载的 JS 文件大小（未压缩），949236 降至 648923 字节。最大脚本从 506642 降至 343416 字节。已复测工作台脚本请求失败提示、会诊到期及隐藏后撤权、趋势下钻与下载抽屉、冻结提醒在 1280 / 390 px 下无横向溢出。
 
 V52 专项覆盖管理与兽医权限不跨场或跨舍叠加、未核验邀请拒绝后撤销重发、历史双岗保留饲养员权限。Chromium 模拟接口下检查授权确认，390 px 视口弹窗内容宽度与可用宽度均为 359 px，成员图标以 48 px 在浅深背景核对。核验依据是管理者确认，未连接外部执业登记系统。
+
+提交 `1ef1733` 在干净工作区通过 V60 验收。常规回归 51 项、隔离库集成测试 5 项通过，启动包逐字节核对 60 份迁移。Web 与微信生产构建通过，小程序通过 63 项测试并核对 7 页和 AppID。competingManagerSessionsCorrectOnce 使用同一场长两个登录会话并发更正，一次成功、一次 412，重试仍只有一笔更正。archiveChecksPendingWork 覆盖越权拒绝、清栏后待办阻断、取消任务后归档和暂停计划结束。Chromium 模拟清单刷新与提交，390 px 视口弹窗宽度及内容宽度均为 359 px，48 px 批次图标在浅深背景与标题对齐。
 
 提交 `a29a93a` 在干净工作区通过 V57 验收。常规回归 48 项、隔离库集成测试 4 项均无失败、错误和跳过。启动包核对 57 份迁移和 Git 版本。Web 生产构建、小程序 63 项测试及生产构建通过，构建产物核对 7 页与指定 AppID。核对 pighealth-boot 的 Surefire 报告是否实际执行，不能只看 Maven 退出状态。
 
@@ -108,5 +110,6 @@ python scripts/restore-drill.py --container pighealth-v2-postgres-1 --database m
 - 仅从指定联测库读取。使用源容器内的 pg_dump，备份暂存在内存。相同镜像启动无网络临时 PostgreSQL，数据目录为 512 MiB tmpfs。单事务还原后对照 public 下每张表的行数及排序后的行摘要，最后复查源库未发生数据变化。
 - 依据还原库读取照片、公共与私有知识原件、已发布导出对象。优先使用源对象版本号，未启用版本控制时按 ETag 条件读取当前对象。V50 起三类对象均核验库内长度和 SHA-256，再对照复制前后字节和媒体类型。
 - 临时桶中开启版本控制，每类首个对象模拟一次误覆盖，按首次写入版本号取回并重新写入。脚本退出时按本次写入的版本号清理临时对象，删除临时桶并停止自建容器。源桶版本策略保持不变。
+- V60 恢复演练核对 91 张表、44 张照片、18 份知识原件和 1 个导出文件。源桶无版本，临时桶验证三类样本版本回滚。
 - V57 实测 91 张表、42 张现场照片、16 份知识原件、2 个导出文件，临时桶按版本恢复 3 类样本。CrossFarmIT 与 reportExports 分别验证照片和 CSV 在等长篡改、截短、追加均返回 409，还原后重新下载与原件一致。
 - 源测试桶未启用版本控制。此演练未证明能从已损坏源桶还原旧副本，也未覆盖生产备份保留期、角色与授权恢复、异地灾备或密钥轮换。生产须另行保存一致时间点的数据库与对象版本清单、角色授权和密钥引用。
