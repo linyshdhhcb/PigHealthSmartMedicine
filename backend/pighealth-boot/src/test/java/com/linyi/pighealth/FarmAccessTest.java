@@ -1681,7 +1681,7 @@ class FarmAccessTest {
         var f = fieldSetup();
         db.update(
                 "insert into account(login_norm,password_hash,admin) select ?,password_hash,false"
-                    + " from account where login_norm=?",
+                        + " from account where login_norm=?",
                 "relief" + suffix,
                 "staff" + suffix);
         var invite =
@@ -1698,7 +1698,7 @@ class FarmAccessTest {
         var replacement =
                 db.queryForObject(
                         "select m.id from membership m join account a on a.id=m.account_id where"
-                            + " a.login_norm=? and m.farm_id=?::uuid",
+                                + " a.login_norm=? and m.farm_id=?::uuid",
                         UUID.class,
                         "relief" + suffix,
                         f.farm());
@@ -1861,7 +1861,33 @@ class FarmAccessTest {
         assertThat(send("GET", path, null, 200).path("phase").asText()).isEqualTo("ASSESSMENT");
         send("POST", path + "/close", close, 409);
         send("POST", path + "/follow-ups", ready, 409);
-        var next = f.path() + "/plans/" + post(path + "/plans", draft).asText();
+        var multi = new HashMap<String, Object>(draft);
+        multi.put(
+                "additionalTasks",
+                List.of(
+                        Map.of(
+                                "body",
+                                "other",
+                                "feedbackRequired",
+                                "log",
+                                "dueAt",
+                                now.plusHours(6).toString())));
+        send("POST", path + "/plans", multi, 422);
+        multi.put(
+                "additionalTasks",
+                List.of(
+                        Map.of(
+                                "body",
+                                "other",
+                                "feedbackRequired",
+                                "log",
+                                "dueAt",
+                                now.plusHours(4).toString(),
+                                "memberId",
+                                replacement)));
+        var next = f.path() + "/plans/" + post(path + "/plans", multi).asText();
+        assertThat(send("GET", path, null, 200).at("/plans/0/additionalTasks/0/content").asText())
+                .isEqualTo("other");
         int nextCaseVersion = version + 1;
         version = 1;
         post(next + "/sign", Map.of("caseVersion", nextCaseVersion));
@@ -1875,6 +1901,29 @@ class FarmAccessTest {
         version++;
         feedback.put("occurredAt", java.time.OffsetDateTime.now().toString());
         post(lastTask + "/executions", feedback);
+        token = f.vet();
+        var partial = send("GET", path, null, 200);
+        assertThat(partial.path("phase").asText()).isEqualTo("ACTIVE");
+        version = partial.path("rowVersion").asInt();
+        send("POST", path + "/follow-ups", ready, 409);
+        token = relief;
+        String another = null;
+        for (var t : send("GET", f.path() + "/care-tasks", null, 200))
+            if (t.path("revision").asInt() == 3) {
+                assertThat(t.path("ordinal").asInt()).isEqualTo(2);
+                assertThat(t.path("content").asText()).isEqualTo("other");
+                another = f.path() + "/care-tasks/" + t.path("id").asText();
+            }
+        assertThat(another).isNotNull();
+        send("GET", lastTask, null, 404);
+        token = f.worker();
+        send("GET", another, null, 404);
+        token = relief;
+        version = 1;
+        post(another + "/start", Map.of());
+        version++;
+        feedback.put("occurredAt", java.time.OffsetDateTime.now().toString());
+        post(another + "/executions", feedback);
         token = f.vet();
         var reviewed = send("GET", path, null, 200);
         assertThat(reviewed.path("phase").asText()).isEqualTo("REVIEW");
@@ -1922,8 +1971,8 @@ class FarmAccessTest {
         assertThat(
                         db.queryForList(
                                 "select a.login_norm from audit_event e join account a on"
-                                    + " a.id=e.actor where e.farm_id=?::uuid and e.action=? and"
-                                    + " e.outcome='SUCCESS'",
+                                        + " a.id=e.actor where e.farm_id=?::uuid and e.action=? and"
+                                        + " e.outcome='SUCCESS'",
                                 String.class,
                                 f.farm(),
                                 "POST /api/v1" + live + "/executions"))
@@ -1964,6 +2013,15 @@ class FarmAccessTest {
                         "record",
                         "dueAt",
                         now.plusHours(2).toString(),
+                        "additionalTasks",
+                        List.of(
+                                Map.of(
+                                        "body",
+                                        "second",
+                                        "feedbackRequired",
+                                        "note",
+                                        "dueAt",
+                                        now.plusHours(3).toString())),
                         "followUpDueAt",
                         now.plusHours(5).toString());
         var plan = f.path() + "/plans/" + post(path + "/plans", draft).asText();
@@ -1983,11 +2041,17 @@ class FarmAccessTest {
                         2,
                         "reason",
                         "moved"));
+        var paused = send("GET", f.path() + "/care-tasks", null, 200);
+        assertThat(paused.size()).isEqualTo(2);
+        for (var step : paused) assertThat(step.path("status").asText()).isEqualTo("PAUSED");
         token = f.worker();
         assertThat(send("GET", live, null, 200).get("status").asText()).isEqualTo("PAUSED");
         version = 3;
         send("POST", live + "/start", Map.of(), 409);
         token = f.vet();
+        var frozen = send("GET", path, null, 200);
+        assertThat(frozen.path("rowVersion").asInt()).isEqualTo(6);
+        assertThat(frozen.at("/plans/0/rowVersion").asInt()).isEqualTo(3);
         version = 3;
         send("POST", plan + "/resume", Map.of("caseVersion", 6, "reason", "check"), 409);
     }
