@@ -32,6 +32,7 @@ import CareTasks from '../workspace/CareTasks.vue'
 import CasePanel from '../workspace/CasePanel.vue'
 import FieldPanel from '../workspace/FieldPanel.vue'
 import CommandDialog from '../workspace/CommandDialog.vue'
+import ReminderSettings from '../workspace/ReminderSettings.vue'
 import { useSession, type Row } from '../workspace/session'
 const s = useSession()
 const page = ref('sessions')
@@ -482,6 +483,7 @@ function act(label: string, row?: Row) {
             >
           </div>
           <div v-if="page === 'sessions'">
+            <ReminderSettings />
             <p v-if="!bindings.length">暂未绑定微信，可在牧知小程序中验证账号并绑定。</p>
             <p v-for="item in bindings" :key="item.id">
               微信绑定于 {{ new Date(item.createdAt).toLocaleString() }}
