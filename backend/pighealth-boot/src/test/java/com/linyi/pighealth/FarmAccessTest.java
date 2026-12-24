@@ -1242,6 +1242,149 @@ class FarmAccessTest {
     }
 
     @Test
+    void animalTransfers() throws Exception {
+        var f = fieldSetup();
+        var path = f.path();
+        var animals = path + "/animals";
+        var stock = path + "/stock-events";
+        var input =
+                Map.of(
+                        "earTag",
+                        "P-01",
+                        "penId",
+                        f.pen(),
+                        "batchId",
+                        f.batch(),
+                        "locationVersion",
+                        1);
+        token = f.worker();
+        send("POST", animals, input, 403);
+        token = f.owner();
+        var tag = post(animals, input).asText();
+        String url = animals + "/" + tag;
+        send(
+                "POST",
+                animals,
+                Map.of(
+                        "earTag",
+                        "p-01",
+                        "penId",
+                        f.pen(),
+                        "batchId",
+                        f.batch(),
+                        "locationVersion",
+                        1),
+                409);
+        var incident = claim(f);
+        post(incident + "/open-case", Map.of("reason", "check"));
+        var c = send("GET", url, null, 200).at("/candidates/0");
+        var link =
+                Map.of(
+                        "caseId",
+                        c.get("caseId").asText(),
+                        "incidentId",
+                        c.get("incidentId").asText());
+        version = 1;
+        token = f.owner();
+        send("POST", url + "/cases", link, 404);
+        var late =
+                post(
+                                animals,
+                                Map.of(
+                                        "earTag",
+                                        "P-02",
+                                        "penId",
+                                        f.pen(),
+                                        "batchId",
+                                        f.batch(),
+                                        "locationVersion",
+                                        1))
+                        .asText();
+        token = f.vet();
+        send("POST", animals + "/" + late + "/cases", link, 404);
+        post(url + "/cases", link);
+        send("POST", url + "/cases", link, 412);
+        assertThat(
+                        send("GET", path + "/cases/" + link.get("caseId"), null, 200)
+                                .at("/animals/0/earTag")
+                                .asText())
+                .isEqualTo("P-01");
+        token = f.worker();
+        assertThat(send("GET", url, null, 200).get("cases").size()).isZero();
+        token = f.owner();
+        assertThat(send("GET", url, null, 200).at("/cases/0/caseId").isNull()).isTrue();
+        var house = post(path + "/houses", Map.of("code", "H2", "name", "private")).asText();
+        var pen =
+                post(path + "/pens", Map.of("code", "Q", "name", "other", "houseId", house))
+                        .asText();
+        var batch = post(path + "/batches", Map.of("code", "NEW")).asText();
+        var movement = new HashMap<String, Object>();
+        movement.put("source", Map.of("batchId", f.batch(), "penId", f.pen(), "version", 1));
+        movement.put("target", Map.of("batchId", batch, "penId", pen, "version", 0));
+        movement.put("count", 19);
+        movement.put("reason", "split");
+        send("POST", stock, movement, 409);
+        movement.put("animalIds", List.of(tag, tag));
+        send("POST", stock, movement, 422);
+        movement.put("animalIds", List.of(UUID.randomUUID()));
+        send("POST", stock, movement, 409);
+        movement.put("animalIds", List.of(tag));
+        key = UUID.randomUUID().toString();
+        var receipt = post(stock, movement);
+        assertThat(post(stock, movement)).isEqualTo(receipt);
+        key = null;
+        var history = send("GET", url, null, 200).get("history");
+        assertThat(history.size()).isEqualTo(2);
+        assertThat(history.at("/0/inboundId").asText()).isEqualTo(receipt.asText());
+        assertThat(history.at("/1/outboundId").asText()).isEqualTo(receipt.asText());
+        assertThat(history.at("/1/toAt")).isEqualTo(history.at("/0/fromAt"));
+        assertThat(
+                        db.queryForObject(
+                                "select sum(head_count) from batch_balance where farm_id=?",
+                                Long.class,
+                                UUID.fromString(f.farm())))
+                .isEqualTo(20L);
+        send(
+                "POST",
+                animals,
+                Map.of(
+                        "earTag",
+                        "P-03",
+                        "penId",
+                        f.pen(),
+                        "batchId",
+                        f.batch(),
+                        "locationVersion",
+                        2),
+                409);
+        token = f.worker();
+        send("GET", url, null, 404);
+        assertThat(send("GET", animals, null, 200).size()).isOne();
+        token = f.vet();
+        send("GET", url, null, 404);
+        token = f.owner();
+        post(
+                stock,
+                Map.of(
+                        "source",
+                        Map.of("batchId", batch, "penId", pen, "version", 1),
+                        "count",
+                        1,
+                        "animalIds",
+                        List.of(tag),
+                        "reason",
+                        "out"));
+        assertThat(send("GET", url, null, 200).get("status").asText()).isEqualTo("EXITED");
+        assertThat(
+                        db.queryForObject(
+                                "select sum(head_count) from batch_balance where farm_id=?",
+                                Long.class,
+                                UUID.fromString(f.farm())))
+                .isEqualTo(19L);
+        db.execute("set constraints all immediate");
+    }
+
+    @Test
     void triageAndReview() throws Exception {
         var f = fieldSetup();
         String path = claim(f);

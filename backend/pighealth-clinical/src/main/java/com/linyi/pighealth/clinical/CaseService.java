@@ -110,6 +110,19 @@ public class CaseService {
                         where l.case_id=? and l.ended_at is null order by f.created_at
                         """,
                         id));
+        if (owner)
+            row.put(
+                    "animals",
+                    db.queryForList(
+                            """
+                            select distinct h.id,h.ear_tag as "earTag",ac.incident_id as "incidentId" from animal_case ac
+                            join animal_history h on h.id=ac.animal_id and h.to_at is null
+                            join duty_candidate c on c.pen_id=h.pen_id and c.role='VET' and c.account_id=?
+                            where ac.case_id=? and ac.farm_id=? order by "earTag"
+                            """,
+                            actor,
+                            id,
+                            farm));
         row.put(
                 "notes",
                 db.queryForList(
