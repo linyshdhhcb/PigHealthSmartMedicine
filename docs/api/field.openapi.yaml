@@ -1,5 +1,5 @@
 openapi: 3.0.3
-info: { title: 牧知巡检与异常上报, version: 2.0.0 }
+info: { title: 牧知巡检、异常与病例, version: 2.0.0 }
 servers: [{ url: /api/v1 }]
 security:
   - Bearer: []
@@ -515,6 +515,205 @@ paths:
         - $ref: '#/components/parameters/Id'
       responses:
         '200': { $ref: '#/components/responses/Metadata' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/casebook:
+    get:
+      summary: 本人病例及会诊
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200': { description: 本人病例及会诊 }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/cases/{id}:
+    get:
+      summary: 病例详情
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { description: 病例详情 }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/cases/{id}/consultations:
+    post:
+      summary: 会诊邀请
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [memberId, body, expiresAt]
+              properties:
+                memberId: { $ref: '#/components/schemas/Id' }
+                body: { type: string }
+                expiresAt: { type: string, format: date-time }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/cases/{id}/revoke:
+    post:
+      summary: 撤销会诊
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [consultationId]
+              properties:
+                consultationId: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/cases/{id}/notes:
+    post:
+      summary: 追加专业记录
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, body]
+              properties:
+                kind: { type: string, enum: [FACT, QUESTION, CONFIRMATION, OPINION] }
+                body: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/cases/{id}/plans:
+    post:
+      summary: 新建方案版本
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [incidentId, locationVersion, body, feedbackRequired, dueAt, followUpDueAt]
+              properties:
+                incidentId: { $ref: '#/components/schemas/Id' }
+                locationVersion: { type: integer }
+                body: { type: string }
+                feedbackRequired: { type: string }
+                dueAt: { type: string, format: date-time }
+                followUpDueAt: { type: string, format: date-time }
+                memberId: { $ref: '#/components/schemas/Id' }
+                reason: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/plans/{id}/sign:
+    post:
+      summary: 签发
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [caseVersion]
+              properties:
+                caseVersion: { type: integer }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/plans/{id}/pause:
+    post:
+      summary: 暂停
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [caseVersion, reason]
+              properties:
+                caseVersion: { type: integer }
+                reason: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/plans/{id}/resume:
+    post:
+      summary: 恢复
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [caseVersion, reason]
+              properties:
+                caseVersion: { type: integer }
+                reason: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/plans/{id}/supersede:
+    post:
+      summary: 换版
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [caseVersion]
+              properties:
+                caseVersion: { type: integer }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
         default: { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:

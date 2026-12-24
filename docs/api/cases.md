@@ -1,0 +1,25 @@
+# F11 病例、会诊与方案
+
+[桌面工作区](../design/previews/casebook.png) · [窄屏工作区](../design/previews/casebook-mobile.png) · [接口契约](field.openapi.yaml)
+
+从接诊队列新建病例后，责任兽医打开「病例与会诊」，核对关联异常、巡检观察与更正、现场附件及当前存栏。管理者和报告人可从原异常查看阶段和专业确认状态。
+
+- 记录现场事实和待核实项。可向本场另一名有效兽医发送限定目的与截止时间的会诊邀请。对方从待办进入，仅可查看该病例的资料、已签方案以及追加意见。意见提交完成待办，保留授权至撤销或到期。
+- 责任兽医手工写入专业确认，无需模型。记录只追加。草稿绑定当前轮次最新确认、一个关联异常和批次位置版本，填写工作内容、反馈项、截止与复查时间。执行人留空将进入管理队列。
+- 签发时复核病例版本、当前责任人、执行授权、期限、专业确认及原位置存栏版本。草稿不派单，签发与生成执行任务共用事务。修订须说明原因，新版生效前保留旧版。暂停、恢复和换版保留历史。
+- 默认新病例评估提醒为建案后 24 小时，签发后按复查时间提醒。此为开发默认值。此前的紧急异常接诊时限不受影响。
+
+## 调用约定
+
+路径前缀为 /api/v1/farms/{farm}。GET /casebook 返回本人负责和受邀的病例，GET /cases 仍仅用于接诊关联。GET /cases/{id} 包含 sources、files、notes、consultations、plans 及责任兽医可用的 people。所有写操作携带幂等键、上下文版本和 If-Match。病例动作使用病例版本，方案动作使用方案版本并传 caseVersion。成功返回资源 UUID，刷新详情再继续。
+
+| POST 动作 | 参数 |
+| --- | --- |
+| cases/{id}/consultations | memberId、body、expiresAt |
+| cases/{id}/revoke | consultationId |
+| cases/{id}/notes | kind 为 FACT、QUESTION、CONFIRMATION 或 OPINION，body 为记录正文 |
+| cases/{id}/plans | incidentId、locationVersion、body、feedbackRequired、dueAt、followUpDueAt，可选 memberId，修订传 reason |
+| plans/{id}/sign 或 supersede | caseVersion，分别用于首次签发或替换现行版本 |
+| plans/{id}/pause 或 resume | caseVersion、reason |
+
+对 404 重新核对范围，412 刷新版本，409 检查现行方案和授权、存栏、期限。不要自动覆盖他人变更。

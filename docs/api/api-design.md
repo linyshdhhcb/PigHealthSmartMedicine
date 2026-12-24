@@ -91,7 +91,7 @@
 
 ## 4. 现场与诊疗命令
 
-已接入的 F08、F09 见[现场业务说明](field.md)与 [OpenAPI](field.openapi.yaml)。[F10 接诊与分流](triage.md)已接入病例首轮。
+已接入的 F08、F09 见[现场业务说明](field.md)与 [OpenAPI](field.openapi.yaml)。[F10 接诊与分流](triage.md)已接入病例首轮，后续见 [F11 病例与方案](cases.md)。
 
 F 下资源默认提供授权列表和详情 GET。变更状态使用下列显式命令，禁止通用接口直接改 status、owner 或签发人。复数路径中的 id 始终为前一个资源编号。
 
