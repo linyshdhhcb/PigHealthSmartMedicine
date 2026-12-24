@@ -2,6 +2,8 @@
 
 生猪健康管理智慧医药系统。当前分支为独立工程基线，旧版保留在 `master`。
 
+V2 产品规划见 [需求说明](docs/product/PRD.md)、[角色权限](docs/product/user-roles.md)、[业务流程](docs/product/business-flows.md)、[功能清单](docs/product/feature-list.md) 和 [菜单结构](docs/product/menu-structure.md)。
+
 接续开发请先读 [Codex 开发指南](AGENTS.md)，再查看 [当前进度与交接](docs/engineering/STATUS.md) 和 [架构决策](docs/engineering/decisions/README.md)。
 
 ## 本地启动
