@@ -2333,6 +2333,20 @@ class FarmAccessTest {
             post(url, cmd);
             key = null;
             send("POST", url, cmd, 412);
+            var audit =
+                    send(
+                            "GET",
+                            f.path() + "/audit-events?action=handover&outcome=SUCCESS",
+                            null,
+                            200);
+            assertThat(audit.at("/items/0/changes").asText())
+                    .contains(
+                            "prevention_handover",
+                            "previous_vet",
+                            "next_vet",
+                            "owner_vet_id",
+                            "plan_version")
+                    .doesNotContain("review_required", "review_note", "counts");
             token = f.worker();
             send("GET", other, null, 404);
             token = relief;
@@ -3391,6 +3405,24 @@ class FarmAccessTest {
         post(item + "/reassign", cmd);
         key = null;
         send("POST", item + "/reassign", cmd, 412);
+        var event =
+                send("GET", f.path() + "/audit-events?action=reassign&outcome=SUCCESS", null, 200)
+                        .at("/items/0");
+        String changes = event.path("changes").asText();
+        assertThat(changes)
+                .contains("case_handover", "previous_vet", "next_vet", "owner_vet_id", "signed_by")
+                .doesNotContain("content", "feedback_required", "confirmed", "observe");
+        var transfer = json.readTree(changes);
+        var assignments = new java.util.HashSet<String>();
+        for (var change : transfer)
+            if (change.path("entity").asText().equals("clinical_case")) {
+                assignments.add(change.at("/before/owner_vet_id").asText());
+                assignments.add(change.at("/after/owner_vet_id").asText());
+            }
+        assertThat(assignments).hasSize(2).doesNotContain("");
+        assertThat(send("GET", f.path() + "/audit-events?action=notes", null, 200).toString())
+                .contains("author_id")
+                .doesNotContain("confirmed");
         assertThat(
                         db.queryForMap("select due_at from work_item where id=?", work.get("id"))
                                 .get("due_at"))
