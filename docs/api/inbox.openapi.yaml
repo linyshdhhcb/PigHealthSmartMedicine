@@ -1,0 +1,381 @@
+openapi: 3.0.3
+info: { title: 牧知待办、通知与审计, version: 2.0.0 }
+servers: [{ url: /api/v1 }]
+security:
+  - Bearer: []
+paths:
+  /me/inbox-counts:
+    get:
+      summary: 个人 · 未办与未读数
+      responses:
+        '200': { $ref: '#/components/responses/Counts' }
+        default: { $ref: '#/components/responses/Error' }
+  /me/work-items:
+    get:
+      summary: 个人 · 待办列表
+      parameters:
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Due'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': { $ref: '#/components/responses/Page' }
+        default: { $ref: '#/components/responses/Error' }
+  /me/work-items/{id}:
+    get:
+      summary: 个人 · 待办详情
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { $ref: '#/components/responses/Detail' }
+        default: { $ref: '#/components/responses/Error' }
+  /me/notifications:
+    get:
+      summary: 个人 · 通知列表
+      parameters:
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Due'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': { $ref: '#/components/responses/Page' }
+        default: { $ref: '#/components/responses/Error' }
+  /me/notifications/{id}:
+    get:
+      summary: 个人 · 通知详情
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { $ref: '#/components/responses/Detail' }
+        default: { $ref: '#/components/responses/Error' }
+  /me/notifications/{id}/read:
+    put:
+      summary: 个人 · 标记已读
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { $ref: '#/components/responses/Empty' }
+        default: { $ref: '#/components/responses/Error' }
+  /platform/inbox-counts:
+    get:
+      summary: 平台 · 未办与未读数
+      parameters:
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200': { $ref: '#/components/responses/Counts' }
+        default: { $ref: '#/components/responses/Error' }
+  /platform/work-items:
+    get:
+      summary: 平台 · 待办列表
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Due'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': { $ref: '#/components/responses/Page' }
+        default: { $ref: '#/components/responses/Error' }
+  /platform/work-items/{id}:
+    get:
+      summary: 平台 · 待办详情
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { $ref: '#/components/responses/Detail' }
+        default: { $ref: '#/components/responses/Error' }
+  /platform/notifications:
+    get:
+      summary: 平台 · 通知列表
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Due'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': { $ref: '#/components/responses/Page' }
+        default: { $ref: '#/components/responses/Error' }
+  /platform/notifications/{id}:
+    get:
+      summary: 平台 · 通知详情
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { $ref: '#/components/responses/Detail' }
+        default: { $ref: '#/components/responses/Error' }
+  /platform/notifications/{id}/read:
+    put:
+      summary: 平台 · 标记已读
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { $ref: '#/components/responses/Empty' }
+        default: { $ref: '#/components/responses/Error' }
+  /platform/audit-events:
+    get:
+      summary: 平台 · 审计查询
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/Actor'
+        - $ref: '#/components/parameters/Action'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Trace'
+        - $ref: '#/components/parameters/Outcome'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': { $ref: '#/components/responses/Page' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/inbox-counts:
+    get:
+      summary: 猪场 · 未办与未读数
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200': { $ref: '#/components/responses/Counts' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/work-items:
+    get:
+      summary: 猪场 · 待办列表
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Due'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': { $ref: '#/components/responses/Page' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: 分派日常任务
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Duty' }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/work-items/{id}:
+    get:
+      summary: 猪场 · 待办详情
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { $ref: '#/components/responses/Detail' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/notifications:
+    get:
+      summary: 猪场 · 通知列表
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Due'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': { $ref: '#/components/responses/Page' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/notifications/{id}:
+    get:
+      summary: 猪场 · 通知详情
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { $ref: '#/components/responses/Detail' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/notifications/{id}/read:
+    put:
+      summary: 猪场 · 标记已读
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { $ref: '#/components/responses/Empty' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/audit-events:
+    get:
+      summary: 猪场 · 审计查询
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/Actor'
+        - $ref: '#/components/parameters/Action'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Trace'
+        - $ref: '#/components/parameters/Outcome'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': { $ref: '#/components/responses/Page' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/duty-candidates:
+    get:
+      summary: 猪场 · 合资格成员
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200': { $ref: '#/components/responses/Candidates' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/work-items/{id}/reassign:
+    post:
+      summary: 猪场 · 改派
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reassign' }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/work-items/{id}/complete:
+    post:
+      summary: 猪场 · 办结
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reason' }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/work-items/{id}/cancel:
+    post:
+      summary: 猪场 · 取消
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reason' }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    Bearer: { type: http, scheme: bearer }
+  parameters:
+    Farm: { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+    Id: { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+    EventId: { in: query, name: id, required: false, schema: { type: string, format: uuid } }
+    Actor: { in: query, name: actor, required: false, schema: { type: string } }
+    Action: { in: query, name: action, required: false, schema: { type: string } }
+    From: { in: query, name: from, required: false, schema: { type: string, format: date-time } }
+    To: { in: query, name: to, required: false, schema: { type: string, format: date-time } }
+    Trace: { in: query, name: requestId, required: false, schema: { type: string, format: uuid } }
+    Outcome: { in: query, name: outcome, required: false, schema: { type: string, enum: [SUCCESS, DENIED, FAILED] } }
+    Due: { in: query, name: dueBefore, required: false, schema: { type: string, format: date-time } }
+    Status: { in: query, name: status, required: false, schema: { type: string, enum: [PENDING, OPEN, OVERDUE, UNASSIGNED, DONE, CANCELLED, EXPIRED, READ, UNREAD] } }
+    Cursor: { in: query, name: cursor, required: false, schema: { type: string, format: uuid } }
+    Limit: { in: query, name: limit, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    Key: { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
+    Version: { in: header, name: If-Match, required: true, schema: { type: string } }
+    Context: { in: header, name: X-Context-Version, required: true, schema: { type: string } }
+  schemas:
+    Duty:
+      type: object
+      required: [title, memberId, role, penId, priority, dueAt]
+      properties:
+        title: { type: string, maxLength: 100 }
+        memberId: { type: string, format: uuid }
+        penId: { type: string, format: uuid }
+        role: { type: string, enum: [WORKER, VET] }
+        priority: { type: string, enum: [NORMAL, URGENT] }
+        dueAt: { type: string, format: date-time }
+    Reason:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 240 }
+    Reassign:
+      allOf:
+        - $ref: '#/components/schemas/Reason'
+        - type: object
+          required: [memberId]
+          properties:
+            memberId: { type: string, format: uuid }
+  responses:
+    Page:
+      description: 授权列表
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              items: { type: array, items: { type: object } }
+              hasMore: { type: boolean }
+              nextCursor: { type: string, format: uuid, nullable: true }
+    Counts:
+      description: 计数
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              pending: { type: integer }
+              unread: { type: integer }
+    Detail:
+      description: 关联事项的当前状态
+      content:
+        application/json:
+          schema: { type: object }
+    Candidates:
+      description: 成员、角色、栏位组合
+      content:
+        application/json:
+          schema: { type: array, items: { type: object } }
+    Empty: { description: 已读 }
+    Id:
+      description: 事项编号
+      content:
+        application/json:
+          schema: { type: string, format: uuid }
+    Error:
+      description: 请求未完成
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            properties:
+              status: { type: integer }
+              code: { type: string }
+              requestId: { type: string, format: uuid }
+          example: { status: 412, code: VERSION_MISMATCH, requestId: 00000000-0000-0000-0000-000000000001 }

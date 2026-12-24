@@ -31,12 +31,30 @@
 | GET F/directory | 返回授权范围内的 houses、pens、batches、balances。空区域不返回场内记录 |
 | POST F/houses、F/pens、F/batches | 传 code，舍栏还需 name，栏还需 houseId。舍栏支持 POST 子路径 /{id}/enable 和 /{id}/disable，批次支持 /{id}/archive |
 | GET/POST F/stock-events | 最近 200 条分录。提交正整数 count、reason、source 和 target。位置为 batchId、penId、version，首次写入位置用 0。只给目标为入栏，只给来源为出栏，两者都有时可转栏或跨批次拆并 |
-| GET P/audit-events、F/audit-events | 当前空间最近 100 条操作摘要，包含操作者、动作、对象、时间和请求编号 |
+| GET P/audit-events、F/audit-events | 按空间分页查看操作、对象、结果、原因、请求编号和变更快照 |
 
 状态变更及存栏命令携带 UUID 格式的 `Idempotency-Key`。有 rowVersion 的既有对象变更带 `If-Match: "1"` 等版本头。余额版本冲突返回 412，应刷新后重新确认。场内写入通过场行锁串行化，转出、转入、明细、回执在一个事务内完成。禁止负存栏、停用有存栏的栏位、停用有可用栏位的舍和归档非空批次。
+
+## 消息中心与审计
+
+顶栏显示当前空间未办结数与未读数，页面可见时每 30 秒刷新计数。进入[消息中心](../design/previews/work-items.png)切换待办和通知。在猪场或平台内可选择个人收件箱。打开通知会标记本人已读，重复操作保留首次已读时间。详情重新检查权限，失权返回 404。
+
+| 空间 | 来源与办理规则 |
+| --- | --- |
+| /me | 本人入场邀请、接任确认。入场仍需单独提供邀请码，通知不包含凭据。接受、拒绝、撤销或过期由来源状态驱动 |
+| /platform | 已被接任人接受的管理交接进入平台复核队列。每位管理员分别收到通知，一人处理后队列同步结束 |
+| /farms/{farmId} | 管理者可看全场、分派、改派和取消日常任务。负责人须为有效成员且一条养殖人员或兽医授权覆盖该栏位。本人填写办理结果后办结 |
+
+管理者从「分派任务」选择成员、角色和栏位，设置未来期限。紧急任务同步提醒管理者。改派需填写原因，保留原期限并增加轮次。旧负责人失去任务与旧通知的访问权。暂停、撤权或停用后无人负责的任务进入待改派队列。超时不自动办结。后台默认每 60 秒扫描，逾期日常任务按轮次提醒负责人和管理者。配置项为 `pighealth.inbox.interval-ms`。通知与业务写入在同一事务中提交，唯一键覆盖事项、接收人、事件和轮次。扫描事务失败后下一轮重试。
+
+以下路径见 [OpenAPI](inbox.openapi.yaml)。列表返回 items、nextCursor、hasMore，limit 默认 20、最大 100。沿用当前空间和筛选条件翻页。切场或筛选变化后重新查询第一页。
+
+- 三个空间都提供 GET /inbox-counts、/work-items、/notifications、列表下的 /{id} 详情及 PUT /notifications/{id}/read。可按 status、dueBefore 过滤。UNASSIGNED 表示待改派，PENDING 包括待办理与待改派，OVERDUE 仅含已过期仍可办理的事项。
+- 场内 GET /duty-candidates 返回有效组合。POST /work-items 提交 title、memberId、role、penId、priority 和 dueAt。POST /work-items/{id}/reassign、/complete、/cancel 均传 reason，改派另传 memberId。遵循幂等键与版本要求。无效责任区返回 422，版本过期返回 412，事项已结束返回 409。
+- 平台和场内审计按 actor、action、outcome、from、to、requestId 或 id 查询。时间区间左闭右开。changes 为 JSON 数组字符串或空值，按追踪编号和空间关联白名单字段。变更前后状态仅覆盖已接入的表，旧数据不追补。审计记录禁止常规更新、删除与清空。认证或授权错误等已处理的 API 失败独立提交，仅使用已验证的身份与场域，未确认场域的拒绝记录留在平台。
 
 ## 实现边界
 
 - 账号与会话由 [system](../../backend/pighealth-system/src/main/java/com/linyi/pighealth/system) 基于 PostgreSQL 校验，密码使用 BCrypt，随机凭据仅存摘要。登录限流按实例和请求来源计数。生产部署还需配置 HTTPS、可信代理与统一限流，分离迁移和应用数据库账号。
 - [farm](../../backend/pighealth-farm/src/main/java/com/linyi/pighealth/farm) 当前按场读取再裁剪目录，列表返回数组或目录对象。完整游标分页、数据库行级策略、历史位置区间、冲销和迟到更正流程尚未接入。签发一次性凭据的接口不重放明文，丢失后应重新签发。
-- 兽医角色只开放本期基础目录。专业资质核验、诊疗签发、通用待办与消息、完整审计前后快照和微信绑定由后续模块接入。演示路由不连接真实业务数据。
+- 本期使用站内通知。外部推送、送达历史、巡检异常与诊疗等业务来源、专业资质核验和微信绑定尚未接入。日常任务不具备诊疗签发权限。演示路由不连接真实业务数据。

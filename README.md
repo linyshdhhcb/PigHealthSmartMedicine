@@ -36,6 +36,8 @@ npm --prefix frontend run dev
 
 打开终端显示的地址进入[登录页](docs/design/previews/login.png)。先创建普通账号，再登记猪场并指定该账号。对方用一次性验证码设置密码，登录后在「处理邀请」输入入场邀请码，接受后从顶部选择猪场。详见[开场步骤及接口](docs/api/workspace.md)。刷新浏览器需重新登录。
 
+登录后在顶栏进入[消息中心](docs/design/previews/work-items.png)。个人收件箱处理邀请和接任，平台队列复核交接，猪场管理者可以按栏位和角色分派任务。场内管理者和平台管理员可分别查看本空间的操作审计。见[消息中心与审计说明](docs/api/workspace.md#消息中心与审计)和 [OpenAPI](docs/api/inbox.openapi.yaml)。
+
 微信小程序使用独立的 uni-app 工程。构建后将 `miniapp/dist/build/mp-weixin` 导入微信开发者工具。正式发布前需配置自己的微信 AppID。
 
 ```powershell
