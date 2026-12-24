@@ -19,6 +19,7 @@ public class PrescriptionService {
 
     record Draft(
             UUID incidentId,
+            UUID targetPenId,
             UUID confirmationId,
             long locationVersion,
             UUID workerMemberId,
@@ -61,6 +62,7 @@ public class PrescriptionService {
                         from rx_state s where s.farm_id=? and (?::uuid is null or s.id=?))
                         select id,case_no as "caseNo",case_id as "caseId",revision,status,row_version as "rowVersion",valid_until as "validUntil",
                         author,coalesce(reviewer,false) reviewer,worker,house,pen,batch,blocked,
+                        pen_id as "targetPenId",location_version as "locationVersion",
                         (select login_norm from account where id=r.worker_id) as assignee,
                         (select login_norm from account where id=r.reviewer_id) as "reviewerName",
                         case when author or reviewer then basis end as basis,
@@ -116,16 +118,20 @@ public class PrescriptionService {
                     var target =
                             one(
                                     """
-                                    select k.current_round_id,k.row_version,c.account_id from accessible_case k
+                                    select k.current_round_id,k.row_version,c.account_id,hp.pen_id,
+                                    jsonb_build_object('house_name',hp.house_name,'pen_name',hp.pen_name,
+                                    'batch_code',hp.batch_code,'head_count',hp.head_count)::text as snapshot from accessible_case k
                                     join case_round r on r.id=k.current_round_id and r.closed_at is null
                                     join case_note n on n.round_id=r.id and n.kind='CONFIRMATION' and n.author_id=k.owner_vet_id and n.id=?
                                     and n.id=(select id from case_note where round_id=r.id and kind='CONFIRMATION' order by created_at desc,id desc limit 1)
                                     join case_incident l on l.case_id=k.id and l.ended_at is null join incident i on i.id=l.incident_id
-                                    join health_position hp on hp.pen_id=i.pen_id and hp.batch_id=i.batch_id and hp.location_version=?
-                                    join duty_candidate c on c.farm_id=k.farm_id and c.role='WORKER' and c.pen_id=i.pen_id and c.member_id=?
+                                    join lateral plan_positions(k.id,k.owner_vet_id) hp on hp.incident_id=i.id
+                                    and hp.pen_id=coalesce(?::uuid,i.pen_id) and hp.location_version=?
+                                    join duty_candidate c on c.farm_id=k.farm_id and c.role='WORKER' and c.pen_id=hp.pen_id and c.member_id=?
                                     where k.farm_id=? and k.id=? and k.owner_vet_id=? and i.id=?
                                     """,
                                     d.confirmationId(),
+                                    d.targetPenId(),
                                     d.locationVersion(),
                                     d.workerMemberId(),
                                     farm,
@@ -150,8 +156,8 @@ public class PrescriptionService {
                     UUID id =
                             db.queryForObject(
                                     """
-                                    insert into prescription(farm_id,case_id,round_id,incident_id,confirmation_id,location_version,revision,author_id,worker_id,basis,restrictions,valid_until)
-                                    values(?,?,?,?,?,?,(select coalesce(max(revision),0)+1 from prescription where case_id=?),?,?,?,?,?) returning id
+                                    insert into prescription(farm_id,case_id,round_id,incident_id,confirmation_id,location_version,revision,author_id,worker_id,basis,restrictions,valid_until,target_pen_id,target_snapshot)
+                                    values(?,?,?,?,?,?,(select coalesce(max(revision),0)+1 from prescription where case_id=?),?,?,?,?,?,?,?::jsonb) returning id
                                     """,
                                     UUID.class,
                                     farm,
@@ -165,7 +171,9 @@ public class PrescriptionService {
                                     target.get("account_id"),
                                     field(d.basis(), 1000),
                                     field(d.restrictions(), 1000),
-                                    d.validUntil());
+                                    d.validUntil(),
+                                    target.get("pen_id"),
+                                    target.get("snapshot"));
                     Set<UUID> seen = new HashSet<>();
                     for (Line l : d.lines()) {
                         require(

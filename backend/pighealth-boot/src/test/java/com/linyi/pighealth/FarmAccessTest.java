@@ -830,7 +830,60 @@ class FarmAccessTest {
         token = peer;
         post(first + "/return", decision);
         send("POST", first + "/approve", decision, 412);
-        for (int i = 0; i < 4; i++) {
+        String transferred = null;
+        for (int i = 0; i < 5; i++) {
+            if (i == 3) {
+                token = f.owner();
+                version = 1;
+                transferred =
+                        post(
+                                        f.path() + "/pens",
+                                        Map.of(
+                                                "name",
+                                                "alternate",
+                                                "code",
+                                                "RX-P",
+                                                "houseId",
+                                                f.house()))
+                                .asText();
+                var other =
+                        post(
+                                        f.path() + "/pens",
+                                        Map.of(
+                                                "name",
+                                                "unlinked",
+                                                "code",
+                                                "RX-U",
+                                                "houseId",
+                                                f.house()))
+                                .asText();
+                var stock = f.path() + "/stock-events";
+                post(
+                        stock,
+                        Map.of(
+                                "target",
+                                Map.of("batchId", f.batch(), "penId", other, "version", 0),
+                                "count",
+                                3,
+                                "reason",
+                                "separate"));
+                post(
+                        stock,
+                        Map.of(
+                                "source",
+                                Map.of("batchId", f.batch(), "penId", f.pen(), "version", 1),
+                                "target",
+                                Map.of("batchId", f.batch(), "penId", transferred, "version", 0),
+                                "count",
+                                4,
+                                "reason",
+                                "transfer"));
+                token = f.vet();
+                version = send("GET", path, null, 200).get("rowVersion").asInt();
+                input.put("targetPenId", other);
+                send("POST", path + "/prescriptions", input, 404);
+                input.put("targetPenId", transferred);
+            }
             token = f.vet();
             version = send("GET", path, null, 200).get("rowVersion").asInt();
             String next = base + post(path + "/prescriptions", input).asText();
@@ -846,7 +899,46 @@ class FarmAccessTest {
             version = 3;
             assertThat(send("GET", next, null, 200).get("lines").asText())
                     .contains("training only");
-            if (i == 3) return next;
+            if (i == 4) return next;
+            if (i == 3) {
+                var rx = send("GET", next, null, 200);
+                assertThat(rx.get("targetPenId").asText()).isEqualTo(transferred);
+                assertThat(rx.get("pen").asText()).isEqualTo("alternate");
+                token = f.owner();
+                String stock = f.path() + "/stock-events";
+                post(
+                        stock,
+                        Map.of(
+                                "source",
+                                Map.of("batchId", f.batch(), "penId", f.pen(), "version", 2),
+                                "count",
+                                1,
+                                "reason",
+                                "source"));
+                token = f.worker();
+                assertThat(send("GET", next, null, 200).get("blocked").isNull()).isTrue();
+                token = f.owner();
+                post(
+                        stock,
+                        Map.of(
+                                "source",
+                                Map.of("batchId", f.batch(), "penId", transferred, "version", 1),
+                                "count",
+                                1,
+                                "reason",
+                                "target"));
+                token = f.worker();
+                var held = send("GET", next, null, 200);
+                assertThat(held.get("blocked").asText()).isEqualTo("POSITION_CHANGED");
+                assertThat(held.get("lines").isNull()).isTrue();
+                send("POST", next + "/execute", decision, 409);
+                token = f.vet();
+                post(next + "/withdraw", decision);
+                version = send("GET", path, null, 200).get("rowVersion").asInt();
+                send("POST", path + "/prescriptions", input, 404);
+                input.put("locationVersion", 2);
+                continue;
+            }
             if (i == 2) {
                 token = f.vet();
                 version = send("GET", path, null, 200).get("rowVersion").asInt();
