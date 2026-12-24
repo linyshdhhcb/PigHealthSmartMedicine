@@ -47,6 +47,7 @@ type Rx = {
   caseId: string
   caseNo: string
   author: boolean
+  responsible: boolean
   worker: boolean
   reviewer: boolean
   status: string
@@ -93,6 +94,7 @@ const warnings: Record<string, string> = {
   CONFIRMATION_CHANGED: '本轮专业确认已更新，请重新核对处方',
   CASE_CHANGED: '病例或权限范围变化',
   EXECUTION_BLOCKED: '执行人已报告受阻',
+  CASE_HANDOVER: '病例已交接，原处方不得继续执行',
   ACCESS_CHANGED: '成员或栏位授权变化',
 }
 const actions: Record<string, string> = {
@@ -150,8 +152,12 @@ const options = computed(() => {
   const d = detail.value
   if (!d) return []
   const list: string[] = []
-  if (d.author) {
-    if (['DRAFT', 'PENDING'].includes(d.status) && (!d.blocked || d.blocked === 'REVIEWER_REQUIRED'))
+  if (d.responsible) {
+    if (
+      d.author &&
+      ['DRAFT', 'PENDING'].includes(d.status) &&
+      (!d.blocked || d.blocked === 'REVIEWER_REQUIRED')
+    )
       list.push(d.status === 'DRAFT' ? 'submit' : 'assign-reviewer')
     if (['DRAFT', 'PENDING', 'ACTIVE', 'PAUSED'].includes(d.status)) list.push('withdraw')
     if (d.status === 'EXECUTED') list.push('release')
@@ -260,7 +266,7 @@ function act(action: string) {
       },
       d.rowVersion,
     )
-    await created(d.id)
+    await created(d.responsible && !d.author ? '' : d.id)
   })
 }
 onMounted(() => run(() => load(props.target)))
@@ -407,7 +413,7 @@ onMounted(() => run(() => load(props.target)))
         <div class="line">
           <ElTag>{{ states[detail.status] }}</ElTag
           ><ElButton
-            v-if="detail.author"
+            v-if="detail.author || detail.responsible"
             link
             type="primary"
             @click="emit('open', 'casebook', detail.caseId)"
@@ -432,6 +438,16 @@ onMounted(() => run(() => load(props.target)))
           type="warning"
           :closable="false"
           :title="warnings[detail.reason] || warnings[detail.blocked] || '已暂停，不得继续执行'"
+        />
+        <ElAlert
+          v-if="detail.responsible && !detail.author"
+          type="info"
+          :closable="false"
+          :title="
+            detail.status === 'EXECUTED'
+              ? '接任处方已执行，请核对执行记录与限制项后登记解除依据。'
+              : '接任处方已暂停。请核实现场情况后撤回，需继续处理时从病例重新确认。'
+          "
         />
         <p v-if="detail.confirmation">专业确认 · {{ detail.confirmation }}</p>
         <p v-if="detail.basis">依据 · {{ detail.basis }}</p>
