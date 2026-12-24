@@ -3,7 +3,7 @@
     "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "types": ["@dcloudio/types"],
+    "types": ["@dcloudio/types", "@uni-helper/uni-app-types", "vite/client"],
     "strict": true,
     "skipLibCheck": true
   },

@@ -1,0 +1,154 @@
+export type Owner = { account: string; farm: string }
+export type Draft = Owner & {
+  key: string
+  title: string
+  path: string
+  version?: number
+  payload: Record<string, unknown>
+  kind: 'health' | 'command'
+  saved: number
+  state: 'draft' | 'sending' | 'uncertain' | 'conflict'
+}
+type Store = {
+  get: (key: string) => string
+  set: (key: string, value: string) => void
+  remove: (key: string) => void
+  keys: () => string[]
+}
+type Send = (
+  path: string,
+  method: 'GET' | 'POST',
+  body?: unknown,
+  version?: number,
+  key?: string,
+) => Promise<unknown>
+export class RequestError extends Error {
+  status: number
+  constructor(status: number, code: string) {
+    super(code)
+    this.status = status
+  }
+}
+const prefix = 'muzhi:pending:'
+const ttl = 24 * 60 * 60 * 1000
+function allowed(r: Draft) {
+  if (!/^[a-zA-Z0-9-]+$/.test(r.key)) return false
+  if (r.kind === 'health')
+    return (
+      r.payload.clientEventId === r.key &&
+      (r.path === '/incidents' || /^\/inspection-tasks\/[a-f0-9-]{36}\/submit$/.test(r.path))
+    )
+  return (
+    r.kind === 'command' &&
+    /^\/(incidents\/[a-f0-9-]{36}\/supplements|cases\/[a-f0-9-]{36}\/notes|care-tasks\/[a-f0-9-]{36}\/(executions|block|late-feedback))$/.test(
+      r.path,
+    )
+  )
+}
+export function uuid() {
+  // Correlation identifier only. Authentication uses a server-issued session.
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
+    const n = Math.floor(Math.random() * 16)
+    return (ch === 'x' ? n : 8 + (n & 3)).toString(16)
+  })
+}
+export function outbox(store: Store, now = Date.now) {
+  const locks = new Set<string>()
+  const address = (o: Owner) => prefix + o.account + ':' + o.farm + ':'
+  function entries() {
+    const all: Draft[] = []
+    for (const key of store.keys().filter((k) => k.startsWith(prefix))) {
+      try {
+        const r = JSON.parse(store.get(key)) as Draft
+        if (
+          !Number.isFinite(r.saved) ||
+          r.saved + ttl <= now() ||
+          address(r) + r.key !== key ||
+          !allowed(r)
+        ) {
+          store.remove(key)
+          continue
+        }
+        if (r.state === 'sending' && !locks.has(key)) r.state = 'uncertain'
+        all.push(r)
+      } catch {
+        store.remove(key)
+      }
+    }
+    return all
+  }
+  function list(owner: Owner) {
+    return entries()
+      .filter((r) => r.account === owner.account && r.farm === owner.farm)
+      .sort((a, b) => b.saved - a.saved)
+  }
+  function clear(account: string, farm?: string) {
+    for (const key of store.keys())
+      if (key.startsWith(prefix + account + ':' + (farm ? farm + ':' : ''))) store.remove(key)
+  }
+  function save(r: Draft) {
+    if (!allowed(r)) throw new RequestError(400, 'INVALID_DRAFT')
+    const key = address(r) + r.key
+    if (locks.has(key)) throw new RequestError(409, 'IN_PROGRESS')
+    const existing = store.get(key)
+    if (existing && JSON.parse(existing).state !== 'draft') throw new RequestError(409, 'FROZEN')
+    store.set(key, JSON.stringify(r))
+  }
+  function discard(r: Draft) {
+    const key = address(r) + r.key
+    if (!locks.has(key)) store.remove(key)
+  }
+  async function submit(
+    owner: Owner,
+    id: string,
+    send: Send,
+    validate: (draft: Draft) => Promise<void>,
+    active: () => boolean,
+  ) {
+    const addressKey = address(owner) + id
+    const r = list(owner).find((x) => x.key === id)
+    if (!r || !active()) throw new RequestError(403, 'SCOPE_CHANGED')
+    if (locks.has(addressKey)) throw new RequestError(409, 'IN_PROGRESS')
+    locks.add(addressKey)
+    const check = () => {
+      if (!active() || !store.get(addressKey)) throw new RequestError(403, 'SCOPE_CHANGED')
+    }
+    const mark = (state: Draft['state']) => {
+      check()
+      r.state = state
+      store.set(addressKey, JSON.stringify(r))
+    }
+    try {
+      if (r.state !== 'draft') {
+        try {
+          const seen = await send(
+            (r.kind === 'health' ? '/submissions/' : '/command-receipts/') + id,
+            'GET',
+          )
+          check()
+          store.remove(addressKey)
+          return seen
+        } catch (e) {
+          if (!(e instanceof RequestError && e.status === 404)) throw e
+        }
+      }
+      check()
+      await validate(r)
+      mark('sending')
+      const result = await send(r.path, 'POST', r.payload, r.version, r.key)
+      check()
+      store.remove(addressKey)
+      return result
+    } catch (e) {
+      if (active() && store.get(addressKey)) {
+        if (e instanceof RequestError && [401, 403, 404].includes(e.status)) store.remove(addressKey)
+        else if (e instanceof RequestError && [409, 412, 422].includes(e.status)) mark('conflict')
+        else if (r.state === 'sending') mark('uncertain')
+      }
+      throw e
+    } finally {
+      locks.delete(addressKey)
+    }
+  }
+  return { list, save, discard, clear, submit }
+}
