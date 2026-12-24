@@ -1,4 +1,4 @@
-import { field, box, me, farm, refresh, scope, worker, vet } from './session'
+import { field, box, me, farm, refresh, scope, worker, vet, canReport } from './session'
 import { RequestError, requireIdentifier, type Draft } from './outbox'
 export type Position = {
   batchId: string
@@ -60,7 +60,8 @@ async function validate(
 ): Promise<{ readOnly: boolean; lateVersion?: number }> {
   await refresh()
   if (!current()) throw new RequestError(403, 'SCOPE_CHANGED')
-  if (d.kind === 'health' && !worker.value) throw new RequestError(403, 'ACTION_FORBIDDEN')
+  if (d.kind === 'health' && !(d.path === '/incidents' ? canReport.value : worker.value))
+    throw new RequestError(403, 'ACTION_FORBIDDEN')
   if (d.kind === 'command' && d.version === undefined) throw new RequestError(400, 'INVALID_DRAFT')
   const pos = d.position
   if (d.kind === 'health' && (!pos || (d.path !== '/incidents' && d.version === undefined)))

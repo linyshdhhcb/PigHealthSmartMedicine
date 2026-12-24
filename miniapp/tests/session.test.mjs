@@ -454,3 +454,42 @@ test('处方补传时核对目标栏和存栏版本，即使处方版本未变�
   await assert.rejects(f.transmit(d), /MOVED/)
   assert.equal(f.draftList()[0].state, 'conflict')
 })
+test('单一兽医可在服务区上报，不能代填巡检或补传区外草稿', async () => {
+  actor.bindings = [{ role: 'VET', houseId: 'h' }]
+  await s.refresh()
+  assert.equal(s.worker.value, false)
+  assert.equal(s.canReport.value, true)
+  const id = '11111111-1111-4111-8111-111111111111'
+  const d = {
+    ...draft(),
+    position: { batchId: 'b', penId: 'p', version: 1 },
+    payload: { clientEventId: 'k', batchId: 'b', houseId: 'h', penId: 'p' },
+  }
+  let posts = 0
+  route = (path, req) => {
+    if (req.method === 'GET') {
+      assert.equal(path, '/farms/F/directory')
+      return ok({
+        houses: [{ id: 'h' }],
+        pens: [{ id: 'p', houseId: 'h' }],
+        balances: [{ count: 1, batchId: 'b', penId: 'p', version: 1 }],
+      })
+    }
+    posts++
+    assert.equal(path, '/farms/F/incidents')
+    return ok({ id })
+  }
+  s.box.save(d)
+  assert.equal((await f.transmit(d)).id, id)
+  const inspection = { ...d, path: '/inspection-tasks/' + id + '/submit', version: 1 }
+  s.box.save(inspection)
+  await assert.rejects(f.transmit(inspection), /ACTION_FORBIDDEN/)
+  const outside = {
+    ...d,
+    position: { ...d.position, penId: 'p2' },
+    payload: { ...d.payload, penId: 'p2' },
+  }
+  s.box.save(outside)
+  await assert.rejects(f.transmit(outside), /MOVED/)
+  assert.equal(posts, 1)
+})

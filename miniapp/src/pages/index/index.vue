@@ -6,6 +6,7 @@ import {
   farm,
   vet,
   worker,
+  canReport,
   scope,
   refresh,
   select,
@@ -277,7 +278,7 @@ onShow(() => {
       <view v-else-if="!enabled" class="card">当前身份仅支持 Web 办理业务。</view>
       <template v-if="enabled && tab === 0">
         <image class="hero" mode="aspectFill" src="/static/muzhi/inspection.jpg" />
-        <button v-if="worker" type="primary" @tap="work('report')">临时异常上报</button>
+        <button v-if="canReport" type="primary" @tap="work('report')">临时异常上报</button>
         <view class="heading">我的待办</view>
         <view v-if="loaded && !tasks.length" class="card muted">暂无待办</view>
         <view v-for="t in tasks" @tap="inspect(t)" :key="t.id" class="card"

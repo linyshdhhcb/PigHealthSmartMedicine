@@ -9,6 +9,7 @@ export const me = ref<Identity>()
 export const farm = computed(() => me.value?.spaces.find((row) => row.id === me.value?.user.spaceId))
 export const worker = computed(() => me.value?.bindings.some((row) => row.role === 'WORKER'))
 export const vet = computed(() => me.value?.bindings.some((row) => row.role === 'VET'))
+export const canReport = computed(() => !!farm.value && !!(worker.value || vet.value))
 function grants(data?: Identity) {
   return (data?.bindings ?? [])
     .map((b) => [b.role, b.houseId, b.penId].join('/'))

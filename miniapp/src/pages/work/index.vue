@@ -6,6 +6,7 @@ import {
   me,
   farm,
   worker,
+  canReport,
   vet,
   box,
   scope,
@@ -373,7 +374,7 @@ function back() {
 let resume = false
 onLoad((q) =>
   run(async () => {
-    if (q?.mode === 'report' && worker.value) await edit('临时上报')
+    if (q?.mode === 'report' && canReport.value) await edit('临时上报')
     else {
       await list(q?.mode === 'drafts' ? 3 : q?.mode === 'inspection' ? 1 : 0)
       if (q?.id) {
@@ -517,7 +518,7 @@ onShow(() => {
         <view class="line"
           ><button class="grow" @tap="prevention">防疫任务</button
           ><button class="grow" @tap="animals">个体档案</button></view
-        ><button v-if="mode === 0 && worker" type="primary" @tap="run(() => edit('临时上报'))">
+        ><button v-if="mode === 0 && canReport" type="primary" @tap="run(() => edit('临时上报'))">
           临时异常上报
         </button>
         <template v-if="mode === 3">

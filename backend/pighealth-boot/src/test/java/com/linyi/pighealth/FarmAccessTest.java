@@ -1759,6 +1759,49 @@ class FarmAccessTest {
     }
 
     @Test
+    void vetCanReportOnlyInServiceArea() throws Exception {
+        var f = fieldSetup();
+        String path = f.path();
+        String house = post(path + "/houses", Map.of("code", "H2", "name", "outside")).asText();
+        String pen =
+                post(path + "/pens", Map.of("code", "P2", "name", "outside", "houseId", house))
+                        .asText();
+        post(
+                path + "/stock-events",
+                Map.of(
+                        "target",
+                        Map.of("batchId", f.batch(), "penId", pen, "version", 0),
+                        "count",
+                        3,
+                        "reason",
+                        "in"));
+        var outside = f.report();
+        outside.put("houseId", house);
+        outside.put("penId", pen);
+        token = f.vet();
+        var own = send("POST", path + "/incidents", f.report(), 201);
+        assertThat(own.path("mine").asBoolean()).isTrue();
+        assertThat(
+                        send(
+                                        "GET",
+                                        path + "/submissions/" + outside.get("clientEventId"),
+                                        null,
+                                        404)
+                                .path("code")
+                                .asText())
+                .isEqualTo("NOT_FOUND");
+        for (String user : List.of(f.vet(), f.worker())) {
+            token = user;
+            assertThat(send("GET", path + "/directory", null, 200).toString())
+                    .doesNotContain(house, pen);
+            send("POST", path + "/incidents", outside, 404);
+            send("GET", path + "/submissions/" + outside.get("clientEventId"), null, 404);
+        }
+        token = f.owner();
+        assertThat(send("GET", path + "/incidents", null, 200).size()).isOne();
+    }
+
+    @Test
     void normalRecordAndStockRecheck() throws Exception {
         var f = fieldSetup();
         String path = f.path();
