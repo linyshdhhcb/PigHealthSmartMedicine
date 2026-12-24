@@ -2415,6 +2415,60 @@ class FarmAccessTest {
     }
 
     @Test
+    void frozenSuccessionKeepsInboxOnly() throws Exception {
+        var f = fieldSetup();
+        var base = f.path();
+        var stock = base + "/stock-events";
+        var event = send("GET", stock, null, 200).at("/0/id").asText();
+        token = f.worker();
+        post("/me/reminders", Map.of());
+        send("POST", base + "/incidents", f.report(), 201);
+        token = f.owner();
+        var review =
+                post(stock + "/" + event + "/reviews", Map.of("count", 17, "reason", "late"))
+                        .asText();
+        var admin = sign("admin");
+        var owner =
+                db.queryForMap(
+                        "select id,row_version from account where login_norm=?", "owner" + suffix);
+        version = ((Number) owner.get("row_version")).intValue();
+        post("/platform/accounts/" + owner.get("id") + "/disable", Map.of("reason", "retired"));
+        version = 1;
+        var id =
+                post(
+                                "/platform" + base + "/handovers",
+                                Map.of("targetIdentity", "staff" + suffix, "reason", "emergency"))
+                        .asText();
+        token = f.worker();
+        epoch = 2;
+        post("/me/handovers/" + id + "/accept", Map.of());
+        token = admin;
+        epoch = 1;
+        version = 2;
+        post("/platform/handovers/" + id + "/confirm", Map.of());
+        token = f.worker();
+        epoch = 2;
+        send("GET", base + "/stock-reviews", null, 404);
+        token = admin;
+        epoch = 1;
+        version = 3;
+        post("/platform" + base + "/restore", Map.of("reason", "resume"));
+        token = f.worker();
+        epoch = 2;
+        assertThat(send("GET", base + "/notifications?status=UNREAD", null, 200).toString())
+                .containsOnlyOnce(review);
+        assertThat(
+                        db.queryForObject(
+                                """
+                                select count(*) from reminder_delivery d join notification n on d.notification_id=n.id
+                                join work_item w on w.id=n.work_id where w.source_id=?::uuid
+                                """,
+                                Integer.class,
+                                review))
+                .isZero();
+    }
+
+    @Test
     void managerInheritsReviewQueue() throws Exception {
         var f = fieldSetup();
         var base = f.path();
