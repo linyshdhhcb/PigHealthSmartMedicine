@@ -84,6 +84,7 @@ const hints: Record<string, string> = {
   EMBEDDING_UNAVAILABLE: '嵌入不可用，使用关键词',
   RERANK_UNAVAILABLE: '重排不可用，保留融合排序',
   INSUFFICIENT_EVIDENCE: '可用依据不足',
+  MODEL_TIMEOUT: '生成超时，可查看已有依据或重新提问',
   PROFILE_DISABLED: '模型已停用',
   EVIDENCE_CHANGED: '依据有变化，请重新提问',
   ACCESS_CHANGED: '权限变化，请刷新',
@@ -104,13 +105,13 @@ function warnings(m: Message) {
 }
 let timer: ReturnType<typeof setTimeout> | undefined,
   epoch = 0
-async function run(action: () => Promise<void>) {
+async function run(action: (current: () => boolean) => Promise<void>) {
   if (!active.value || busy.value) return
   busy.value = true
   error.value = ''
   const generation = epoch
   try {
-    await action()
+    await action(() => generation === epoch && active.value)
   } catch (e) {
     if (generation === epoch) {
       error.value = describe(e)
@@ -168,7 +169,7 @@ async function load(i: number) {
   }
 }
 function create(publicOnly: boolean) {
-  run(async () => {
+  run(async (current) => {
     if (!title.value.trim()) throw Error('请填写会话标题')
     const id = await field<string>('/conversations', 'POST', {
       title: title.value.trim(),
@@ -177,14 +178,16 @@ function create(publicOnly: boolean) {
       houseId: null,
       windowDays: null,
     })
+    if (!current()) return
     title.value = ''
     await load(0)
+    if (!current()) return
     const t = threads.value.find((x) => x.id === id)
     if (t) await open(t)
   })
 }
 function ask() {
-  run(async () => {
+  run(async (current) => {
     const t = thread.value
     if (!t || pending.value || !question.value.trim()) return
     const [chatProfileId, embeddingProfileId, rerankProfileId] = options.value.map(
@@ -196,24 +199,27 @@ function ask() {
       embeddingProfileId,
       rerankProfileId,
     })
+    if (!current()) return
     question.value = ''
     await history()
   })
 }
 function stop() {
-  run(async () => {
+  run(async (current) => {
     if (pending.value) await field('/answer-runs/' + pending.value.runId + '/cancel', 'POST', {})
-    await history()
+    if (current()) await history()
   })
 }
 function source(id: string, key: string) {
-  run(async () => {
-    reference.value = await field<Source>('/messages/' + id + '/citations/' + key)
+  run(async (current) => {
+    const result = await field<Source>('/messages/' + id + '/citations/' + key)
+    if (current()) reference.value = result
   })
 }
 function detail(r: Entry) {
-  run(async () => {
-    entry.value = await field<Entry>(endpoint.value + '/' + r.id)
+  run(async (current) => {
+    const result = await field<Entry>(endpoint.value + '/' + r.id)
+    if (current()) entry.value = result
   })
 }
 function back() {
@@ -231,6 +237,8 @@ function hide() {
   visible.value = false
   clearTimeout(timer)
   busy.value = false
+  models.value = []
+  search.value = ''
   reference.value = undefined
   entry.value = undefined
   messages.value = []
@@ -249,9 +257,9 @@ onUnload(hide)
 onShow(() => {
   if (!visible.value) {
     visible.value = true
-    run(async () => {
+    run(async (current) => {
       await refresh()
-      await load(tab.value)
+      if (current()) await load(tab.value)
     })
   }
 })
