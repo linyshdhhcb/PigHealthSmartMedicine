@@ -29,6 +29,10 @@ type Entry = {
 }
 type Thread = { id: string; title: string; caseId?: string; publicOnly: boolean; windowDays?: number }
 type Message = {
+  replyTo?: string
+  chatLabel?: string
+  embeddingLabel?: string
+  rerankLabel?: string
   id: string
   role: string
   body: string
@@ -193,6 +197,28 @@ function create(publicOnly: boolean) {
     if (t) await open(t)
   })
 }
+function reuse(message: Message) {
+  if (question.value || pending.value) return
+  const id = thread.value?.id
+  if (!id) return
+  run(async (current) => {
+    const profiles = await field<Profile[]>('/model-profiles')
+    if (!current() || thread.value?.id !== id) return
+    await history()
+    if (!current() || thread.value?.id !== id || question.value || pending.value) return
+    const answer = messages.value.find(
+      (x) => x.id === message.id && !x.hidden && x.role === 'ASSISTANT' && x.status === 'FAILED',
+    )
+    const original = messages.value.find(
+      (x) => x.id === answer?.replyTo && !x.hidden && x.role === 'USER',
+    )
+    if (!original?.body) return
+    models.value = profiles
+    choice.value = [0, 0, 0]
+    question.value = original.body
+    uni.showToast({ title: '请重新选择模型后提问', icon: 'none' })
+  })
+}
 function ask() {
   run(async (current) => {
     const t = thread.value
@@ -346,6 +372,18 @@ onShow(() => {
               hints[m.errorCode] || '回答未完成，请核对资料与模型'
             }}</view>
             <text v-else selectable>{{ m.body }}</text>
+            <view v-if="m.role === 'ASSISTANT'" class="muted"
+              >所选对话 · {{ m.chatLabel || '仅查资料' }}　嵌入 ·
+              {{ m.embeddingLabel || '仅关键词' }}　重排 · {{ m.rerankLabel || '未启用' }}</view
+            >
+            <button
+              v-if="m.status === 'FAILED' && m.replyTo"
+              size="mini"
+              :disabled="busy || !!pending || !!question"
+              @tap="reuse(m)"
+            >
+              填入原问题并重选模型
+            </button>
             <view v-if="warnings(m)" class="warning">{{ warnings(m) }}</view>
             <button v-for="key in keys(m)" :key="key" size="mini" @tap="source(m.id, key)">
               查看依据 {{ key }}
