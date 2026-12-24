@@ -18,6 +18,7 @@ import {
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import LoginPanel from '../workspace/LoginPanel.vue'
 import CenterPanel from '../workspace/CenterPanel.vue'
+import CatalogPanel from '../workspace/CatalogPanel.vue'
 import ReviewPanel from '../workspace/ReviewPanel.vue'
 import ModelPanel from '../workspace/ModelPanel.vue'
 import LibraryPanel from '../workspace/LibraryPanel.vue'
@@ -62,6 +63,8 @@ const labels: Record<string, string> = {
   triage: '接诊队列',
   casebook: '病例与会诊',
   care: '处置任务',
+  catalogReviews: '目录复核',
+  catalog: '疾病与兽药',
   reviews: '专业复核',
   library: '知识库',
   models: '模型配置',
@@ -95,9 +98,12 @@ const menu = computed(() => [
   ...(s.farm ? ['inspection', 'incidents', 'care'] : []),
   ...(s.farm && s.me?.bindings.some((b) => b.role === 'VET') ? ['triage', 'casebook'] : []),
   ...(s.platform ? ['farms', 'accounts'] : s.farm ? ['houses', 'pens', 'batches', 'balances'] : []),
+  ...(s.farm || s.platform ? ['catalog'] : []),
   ...(s.manager ? ['stock-events', 'members', 'invitations'] : []),
   ...(s.manager || s.platform ? ['library', 'models', 'audit-events'] : []),
-  ...((!s.farm && !s.platform) || s.me?.bindings.some((b) => b.role === 'VET') ? ['reviews'] : []),
+  ...((!s.farm && !s.platform) || s.me?.bindings.some((b) => b.role === 'VET')
+    ? ['reviews', 'catalogReviews']
+    : []),
   'sessions',
   'handovers',
 ])
@@ -234,7 +240,7 @@ async function load(first = false) {
     fieldPage.value ||
     page.value === 'casebook' ||
     page.value === 'care' ||
-    ['reviews', 'library', 'models'].includes(page.value)
+    ['catalogReviews', 'catalog', 'reviews', 'library', 'models'].includes(page.value)
   ) {
     revision.value++
     return
@@ -343,8 +349,15 @@ function act(label: string, row?: Row) {
               : '暂无可用猪场，请使用管理者提供的邀请码加入。'
           "
         />
+        <CatalogPanel
+          v-if="page === 'catalog' || page === 'catalogReviews'"
+          :review="page === 'catalogReviews'"
+          :key="s.base + revision"
+          :target="target"
+          @changed="updateBadge"
+        />
         <ReviewPanel
-          v-if="page === 'reviews'"
+          v-else-if="page === 'reviews'"
           :key="s.base + revision"
           :target="target"
           @changed="recount"

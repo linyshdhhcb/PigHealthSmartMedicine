@@ -62,6 +62,8 @@ const messages: Record<string, string> = {
   FILE_TOO_LARGE: '每张图片最多 8 MB，最多 1600 万像素',
   KEY_REUSED: '原提交标识已使用，请刷新并核实提交结果',
   INELIGIBLE_MEMBER: '成员没有该栏位的有效角色，请重新选择',
+  EVIDENCE_REQUIRED: '请至少选择一条已发布的公开依据',
+  EVIDENCE_CHANGED: '依据已变更，请重新选择当前已发布的分块',
   SELF_REVIEW: '复核人须与提交人和指派人不同',
   REVIEW_CHANGED: '材料已变化，请重新核对后提交',
   INVALID_ORDINAL: '请核对分块序号',
