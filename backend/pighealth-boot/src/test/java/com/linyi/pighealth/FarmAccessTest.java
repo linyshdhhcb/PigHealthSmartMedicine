@@ -859,6 +859,71 @@ class FarmAccessTest {
     }
 
     @Test
+    void wechatBinding() throws Exception {
+        var f = fieldSetup();
+        String auth = "/auth/wechat-sessions", bindings = "/me/wechat-bindings";
+        var subject =
+                new com.linyi.pighealth.system.WechatGateway.Subject("demo", "synthetic-identity");
+        org.mockito.Mockito.when(wechat.exchange(org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(subject);
+        var login = Map.of("code", "code");
+        send("POST", auth, login, 401);
+        var proof =
+                new HashMap<String, Object>(
+                        Map.of(
+                                "login",
+                                "staff" + suffix,
+                                "password",
+                                "invalid",
+                                "code",
+                                "first",
+                                "bind",
+                                true));
+        send("POST", auth, proof, 401);
+        proof.put("password", password);
+        var initial = send("POST", auth, proof, 201);
+        token = initial.get("accessToken").asText();
+        epoch = 1;
+        var list = send("GET", bindings, null, 200);
+        assertThat(list.size()).isOne();
+        assertThat(list.toString()).doesNotContain("synthetic-identity");
+        String id = list.get(0).get("id").asText();
+        select(f.farm());
+        send("GET", "/review-assignments", null, 403);
+        String first = token;
+        String path =
+                f.path()
+                        + "/incidents/"
+                        + send("POST", f.path() + "/incidents", f.report(), 201).get("id").asText();
+        token = f.owner();
+        version = 1;
+        key = UUID.randomUUID().toString();
+        post(path + "/assign", Map.of("memberId", f.vetId(), "reason", "recovery"));
+        String receipt = f.path() + "/command-receipts/" + key;
+        key = null;
+        send("GET", receipt, null, 200);
+        token = first;
+        send("GET", receipt, null, 404);
+        token = f.owner();
+        send("DELETE", bindings + "/" + id, null, 404);
+        proof.put("login", "owner" + suffix);
+        send("POST", auth, proof, 409);
+        token = send("POST", auth, login, 201).get("accessToken").asText();
+        epoch = 1;
+        send("DELETE", bindings + "/" + id, null, 204);
+        send("GET", "/me", null, 401);
+        token = first;
+        send("GET", "/me", null, 401);
+        token = f.worker();
+        epoch = 2;
+        send("GET", "/me", null, 200);
+        send("POST", auth, login, 401);
+    }
+
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.linyi.pighealth.system.WechatGateway wechat;
+
+    @Test
     void businessAdoption() throws Exception {
         var f = fieldSetup();
         sign("admin");
@@ -1356,7 +1421,7 @@ class FarmAccessTest {
         send("GET", path + "/dashboard?from=2025-01-02&to=2025-01-01", null, 422);
         db.update(
                 "update work_item set due_at=closed_at where kind='INSPECTION' and"
-                    + " source_id=?::uuid",
+                        + " source_id=?::uuid",
                 tasks.get(0).get("id").asText());
         assertThat(
                         send("GET", path + "/dashboard?houseId=" + f.house(), null, 200)

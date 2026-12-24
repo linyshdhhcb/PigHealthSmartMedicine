@@ -93,6 +93,7 @@ public class Access {
 
     public User platform() {
         User u = user();
+        requireWeb(u);
         require(u.admin() && u.spaceId() == null, 403, "ACTION_FORBIDDEN");
         context(u);
         return u;
@@ -198,11 +199,12 @@ public class Access {
         }
         UUID id = apply.get();
         db.update(
-                "insert into command_receipt(actor,key,digest,subject) values(?,?,?,?)",
+                "insert into command_receipt(actor,key,digest,subject,farm_id) values(?,?,?,?,?)",
                 u.id(),
                 key,
                 hash,
-                id);
+                id,
+                farm);
         audit(u, farm, path, id, reason);
         return id;
     }

@@ -33,6 +33,7 @@ public class KnowledgeService {
     Access.User manager(UUID farm, boolean write) {
         if (farm == null) return access.platform();
         var scope = access.farm(farm, write);
+        access.requireWeb(scope.user());
         scope.manage();
         return scope.user();
     }

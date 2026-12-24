@@ -34,7 +34,7 @@ public class FollowUpService {
     public UUID apply(UUID farm, UUID id, String action, Review body) {
         var s = access.farm(farm, true);
         var user = s.user();
-        if (action.equals("close")) access.requireWeb(user);
+        access.requireWeb(user);
         return access.command(
                 user,
                 farm,

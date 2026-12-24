@@ -64,7 +64,10 @@ public class IdentityService {
     }
 
     public Map<String, Object> sessions(String name, String pass, String device) {
-        UUID trace = access.trace();
+        return issue(verify(name, pass), device, null);
+    }
+
+    UUID verify(String name, String pass) {
         var rows =
                 db.queryForList(
                         "select id,password_hash from account where login_norm=? and enabled for"
@@ -78,20 +81,27 @@ public class IdentityService {
                         && hash != null,
                 401,
                 "INVALID_CREDENTIALS");
+        return (UUID) rows.getFirst().get("id");
+    }
+
+    Map<String, Object> issue(UUID account, String device, UUID binding) {
+        UUID trace = access.trace();
         String token = secret();
         var result =
                 db.queryForMap(
                         """
-                        insert into device_session(account_id,token_digest,device_key,expires_at)
-                        values(?,?,?,now()+interval '8 hours') returning id as "sessionId",expires_at as "expiresAt"
+                        insert into device_session(account_id,token_digest,device_key,expires_at,channel,binding_id)
+                        values(?,?,?,now()+interval '8 hours',?,?) returning id as "sessionId",expires_at as "expiresAt"
                         """,
-                        rows.getFirst().get("id"),
+                        account,
                         digest(token),
-                        field(device, 80));
+                        field(device, 80),
+                        binding == null ? "WEB" : "MINIAPP",
+                        binding);
         result.put("accessToken", token);
         db.update(
                 "insert into audit_event(actor,action,subject,request_id) values(?,'LOGIN',?,?)",
-                rows.getFirst().get("id"),
+                account,
                 result.get("sessionId"),
                 trace);
         return result;
@@ -165,7 +175,7 @@ public class IdentityService {
     public List<?> devices() {
         return db.queryForList(
                 """
-                select id,device_key as "deviceKey",expires_at as "expiresAt" from device_session
+                select id,channel,device_key as "deviceKey",expires_at as "expiresAt" from device_session
                 where account_id=? and revoked_at is null and expires_at>now() order by expires_at desc
                 """,
                 access.user().id());

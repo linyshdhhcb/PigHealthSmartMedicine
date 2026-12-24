@@ -150,6 +150,7 @@ public class DocumentReviews {
 
     public Object mine() {
         var u = access.current();
+        access.requireWeb(u);
         return db.queryForList(MINE + " order by q.expires_at", u.id(), u.spaceId());
     }
 
@@ -159,6 +160,7 @@ public class DocumentReviews {
 
     public Object materials(UUID id) {
         var u = access.current();
+        access.requireWeb(u);
         var row = assigned(u, id);
         row.putAll(
                 one(
@@ -177,6 +179,7 @@ public class DocumentReviews {
 
     public ResponseEntity<byte[]> original(UUID id) {
         var u = access.current();
+        access.requireWeb(u);
         var q = assigned(u, id);
         var farm = (UUID) q.get("farmId");
         var bytes = storage.original(farm, (UUID) q.get("fileId"), (String) q.get("digest"));
@@ -192,6 +195,7 @@ public class DocumentReviews {
 
     public UUID decide(UUID id, Decision input) {
         var u = access.current();
+        access.requireWeb(u);
         var row =
                 one(
                         "select farm_id,revision_id from review_assignment where id=? and"

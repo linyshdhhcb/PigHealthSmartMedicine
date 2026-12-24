@@ -103,6 +103,7 @@ public class Catalog {
 
     public Object tasks() {
         var user = access.current();
+        access.requireWeb(user);
         return db.queryForList(
                 SUMMARY
                         + CONTENT
@@ -233,6 +234,7 @@ public class Catalog {
     public UUID change(UUID id, String action, Decision input) {
         boolean review = action.equals("review");
         var actor = review ? access.current() : access.platform();
+        access.requireWeb(actor);
         String reason = field(input.reason(), review ? 1000 : 240);
         return access.command(
                 actor,
