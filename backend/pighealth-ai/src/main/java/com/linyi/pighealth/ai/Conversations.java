@@ -279,9 +279,11 @@ public class Conversations {
                         ? facts.citation(message, farm, u.id())
                         : one(
                                 """
-                                select key,title,revision,revision_id as "revisionId",build_id as "buildId",chunk_id as "chunkId",ordinal,body,ranges,archived
+                                select key,title,revision,revision_id as "revisionId",build_id as "buildId",chunk_id as "chunkId",ordinal,body,ranges,archived,
+                                (select k.retrieval from message_citation k where k.message_id=? and k.key=v.key) as retrieval
                                 from visible_citations(?,?,?,?,?) v where key=? and exists(select from ai_message m join ai_conversation c on c.id=m.conversation_id where m.id=? and conversation_allowed(c))
                                 """,
+                                message,
                                 u.sessionId(),
                                 u.id(),
                                 farm,

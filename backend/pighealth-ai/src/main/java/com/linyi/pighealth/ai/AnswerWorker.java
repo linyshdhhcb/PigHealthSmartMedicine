@@ -251,13 +251,14 @@ public class AnswerWorker {
                         var source = hit.sources().getFirst();
                         db.update(
                                 "insert into"
-                                    + " message_citation(message_id,key,revision_id,build_id,chunk_id)"
-                                    + " values(?,?,?,?,?)",
+                                    + " message_citation(message_id,key,revision_id,build_id,chunk_id,retrieval)"
+                                    + " values(?,?,?,?,?,?)",
                                 j.message,
                                 "K" + (++index),
                                 source.revisionId(),
                                 source.buildId(),
-                                source.chunkId());
+                                source.chunkId(),
+                                source.retrieval());
                     }
                     db.update("update ai_message set body=? where id=?", body, j.message);
                     db.update(

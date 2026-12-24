@@ -257,7 +257,7 @@ paths:
           description: 原文回查
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Object' }
+              schema: { $ref: '#/components/schemas/Citation' }
         default: { description: 请求或权限校验失败 }
   /farms/{farm}/conversation-houses:
     get:
@@ -305,6 +305,15 @@ components:
     Version: { name: If-Match, required: true, in: header, schema: { type: string } }
   schemas:
     UUID: { type: string, format: uuid }
+    Citation:
+      type: object
+      additionalProperties: true
+      properties:
+        retrieval:
+          type: string
+          nullable: true
+          enum: [BM25, VECTOR, BOTH, null]
+          description: 本条知识分块实际命中的检索通道。历史记录可为空，业务快照不提供该字段。
     Object: { type: object, additionalProperties: true }
     Profile:
       type: object
@@ -378,6 +387,6 @@ components:
         body: { type: string, nullable: true }
         hidden: { type: boolean }
         citationKeys: { type: string }
-        warnings: { type: string, nullable: true }
+        warnings: { type: string, nullable: true, description: JSON 数组字符串，PARTIAL_INDEX 表示授权资料中仅有部分索引匹配本次嵌入模型 }
         status: { type: string, nullable: true, enum: [QUEUED, RUNNING, COMPLETED, REFUSED, CANCELLED, FAILED, null] }
         errorCode: { type: string, nullable: true }

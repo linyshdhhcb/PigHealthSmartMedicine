@@ -351,7 +351,7 @@ class FarmAccessTest {
         var f = fieldSetup();
         db.update(
                 "insert into account(login_norm,password_hash,admin) select ?,password_hash,true"
-                    + " from account where login_norm=?",
+                        + " from account where login_norm=?",
                 "editor" + suffix,
                 "admin" + suffix);
         sign("editor");
@@ -621,6 +621,7 @@ class FarmAccessTest {
         assertThat(answer.path("status").asText())
                 .as(answer.path("errorCode").asText())
                 .isEqualTo("COMPLETED");
+        assertThat(answer.path("warnings").asText()).contains("PARTIAL_INDEX");
         assertThat(evidenceRequests.keySet()).contains("/embed", "/rank", "/chat");
         for (var route : List.of("/rank", "/chat"))
             assertThat(evidenceRequests.get(route).toString())
@@ -637,7 +638,10 @@ class FarmAccessTest {
             bodies.add(citation.path("body").asText());
             assertThat(citation.path("ranges").asText()).isNotBlank();
             assertThat(citation.path("archived").asBoolean()).isFalse();
-            if (citation.path("body").asText().contains("onlyalpha")) privateKey = key;
+            if (citation.path("body").asText().contains("onlyalpha")) {
+                privateKey = key;
+                assertThat(citation.path("retrieval").asText()).isEqualTo("BOTH");
+            } else assertThat(citation.path("retrieval").asText()).isEqualTo("BM25");
         }
         assertThat(bodies.toString())
                 .contains("onlyalpha", "commonmark")

@@ -38,7 +38,25 @@ public class KnowledgeSearch {
             String title,
             int revision,
             int ordinal,
-            String ranges) {}
+            String ranges,
+            String retrieval) {
+        Source matched(List<UUID> lexical, List<UUID> vector) {
+            String channel =
+                    vector.contains(chunkId)
+                            ? (lexical.contains(chunkId) ? "BOTH" : "VECTOR")
+                            : "BM25";
+            return new Source(
+                    sourceId,
+                    buildId,
+                    revisionId,
+                    chunkId,
+                    title,
+                    revision,
+                    ordinal,
+                    ranges,
+                    channel);
+        }
+    }
 
     public record Hit(String body, List<Source> sources) {}
 
@@ -74,7 +92,8 @@ public class KnowledgeSearch {
                                         row.getString(5),
                                         row.getInt(6),
                                         row.getInt(7),
-                                        row.getString(8)),
+                                        row.getString(8),
+                                        null),
                                 row.getString(9),
                                 row.getString(10),
                                 row.getObject(11, UUID.class)),
@@ -172,7 +191,10 @@ public class KnowledgeSearch {
                         .toList();
     }
 
-    private static List<Hit> pool(List<Chunk> chunks, Map<UUID, Double> scores) {
+    private static List<Hit> pool(List<Chunk> chunks, List<UUID> lexical, List<UUID> vector) {
+        var scores = new HashMap<UUID, Double>();
+        fuse(scores, lexical);
+        fuse(scores, vector);
         var byId = chunks.stream().collect(Collectors.toMap(c -> c.source.chunkId, c -> c));
         var unique = new LinkedHashMap<String, Hit>();
         scores.keySet().stream()
@@ -187,16 +209,13 @@ public class KnowledgeSearch {
                             String key = c.body.strip().replaceAll("\\s+", " ");
                             unique.computeIfAbsent(key, k -> new Hit(c.body, new ArrayList<>()))
                                     .sources
-                                    .add(c.source);
+                                    .add(c.source.matched(lexical, vector));
                         });
         return unique.values().stream().limit(12).toList();
     }
 
     static List<Hit> compare(List<Chunk> chunks, List<UUID> lexical, List<UUID> vector) {
-        var scores = new HashMap<UUID, Double>();
-        fuse(scores, lexical);
-        fuse(scores, vector);
-        return diversify(pool(chunks, scores));
+        return diversify(pool(chunks, lexical, vector));
     }
 
     public Result search(Reader reader, Query input) {
@@ -210,8 +229,8 @@ public class KnowledgeSearch {
         var chunks = candidates(reader);
         if (chunks.isEmpty()) return new Result(List.of(), List.of());
         var warnings = new ArrayList<String>();
-        var scores = new HashMap<UUID, Double>();
-        fuse(scores, lexical(chunks, query));
+        var lexical = lexical(chunks, query);
+        List<UUID> vector = List.of();
         UUID embed = input.embeddingProfileId();
         if (embed != null) {
             if (chunks.stream().noneMatch(c -> embed.equals(c.embedding)))
@@ -220,14 +239,16 @@ public class KnowledgeSearch {
                 beforeCall.run();
                 check(reader, List.of());
                 try {
-                    fuse(scores, nearest(reader, embed, clinical, query));
+                    vector = nearest(reader, embed, clinical, query);
+                    if (chunks.stream().anyMatch(c -> !embed.equals(c.embedding)))
+                        warnings.add("PARTIAL_INDEX");
                 } catch (ApiError ex) {
                     if ("ACCESS_CHANGED".equals(ex.getMessage())) throw ex;
                     warnings.add("EMBEDDING_UNAVAILABLE");
                 }
             }
         }
-        List<Hit> pool = pool(chunks, scores);
+        List<Hit> pool = pool(chunks, lexical, vector);
         if (input.rerankProfileId() != null && !pool.isEmpty()) {
             beforeCall.run();
             check(reader, pool);
