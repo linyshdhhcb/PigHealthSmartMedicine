@@ -44,12 +44,26 @@ type Plan = {
   feedbackRequired: string
   reason: string
   incidentId: string
+  targetPenId: string
+  targetHouse: string
+  targetPen: string
+  locationVersion: number
   confirmationId: string
   signedAt: string
 }
 type Detail = Summary & {
   animals?: { id: string; earTag: string; incidentId: string }[]
   files: { id: string; incidentId: string }[]
+  positions?: {
+    incidentId: string
+    penId: string
+    stock: number
+    house: string
+    pen: string
+    batch: string
+    original: boolean
+    locationVersion: number
+  }[]
   sources: {
     id: string
     recordId: string
@@ -234,6 +248,7 @@ function empty() {
     memberId: '',
     consultationId: '',
     incidentId: '',
+    targetPenId: '',
     body: '',
     reason: '',
     feedbackRequired: '',
@@ -243,7 +258,20 @@ function empty() {
   }
 }
 const form = ref(empty())
-const source = computed(() => detail.value?.sources.find((v) => v.id === form.value.incidentId))
+const positions = computed(
+  () => detail.value?.positions?.filter((v) => v.incidentId === form.value.incidentId) ?? [],
+)
+const source = computed(() => positions.value.find((v) => v.penId === form.value.targetPenId))
+function resetPosition() {
+  const only = positions.value.length === 1 ? positions.value[0] : undefined
+  const prior = detail.value?.plans.find((p) => p.incidentId === form.value.incidentId)
+  form.value.targetPenId =
+    only?.original &&
+    (!prior || (prior.targetPenId === only.penId && prior.locationVersion === only.locationVersion))
+      ? only.penId
+      : ''
+  clearWorkers()
+}
 const people = computed(() =>
   detail.value?.people?.filter((p) =>
     action.value === 'consultations'
@@ -274,6 +302,7 @@ function show(code: string, p?: Plan, invitation = '') {
   if (code === 'plans') {
     const old = detail.value?.plans[0]
     form.value.incidentId = old?.incidentId || detail.value?.sources[0]?.id || ''
+    resetPosition()
     form.value.additionalTasks = old?.additionalTasks?.map(newStep) ?? []
     form.value.body = old?.content || ''
     form.value.feedbackRequired = old?.feedbackRequired || ''
@@ -329,6 +358,7 @@ async function submit() {
             : undefined,
         memberId: f.memberId || undefined,
         incidentId: f.incidentId || undefined,
+        targetPenId: source.value?.penId,
         consultationId: f.consultationId || undefined,
         kind: note.value ? action.value : undefined,
         caseVersion: d.rowVersion,
@@ -500,6 +530,7 @@ async function submit() {
             <strong>V{{ p.revision }} · {{ labels[p.status] }}</strong> ·
             {{ p.worker || '待管理者分派' }} ·
             {{ detail.sources.find((v) => v.id === p.incidentId)?.batch }}
+            <p>处置位置 · {{ p.targetHouse }} / {{ p.targetPen }} · 存栏版本 {{ p.locationVersion }}</p>
             <p>任务 1 · {{ p.content }}</p>
             <p>反馈项 · {{ p.feedbackRequired }}</p>
             <p>截止 {{ time(p.dueAt) }} · 复查 {{ time(p.followUpDueAt) }}</p>
@@ -606,6 +637,9 @@ async function submit() {
     <ElForm label-position="top" @submit.prevent="submit">
       <ElAlert v-if="failure" type="error" :title="failure" :closable="false" />
       <p>{{ detail?.caseNo }} {{ plan ? ' · V' + plan.revision + ' · ' + plan.content : '' }}</p>
+      <p v-if="plan">
+        处置位置 · {{ plan.targetHouse }} / {{ plan.targetPen }} · 存栏版本 {{ plan.locationVersion }}
+      </p>
       <ElAlert
         v-if="action === 'supersede'"
         type="warning"
@@ -617,15 +651,45 @@ async function submit() {
         title="撤销后立即收回该次会诊的病例访问权限。"
         :closable="false"
       />
-      <ElFormItem v-if="action === 'plans'" required label="处置对象"
-        ><ElSelect v-model="form.incidentId" @change="clearWorkers"
+      <ElFormItem v-if="action === 'plans'" required label="来源异常"
+        ><ElSelect v-model="form.incidentId" @change="resetPosition"
           ><ElOption
             v-for="v in detail?.sources"
             :key="v.id"
             :value="v.id"
-            :disabled="!v.stock"
             :label="[v.house, v.pen, v.batch, v.id.slice(0, 8)].join(' · ')" /></ElSelect
       ></ElFormItem>
+      <template v-if="action === 'plans'">
+        <ElFormItem required label="当前处置位置">
+          <ElSelect
+            v-model="form.targetPenId"
+            @change="clearWorkers"
+            placeholder="核对批次和栏位后选择"
+            no-data-text="暂无有权处置的在栏位置"
+          >
+            <ElOption
+              v-for="v in positions"
+              :key="v.penId"
+              :value="v.penId"
+              :label="
+                [v.original ? '原栏' : '转入栏', v.house, v.pen, v.batch, v.stock + ' 头'].join(' · ')
+              "
+            />
+          </ElSelect>
+        </ElFormItem>
+        <ElAlert
+          v-if="!positions.length"
+          type="warning"
+          :closable="false"
+          title="未找到可处置的在栏位置，请核对当前存栏、转栏记录与负责范围。"
+        />
+        <ElAlert
+          v-else-if="positions.some((v) => !v.original)"
+          type="warning"
+          :closable="false"
+          title="转入栏来自同批次转栏记录。请核实实际处置对象，分栏后同批次可能分布在多个栏位。"
+        />
+      </template>
       <ElFormItem
         v-if="action === 'plans' || action === 'consultations'"
         :label="action === 'plans' ? '执行人（留空由管理者分派）' : '受邀兽医'"
