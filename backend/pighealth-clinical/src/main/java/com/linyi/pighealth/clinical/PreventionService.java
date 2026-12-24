@@ -113,7 +113,108 @@ public class PreventionService {
                             where t.id=? and c.role='WORKER' and (t.prescription_id is null or exists(select from prescription p where p.id=t.prescription_id and p.worker_id=c.account_id)) order by login
                             """,
                             id));
+        if (scope.manager()
+                && Boolean.FALSE.equals(row.get("ownerActive"))
+                && !Set.of("DRAFT", "CLOSED", "CANCELLED").contains(row.get("status"))) {
+            row.put(
+                    "successors",
+                    db.queryForList(
+                            """
+                            select member_id as "memberId",login_norm login from prevention_successor
+                            where plan_id=? and account_id<>? order by login_norm
+                            """,
+                            row.get("planId"),
+                            actor));
+        }
         return row;
+    }
+
+    record Handover(UUID memberId, String reason, Map<UUID, Long> versions) {}
+
+    public UUID handover(UUID farm, UUID id, Handover input) {
+        var scope = access.farm(farm, true);
+        scope.manage();
+        access.requireWeb(scope.user());
+        UUID manager = scope.user().id();
+        String reason = field(input.reason(), 240);
+        return access.command(
+                scope.user(),
+                farm,
+                input,
+                reason,
+                () -> {
+                    var plan =
+                            one(
+                                    "select * from prevention_plan where farm_id=? and id=? and"
+                                            + " status='CONFIRMED' for update",
+                                    farm,
+                                    id);
+                    require(
+                            (long) plan.get("row_version") == access.version(),
+                            412,
+                            "VERSION_MISMATCH");
+                    var targets =
+                            db.queryForList(
+                                    """
+                                    select id,row_version from prevention_target where plan_id=? and status not in ('CLOSED','CANCELLED')
+                                    order by id for update
+                                    """,
+                                    id);
+                    require(
+                            !targets.isEmpty()
+                                    && input.versions() != null
+                                    && targets.size() == input.versions().size()
+                                    && targets.stream()
+                                            .allMatch(
+                                                    t ->
+                                                            t.get("row_version")
+                                                                    .equals(
+                                                                            input.versions()
+                                                                                    .get(
+                                                                                            t.get(
+                                                                                                    "id")))),
+                            412,
+                            "VERSION_MISMATCH");
+                    var candidates =
+                            db.queryForList(
+                                    """
+                                    select account_id from prevention_successor where farm_id=? and plan_id=? and member_id=? and account_id<>?
+                                    """,
+                                    UUID.class,
+                                    farm,
+                                    id,
+                                    input.memberId(),
+                                    manager);
+                    require(candidates.size() == 1, 409, "PREVENTION_HANDOVER_UNAVAILABLE");
+                    var next = candidates.getFirst();
+                    db.update(
+                            """
+                            insert into prevention_handover(farm_id,plan_id,previous_vet,next_vet,manager,reason,plan_version)
+                            values(?,?,?,?,?,?,?)
+                            """,
+                            farm,
+                            id,
+                            plan.get("owner_vet_id"),
+                            next,
+                            manager,
+                            reason,
+                            access.version());
+                    db.update(
+                            "update prevention_plan set owner_vet_id=?,row_version=row_version+1"
+                                    + " where id=?",
+                            next,
+                            id);
+                    db.update(
+                            """
+                            update prevention_target set status=case when status='REVIEW' then 'REVIEW' else 'HOLD' end,
+                            reason=case when status in ('ASSIGNED','READY') then 'VET_HANDOVER' else reason end,
+                            assignee_id=null,row_version=row_version+1
+                            where plan_id=? and status not in ('CLOSED','CANCELLED')
+                            """,
+                            id);
+                    for (var target : targets) route((UUID) target.get("id"), next, "VET");
+                    return id;
+                });
     }
 
     private void window(OffsetDateTime start, OffsetDateTime end) {
@@ -581,11 +682,21 @@ public class PreventionService {
         for (var row :
                 db.queryForList(
                         """
-                        select t.id,t.farm_id,v.owner_vet_id,v.blocked from prevention_target t join prevention_state v on t.id=v.id
-                        where t.status in ('ASSIGNED','READY') and v.blocked is not null and v.vet_ok
-                        order by t.window_end,t.id limit 100 for update of t skip locked
+                        select t.id,t.farm_id,t.status,case when v.vet_ok then v.owner_vet_id end owner_vet_id,
+                        case when v.vet_ok then v.blocked else 'VET_INACTIVE' end blocked
+                        from prevention_target t join prevention_state v on t.id=v.id
+                        join work_item w on w.kind='PREVENTION' and w.source_id=t.id and w.status='OPEN'
+                        join farm f on f.id=t.farm_id and f.status='ACTIVE'
+                        where t.status in ('ASSIGNED','READY') and (v.blocked is not null or not v.vet_ok)
+                        or (t.status in ('HOLD','REVIEW') and w.assignee is distinct from
+                            (case when v.vet_ok then v.owner_vet_id end))
+                        order by t.window_end,t.id limit 100 for update of t,w skip locked for share of f skip locked
                         """)) {
             UUID id = (UUID) row.get("id");
+            if (Set.of("HOLD", "REVIEW").contains(row.get("status"))) {
+                route(id, (UUID) row.get("owner_vet_id"), "VET");
+                continue;
+            }
             db.update(
                     "update prevention_target set status='HOLD',reason=?,row_version=row_version+1"
                             + " where id=?",

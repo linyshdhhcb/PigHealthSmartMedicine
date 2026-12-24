@@ -28,6 +28,14 @@ class PreventionController {
         return service.create(farm, input);
     }
 
+    @PostMapping("/prevention-plans/{id}/handover")
+    UUID handover(
+            @PathVariable UUID farm,
+            @PathVariable UUID id,
+            @RequestBody PreventionService.Handover input) {
+        return service.handover(farm, id, input);
+    }
+
     @PostMapping("/prevention-plans/{id}/{action:confirm|discard}")
     UUID confirm(@PathVariable UUID farm, @PathVariable UUID id, @PathVariable String action) {
         return service.confirm(farm, id, action.equals("discard"));

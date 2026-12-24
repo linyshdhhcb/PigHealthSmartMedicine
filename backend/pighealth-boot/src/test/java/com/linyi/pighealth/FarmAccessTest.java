@@ -2187,6 +2187,15 @@ class FarmAccessTest {
 
     @Test
     void preventionIndependentTargets() throws Exception {
+        twoTargetPlan(false);
+    }
+
+    @Test
+    void preventionHandover() throws Exception {
+        twoTargetPlan(true);
+    }
+
+    private void twoTargetPlan(boolean handover) throws Exception {
         var f = fieldSetup();
         var plans = f.path() + "/prevention-plans";
         var tasks = f.path() + "/prevention-targets";
@@ -2234,6 +2243,117 @@ class FarmAccessTest {
         var other = tasks + "/" + rows.at("/1/id").asText();
         for (var uri : List.of(first, other))
             post(uri + "/assign", Map.of("memberId", f.workerId()));
+        if (handover) {
+            token = f.worker();
+            version = 3;
+            var current = send("GET", first, null, 200);
+            int count = current.path("targetCount").asInt();
+            post(
+                    first + "/feedback",
+                    Map.of(
+                            "completed",
+                            count,
+                            "occurredAt",
+                            java.time.OffsetDateTime.now().toString()));
+            db.update(
+                    "insert into account(login_norm,password_hash,admin) select"
+                            + " ?,password_hash,false from account where login_norm=?",
+                    "relief" + suffix,
+                    "staff" + suffix);
+            token = f.owner();
+            version = 1;
+            var invite =
+                    post(
+                            f.path() + "/invitations",
+                            Map.of(
+                                    "targetIdentity",
+                                    "relief" + suffix,
+                                    "vetVerified",
+                                    true,
+                                    "bindings",
+                                    List.of(Map.of("role", "VET", "houseId", f.house()))));
+            var relief = sign("relief");
+            accept(invite);
+            select(f.farm());
+            token = f.owner();
+            post(f.path() + "/members/" + f.vetId() + "/suspend", Map.of("reason", "off duty"));
+            prevention.tick();
+            prevention.tick();
+            var detail = send("GET", other, null, 200);
+            assertThat(detail.path("status").asText()).isEqualTo("HOLD");
+            assertThat(detail.path("reason").asText()).isEqualTo("VET_INACTIVE");
+            var member = detail.at("/successors/0/memberId").asText();
+            version = 2;
+            send(
+                    "PUT",
+                    f.path() + "/members/" + f.vetId() + "/grants",
+                    Map.of(
+                            "vetVerified",
+                            true,
+                            "bindings",
+                            List.of(Map.of("role", "VET", "houseId", f.house()))),
+                    200);
+            prevention.tick();
+            token = f.vet();
+            assertThat(send("GET", other, null, 200).path("status").asText()).isEqualTo("HOLD");
+            assertThat(
+                            db.queryForObject(
+                                    "select count(*) from work_item where farm_id=?::uuid and"
+                                        + " kind='PREVENTION' and assignee=(select account_id from"
+                                        + " membership where id=?::uuid) and role='VET'",
+                                    Integer.class,
+                                    f.farm(),
+                                    f.vetId()))
+                    .isEqualTo(2);
+            token = f.owner();
+            version = 3;
+            post(f.path() + "/members/" + f.vetId() + "/suspend", Map.of("reason", "departure"));
+            prevention.tick();
+            var versions = new HashMap<String, Integer>();
+            for (var t : send("GET", tasks, null, 200))
+                versions.put(t.path("id").asText(), t.path("rowVersion").asInt());
+            var cmd = Map.of("memberId", member, "reason", "responsibility", "versions", versions);
+            var url = plans + "/" + id + "/handover";
+            version = detail.get("planVersion").asInt();
+            token = relief;
+            send("POST", url, cmd, 403);
+            token = f.owner();
+            send(
+                    "POST",
+                    url,
+                    Map.of("memberId", member, "reason", "stale", "versions", Map.of()),
+                    412);
+            send(
+                    "POST",
+                    url,
+                    Map.of("memberId", f.workerId(), "reason", "worker", "versions", versions),
+                    409);
+            key = UUID.randomUUID().toString();
+            post(url, cmd);
+            post(url, cmd);
+            key = null;
+            send("POST", url, cmd, 412);
+            token = f.worker();
+            send("GET", other, null, 404);
+            token = relief;
+            var check = send("GET", first, null, 200);
+            assertThat(check.path("completed").asInt()).isEqualTo(count);
+            assertThat(check.path("status").asText()).isEqualTo("REVIEW");
+            version = check.get("rowVersion").asInt();
+            post(first + "/review", Map.of("reason", "reviewed"));
+            var hold = send("GET", other, null, 200);
+            assertThat(hold.path("status").asText()).isEqualTo("HOLD");
+            version = hold.get("rowVersion").asInt();
+            post(other + "/cancel", Map.of("reason", "stop"));
+            assertThat(
+                            db.queryForObject(
+                                    "select count(*) from prevention_handover where"
+                                            + " plan_id=?::uuid",
+                                    Integer.class,
+                                    id))
+                    .isOne();
+            return;
+        }
         token = f.worker();
         version = 3;
         post(
