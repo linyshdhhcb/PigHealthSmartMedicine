@@ -21,7 +21,7 @@
 | inspection-tasks/{id}/submit | answers 顺序对应 checklist。异常明细必须匹配本任务的批次、舍、栏。返回巡检 id 和 incidentIds。GET inspection-records 可回看原记录、关联异常与追加更正 |
 | incidents、incidents/{id} | 临时上报返回 201、Location 和 ETag。HIGH 代表紧急，NORMAL 代表普通。待分派为 UNASSIGNED，待接诊为 WAITING。详情和文件均按本人、指定兽医或有效值班队列重新鉴权。管理者仅凭管理身份可查协调摘要 |
 | submissions/{clientEventId} | 巡检与临时上报可携带客户端事件 UUID。超时按本人和场回查，或原键原文重试。相同标识更改内容返回 409 KEY_REUSED |
-| files、files/{id}/content | multipart 字段 file。JPEG、PNG，每张不超过 8 MB 和 1600 万像素，每次明细或补充最多 6 张。文件只允许本场上传人绑定一次，绑定前不提供下载，不暴露对象存储地址 |
+| files、files/{id}/content | multipart 字段 file。JPEG、PNG，每张不超过 8 MB 和 1600 万像素，每次明细或补充最多 6 张。文件只允许本场上传人绑定一次，绑定前不提供下载，不暴露对象存储地址。下载时先核验权限，再限长读取并对照上传时的长度和 SHA-256，内容不符返回 409 DIGEST_MISMATCH，不返回损坏字节 |
 | vet-shifts | 管理者设置值班区间，开始含、结束不含。候选人需同时满足有效成员、VET 角色、责任区和当前值班时间。值班资格只用于分流，不授予诊疗签发权 |
 
 Web 草稿按登录会话、猪场、动作和记录编号存放在内存。关闭表单后可恢复，刷新、退出或会话失效时清除。恢复前重新加载可用对象并核对记录版本。图片上传失败可先交文字并标记待补。跨刷新离线存储、微信端补传属于 F20。

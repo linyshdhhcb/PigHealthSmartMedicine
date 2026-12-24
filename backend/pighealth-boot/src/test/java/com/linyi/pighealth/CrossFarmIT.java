@@ -5,9 +5,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.minio.MinioClient;
+import io.minio.PutObjectArgs;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -22,6 +26,26 @@ class CrossFarmIT {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper mapper;
+
+    @Value("${MINIO_ENDPOINT}")
+    String endpoint;
+
+    @Value("${MINIO_BUCKET:muzhi-health}")
+    String bucket;
+
+    @Value("${MINIO_USER:pighealth}")
+    String user;
+
+    @Value("${MINIO_PASSWORD}")
+    String password;
+
+    private void replaceTestImage(MinioClient client, String key, byte[] content) throws Exception {
+        client.putObject(
+                PutObjectArgs.builder().bucket(bucket).object(key).stream(
+                                new java.io.ByteArrayInputStream(content), content.length, -1)
+                        .contentType("image/png")
+                        .build());
+    }
 
     @Test
     void sameVetCannotReplayAfterSwitch() throws Exception {
@@ -73,6 +97,33 @@ class CrossFarmIT {
                         .getResponse();
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsByteArray()).isEqualTo(tiny);
+        String key = "incidents/" + f.farm() + "/" + fileId;
+        var altered = tiny.clone();
+        altered[altered.length - 1] ^= 1;
+        try (var client =
+                MinioClient.builder().endpoint(endpoint).credentials(user, password).build()) {
+            try {
+                for (var invalid :
+                        List.of(
+                                altered,
+                                Arrays.copyOf(tiny, tiny.length - 1),
+                                Arrays.copyOf(tiny, tiny.length + 1))) {
+                    replaceTestImage(client, key, invalid);
+                    assertThat(c.send("GET", f.path() + download, null, 409).path("code").asText())
+                            .isEqualTo("DIGEST_MISMATCH");
+                }
+            } finally {
+                replaceTestImage(client, key, tiny);
+            }
+        }
+        var restored =
+                mvc.perform(
+                                get("/api/v1" + f.path() + download)
+                                        .header("Authorization", "Bearer " + f.vet())
+                                        .header("X-Context-Version", 2))
+                        .andReturn()
+                        .getResponse();
+        assertThat(restored.getContentAsByteArray()).isEqualTo(tiny);
         var resources = List.of("/cases/" + caseId, "/conversations/" + thread + "/messages");
         for (var resource : resources) c.send("GET", f.path() + resource, null, 200);
         c.send("PUT", "/me/context", Map.of("contextVersion", 2), 200);

@@ -152,7 +152,7 @@ public class EvidenceStore {
         var row =
                 store.one(
                         """
-                        select f.media_type,f.incident_id,f.execution_record_id from health_file f
+                        select f.media_type,f.digest,f.size_bytes,f.incident_id,f.execution_record_id from health_file f
                         where f.farm_id=? and f.id=?
                         """,
                         farm,
@@ -182,23 +182,30 @@ public class EvidenceStore {
                     "NOT_FOUND");
         } else if (!invited) IncidentService.visible(store, s, (UUID) row.get("incident_id"), true);
         require(client != null, 503, "STORAGE_OFFLINE");
+        int size = (int) row.get("size_bytes");
+        require(size > 0 && size <= 8388608, 409, "DIGEST_MISMATCH");
+        byte[] bytes;
+        String digest;
         try (var stream =
                 client.getObject(
                         GetObjectArgs.builder().bucket(bucket).object(key(farm, id)).build())) {
-            store.access.audit(
-                    s.user(),
-                    farm,
-                    row.get("execution_record_id") == null
-                            ? "READ_INCIDENT_FILE"
-                            : "READ_EXECUTION_FILE",
-                    id,
-                    null);
-            return ResponseEntity.ok()
-                    .header("X-Content-Type-Options", "nosniff")
-                    .contentType(MediaType.parseMediaType((String) row.get("media_type")))
-                    .body(stream.readAllBytes());
+            bytes = stream.readNBytes(size + 1);
+            digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (Exception e) {
             throw new ApiError(503, "STORAGE_OFFLINE");
         }
+        require(bytes.length == size && digest.equals(row.get("digest")), 409, "DIGEST_MISMATCH");
+        store.access.audit(
+                s.user(),
+                farm,
+                row.get("execution_record_id") == null
+                        ? "READ_INCIDENT_FILE"
+                        : "READ_EXECUTION_FILE",
+                id,
+                null);
+        return ResponseEntity.ok()
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(MediaType.parseMediaType((String) row.get("media_type")))
+                .body(bytes);
     }
 }

@@ -505,6 +505,7 @@ paths:
         - $ref: '#/components/parameters/Id'
       responses:
         '200': { $ref: '#/components/responses/Image' }
+        '409': { description: 附件长度或摘要不一致，DIGEST_MISMATCH }
         default: { $ref: '#/components/responses/Error' }
   /farms/{farm}/submissions/{id}:
     get:
