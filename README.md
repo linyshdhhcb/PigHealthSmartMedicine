@@ -47,7 +47,7 @@ npm --prefix miniapp run build
 | 目录 | 用途 |
 | --- | --- |
 | backend | Spring Boot 3.5 模块化单体。boot 负责启动，common、system、farm、health、clinical、medicine、knowledge、ai 分别承载公共能力、权限、猪场、巡检、诊疗、医药、知识库和 AI |
-| frontend | Vue 3、TypeScript、Pinia、Vue Router、Element Plus、Tailwind CSS、Hugeicons，当前仅提供连接检测页 |
+| frontend | Vue 3、TypeScript、Pinia、Vue Router、Element Plus、Tailwind CSS、Hugeicons、ECharts。首页为[四角色演示原型](docs/design/ui-ux.md)，另有[图鉴](docs/design/icons.md) `/icons` 和连接检测 `/health` |
 | miniapp | uni-app 微信小程序启动页 |
 | deploy | 本机 PostgreSQL 17 + pgvector (15432)、Redis (16379)、MinIO (19000 / 19001) |
 

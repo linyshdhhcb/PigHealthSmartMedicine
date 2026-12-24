@@ -4,17 +4,19 @@
 
 ## 当前基线
 
-核对基准为 `v2` 的 `9c4c1a7`。开始工作时通过 `git log --oneline 9c4c1a7..HEAD` 查看之后的改动。工作区有未提交内容时也要检查差异。
+核对基准为 `v2` 的 `96a846e`。开始工作时通过 `git log --oneline 96a846e..HEAD` 查看之后的改动。工作区有未提交内容时也要检查差异。
 
 | 范围 | 已有实现 | 待开发 |
 | --- | --- | --- |
 | 业务后端 | 九个 Maven 子模块，[健康检查](../../backend/pighealth-boot/src/main/java/com/linyi/pighealth/HealthController.java) | 登录、授权、猪场数据范围和业务接口 |
 | 数据 | [V1 迁移](../../backend/pighealth-boot/src/main/resources/db/migration/V1__enable_vector.sql) 启用 vector | 业务表、索引持久化、对象存储接入 |
 | 知识库 | [异步文档处理](../../backend/pighealth-knowledge/src/main/java/com/linyi/pighealth/knowledge/DocumentProcessingService.java) 生成待审核材料 | 上传、审核、版本发布、检索、回答与引用 |
-| Web | [连接检测页](../../frontend/src/views/HomeView.vue) | 业务工作台和路由权限 |
+| Web | [四角色交互原型](../design/ui-ux.md)、[32 枚业务图标](../design/icons.md)、[连接检测页](../../frontend/src/views/HomeView.vue) | 真实身份、授权和业务接口，替换内存样例 |
 | 微信小程序 | [启动页](../../miniapp/src/pages/index/index.vue) | 身份绑定、巡检和任务入口 |
 
 ## 最近一次功能验证
+
+Web 原型通过类型检查和生产构建，图表分包约 544 kB，触发体积提醒。Chromium 已走查异常处置闭环、知识发布与撤回、管理员访问病例页的跳转和图标浅深色展示。角色切换和本地检索仅供演示，尚未验证服务端权限和真实 RAG。
 
 初始化时在 JDK 25 上通过 Maven 构建、EmbeddedIndexTest 和 DatabaseSmokeTest，Web 类型检查及生产构建、微信小程序编译通过。尚无微信真机验证记录。复现步骤见 [README](../../README.md)。这些结果仅对应初始化基线。
 
