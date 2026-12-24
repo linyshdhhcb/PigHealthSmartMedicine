@@ -1,0 +1,391 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { onLoad, onShow, onHide } from '@dcloudio/uni-app'
+import { me, farm, worker, vet, box, scope, field, describe, refresh, upload } from '../../core/session'
+import { type Draft, uuid } from '../../core/outbox'
+import { type Row, type Position, owner, positions, transmit } from '../../core/field'
+const modes = ['异常', '巡检', '批次', '草稿']
+const state: Record<string, string> = {
+  WAITING: '待接诊',
+  IN_TRIAGE: '接诊中',
+  NEEDS_INFO: '待补充',
+  IN_CASE: '已建案',
+  CLOSED: '已关闭',
+  REVIEW: '待复核',
+  DUPLICATE: '已判重',
+  UNASSIGNED: '待分派',
+  STARTED: '进行中',
+  PENDING: '待执行',
+  MOVED: '存栏变动待核对',
+  CANCELLED: '已撤销',
+  DONE: '已完成',
+  draft: '本地草稿',
+  uncertain: '待确认',
+  sending: '发送中',
+  conflict: '提交冲突',
+}
+const context = scope.value
+const active = computed(() => context === scope.value && !!farm.value)
+const busy = ref(false),
+  error = ref(''),
+  mode = ref(0),
+  rows = ref<Row[]>([]),
+  places = ref<Position[]>([]),
+  drafts = ref<Draft[]>([]),
+  detail = ref<Row>()
+const form = ref(''),
+  index = ref(-1),
+  answers = ref<string[]>([]),
+  checks = ref<string[]>([]),
+  notes = ref(''),
+  observed = ref(''),
+  when = ref(''),
+  desc = ref(''),
+  number = ref(''),
+  unknown = ref(false),
+  high = ref(false),
+  files = ref<string[]>([]),
+  pending = ref(false),
+  difference = ref('')
+const pos = computed(() => places.value[index.value])
+const report = computed(() => form.value === '临时上报' || answers.value.includes('ABNORMAL'))
+const supplement = computed(
+  () =>
+    detail.value &&
+    (detail.value.canRespond ||
+      (['WAITING', 'IN_TRIAGE', 'UNASSIGNED'].includes(detail.value.status) &&
+        (detail.value.mine || detail.value.vet === me.value?.user.login))),
+)
+function run(action: () => Promise<void>) {
+  if (busy.value || !active.value) return
+  busy.value = true
+  error.value = ''
+  action()
+    .catch((e) => (error.value = describe(e)))
+    .finally(() => {
+      busy.value = false
+      if (active.value) drafts.value = box.list(owner())
+    })
+}
+async function list(i: number) {
+  mode.value = i
+  detail.value = undefined
+  form.value = ''
+  rows.value = []
+  drafts.value = box.list(owner())
+  if (i === 2) places.value = await positions()
+  if (i < 2) rows.value = await field<Row[]>(i ? '/inspection-tasks' : '/incidents')
+}
+function show(i: number) {
+  run(() => list(i))
+}
+async function edit(title: string, row?: Row) {
+  if (title !== '补充材料') places.value = await positions()
+  detail.value = row
+  index.value = row
+    ? places.value.findIndex((p) => p.batchId === row.batchId && p.penId === row.penId)
+    : -1
+  checks.value = title === '填写巡检' ? JSON.parse(row!.checklist) : []
+  answers.value = checks.value.map(() => '')
+  notes.value = observed.value = desc.value = number.value = difference.value = ''
+  files.value = []
+  unknown.value = high.value = pending.value = false
+  when.value = new Date().toISOString()
+  form.value = title
+}
+function open(row: Row) {
+  run(async () => {
+    desc.value = ''
+    detail.value = mode.value === 0 ? await field<Row>('/incidents/' + row.id) : row
+  })
+}
+function act(action: string, title: string) {
+  run(async () => {
+    const r = detail.value!
+    const reason = desc.value.trim()
+    if (!['claim', 'start'].includes(action) && !reason) throw Error('请填写原因')
+    if (
+      !(
+        await uni.showModal({
+          title,
+          content: r.house + ' · ' + r.pen + ' · ' + r.batch + '，确认继续？',
+        })
+      ).confirm
+    )
+      return
+    await field(
+      (mode.value ? '/inspection-tasks/' : '/incidents/') + r.id + '/' + action,
+      'POST',
+      { reason },
+      r.rowVersion,
+    )
+    await list(mode.value)
+  })
+}
+function picture() {
+  run(async () => {
+    if (files.value.length < 6) files.value.push(await upload())
+  })
+}
+function make(): Draft {
+  const key = uuid(),
+    r = detail.value,
+    p = pos.value
+  const add = form.value === '补充材料',
+    inspect = form.value === '填写巡检'
+  if (!add && !p) throw Error('请选择在栏批次')
+  if (
+    inspect &&
+    (answers.value.includes('') ||
+      !Number.isInteger(+observed.value) ||
+      +observed.value < 1 ||
+      +observed.value > p.count)
+  )
+    throw Error('请核对观察头数并逐项确认')
+  const attachment = {
+    description: desc.value.trim(),
+    attachmentIds: files.value,
+    attachmentPending: pending.value,
+  }
+  if ((report.value || add) && !attachment.description) throw Error('请填写现场描述')
+  if (
+    report.value &&
+    !unknown.value &&
+    (!Number.isInteger(+number.value) ||
+      +number.value < 1 ||
+      (+number.value > p.count && !difference.value.trim()))
+  )
+    throw Error('请核对异常头数，超出存栏须说明原因')
+  const incident = {
+    ...attachment,
+    batchId: p?.batchId,
+    houseId: p?.houseId,
+    penId: p?.penId,
+    occurredAt: when.value,
+    countUnknown: unknown.value,
+    affectedCount: unknown.value ? null : +number.value,
+    priority: high.value ? 'HIGH' : 'NORMAL',
+    discrepancy: difference.value,
+  }
+  const payload = add
+    ? attachment
+    : inspect
+      ? {
+          clientEventId: key,
+          observedAt: when.value,
+          observedCount: +observed.value,
+          notes: notes.value,
+          answers: answers.value,
+          outcome: report.value ? 'ABNORMAL' : 'NORMAL',
+          incidents: report.value ? [incident] : [],
+        }
+      : { ...incident, clientEventId: key }
+  return {
+    ...owner(),
+    key,
+    saved: Date.now(),
+    state: 'draft',
+    kind: add ? 'command' : 'health',
+    title: form.value + ' · ' + (add ? r!.pen : p.label),
+    version: r?.rowVersion,
+    position: add ? undefined : { batchId: p.batchId, penId: p.penId, version: p.version },
+    path: add
+      ? '/incidents/' + r!.id + '/supplements'
+      : inspect
+        ? '/inspection-tasks/' + r!.id + '/submit'
+        : '/incidents',
+    payload,
+  }
+}
+async function send(d: Draft) {
+  await transmit(d)
+  uni.showToast({ title: '服务端已接收' })
+}
+function save(now: boolean) {
+  run(async () => {
+    const d = make()
+    box.save(d)
+    await list(3)
+    if (now) await send(d)
+  })
+}
+function remove(d: Draft) {
+  run(async () => {
+    if (
+      (
+        await uni.showModal({
+          title: '移除本地记录',
+          content: '不会撤销已送达的业务。待确认记录请先核对回执，避免重复上报。',
+        })
+      ).confirm
+    )
+      box.discard(d)
+  })
+}
+function choose(e: { detail: { value: string | number } }) {
+  index.value = Number(e.detail.value)
+}
+function back() {
+  if (!busy.value) {
+    detail.value = undefined
+    form.value = ''
+    error.value = ''
+  }
+}
+let resume = false
+onLoad((q) =>
+  run(async () => {
+    if (q?.mode === 'report' && worker.value) await edit('临时上报')
+    else await list(q?.mode === 'drafts' ? 3 : 0)
+  }),
+)
+onHide(() => (resume = true))
+onShow(() => {
+  if (resume && !busy.value) run(refresh)
+  resume = false
+})
+</script>
+<template>
+  <view class="screen">
+    <view v-if="!active" class="warning">身份或权限发生变化，请返回首页重新进入。</view>
+    <template v-else>
+      <view class="line"
+        ><view class="heading grow">{{ farm?.name }}</view
+        ><button v-if="form || detail" size="mini" @tap="back">返回列表</button></view
+      >
+      <view v-if="busy" class="muted">处理中…</view>
+      <view v-if="error" class="warning">{{ error }}</view>
+      <view v-if="form" class="card">
+        <view class="heading">{{ form }}</view>
+        <view class="muted">{{ new Date(when).toLocaleString() }}</view>
+        <picker v-if="form === '临时上报'" :range="places" range-key="label" @change="choose">{{
+          pos?.label || '选择舍栏与批次'
+        }}</picker>
+        <view v-else>{{ detail?.house }} · {{ detail?.pen }} · {{ detail?.batch }}</view>
+        <template v-if="form === '填写巡检'">
+          <input v-model="observed" type="number" placeholder="观察头数" />
+          <view v-for="(item, i) in checks" :key="i" class="line"
+            ><text class="grow">{{ item }}</text>
+            <button
+              size="mini"
+              :type="answers[i] === 'NORMAL' ? 'primary' : 'default'"
+              @tap="answers[i] = 'NORMAL'"
+            >
+              正常
+            </button>
+            <button
+              size="mini"
+              :type="answers[i] === 'ABNORMAL' ? 'warn' : 'default'"
+              @tap="answers[i] = 'ABNORMAL'"
+            >
+              异常
+            </button></view
+          >
+          <textarea v-model="notes" placeholder="巡检备注" :maxlength="1000" />
+        </template>
+        <template v-if="report">
+          <view class="line"
+            ><text class="grow">头数暂不清楚</text
+            ><switch :checked="unknown" @change="unknown = !unknown"
+          /></view>
+          <input v-if="!unknown" v-model="number" type="number" placeholder="异常头数" />
+          <input
+            v-if="!unknown && pos && +number > pos.count"
+            v-model="difference"
+            placeholder="超出存栏的原因"
+          />
+          <view class="line"
+            ><text class="grow">紧急上报</text><switch :checked="high" @change="high = !high"
+          /></view>
+        </template>
+        <template v-if="report || form === '补充材料'">
+          <textarea v-model="desc" :maxlength="2000" placeholder="现场情况与观察到的异常" />
+          <button :disabled="busy || files.length >= 6" @tap="picture">
+            上传现场照片（{{ files.length }}/6）
+          </button>
+          <view class="line"
+            ><text class="grow">附件稍后补充</text
+            ><switch :checked="pending" @change="pending = !pending"
+          /></view>
+        </template>
+        <button type="primary" :disabled="busy" @tap="save(true)">提交</button>
+        <button :disabled="busy" @tap="save(false)">保存到本机，24 小时内提交</button>
+      </view>
+      <view v-else-if="detail" class="card">
+        <view class="heading">{{ detail.name || detail.batch }} · {{ state[detail.status] }}</view>
+        <view>{{ detail.house }} · {{ detail.pen }}</view
+        ><view selectable>{{ detail.id }}</view>
+        <view>{{ detail.description }}</view>
+        <view v-for="(s, i) in detail.supplements" :key="i">{{ s.author }} · {{ s.description }}</view>
+        <view v-for="(e, i) in detail.events" :key="i">{{ e.note }}</view>
+        <template v-if="mode === 1 && detail.login === me?.user.login">
+          <button v-if="detail.status === 'PENDING'" @tap="act('start', '开始巡检')">开始巡检</button>
+          <button v-if="detail.status === 'STARTED'" @tap="run(() => edit('填写巡检', detail))">
+            填写巡检
+          </button>
+        </template>
+        <template v-if="mode === 0">
+          <button v-if="supplement" @tap="run(() => edit('补充材料', detail))">补充材料</button>
+          <template v-if="vet && detail.canTriage">
+            <button v-if="detail.status === 'WAITING'" type="primary" @tap="act('claim', '确认接诊')">
+              接诊
+            </button>
+            <template v-if="detail.status === 'IN_TRIAGE'">
+              <textarea v-model="desc" :maxlength="240" placeholder="建案原因或需补充的内容" />
+              <button type="primary" @tap="act('open-case', '新建病例')">新建病例</button>
+              <button @tap="act('request-info', '退回补充')">退回补充</button>
+            </template></template
+          ></template
+        >
+      </view>
+      <template v-else>
+        <view class="line"
+          ><button
+            v-for="(name, i) in modes"
+            :key="name"
+            class="grow"
+            size="mini"
+            :type="mode === i ? 'primary' : 'default'"
+            @tap="show(i)"
+          >
+            {{ name }}
+          </button></view
+        >
+        <button v-if="mode === 0 && worker" type="primary" @tap="run(() => edit('临时上报'))">
+          临时异常上报
+        </button>
+        <template v-if="mode === 3">
+          <view class="muted"
+            >草稿仅在本机保留 24 小时。待确认会先查回执，冲突请核对原记录后重新填写。</view
+          >
+          <view v-for="d in drafts" :key="d.key" class="card">
+            <view>{{ d.title }} · {{ state[d.state] }}</view
+            ><view class="muted" selectable>{{ d.key }}</view>
+            <view>{{ d.payload.description || d.payload.notes }}</view>
+            <button :disabled="busy" type="primary" @tap="run(() => send(d))">
+              {{ d.state === 'draft' ? '提交' : '核对回执并尝试补传' }}
+            </button>
+            <button :disabled="busy" @tap="remove(d)">移除本地记录</button>
+          </view>
+        </template>
+        <template v-else-if="mode === 2"
+          ><view v-for="p in places" :key="p.batchId + p.penId" class="card">{{
+            p.label
+          }}</view></template
+        >
+        <view v-else v-for="r in rows" :key="r.id" class="card" @tap="open(r)">
+          <view class="heading">{{ r.name || r.batch }} · {{ state[r.status] }}</view>
+          <view>{{ r.house }} · {{ r.pen }} {{ r.priority === 'HIGH' ? '紧急' : '' }}</view>
+          <view class="muted">{{ r.description || r.login }}</view>
+        </view>
+        <view
+          v-if="
+            !busy && !error && !(mode === 3 ? drafts.length : mode === 2 ? places.length : rows.length)
+          "
+          class="card muted"
+          >暂无记录</view
+        >
+      </template>
+    </template>
+  </view>
+</template>

@@ -25,6 +25,7 @@ const account = ref(''),
   hidden = ref(false)
 const tabs = [
   ['dashboard', '首页'],
+  ['assignment', '工作'],
   ['profile', '我的'],
 ]
 const enabled = computed(() => farm.value && (vet.value || worker.value))
@@ -85,6 +86,11 @@ function read(row: Item) {
     row.readAt = new Date().toISOString()
   })
 }
+function toggleBinding() {
+  binding.value = !binding.value
+  password.value = ''
+  error.value = ''
+}
 function enter() {
   run(async () => {
     const credentials = binding.value
@@ -138,7 +144,11 @@ function leave(unlink: boolean) {
       await logout(unlink)
   })
 }
+function work(mode = '') {
+  if (!busy.value) uni.navigateTo({ url: '/pages/work/index?mode=' + mode })
+}
 function go(i: number) {
+  if (i === 1) return work()
   run(async () => {
     tab.value = i
     await load()
@@ -190,14 +200,7 @@ onShow(() => {
       >
         {{ binding ? '确认绑定并登录' : '使用微信登录' }}
       </button>
-      <button
-        :disabled="busy"
-        @tap="
-          binding = !binding
-          password = ''
-          error = ''
-        "
-      >
+      <button :disabled="busy" @tap="toggleBinding">
         {{ binding ? '返回微信登录' : '首次使用，绑定牧知账号' }}
       </button>
     </view>
@@ -220,6 +223,7 @@ onShow(() => {
       <view v-else-if="!enabled" class="card">当前身份仅支持 Web 办理业务。</view>
       <template v-if="enabled && tab === 0">
         <image class="hero" mode="aspectFill" src="/static/muzhi/inspection.jpg" />
+        <button v-if="worker" type="primary" @tap="work('report')">临时异常上报</button>
         <view class="heading">我的待办</view>
         <view v-if="loaded && !tasks.length" class="card muted">暂无待办</view>
         <view v-for="t in tasks" :key="t.id" class="card"
@@ -230,9 +234,10 @@ onShow(() => {
           ></view
         >
       </template>
-      <template v-if="!enabled || tab === 1">
+      <template v-if="!enabled || tab === 2">
         <view class="card">
-          <button v-if="farm" :disabled="busy" @tap="change(null)">切换猪场或处理邀请</button>
+          <button v-if="enabled" @tap="work('drafts')">草稿与补传</button
+          ><button v-if="farm" :disabled="busy" @tap="change(null)">切换猪场或处理邀请</button>
           <button :disabled="busy" @tap="leave(true)">解绑微信</button
           ><button :disabled="busy" @tap="leave(false)">退出登录</button>
         </view>

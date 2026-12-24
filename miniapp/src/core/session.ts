@@ -153,3 +153,19 @@ export async function logout(unlink = false) {
     }
   }
 }
+export async function upload() {
+  const before = scope.value
+  const chosen = await uni.chooseImage({ count: 1, sizeType: ['compressed'] })
+  if (before !== scope.value || !farm.value) throw new RequestError(403, 'SCOPE_CHANGED')
+  const result = await uni.uploadFile({
+    url: url('/farms/' + farm.value.id + '/files'),
+    filePath: chosen.tempFilePaths[0],
+    name: 'file',
+    header: headers(),
+    timeout: 30000,
+  })
+  if (before !== scope.value) throw new RequestError(403, 'SCOPE_CHANGED')
+  if (result.statusCode === 401) reset()
+  if (result.statusCode < 200 || result.statusCode >= 300) throw Error('上传失败，可标记附件待补')
+  return (JSON.parse(result.data) as { id: string }).id
+}

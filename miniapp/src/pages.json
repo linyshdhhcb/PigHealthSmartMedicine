@@ -1,6 +1,7 @@
 {
   "pages": [
-    { "path": "pages/index/index", "style": { "navigationBarTitleText": "牧知" } }
+    { "path": "pages/index/index", "style": { "navigationBarTitleText": "牧知" } },
+    {"path":"pages/work/index","style":{"navigationBarTitleText":"现场工作"}}
   ],
   "globalStyle": { "navigationBarBackgroundColor": "#f5f9f7" }
 }

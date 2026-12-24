@@ -3,6 +3,7 @@ export type Draft = Owner & {
   key: string
   title: string
   path: string
+  position?: { batchId: string; penId: string; version: number }
   version?: number
   payload: Record<string, unknown>
   kind: 'health' | 'command'

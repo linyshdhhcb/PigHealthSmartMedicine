@@ -103,3 +103,37 @@ test('退出登录不恢复在途草稿', async () => {
   )
   assert.equal(box.list(owner).length, 0)
 })
+test('限制草稿路径和业务编号，不能转发任意命令', () => {
+  const { box, draft } = setup()
+  for (const path of [
+    '/incidents/../settings',
+    '/incidents?farm=x',
+    '/cases/123/close',
+    '/incidents/x/supplements',
+  ])
+    assert.throws(() => box.save({ ...draft, path }))
+  assert.throws(() => box.save({ ...draft, payload: { clientEventId: 'other' } }))
+})
+test('补充材料使用命令回执，服务异常不能盲目重发', async () => {
+  const { box, draft, submit } = setup()
+  box.save({
+    ...draft,
+    kind: 'command',
+    path: '/incidents/11111111-1111-4111-8111-111111111111/supplements',
+    payload: { description: '现场补充' },
+  })
+  await assert.rejects(
+    submit(async () => {
+      throw Error('timeout')
+    }),
+  )
+  await assert.rejects(
+    submit(async (path, method) => {
+      assert.equal(method, 'GET')
+      assert.equal(path, '/command-receipts/key')
+      throw new RequestError(503, 'unavailable')
+    }),
+    /unavailable/,
+  )
+  assert.equal(box.list(owner)[0].state, 'uncertain')
+})
