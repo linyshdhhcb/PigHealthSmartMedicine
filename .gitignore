@@ -1,0 +1,14 @@
+**/target/
+**/node_modules/
+**/dist/
+**/unpackage/
+**/data/
+.idea/
+.vscode/
+*.iml
+*.log
+.env
+.env.*
+!.env.example
+*.local
+.DS_Store
