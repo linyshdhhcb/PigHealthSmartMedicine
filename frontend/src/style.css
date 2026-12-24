@@ -1,8 +1,21 @@
-@import "tailwindcss";
+@import 'tailwindcss';
+@import './prototype/layout.css';
 
 :root {
-  font-family: system-ui, "Microsoft YaHei", sans-serif;
+  font-family: 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
   background: #f5f9f7;
   color: #163d34;
   --el-color-primary: #007c60;
+  --el-color-primary-light-3: #23997e;
+  --el-color-primary-light-5: #62b49f;
+  --el-color-primary-light-7: #a3dbcb;
+  --el-color-primary-light-8: #c1e6da;
+  --el-color-primary-light-9: #e6f7f1;
+  --el-color-primary-dark-2: #00654f;
+  --el-border-radius-base: 8px;
+  --el-text-color-primary: #152f32;
+  --el-text-color-regular: #405860;
+  --el-color-success: #07936f;
+  --el-color-warning: #be720f;
+  --el-color-danger: #d94649;
 }
