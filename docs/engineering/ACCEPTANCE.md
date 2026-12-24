@@ -68,6 +68,8 @@ mvn -f backend/pom.xml -Pqa-it clean test "-Dtest=ConcurrentClaimIT,CrossFarmIT,
 
 V57 preventionHandover 测试两栏目标，覆盖停权、恢复后只回到待调整、再次失权、错误执行人、旧版本、重复交接、保留完成量与复查、原执行人访问拒绝。Chromium 模拟两栏交接，核对 If-Match 和两项目标版本，390 px 抽屉无横向溢出，防疫图标按 44 px 核对浅深背景。
 
+V59–V60 专项通过 stockCorrections、stockCorrectionAfterIncident、animalTransfers、transferredPlanTargets、normalRecordAndStockRecheck。检查入栏调整、跨栏两端守恒、整笔冲销耳标归位、出栏冲销恢复状态、幂等及审计、后续流水和已报异常阻断。Web 构建通过，Chromium 模拟 390 px 转栏冲销，弹窗宽度与内容宽度均为 359 px，核对请求携带零头数、原因及 If-Match。未完成真机与多人并发盘点验证。
+
 V58 专项通过 preventionHandover、caseSuccession、personalInboxAndHistory 和 executedPrescriptionHandover。新增断言检查病例和防疫交接审计，不含专业确认正文、处置要求或防疫复查说明。Web 生产构建通过，Chromium 模拟防疫交接的责任人前后编号，390 px 视口下抽屉可用宽度和内容宽度均为 374 px。
 
 V56 的 activePrescriptionHandover、executedPrescriptionHandover 和 catalogPublication 验证执行中、执行完毕及资料变更暂停后三种交接路径，检查旧执行版本拒绝、收尾操作互斥、事件作者及原任务关闭。Chromium 使用模拟数据核对接任操作和 390 px 抽屉，处方图标按 44 px 核对浅深背景。
