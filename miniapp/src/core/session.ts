@@ -9,13 +9,14 @@ export const me = ref<Identity>()
 export const farm = computed(() => me.value?.spaces.find((row) => row.id === me.value?.user.spaceId))
 export const worker = computed(() => me.value?.bindings.some((row) => row.role === 'WORKER'))
 export const vet = computed(() => me.value?.bindings.some((row) => row.role === 'VET'))
+function grants(data?: Identity) {
+  return (data?.bindings ?? [])
+    .map((b) => [b.role, b.houseId, b.penId].join('/'))
+    .sort()
+    .join(',')
+}
 export const scope = computed(() =>
-  [
-    me.value?.user.sessionId,
-    farm.value?.id,
-    me.value?.user.contextVersion,
-    JSON.stringify(me.value?.bindings),
-  ].join(':'),
+  [me.value?.user.sessionId, farm.value?.id, me.value?.user.contextVersion, grants(me.value)].join(':'),
 )
 export const box = outbox({
   get: (k) => uni.getStorageSync(k),
@@ -112,12 +113,15 @@ export async function refresh() {
   if (
     old?.user.spaceId &&
     (!next.spaces.some((s) => s.id === old.user.spaceId) ||
-      JSON.stringify(next.bindings) !== JSON.stringify(old.bindings))
+      grants(old)
+        .split(',')
+        .some((g) => g && !grants(next).split(',').includes(g)))
   )
     box.clear(old.user.id, old.user.spaceId)
   me.value = next
 }
 export async function login(bind?: { login: string; password: string }) {
+  url('/auth/wechat-sessions')
   const { code } = await uni.login({ provider: 'weixin' })
   if (!code) throw Error('请在微信中登录')
   const res = await api<{ accessToken: string }>('/auth/wechat-sessions', 'POST', {
