@@ -1,0 +1,26 @@
+{
+  "name": "pighealth-web",
+  "private": true,
+  "version": "2.0.0-dev",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "vue": "^3.5.17",
+    "pinia": "^3.0.3",
+    "vue-router": "^4.5.1",
+    "element-plus": "^2.10.0",
+    "@hugeicons/vue": "1.0.9",
+    "@hugeicons/core-free-icons": "4.5.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.0",
+    "vite": "^7.0.0",
+    "typescript": "~5.9.2",
+    "vue-tsc": "^3.0.0",
+    "tailwindcss": "^4.1.0",
+    "@tailwindcss/vite": "^4.1.0"
+  }
+}
