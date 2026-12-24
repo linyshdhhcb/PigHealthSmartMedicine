@@ -20,7 +20,7 @@ Web 生产构建通过。使用 Chromium 和模拟接口，触发 visibilitychan
 2. 在病例采纳抽屉修改记录并勾选确认。返回时重新读取会话、病例快照和引用。版本未变且引用有效时恢复编辑文字，确认框清空。
 3. 再次隐藏并变更病例版本。返回后旧编辑内容未带入新版本。未模拟真实用户同时提交，提交结果以病例记录为准。
 
-微信小程序通过 `npm --prefix miniapp test` 全部 31 项测试和生产构建。[助手生命周期测试](../../miniapp/tests/assistant.test.mjs) 编译实际页面脚本，用模拟生命周期和延迟请求检查引用、目录、提问和新会话。隐藏后返回，旧响应不能重新展示原文、清空新输入或触发额外刷新。微信真机切换和真实服务撤权仍需联调。
+微信小程序通过 `npm --prefix miniapp test` 全部 34 项测试和生产构建。[助手生命周期测试](../../miniapp/tests/assistant.test.mjs) 编译实际页面脚本，用模拟生命周期和延迟请求检查引用、目录、提问和新会话。隐藏后返回，旧响应不能重新展示原文、清空新输入或触发额外刷新。微信真机切换和真实服务撤权仍需联调。
 
 ## 微信草稿恢复与补传
 
@@ -36,6 +36,10 @@ Web 生产构建通过。使用 Chromium 和模拟接口，触发 visibilitychan
 
 transferredPlanTargets 验证同批次多次分栏后只列出有权限的在栏位置，拒绝授权范围外和版本错误的目标。签发后原栏减员不影响新任务，目标栏变更会暂停执行。Chromium 使用模拟数据在 390 px 宽度验证[选择转入栏](../design/previews/transferred-plan.png)、清空原执行人和无候选提示。
 
+## 处方位置核验
+
+catalogPublication 使用合成目录记录测试原栏和转入栏两种处方。拒绝同批次但未发生关联转栏的目标。复核后原栏减员仍可查看目标栏待办，目标栏存栏变化后执行端隐藏明细并拒绝执行。旧存栏版本不能再次起草。Web 使用模拟数据验证 390 px 下选择新位置后执行人清空和候选切换。小程序测试覆盖旧详情迟到、确认期间过期及补传时目标不一致。
+
 ## 执行方法
 
 移动端集成测试需要 Node 24 和项目依赖，先运行 `npm --prefix miniapp ci`。使用 JDK 25、启用 vector 的独立 PostgreSQL 测试库和隔离 MinIO。配置 DB_URL、DB_USER、DB_PASSWORD 以及 MINIO_ENDPOINT、MINIO_USER、MINIO_PASSWORD、MINIO_BUCKET。仅在当前终端或本地忽略文件提供密钥。全量回归使用可回滚测试事务，独立 IT 跨线程提交数据，必须另建名称以 muzhi_qa_race_ 开头的临时库并隔离对象存储。测试结束后按环境管理流程清理合成数据。
@@ -48,4 +52,4 @@ mvn -f backend/pom.xml clean verify
 mvn -f backend/pom.xml clean test "-Dtest=ConcurrentClaimIT,CrossFarmIT,MobileReplayIT" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-V44 时常规回归通过 32 项，另在 V44 临时库按上述命令执行三项 IT 通过，均无跳过。核对 pighealth-boot 的 Surefire 报告是否实际执行，不能只看 Maven 退出状态。
+V45 时常规回归通过 32 项，另在 V45 临时库按上述命令执行三项 IT 通过，均无跳过。核对 pighealth-boot 的 Surefire 报告是否实际执行，不能只看 Maven 退出状态。
