@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import ReportExport from './ReportExport.vue'
+import { defineAsyncComponent, computed, onMounted, ref } from 'vue'
 import {
   ElAlert,
   ElButton,
@@ -14,6 +15,8 @@ import {
 } from 'element-plus'
 import { useSession } from './session'
 import { err, options, time } from './field'
+const DailyTrends = defineAsyncComponent(() => import('./DailyTrends.vue'))
+const trends = ref(false)
 type Work = { id: string; title: string; dueAt: string; overdue: boolean; status: string; pen: string }
 type Board = {
   tasks: { items: Work[] }
@@ -46,7 +49,7 @@ type Detail = {
   seconds: number | null
 }
 type List = { total: number; items: Detail[]; asOf: string }
-type Metric = { name: string; value: string; hint: string; icon: string; key: string }
+type Metric = { day?: string; name: string; value: string; hint: string; icon: string; key: string }
 const emit = defineEmits<{ open: [page: string, id?: string] }>()
 const s = useSession(),
   base = s.base,
@@ -234,7 +237,13 @@ async function inspect(metric: Metric, n = 1) {
   details.value = undefined
   try {
     details.value = await s.api<List>(
-      base + '/reports/' + metric.key + '?' + params(b.from, b.to, b.houseId) + '&page=' + n,
+      base +
+        '/reports/' +
+        metric.key +
+        '?' +
+        params(metric.day || b.from, metric.day || b.to, b.houseId) +
+        '&page=' +
+        n,
     )
     page.value = n
     selected.value = metric
@@ -249,7 +258,7 @@ async function inspect(metric: Metric, n = 1) {
 function drill(r: Detail) {
   emit(
     'open',
-    selected.value?.key === 'reviews'
+    selected.value?.key === 'reviews' || selected.value?.key === 'review-dates'
       ? 'casebook'
       : selected.value?.key === 'inspections'
         ? 'inspection'
@@ -310,10 +319,35 @@ onMounted(load)
           <ElOption v-for="h in board?.houses" :key="h.id" :label="h.name + ' · ' + h.code" :value="h.id"
         /></ElSelect>
       </template>
+      <ReportExport v-if="platform" permissions />
+      <ElButton v-else-if="s.manager" :disabled="busy" @click="trends = !trends">{{
+        trends ? '收起趋势' : '每日趋势'
+      }}</ElButton>
       <ElButton type="primary" :loading="busy" @click="load">刷新概览</ElButton>
     </div>
     <ElAlert v-if="error" :title="error" type="error" />
     <template v-if="board">
+      <DailyTrends
+        v-if="!platform && s.manager && trends"
+        :key="board.asOf"
+        :from="board.from"
+        :to="board.to"
+        :house="board.houseId || ''"
+        @detail="
+          (key, day) =>
+            inspect({
+              key,
+              day,
+              name:
+                day +
+                ' · ' +
+                (key === 'acceptance' ? '异常接诊' : key === 'inspections' ? '到期巡检' : '待复查'),
+              value: '',
+              hint: '',
+              icon: '',
+            })
+        "
+      />
       <div class="metrics">
         <ElCard v-for="m in metrics" :key="m.key" shadow="hover">
           <div class="caption">
@@ -377,7 +411,11 @@ onMounted(load)
           </p>
         </div>
         <ElTag :type="r.overdue ? 'danger' : 'info'">{{
-          r.overdue ? '已逾期' : selected.key === 'reviews' ? '待复查' : labels[r.status] || r.status
+          r.overdue
+            ? '已逾期'
+            : selected.key.startsWith('review')
+              ? '待复查'
+              : labels[r.status] || r.status
         }}</ElTag>
         <ElButton v-if="r.readable !== false" type="primary" link @click="drill(r)">查看记录</ElButton>
       </article>

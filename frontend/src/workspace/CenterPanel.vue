@@ -21,6 +21,7 @@ import {
   ElDescriptions,
   ElDescriptionsItem,
 } from 'element-plus'
+import ReportExport from './ReportExport.vue'
 import { useSession } from './session'
 const props = defineProps<{ audit: boolean; target: string }>()
 const emit = defineEmits<{
@@ -55,6 +56,7 @@ function resize() {
 }
 viewport.addEventListener('change', resize)
 onUnmounted(() => viewport.removeEventListener('change', resize))
+const auditQuery = ref<Record<string, string>>()
 const s = useSession()
 interface Entry {
   id: string
@@ -170,6 +172,11 @@ async function load(cursor = '') {
       base.value + '/' + tab.value + '?' + q,
     )
     if (current !== generation) return
+    if (props.audit) {
+      q.delete('limit')
+      q.delete('cursor')
+      auditQuery.value = Object.fromEntries(q.entries())
+    }
     rows.value = page.items
     next.value = page.nextCursor
   } catch (e) {
@@ -344,6 +351,10 @@ async function submit() {
           { label: '待办', value: 'work-items' },
           { label: '通知', value: 'notifications' },
         ]"
+      />
+      <ReportExport
+        v-if="audit && s.platform && auditQuery && !error && !loading"
+        :filters="{ audit: auditQuery }"
       />
       <ElButton v-if="!audit && (s.platform || s.farm)" @click="personal = !personal">{{
         personal ? '返回当前空间' : '个人收件箱'

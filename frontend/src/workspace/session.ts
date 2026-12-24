@@ -163,6 +163,7 @@ export const useSession = defineStore('workspace', () => {
     if (
       response.ok &&
       (response.headers.get('content-type')?.startsWith('image/') ||
+        response.headers.get('content-type')?.startsWith('text/csv') ||
         response.headers.get('content-type')?.startsWith('application/octet-stream'))
     )
       return (await response.blob()) as T
