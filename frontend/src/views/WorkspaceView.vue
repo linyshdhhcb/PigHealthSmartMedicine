@@ -108,6 +108,7 @@ const labels: Record<string, string> = {
   batches: '猪群批次',
   balances: '分栏存栏',
   'stock-events': '存栏流水',
+  'stock-reviews': '历史更正核查',
   members: '成员与分工',
   invitations: '待接受邀请',
   'audit-events': '操作审计',
@@ -125,6 +126,7 @@ const icons: Record<string, string> = {
   batches: 'herd',
   balances: 'herd',
   'stock-events': 'transfer',
+  'stock-reviews': 'review',
   members: 'members',
   invitations: 'inbox',
   sessions: 'profile',
@@ -141,7 +143,7 @@ const menu = computed(() => [
       : []),
   ...(s.farm ? ['assistant'] : []),
   ...(s.farm || s.platform ? ['catalog'] : []),
-  ...(s.manager ? ['stock-events', 'members', 'invitations'] : []),
+  ...(s.manager ? ['stock-events', 'stock-reviews', 'members', 'invitations'] : []),
   ...(s.manager || s.platform ? ['library', 'models', 'audit-events'] : []),
   ...((!s.farm && !s.platform) || s.me?.bindings.some((b) => b.role === 'VET')
     ? ['reviews', 'catalogReviews']
@@ -157,6 +159,18 @@ const fields: Record<string, string[]> = {
   pens: ['code', 'house', 'name', 'enabled'],
   batches: ['code', 'openedAt', 'archived'],
   balances: ['code', 'pen', 'count'],
+  'stock-reviews': [
+    'status',
+    'requestedAt',
+    'login',
+    'effectiveCount',
+    'proposedCount',
+    'reason',
+    'resolver',
+    'resolution',
+    'resolvedAt',
+    'eventId',
+  ],
   'stock-events': [
     'happenedAt',
     'type',
@@ -175,6 +189,12 @@ const fields: Record<string, string[]> = {
   sessions: ['channel', 'deviceKey', 'expiresAt'],
 }
 const title: Record<string, string> = {
+  requestedAt: '申请时间',
+  proposedCount: '申请头数',
+  resolver: '核查人',
+  resolution: '核查意见',
+  resolvedAt: '核查时间',
+  eventId: '原流水编号',
   code: '编码',
   name: '名称',
   timezone: '时区',
@@ -206,6 +226,9 @@ const title: Record<string, string> = {
   validTo: '授权截止',
 }
 const names: Record<string, string> = {
+  OPEN: '待核查',
+  VERIFIED: '已核实',
+  DISMISSED: '已驳回',
   PENDING: '待接任人确认',
   ACCEPTED: '待平台复核',
   PREPARING: '筹备中',
@@ -251,6 +274,8 @@ const create = computed(
 )
 function actions(r: Row) {
   switch (page.value) {
+    case 'stock-reviews':
+      return r.status === 'OPEN' ? ['核查差异'] : ['查看核查']
     case 'stock-events':
       return s.manager && !r.correctsId && r.effectiveCount ? ['盘点更正'] : []
     case 'accounts':
@@ -361,6 +386,10 @@ function navigate(key: string, source?: unknown) {
       page.value = key
       target.value = typeof source === 'string' ? source : ''
       await load()
+      if (key === 'stock-reviews' && target.value) {
+        const item = records.value.find((r) => r.id === target.value)
+        if (item) act(item.status === 'OPEN' ? '核查差异' : '查看核查', item)
+      }
     })
 }
 function act(label: string, row?: Row) {

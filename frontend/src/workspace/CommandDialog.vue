@@ -39,6 +39,8 @@ const fresh = () => ({
   houseId: '',
   reason: '',
   invitationToken: '',
+  review: false,
+  decision: '',
   correctionChecked: false,
   vetVerified: false,
   validTo: null as Date | null,
@@ -99,6 +101,7 @@ const kinds: Record<string, string> = {
   INCIDENT: '异常上报',
   CASE: '病例',
   RX: '处方',
+  STOCK_REVIEW: '历史更正核查',
   PREVENTION: '防疫计划',
 }
 const queues: Record<string, string> = { MANAGER: '场长', VET: '兽医队列' }
@@ -152,6 +155,31 @@ function position(p: 'source' | 'target') {
   )
   return { ...loc, version: current?.version ?? 0 }
 }
+type LocationSnapshot = {
+  batch: string
+  pen: string
+  count: number
+  version: number
+  direction: number
+  tasks: { id: string; kind: string; status: string }[]
+}
+const taskKinds: Record<string, string> = {
+  ...kinds,
+  INSPECTION: '巡检',
+  EXECUTION: '执行',
+  MOVEMENT: '存栏流水',
+}
+const snapshots = computed(() => {
+  const r = row.value
+  if (!r?.initial || !r.snapshot) return []
+  return [
+    { label: '提交申请时', items: JSON.parse(r.initial) as LocationSnapshot[] },
+    {
+      label: r.status === 'OPEN' ? '当前' : '结案时',
+      items: JSON.parse(r.snapshot) as LocationSnapshot[],
+    },
+  ]
+})
 function save(decline = false) {
   if (archiveBlocked.value) return
   s.run(async () => {
@@ -215,6 +243,9 @@ function save(decline = false) {
           penId: b.area.startsWith('p') ? b.area.slice(1) : null,
         })),
       }
+    } else if (action === '核查差异') {
+      path = s.base + '/stock-reviews/' + row.value!.id + '/resolve'
+      body = { status: data.decision, snapshot: row.value?.snapshot, reason: data.reason }
     } else if (action === '盘点更正') {
       if (
         !Number.isInteger(data.count) ||
@@ -223,7 +254,7 @@ function save(decline = false) {
         !data.correctionChecked
       )
         throw Error('请修改头数、说明原因并确认本次更正')
-      path = s.base + '/stock-events/' + row.value!.id + '/corrections'
+      path = s.base + '/stock-events/' + row.value!.id + (data.review ? '/reviews' : '/corrections')
       body = { count: data.count, reason: data.reason }
     } else if (action === '存栏变动') {
       path = s.base + '/stock-events'
@@ -366,6 +397,42 @@ function closed() {
           <p>请核对责任区与有效期。系统将记录核验人和核验时间。</p>
         </ElFormItem>
       </template>
+      <template v-if="label === '核查差异' || label === '查看核查'">
+        <p class="reference">原流水 {{ row?.eventId }}</p>
+        <p>有效变动 {{ row?.effectiveCount }} 头，申请改为 {{ row?.proposedCount }} 头</p>
+        <p>申请原因 · {{ row?.reason }}</p>
+        <ElAlert
+          type="info"
+          :closable="false"
+          title="核查仅记录结论，不修改历史或现有存栏。如需调整，请另行登记实际变动。"
+        />
+        <div class="snapshots">
+          <section v-for="part in snapshots" :key="part.label">
+            <h4>{{ part.label }}</h4>
+            <article v-for="p in part.items" :key="p.batch + p.pen + p.direction">
+              <strong>{{ p.direction > 0 ? '转入' : '转出' }} · {{ p.batch }} / {{ p.pen }}</strong>
+              <p>存栏 {{ p.count }} 头 · 版本 {{ p.version }}</p>
+              <details v-if="p.tasks.length">
+                <summary>关联记录 {{ p.tasks.length }} 项</summary>
+                <p v-for="t in p.tasks" :key="t.id">
+                  {{ taskKinds[t.kind] }} · {{ movementNames[t.status] || t.status }}<br /><small
+                    class="reference"
+                    >{{ t.id }}</small
+                  >
+                </p>
+              </details>
+            </article>
+          </section>
+        </div>
+        <ElFormItem v-if="label === '核查差异'" label="核查结论">
+          <ElSelect v-model="data.decision" placeholder="请核对现场及关联事项">
+            <ElOption label="核实差异并留档" value="VERIFIED" /><ElOption
+              label="驳回申请"
+              value="DISMISSED"
+            /> </ElSelect
+        ></ElFormItem>
+        <p v-else>核查意见 · {{ row?.resolution }}</p>
+      </template>
       <template v-if="label === '盘点更正'">
         <p>{{ movementNames[row?.type ?? ''] }} · {{ row?.movement }}</p>
         <p>当前有效变动 {{ row?.effectiveCount }} 头</p>
@@ -382,10 +449,26 @@ function closed() {
         <ElAlert
           type="warning"
           :closable="false"
+          v-if="!data.review"
           title="填写实际变动量，不能填写盘点后的总存栏。填 0 将整笔冲销，涉及的耳标会回到原位置。"
         />
+        <ElAlert
+          v-else
+          type="info"
+          :closable="false"
+          title="提交至历史更正核查，不修改存栏或耳标归属。"
+        />
+        <ElCheckbox v-model="data.review" @change="data.correctionChecked = false"
+          >已有后续记录，申请历史核查</ElCheckbox
+        >
         <ElCheckbox v-model="data.correctionChecked" :disabled="data.count === row?.effectiveCount">
-          {{ data.count === 0 ? '确认整笔冲销' : '确认调整为 ' + data.count + ' 头' }}，保留原始记录
+          {{
+            data.review
+              ? '确认申请核查 ' + data.count + ' 头'
+              : data.count === 0
+                ? '确认整笔冲销'
+                : '确认调整为 ' + data.count + ' 头'
+          }}，保留原始记录
         </ElCheckbox>
       </template>
       <template v-if="label === '存栏变动'">
@@ -461,7 +544,9 @@ function closed() {
           >刷新归档清单</ElButton
         >
       </template>
-      <ElFormItem v-if="reasonOnly || label === '存栏变动'" label="操作原因"
+      <ElFormItem
+        v-if="label !== '查看核查' && (reasonOnly || label === '存栏变动')"
+        :label="label === '核查差异' ? '核查意见' : '操作原因'"
         ><ElInput v-model.trim="data.reason" maxlength="240" type="textarea"
       /></ElFormItem>
       <ElAlert
@@ -478,8 +563,9 @@ function closed() {
       }}</ElButton>
       <ElButton v-if="label === '处理邀请'" :disabled="s.busy" @click="save(true)">拒绝</ElButton>
       <ElButton
-        v-if="!secret"
+        v-if="!secret && label !== '查看核查'"
         :disabled="
+          (label === '核查差异' && (!data.decision || !data.reason)) ||
           archiveBlocked ||
           (needsVerification && !data.vetVerified) ||
           (label === '盘点更正' &&
@@ -494,6 +580,23 @@ function closed() {
   </ElDialog>
 </template>
 <style scoped>
+.snapshots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 12px;
+  max-height: 35vh;
+  overflow: auto;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.snapshots summary {
+  color: var(--el-color-primary);
+  cursor: pointer;
+}
+.snapshots h4 {
+  margin: 4px 0 12px;
+}
+
 .reference {
   overflow-wrap: anywhere;
   user-select: all;

@@ -640,6 +640,7 @@ async function submit() {
             'CASE',
             'EXECUTION',
             'PREVENTION',
+            'STOCK_REVIEW',
             'RX_EXECUTION',
             'RX_REVIEW',
           ].includes(detail.kind)
@@ -660,6 +661,12 @@ async function submit() {
           type="primary"
           @click="emit('field', 'reviews', detail.sourceId)"
           >查看专业复核</ElButton
+        >
+        <ElButton
+          v-else-if="detail.kind === 'STOCK_REVIEW'"
+          type="primary"
+          @click="emit('field', 'stock-reviews', detail.sourceId)"
+          >查看历史核查</ElButton
         >
         <ElButton
           v-else-if="detail.kind === 'PREVENTION'"
