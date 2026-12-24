@@ -203,6 +203,41 @@ test('防疫补传拒绝错过时间窗和移交后的旧派发', async () => {
   await assert.rejects(f.transmit(d), /ACTION_FORBIDDEN/)
   assert.equal(data.size, 0)
 })
+test('防疫旧版草稿限当前执行人同栏只读核对，不补传也不转为临床补录', async () => {
+  const d = {
+    ...draft(),
+    kind: 'command',
+    version: 3,
+    preventionPenId: 'p',
+    path: '/prevention-targets/11111111-1111-4111-8111-111111111111/feedback',
+    payload: { completed: 2, occurredAt: '2026-10-01T12:00:00Z' },
+  }
+  const t = {
+    penId: 'p',
+    worker: true,
+    status: 'ASSIGNED',
+    ownerActive: true,
+    rowVersion: 5,
+    windowStart: '2026-10-01T10:00:00Z',
+    windowEnd: '2026-10-01T15:00:00Z',
+  }
+  s.box.save(d)
+  route = (_, req) => {
+    assert.equal(req.method, 'GET')
+    return ok(t)
+  }
+  const record = await f.previewDraft(d)
+  assert.equal(record.readOnly, true)
+  assert.equal(record.lateVersion, undefined)
+  assert.equal(record.payload.completed, 2)
+  await assert.rejects(f.transmit(d), /PREVENTION_CONFLICT/)
+  t.penId = 'other'
+  await assert.rejects(f.previewDraft(d), /MOVED/)
+  t.penId = 'p'
+  t.worker = false
+  await assert.rejects(f.previewDraft(d), /ACTION_FORBIDDEN/)
+  s.box.discard(d)
+})
 const note = () => ({
   ...draft(),
   kind: 'command',

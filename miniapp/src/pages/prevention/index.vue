@@ -13,6 +13,7 @@ type Task = {
   worker: boolean
   ownerActive: boolean
   house: string
+  penId: string
   pen: string
   batch: string
   targetCount: number
@@ -52,6 +53,7 @@ const labels: Record<string, string> = {
   RX_INVALID: '处方状态变化',
 }
 let hidden = false,
+  reload = false,
   seq = 0
 function run(fn: () => Promise<void>) {
   if (!active.value || busy.value) return
@@ -59,7 +61,13 @@ function run(fn: () => Promise<void>) {
   error.value = ''
   fn()
     .catch((e) => (error.value = describe(e)))
-    .finally(() => (busy.value = false))
+    .finally(() => {
+      busy.value = false
+      if (reload && !hidden) {
+        reload = false
+        run(() => load())
+      }
+    })
 }
 async function load(id = '') {
   const generation = ++seq
@@ -88,6 +96,12 @@ function rx() {
 function save(now: boolean) {
   run(async () => {
     const t = item.value!
+    const path = '/prevention-targets/' + t.id + '/feedback'
+    function checkPending() {
+      if (box.list(owner(initial)).some((d) => d.path === path && d.version === t.rowVersion))
+        throw Error('本次派发已有本机记录，请到工作页草稿核对并补传，勿重复执行。')
+    }
+    checkPending()
     const n = Number(amount.value)
     if (!amount.value.trim() || !Number.isInteger(n) || n < 0 || n > remaining.value)
       throw Error('请核对本次实际完成头数')
@@ -111,12 +125,15 @@ function save(now: boolean) {
       t !== item.value
     )
       return
+    checkPending()
     const d: Draft = {
       ...owner(initial),
       key: uuid(),
-      title: '防疫 · ' + t.code + ' · ' + t.pen + ' · ' + n + ' 头',
+      title:
+        '防疫 · ' + t.code + ' · V' + t.revision + ' · ' + t.house + ' · ' + t.pen + ' · ' + n + ' 头',
       kind: 'command',
-      path: '/prevention-targets/' + t.id + '/feedback',
+      path,
+      preventionPenId: t.penId,
       version: t.rowVersion,
       state: 'draft',
       saved: Date.now(),
@@ -144,8 +161,10 @@ onHide(() => {
   reason.value = ''
 })
 onShow(() => {
-  if (hidden) run(() => load())
+  if (!hidden) return
   hidden = false
+  reload = busy.value
+  if (!reload) run(() => load())
 })
 </script>
 <template>

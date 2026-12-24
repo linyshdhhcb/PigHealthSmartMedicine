@@ -121,20 +121,25 @@ async function validate(
     if (kind === 'prevention-targets' && item) {
       const t = item as Row & {
         worker: boolean
+        penId: string
         ownerActive: boolean
         blocked?: string
         windowStart: string
         windowEnd: string
       }
       if (!t.worker) throw new RequestError(403, 'ACTION_FORBIDDEN')
+      if (d.preventionPenId && t.penId !== d.preventionPenId) throw new RequestError(412, 'MOVED')
       const when = Date.parse(String(d.payload.occurredAt))
       if (
+        t.rowVersion !== d.version ||
         !t.ownerActive ||
         t.status !== 'ASSIGNED' ||
         t.blocked ||
         !(when >= Date.parse(t.windowStart) && when < Date.parse(t.windowEnd))
-      )
+      ) {
+        if (review && d.preventionPenId && t.penId === d.preventionPenId) return { readOnly: true }
         throw new RequestError(412, 'PREVENTION_CONFLICT')
+      }
     }
     if (kind === 'prescriptions' && item) {
       const rx = item as Row & {
