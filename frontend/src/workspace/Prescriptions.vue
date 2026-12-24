@@ -87,6 +87,7 @@ const warnings: Record<string, string> = {
   WORKER_REQUIRED: '执行人已失去权限',
   EXPIRED: '已超过有效期',
   MEDICINE_CHANGED: '药品版本或来源依据失效',
+  CONFIRMATION_CHANGED: '本轮专业确认已更新，请重新核对处方',
   CASE_CHANGED: '病例或权限范围变化',
   EXECUTION_BLOCKED: '执行人已报告受阻',
   ACCESS_CHANGED: '成员或栏位授权变化',
@@ -128,7 +129,9 @@ const workers = computed(() =>
   draft.value?.people.filter((x) => x.role === 'WORKER' && x.penId === source.value?.penId),
 )
 const notes = computed(() =>
-  draft.value?.notes.filter((x) => x.kind === 'CONFIRMATION' && x.roundId === draft.value?.roundId),
+  draft.value?.notes
+    .filter((x) => x.kind === 'CONFIRMATION' && x.roundId === draft.value?.roundId)
+    .slice(0, 1),
 )
 const lines = computed<(Medicine & { requirements: string; medicineRevisionId: string })[]>(() =>
   JSON.parse(detail.value?.lines || '[]'),

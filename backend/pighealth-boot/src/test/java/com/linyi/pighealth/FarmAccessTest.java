@@ -308,28 +308,29 @@ class FarmAccessTest {
                         .asText();
         var source = c.at("/sources/0");
         var input =
-                Map.of(
-                        "incidentId",
-                        source.get("id").asText(),
-                        "confirmationId",
-                        confirmation,
-                        "locationVersion",
-                        source.get("locationVersion").asLong(),
-                        "workerMemberId",
-                        f.workerId(),
-                        "basis",
-                        "synthetic",
-                        "restrictions",
-                        "review required",
-                        "validUntil",
-                        java.time.OffsetDateTime.now().plusHours(2).toString(),
-                        "lines",
-                        List.of(
-                                Map.of(
-                                        "medicineRevisionId",
-                                        medicine,
-                                        "requirements",
-                                        "training only")));
+                new HashMap<String, Object>(
+                        Map.of(
+                                "incidentId",
+                                source.get("id").asText(),
+                                "confirmationId",
+                                confirmation,
+                                "locationVersion",
+                                source.get("locationVersion").asLong(),
+                                "workerMemberId",
+                                f.workerId(),
+                                "basis",
+                                "synthetic",
+                                "restrictions",
+                                "review required",
+                                "validUntil",
+                                java.time.OffsetDateTime.now().plusHours(2).toString(),
+                                "lines",
+                                List.of(
+                                        Map.of(
+                                                "medicineRevisionId",
+                                                medicine,
+                                                "requirements",
+                                                "training only"))));
         String base = f.path() + "/prescriptions/";
         version++;
         String first = base + post(path + "/prescriptions", input).asText();
@@ -373,7 +374,7 @@ class FarmAccessTest {
         token = peer;
         post(first + "/return", decision);
         send("POST", first + "/approve", decision, 412);
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             token = f.vet();
             version = send("GET", path, null, 200).get("rowVersion").asInt();
             String next = base + post(path + "/prescriptions", input).asText();
@@ -389,7 +390,25 @@ class FarmAccessTest {
             version = 3;
             assertThat(send("GET", next, null, 200).get("lines").asText())
                     .contains("training only");
-            if (i == 2) return next;
+            if (i == 3) return next;
+            if (i == 2) {
+                token = f.vet();
+                version = send("GET", path, null, 200).get("rowVersion").asInt();
+                String updated =
+                        post(path + "/notes", Map.of("kind", "CONFIRMATION", "body", "reassessed"))
+                                .asText();
+                assertThat(send("GET", next, null, 200).get("blocked").asText())
+                        .isEqualTo("CONFIRMATION_CHANGED");
+                token = f.worker();
+                version = 3;
+                send("POST", next + "/execute", decision, 409);
+                token = f.vet();
+                post(next + "/withdraw", decision);
+                version = send("GET", path, null, 200).get("rowVersion").asInt();
+                send("POST", path + "/prescriptions", input, 404);
+                input.put("confirmationId", updated);
+                continue;
+            }
             if (i == 1) {
                 db.update("update account set enabled=false where login_norm=?", "staff" + suffix);
                 db.update("update account set enabled=true where login_norm=?", "staff" + suffix);
@@ -825,7 +844,7 @@ class FarmAccessTest {
                 assertThat(
                                 db.queryForObject(
                                         "select count(*) from audit_event where subject=? and"
-                                            + " action='RX_PAUSED'",
+                                                + " action='RX_PAUSED'",
                                         Integer.class,
                                         java.util.UUID.fromString(stopped.get("id").asText())))
                         .isOne();

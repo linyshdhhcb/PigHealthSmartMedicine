@@ -118,7 +118,7 @@ public class CaseService {
                         w.adoption_id is not null as "needsReview",array_to_string(b.selected_evidence,',') as evidence
                         from case_note n join account a on a.id=n.author_id
                         left join case_adoption b on b.note_id=n.id left join adoption_warning w on w.adoption_id=b.id
-                        where n.case_id=? order by n.created_at desc
+                        where n.case_id=? order by n.created_at desc,n.id desc
                         """,
                         id));
         row.put(
