@@ -5,7 +5,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 @Configuration(proxyBeanMethods = false)
-class IndexConfiguration {
+public class IndexConfiguration {
     @Bean(defaultCandidate = false)
     ThreadPoolTaskExecutor indexExecutor() {
         var executor = new ThreadPoolTaskExecutor();

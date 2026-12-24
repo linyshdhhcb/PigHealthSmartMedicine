@@ -94,7 +94,7 @@ class FieldController {
         return incidents.cancel(farm, id, body.reason());
     }
 
-    @PostMapping("/files")
+    @PostMapping(value = "/files", params = "!knowledge")
     Object upload(@PathVariable UUID farm, @RequestParam("file") MultipartFile file)
             throws IOException, NoSuchAlgorithmException {
         return files.upload(farm, file);

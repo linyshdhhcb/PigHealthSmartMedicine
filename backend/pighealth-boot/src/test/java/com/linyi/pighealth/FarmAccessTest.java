@@ -24,6 +24,90 @@ import java.util.*;
 class FarmAccessTest {
     @Autowired com.linyi.pighealth.health.InspectionDispatch dispatch;
 
+    @Autowired com.linyi.pighealth.knowledge.IndexWorker indexWorker;
+
+    @Test
+    void knowledgeScope() throws Exception {
+        var f = fieldSetup();
+        String path = f.path() + "/knowledge-bases";
+        var body = Map.of("code", "PRIVATE", "title", "training", "audience", "VET");
+        token = f.worker();
+        send("POST", path, body, 403);
+        token = f.owner();
+        var base = post(path, body).asText();
+        token = f.vet();
+        send("GET", path + "/" + base + "/revisions", null, 403);
+        token = f.owner();
+        send("GET", "/platform/knowledge-bases", null, 403);
+        send(
+                "POST",
+                path + "/" + base + "/revisions",
+                Map.of("fileId", UUID.randomUUID(), "sourceKey", "A", "title", "sample"),
+                404);
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "PIGHEALTH_INGEST_TEST", matches = "true")
+    void documentLifecycle() throws Exception {
+        setup();
+        sign("admin");
+        var base =
+                post(
+                                "/platform/knowledge-bases",
+                                Map.of(
+                                        "code",
+                                        "LIB" + suffix,
+                                        "title",
+                                        "reference",
+                                        "audience",
+                                        "ALL"))
+                        .asText();
+        var file =
+                new org.springframework.mock.web.MockMultipartFile(
+                        "file",
+                        "check.txt",
+                        "text/plain",
+                        "Synthetic log 2806. 测试文档。"
+                                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var upload =
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(
+                                "/api/v1/platform/files")
+                        .file(file)
+                        .param("knowledge", "true")
+                        .header("Authorization", "Bearer " + token)
+                        .header("X-Context-Version", epoch)
+                        .header("Idempotency-Key", UUID.randomUUID());
+        var response = mvc.perform(upload).andReturn().getResponse();
+        assertThat(response.getStatus()).isEqualTo(200);
+        String fileId = json.readTree(response.getContentAsByteArray()).get("id").asText();
+        String path = "/platform/knowledge-bases/" + base + "/revisions";
+        var input = Map.of("fileId", fileId, "sourceKey", "guide", "title", "fixture");
+        var job = send("POST", path, input, 202);
+        assertThat(send("POST", path, input, 202).get("jobId")).isEqualTo(job.get("jobId"));
+        UUID jobId = UUID.fromString(job.get("jobId").asText());
+        db.update(
+                "update index_job set state='RUNNING',lease_until=now()-interval '1"
+                        + " second',worker_id=gen_random_uuid() where id=?",
+                jobId);
+        indexWorker.tick();
+        String status = "/platform/index-jobs/" + jobId;
+        var failed = send("GET", status, null, 200);
+        assertThat(failed.get("errorCode").asText()).isEqualTo("WORKER_LOST");
+        version = failed.get("rowVersion").asInt();
+        var retry = send("POST", status + "/retry", Map.of(), 202);
+        indexWorker.tick();
+        var result = send("GET", "/platform/index-jobs/" + retry.get("jobId").asText(), null, 200);
+        assertThat(result.get("status").asText())
+                .as(result.path("errorCode").asText())
+                .isEqualTo("PENDING_REVIEW");
+        assertThat(result.at("/chunks/0/body").asText()).contains("2806");
+        assertThat(result.get("history").size()).isEqualTo(2);
+        send("POST", status + "/retry", Map.of(), 409);
+        assertThat(send("GET", status, null, 200).get("retryable").asBoolean()).isFalse();
+        assertThat(result.get("report").asText()).contains("inputSha256");
+        assertThat(send("GET", path, null, 200).size()).isOne();
+    }
+
     @Test
     void normalRecordAndStockRecheck() throws Exception {
         var f = fieldSetup();
