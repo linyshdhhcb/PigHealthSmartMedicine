@@ -18,6 +18,7 @@ import {
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import LoginPanel from '../workspace/LoginPanel.vue'
 import CenterPanel from '../workspace/CenterPanel.vue'
+import ReviewPanel from '../workspace/ReviewPanel.vue'
 import ModelPanel from '../workspace/ModelPanel.vue'
 import LibraryPanel from '../workspace/LibraryPanel.vue'
 import CareTasks from '../workspace/CareTasks.vue'
@@ -61,6 +62,7 @@ const labels: Record<string, string> = {
   triage: '接诊队列',
   casebook: '病例与会诊',
   care: '处置任务',
+  reviews: '专业复核',
   library: '知识库',
   models: '模型配置',
   handovers: '管理交接',
@@ -95,6 +97,7 @@ const menu = computed(() => [
   ...(s.platform ? ['farms', 'accounts'] : s.farm ? ['houses', 'pens', 'batches', 'balances'] : []),
   ...(s.manager ? ['stock-events', 'members', 'invitations'] : []),
   ...(s.manager || s.platform ? ['library', 'models', 'audit-events'] : []),
+  ...((!s.farm && !s.platform) || s.me?.bindings.some((b) => b.role === 'VET') ? ['reviews'] : []),
   'sessions',
   'handovers',
 ])
@@ -231,7 +234,7 @@ async function load(first = false) {
     fieldPage.value ||
     page.value === 'casebook' ||
     page.value === 'care' ||
-    ['library', 'models'].includes(page.value)
+    ['reviews', 'library', 'models'].includes(page.value)
   ) {
     revision.value++
     return
@@ -340,7 +343,15 @@ function act(label: string, row?: Row) {
               : '暂无可用猪场，请使用管理者提供的邀请码加入。'
           "
         />
-        <ModelPanel v-if="page === 'models' && (s.manager || s.platform)" :key="s.base + revision" />
+        <ReviewPanel
+          v-if="page === 'reviews'"
+          :key="s.base + revision"
+          :target="target"
+          @changed="recount"
+        /><ModelPanel
+          v-else-if="page === 'models' && (s.manager || s.platform)"
+          :key="s.base + revision"
+        />
         <LibraryPanel
           v-else-if="page === 'library' && (s.manager || s.platform)"
           :key="s.base + revision"

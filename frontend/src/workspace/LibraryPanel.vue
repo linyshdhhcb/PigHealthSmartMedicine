@@ -22,30 +22,32 @@ import {
   ElUpload,
   type UploadRawFile,
 } from 'element-plus'
+import PublicationPanel, { type Release } from './PublicationPanel.vue'
 import { useSession } from './session'
 import { time, err } from './field'
 type Base = { id: string; code: string; title: string; audience: string; sourceCount: number }
 type Attempt = { state: string; stage: string; attempt: number; errorCode: string }
-type Job = Attempt & {
-  profile: string
-  jobId: string
-  revisionId: string
-  title: string
-  sourceKey: string
-  revision: number
-  fileId: string
-  digest: string
-  status: string
-  submitter: string
-  createdAt: string
-  retryable: boolean
-  rowVersion: number
-  history: Attempt[]
-  markdown?: string
-  report?: string
-  reportDigest?: string
-  chunks?: { ordinal: number; body: string; kind: string; ranges: string; tokens: number }[]
-}
+type Job = Release &
+  Attempt & {
+    profile: string
+    jobId: string
+    revisionId: string
+    title: string
+    sourceKey: string
+    revision: number
+    fileId: string
+    digest: string
+    status: string
+    submitter: string
+    createdAt: string
+    retryable: boolean
+    rowVersion: number
+    history: Attempt[]
+    markdown?: string
+    report?: string
+    reportDigest?: string
+    chunks?: { ordinal: number; body: string; kind: string; ranges: string; tokens: number }[]
+  }
 type Range = { markdownStart: number; markdownEnd: number; pdfPage?: number }
 const s = useSession(),
   base = s.base
@@ -78,6 +80,13 @@ const stages: Record<string, string> = {
   VALIDATE: '校验产物',
   STORE: '保存产物',
   IMPORT: '登记分块',
+  PENDING_REVIEW: '待复核',
+  IN_REVIEW: '复核中',
+  APPROVED: '待抽检发布',
+  RETURNED: '已退回',
+  PUBLISHED: '已发布',
+  ARCHIVED: '已归档',
+  WITHDRAWN: '已撤回',
   REVIEW: '待复核',
   BACKOFF: '等待重试',
   FAILED: '处理失败',
@@ -91,7 +100,8 @@ const stages: Record<string, string> = {
   INVALID_ARTIFACT: '产物校验失败，请检查原件',
   DIGEST_MISMATCH: '原件摘要不符',
 }
-function status(row: Attempt) {
+function status(row: Job) {
+  if (row.state === 'SUCCEEDED' && stages[row.status]) return stages[row.status]
   return row.state === 'FAILED' ? stages.FAILED : stages[row.stage] || row.stage
 }
 const active = (r: Job) => ['QUEUED', 'RUNNING'].includes(r.state)
@@ -192,6 +202,10 @@ async function submit() {
   } finally {
     busy.value = false
   }
+}
+async function updated() {
+  if (job.value) await inspect(job.value, false)
+  await refresh(false)
 }
 let preview = 0
 async function inspect(r: Job, reset = true) {
@@ -352,11 +366,7 @@ async function download(r: Job) {
       <ElTabs v-model="tab">
         <ElTabPane label="质量报告" name="quality">
           <template v-if="report">
-            <ElAlert
-              type="info"
-              :closable="false"
-              title="待专业复核，当前文档尚未发布。请对照原件检查缺页、表格与单位。"
-            />
+            <ElAlert type="info" :closable="false" title="请对照原件检查缺页、表格与单位。" />
             <p>解析器 · {{ report.capabilities?.parser }} · {{ report.capabilities?.mimeType }}</p>
             <p>
               {{ report.chunks?.count }} 个分块 · {{ report.capabilities?.grids }} 个表格 ·
@@ -384,6 +394,9 @@ async function download(r: Job) {
             {{ stages[h.errorCode] }}
           </p>
         </ElTabPane>
+        <ElTabPane v-if="job.state === 'SUCCEEDED'" lazy label="复核与发布" name="publish"
+          ><PublicationPanel :key="job.revisionId + job.status" :job="job" @changed="updated"
+        /></ElTabPane>
         <ElTabPane v-if="job.markdown" name="markdown" label="清洗正文">
           <pre>{{ job.markdown }}</pre>
         </ElTabPane>

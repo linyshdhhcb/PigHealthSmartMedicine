@@ -535,6 +535,12 @@ async function submit() {
           >处理邀请</ElButton
         >
         <ElButton
+          v-else-if="detail.kind === 'DOCUMENT_REVIEW'"
+          type="primary"
+          @click="emit('field', 'reviews', detail.sourceId)"
+          >查看专业复核</ElButton
+        >
+        <ElButton
           v-else-if="detail.kind === 'EXECUTION'"
           type="primary"
           @click="emit('field', 'care', detail.sourceId)"
