@@ -109,6 +109,23 @@ class FarmAccessTest {
                         exchange.getResponseBody().write(result);
                     }
                 });
+        provider.createContext(
+                "/remind",
+                exchange -> {
+                    try (exchange) {
+                        if (!("Bearer " + providerKey)
+                                .equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+                            exchange.sendResponseHeaders(401, -1);
+                            return;
+                        }
+                        reminderKeys.add(exchange.getRequestHeaders().getFirst("Idempotency-Key"));
+                        reminderBodies.add(
+                                new String(
+                                        exchange.getRequestBody().readAllBytes(),
+                                        java.nio.charset.StandardCharsets.UTF_8));
+                        exchange.sendResponseHeaders(reminderCode, -1);
+                    }
+                });
         provider.start();
         String url = "http://127.0.0.1:" + provider.getAddress().getPort();
         var config =
@@ -124,6 +141,8 @@ class FarmAccessTest {
                                                 "RERANK",
                                                 url + "/rank")));
         registry.add("PIGHEALTH_MODEL_ENDPOINTS", () -> config);
+        registry.add("PIGHEALTH_REMINDER_URL", () -> url + "/remind");
+        registry.add("PIGHEALTH_REMINDER_KEY", () -> providerKey);
         registry.add("PIGHEALTH_MODEL_LOCAL_KEY", () -> providerKey);
     }
 
@@ -2159,6 +2178,116 @@ class FarmAccessTest {
         assertThat(res.getStatus()).isEqualTo(200);
         return new String(res.getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8);
     }
+
+    @Test
+    void externalReminders() throws Exception {
+        var f = fieldSetup();
+        String api = "/me/reminders";
+        token = f.worker();
+        assertThat(send("GET", api, null, 200).has("subscriptionId")).isFalse();
+        String sub = post(api, Map.of()).asText();
+        token = f.owner();
+        send("POST", api + "/" + sub + "/stop", Map.of(), 404);
+        var input =
+                Map.of(
+                        "memberId",
+                        f.workerId(),
+                        "penId",
+                        f.pen(),
+                        "role",
+                        "WORKER",
+                        "priority",
+                        "URGENT",
+                        "title",
+                        "private details",
+                        "dueAt",
+                        java.time.OffsetDateTime.now().plusHours(1).toString());
+        String jobs = f.path() + "/work-items";
+        post(jobs, input);
+        reminderCode = 503;
+        reminderKeys.clear();
+        reminderBodies.clear();
+        for (int i = 0; i < 3; i++) {
+            db.update(
+                    "update reminder_delivery set next_at=now() where subscription_id=?::uuid",
+                    sub);
+            assertThat(reminderWorker.deliver()).isTrue();
+        }
+        assertThat(reminderKeys).hasSize(3).containsOnly(reminderKeys.getFirst());
+        var payload = json.readTree(reminderBodies.getFirst());
+        assertThat(payload.size()).isEqualTo(2);
+        assertThat(payload.path("template").asText()).isEqualTo("INBOX_PENDING");
+        assertThat(payload.path("recipient").asText())
+                .isEqualTo(
+                        db.queryForObject(
+                                "select account_id::text from reminder_subscription where"
+                                        + " id=?::uuid",
+                                String.class,
+                                sub));
+        String retry = api + "/deliveries/" + reminderKeys.getFirst() + "/retry";
+        send("POST", retry, Map.of(), 404);
+        token = f.worker();
+        assertThat(send("GET", api, null, 200).at("/items/0/state").asText()).isEqualTo("FAILED");
+        post(retry, Map.of());
+        reminderCode = 202;
+        assertThat(reminderWorker.deliver()).isTrue();
+        assertThat(send("GET", api, null, 200).at("/items/0/state").asText()).isEqualTo("SENT");
+        token = f.owner();
+        var id = post(jobs, input).asText();
+        post(jobs + "/" + id + "/cancel", Map.of("reason", "cancel"));
+        var read = post(jobs, input).asText();
+        var note =
+                db.queryForObject(
+                        "select n.id from notification n join reminder_delivery d on"
+                            + " n.id=d.notification_id where n.work_id=?::uuid and"
+                            + " d.subscription_id=?::uuid",
+                        UUID.class,
+                        read,
+                        sub);
+        token = f.worker();
+        send("PUT", f.path() + "/notifications/" + note + "/read", null, 200);
+        token = f.owner();
+        for (int i = 0; i < 5 && reminderWorker.deliver(); i++) {}
+        assertThat(
+                        db.queryForObject(
+                                "select state from reminder_delivery where notification_id=?",
+                                String.class,
+                                note))
+                .isEqualTo("CANCELLED");
+        post(jobs, input);
+        db.update("update membership set status='SUSPENDED' where id=?::uuid", f.workerId());
+        assertThat(reminderWorker.deliver()).isTrue();
+        db.update("update membership set status='ACTIVE' where id=?::uuid", f.workerId());
+        assertThat(reminderBodies).hasSize(4);
+        post(jobs, input);
+        token = f.worker();
+        db.update(
+                "update reminder_delivery set state='SENDING',lease_until=now()-interval '1"
+                    + " minute',attempt=1 where subscription_id=?::uuid and state='WAITING'",
+                sub);
+        reminderCode = 400;
+        assertThat(reminderWorker.deliver()).isTrue();
+        assertThat(send("GET", api, null, 200).at("/items/0/attempt").asInt()).isEqualTo(2);
+        token = f.owner();
+        post(jobs, input);
+        token = f.worker();
+        post(api + "/" + sub + "/stop", Map.of());
+        assertThat(reminderWorker.deliver()).isFalse();
+        assertThat(reminderBodies).hasSize(5);
+        assertThat(
+                        db.queryForObject(
+                                "select count(*) from reminder_delivery where"
+                                    + " subscription_id=?::uuid and state in"
+                                    + " ('FAILED','WAITING','SENDING')",
+                                Integer.class,
+                                sub))
+                .isZero();
+    }
+
+    @Autowired com.linyi.pighealth.system.ReminderWorker reminderWorker;
+    static volatile int reminderCode = 503;
+    static final List<String> reminderKeys = new java.util.concurrent.CopyOnWriteArrayList<>();
+    static final List<String> reminderBodies = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     @Test
     void inspectionAndIncidentsShareOneSubmission() throws Exception {
