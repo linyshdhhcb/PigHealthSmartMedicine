@@ -1,0 +1,194 @@
+openapi: 3.0.3
+info: { title: 牧知检索实验, version: 2.0.0 }
+servers: [{ url: /api/v1 }]
+security:
+  - Bearer: []
+paths:
+  /platform/retrieval-experiments:
+    get:
+      summary: 最近五十次实验
+      parameters:
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200':
+          description: 最近五十次实验
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Object' } }
+        default: { description: 请求或权限校验失败 }
+    post:
+      summary: 执行合成问题比较
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Run' }
+      responses:
+        '200':
+          description: 执行合成问题比较
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /platform/retrieval-experiments/labels:
+    get:
+      summary: 可标注片段
+      parameters:
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200':
+          description: 可标注片段
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Object' } }
+        default: { description: 请求或权限校验失败 }
+  /platform/retrieval-experiments/{id}:
+    get:
+      summary: 报告与抽检记录
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 报告与抽检记录
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Object' }
+        default: { description: 请求或权限校验失败 }
+  /platform/retrieval-experiments/{id}/samples:
+    post:
+      summary: 记录引用检查
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Sample' }
+      responses:
+        '200':
+          description: 记录引用检查
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/retrieval-experiments:
+    get:
+      summary: 最近五十次实验
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 最近五十次实验
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Object' } }
+        default: { description: 请求或权限校验失败 }
+    post:
+      summary: 执行合成问题比较
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Run' }
+      responses:
+        '200':
+          description: 执行合成问题比较
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/retrieval-experiments/labels:
+    get:
+      summary: 可标注片段
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 可标注片段
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Object' } }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/retrieval-experiments/{id}:
+    get:
+      summary: 报告与抽检记录
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 报告与抽检记录
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Object' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/retrieval-experiments/{id}/samples:
+    post:
+      summary: 记录引用检查
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Sample' }
+      responses:
+        '200':
+          description: 记录引用检查
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+components:
+  securitySchemes:
+    Bearer: { type: http, scheme: bearer }
+  parameters:
+    Context: { name: X-Context-Version, required: true, in: header, schema: { type: integer } }
+    Farm: { name: farm, required: true, in: path, schema: { type: string, format: uuid } }
+    Id: { name: id, required: true, in: path, schema: { type: string, format: uuid } }
+    Key: { name: Idempotency-Key, required: true, in: header, schema: { type: string, format: uuid } }
+    Version: { name: If-Match, required: true, in: header, schema: { type: string } }
+  schemas:
+    UUID: { type: string, format: uuid }
+    Object: { type: object, additionalProperties: true }
+    Run:
+      type: object
+      required: [profileId, synthetic, labels]
+      properties:
+        profileId: { $ref: '#/components/schemas/UUID' }
+        synthetic: { type: boolean, enum: [true] }
+        labels:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: object
+            required: [query, chunkId]
+            properties:
+              query: { type: string, maxLength: 240 }
+              chunkId: { $ref: '#/components/schemas/UUID' }
+    Sample:
+      type: object
+      required: [question, method, rank, chunkId, supported]
+      properties:
+        question: { type: integer, minimum: 0 }
+        method: { enum: [BM25, VECTOR, RRF] }
+        rank: { type: integer, minimum: 1, maximum: 5 }
+        chunkId: { $ref: '#/components/schemas/UUID' }
+        supported: { type: boolean }
