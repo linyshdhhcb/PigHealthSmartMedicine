@@ -238,9 +238,19 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Candidates' }
         default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/work-items/{id}/successors:
+    get:
+      summary: 猪场 · 待交接病例的合资格接任兽医
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { $ref: '#/components/responses/Candidates' }
+        default: { $ref: '#/components/responses/Error' }
   /farms/{farm}/work-items/{id}/reassign:
     post:
-      summary: 猪场 · 改派
+      summary: 猪场 · 改派一般任务或交接失去责任兽医的病例
       parameters:
         - $ref: '#/components/parameters/Farm'
         - $ref: '#/components/parameters/Context'
