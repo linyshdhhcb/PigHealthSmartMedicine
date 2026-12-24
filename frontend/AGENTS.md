@@ -8,6 +8,9 @@
 
 ## 工程与验证
 
+- 按[项目配图与图标约定](../AGENTS.md)主动生成页面素材。结合桌面和窄屏预览检查主体裁切、文字对比度与按钮可读性。为图片预留布局尺寸，按展示尺寸优化文件，非首屏素材按需加载。启用减少动态效果时使用静态图替代 GIF。
+- 新业务 SVG 放入 `public/icons/`，同步更新 [图标映射](src/prototype/icons.ts) 和 [图鉴](../docs/design/icons.md)。配图与图标不替代 Element Plus 基础控件。
+
 - 使用 Vue 3、TypeScript 严格模式、Vue Router、Pinia、Element Plus 和 Tailwind CSS。入口见 [main.ts](src/main.ts)，主题见 [style.css](src/style.css)。沿用单一 Web 工程，按业务组织页面，共享状态才进入 Pinia。
 - 修改 UI 前检查 [依赖](package.json)、已有组件与样式，遵循根目录图标规则。已安装 `@hugeicons/vue` 和 `@hugeicons/core-free-icons`，优先按需导入。不要引入旧版后台的图标包。
 - 业务请求使用相对路径 `/api`，本地代理见 [Vite 配置](vite.config.ts)。区分请求中、空数据、权限不足与网络失败。避免重复提交。菜单可见性与接口授权分别验证。

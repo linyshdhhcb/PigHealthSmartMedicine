@@ -1,5 +1,7 @@
 # 微信小程序开发
 
+- 遵循[项目配图与图标约定](../AGENTS.md)，按手机竖屏和卡片比例生成合适的场景图，检查分包体积、弱网占位与 GIF 静态回退。保留可编辑 SVG 源文件，目标端不支持时从同一源文件导出兼容资源。
+
 - 使用本目录的 uni-app、Vue 3、TypeScript 和独立 npm 锁文件。检查 [依赖](package.json) 中的 DCloud 包版本是否配套。不要从 Web 工程引入 Element Plus、浏览器 DOM API 或 Web 专用样式。
 - 新页面在 [pages.json](src/pages.json) 注册。使用 uni-app 组件与生命周期。遵循根目录图标检查规则，先验证目标微信环境支持所选资源和着色方式。
 - 涉及现场录入时验证弱网、重复点击、切换页面后的状态和失败重试。使用合成数据，不将微信密钥写入客户端。当前 [manifest.json](src/manifest.json) 保留空 AppID。
