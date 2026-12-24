@@ -46,6 +46,9 @@ class FarmAccessTest {
                         }
                         var mapper = new ObjectMapper();
                         var input = mapper.readTree(exchange.getRequestBody());
+                        String endpoint = exchange.getRequestURI().getPath();
+                        if (input.toString().contains("scopefixture"))
+                            evidenceRequests.put(endpoint, input);
                         var payload =
                                 switch (exchange.getRequestURI().getPath()) {
                                     case "/chat" ->
@@ -56,26 +59,8 @@ class FarmAccessTest {
                                                                     "message",
                                                                     Map.of(
                                                                             "content",
-                                                                            input.at(
-                                                                                                    "/messages/0/content")
-                                                                                            .asText()
-                                                                                            .contains(
-                                                                                                    "\"key\":\"D1\"")
-                                                                                    ? (input.toString()
-                                                                                                    .contains(
-                                                                                                            "token1")
-                                                                                            ? "case summary"
-                                                                                                  + " [D1]"
-                                                                                                  + " [K1]"
-                                                                                            : "case summary"
-                                                                                                  + " [D1]")
-                                                                                    : input.toString()
-                                                                                                    .contains(
-                                                                                                            "token1")
-                                                                                            ? "sample"
-                                                                                                  + " [K1]"
-                                                                                            : "synthetic"
-                                                                                                  + " response"))));
+                                                                            syntheticReply(
+                                                                                    input)))));
                                     case "/embed" ->
                                             Map.of(
                                                     "data",
@@ -314,6 +299,315 @@ class FarmAccessTest {
     @EnabledIfEnvironmentVariable(named = "PIGHEALTH_INGEST_TEST", matches = "true")
     void catalogPublication() throws Exception {
         publication(true);
+    }
+
+    static final Map<String, JsonNode> evidenceRequests =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    static String syntheticReply(JsonNode input) {
+        var prompt = input.at("/messages/0/content").asText();
+        if (prompt.contains("\"key\":\"D1\"")) {
+            if (prompt.contains("scopefixture") && prompt.contains("\"key\":\"K2\""))
+                return "combined [D1] [K1] [K2]";
+            return prompt.contains("token1") ? "case summary [D1] [K1]" : "case summary [D1]";
+        }
+        return prompt.contains("token1") ? "sample [K1]" : "synthetic response";
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "PIGHEALTH_INGEST_TEST", matches = "true")
+    void mixedEvidence() throws Exception {
+        var f = fieldSetup();
+        var incident = claim(f);
+        post(incident + "/open-case", Map.of("reason", "check"));
+        var caseId = send("GET", f.path() + "/casebook", null, 200).at("/0/id").asText();
+        db.update(
+                "insert into account(login_norm,password_hash,admin) select ?,password_hash,true"
+                        + " from account where login_norm=?",
+                "editor" + suffix,
+                "admin" + suffix);
+        var editor = sign("editor");
+        var chat = liveProfile("CHAT", f.farm());
+        var embed = liveProfile("EMBEDDING", f.farm());
+        var rank = liveProfile("RERANK", f.farm());
+        var b = register("B");
+        var other = b.path("id").asText();
+        publishMarker("/platform", "commonmark", f.vet(), 2, null);
+        token = f.owner();
+        epoch = 2;
+        var local = publishMarker(f.path(), "onlyalpha", f.vet(), 2, embed);
+        token = editor;
+        epoch = 1;
+        send("GET", "/platform/knowledge-files/" + local.fileId + "/content", null, 404);
+        send("GET", f.path() + "/knowledge-files/" + local.fileId + "/content", null, 404);
+        send("GET", f.path() + "/cases/" + caseId, null, 404);
+        token = f.owner();
+        epoch = 2;
+        accept(b);
+        select(other);
+        version = 1;
+        String beta = "/farms/" + other;
+        String house = post(beta + "/houses", Map.of("code", "B", "name", "house")).asText();
+        var invite =
+                post(
+                        beta + "/invitations",
+                        Map.of(
+                                "targetIdentity",
+                                "admin" + suffix,
+                                "bindings",
+                                List.of(Map.of("role", "VET", "houseId", house))));
+        token = f.vet();
+        epoch = 2;
+        accept(invite);
+        select(other);
+        token = f.owner();
+        publishMarker(beta, "onlybeta", f.vet(), 3, null);
+        token = f.vet();
+        select(f.farm());
+        var query = Map.of("query", "scopefixture", "publicOnly", false);
+        assertThat(post(f.path() + "/knowledge-search", query).toString())
+                .contains("onlyalpha", "commonmark")
+                .doesNotContain("onlybeta");
+        var thread =
+                post(
+                                f.path() + "/conversations",
+                                Map.of("title", "case retrieval", "caseId", caseId))
+                        .asText();
+        String messages = "/conversations/" + thread + "/messages";
+        evidenceRequests.clear();
+        var run =
+                send(
+                        "POST",
+                        f.path() + "/conversations/" + thread + "/answers",
+                        Map.of(
+                                "question",
+                                "scopefixture",
+                                "chatProfileId",
+                                chat,
+                                "embeddingProfileId",
+                                embed,
+                                "rerankProfileId",
+                                rank),
+                        202);
+        answerWorker.tick();
+        String result = "/answer-runs/" + run.path("runId").asText();
+        var answer = send("GET", f.path() + result, null, 200);
+        assertThat(answer.path("status").asText())
+                .as(answer.path("errorCode").asText())
+                .isEqualTo("COMPLETED");
+        assertThat(evidenceRequests.keySet()).contains("/embed", "/rank", "/chat");
+        for (var route : List.of("/rank", "/chat"))
+            assertThat(evidenceRequests.get(route).toString())
+                    .contains("onlyalpha", "commonmark")
+                    .doesNotContain("onlybeta");
+        assertThat(evidenceRequests.get("/embed").toString()).doesNotContain("onlybeta");
+        evidenceRequests.clear();
+        var msg = run.path("messageId").asText();
+        String citations = "/messages/" + msg + "/citations/";
+        String privateKey = null;
+        var bodies = new ArrayList<String>();
+        for (String key : List.of("K1", "K2")) {
+            var citation = send("GET", f.path() + citations + key, null, 200);
+            bodies.add(citation.path("body").asText());
+            assertThat(citation.path("ranges").asText()).isNotBlank();
+            assertThat(citation.path("archived").asBoolean()).isFalse();
+            if (citation.path("body").asText().contains("onlyalpha")) privateKey = key;
+        }
+        assertThat(bodies.toString())
+                .contains("onlyalpha", "commonmark")
+                .doesNotContain("onlybeta");
+        assertThat(privateKey).isNotNull();
+        String casePath = f.path() + "/cases/" + caseId;
+        version = 1;
+        post(
+                casePath + "/adoptions",
+                Map.of(
+                        "messageId",
+                        msg,
+                        "selectedEvidence",
+                        List.of("D1", "K1", "K2"),
+                        "editedText",
+                        "reviewed [D1] [K1] [K2]",
+                        "confirmed",
+                        true));
+        var detail = send("GET", casePath, null, 200);
+        assertThat(detail.at("/notes/0/kind").asText()).isEqualTo("AI_DRAFT");
+        assertThat(detail.path("plans").size()).isZero();
+        select(other);
+        assertThat(post(beta + "/knowledge-search", query).toString())
+                .contains("onlybeta", "commonmark")
+                .doesNotContain("onlyalpha");
+        for (var resource : List.of(messages, result, citations + privateKey, citations + "D1")) {
+            send("GET", beta + resource, null, 404);
+            send("GET", f.path() + resource, null, 404);
+        }
+        token = f.owner();
+        epoch = 3;
+        select(f.farm());
+        version = local.version;
+        send(
+                "POST",
+                local.source + "/withdraw",
+                Map.of(
+                        "revisionId",
+                        local.revision,
+                        "expectedActiveBuildId",
+                        local.build,
+                        "reason",
+                        "withdraw"),
+                202);
+        token = f.vet();
+        epoch = 5;
+        select(f.farm());
+        send("GET", f.path() + citations + privateKey, null, 404);
+        var hidden = send("GET", f.path() + result, null, 200);
+        assertThat(hidden.path("hidden").asBoolean()).isTrue();
+        assertThat(hidden.path("body").isNull()).isTrue();
+        assertThat(send("GET", f.path() + messages, null, 200).toString())
+                .doesNotContain("combined [D1]", "onlyalpha", "onlybeta");
+        assertThat(
+                        db.queryForObject(
+                                "select count(*) from notification where recipient=(select id from"
+                                    + " account where login_norm=?) and event like"
+                                    + " 'ADOPTION_RECHECK_%'",
+                                Integer.class, "admin" + suffix))
+                .isOne();
+        assertThat(send("GET", casePath, null, 200).at("/notes/0/needsReview").asBoolean())
+                .isTrue();
+        assertThat(post(f.path() + "/knowledge-search", query).toString())
+                .contains("commonmark")
+                .doesNotContain("onlyalpha", "onlybeta");
+        for (var entry :
+                Map.of(
+                                f.path() + "/revisions/" + local.revision + "/review-assignments",
+                                "owner",
+                                local.assignment + "/decisions",
+                                "admin",
+                                local.source + "/publish",
+                                "owner",
+                                local.source + "/withdraw",
+                                "owner",
+                                casePath + "/adoptions",
+                                "admin")
+                        .entrySet()) {
+            assertThat(
+                            db.queryForList(
+                                    "select a.login_norm from audit_event e join account a on"
+                                        + " a.id=e.actor where e.action=? and e.outcome='SUCCESS'",
+                                    String.class,
+                                    "POST /api/v1" + entry.getKey()))
+                    .as(entry.getKey())
+                    .containsExactly(entry.getValue() + suffix);
+        }
+    }
+
+    record Marker(
+            String source,
+            String revision,
+            String build,
+            int version,
+            String fileId,
+            String assignment) {}
+
+    Marker publishMarker(
+            String path, String marker, String reviewer, int reviewerEpoch, String embed)
+            throws Exception {
+        var manager = token;
+        int managerEpoch = epoch;
+        var library =
+                post(
+                                path + "/knowledge-bases",
+                                Map.of(
+                                        "code",
+                                        "LIB" + suffix,
+                                        "title",
+                                        marker,
+                                        "audience",
+                                        path.equals("/platform") ? "ALL" : "VET"))
+                        .asText();
+        var file =
+                new org.springframework.mock.web.MockMultipartFile(
+                        "file",
+                        "test.txt",
+                        "text/plain",
+                        ("scopefixture " + marker)
+                                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var req =
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(
+                                "/api/v1" + path + "/files")
+                        .file(file)
+                        .param("knowledge", "true")
+                        .header("Authorization", "Bearer " + token)
+                        .header("X-Context-Version", epoch)
+                        .header("Idempotency-Key", UUID.randomUUID());
+        String fileId =
+                json.readTree(mvc.perform(req).andReturn().getResponse().getContentAsByteArray())
+                        .get("id")
+                        .asText();
+        var job =
+                send(
+                        "POST",
+                        path + "/knowledge-bases/" + library + "/revisions",
+                        Map.of("fileId", fileId, "sourceKey", "same", "title", marker),
+                        202);
+        indexWorker.tick();
+        String jobPath = path + "/index-jobs/" + job.get("jobId").asText();
+        var current = send("GET", jobPath, null, 200);
+        String revision = current.get("revisionId").asText();
+        String source = path + "/sources/" + current.get("sourceId").asText();
+        var person =
+                db.queryForObject(
+                        "select id from account where login_norm=?", UUID.class, "admin" + suffix);
+        version = current.get("revisionVersion").asInt();
+        var assignment =
+                "/review-assignments/"
+                        + post(
+                                        path + "/revisions/" + revision + "/review-assignments",
+                                        Map.of(
+                                                "reviewerId",
+                                                person,
+                                                "expiresAt",
+                                                java.time.OffsetDateTime.now()
+                                                        .plusDays(1)
+                                                        .toString()))
+                                .asText();
+        token = reviewer;
+        epoch = reviewerEpoch;
+        var read = send("GET", assignment + "/materials", null, 200);
+        version = 1;
+        post(
+                assignment + "/decisions",
+                Map.of(
+                        "decision",
+                        "APPROVE",
+                        "reason",
+                        "checked",
+                        "manifestDigest",
+                        read.get("manifestDigest").asText(),
+                        "reportDigest",
+                        read.get("reportDigest").asText()));
+        token = manager;
+        epoch = managerEpoch;
+        current = send("GET", jobPath, null, 200);
+        version = current.get("revisionVersion").asInt();
+        var probe =
+                new HashMap<String, Object>(
+                        Map.of(
+                                "revisionId",
+                                revision,
+                                "query",
+                                "scopefixture",
+                                "expectedOrdinal",
+                                0));
+        if (embed != null) probe.put("embeddingProfileId", embed);
+        var build = post(path + "/retrieval-tests", probe).get("buildId").asText();
+        version = current.get("sourceVersion").asInt();
+        send(
+                "POST",
+                source + "/publish",
+                Map.of("revisionId", revision, "reason", "verified", "buildId", build),
+                202);
+        return new Marker(source, revision, build, version + 1, fileId, assignment);
     }
 
     private String prescriptionLifecycle(Field f, String path, String medicine) throws Exception {
