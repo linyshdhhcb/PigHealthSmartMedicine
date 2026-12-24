@@ -47,6 +47,131 @@ class CrossFarmIT {
                         .build());
     }
 
+    private void verifyConsultations(
+            FarmAccessTest c,
+            FarmAccessTest.Field f,
+            String caseId,
+            String incident,
+            String download,
+            byte[] tiny)
+            throws Exception {
+        String otherIncident = c.claim(f);
+        c.post(otherIncident + "/open-case", Map.of("reason", "unrelated"));
+        String root = f.path() + "/cases/" + caseId;
+        String other =
+                f.path()
+                        + "/cases/"
+                        + db.queryForObject(
+                                "select id from clinical_case where farm_id=?::uuid and"
+                                    + " id<>?::uuid",
+                                UUID.class,
+                                f.farm(),
+                                caseId);
+        String login = "consult" + c.suffix;
+        db.update(
+                "insert into account(login_norm,password_hash,admin) select ?,password_hash,false"
+                    + " from account where login_norm=?",
+                login,
+                "staff" + c.suffix);
+        c.token = f.owner();
+        c.version = 1;
+        String house = c.post(f.path() + "/houses", Map.of("code", "H2", "name", "other")).asText();
+        c.post(f.path() + "/pens", Map.of("code", "P2", "name", "other", "houseId", house));
+        var invite =
+                c.post(
+                        f.path() + "/invitations",
+                        Map.of(
+                                "targetIdentity",
+                                login,
+                                "bindings",
+                                List.of(Map.of("role", "VET", "houseId", house))));
+        String guest = c.sign("consult");
+        c.accept(invite);
+        c.select(f.farm());
+        c.send("GET", root, null, 404);
+        c.send("GET", f.path() + download, null, 404);
+        String previous = null;
+        for (boolean revoke : List.of(true, false)) {
+            c.token = f.vet();
+            var source = c.send("GET", root, null, 200);
+            c.version = source.path("rowVersion").asInt();
+            var member =
+                    db.queryForObject(
+                            "select m.id from membership m join account a on a.id=m.account_id"
+                                + " where m.farm_id=?::uuid and a.login_norm=?",
+                            UUID.class,
+                            f.farm(),
+                            login);
+            String q =
+                    c.post(
+                                    root + "/consultations",
+                                    Map.of(
+                                            "memberId",
+                                            member,
+                                            "body",
+                                            "review",
+                                            "expiresAt",
+                                            java.time.OffsetDateTime.now().plusHours(1).toString()))
+                            .asText();
+            String check = "/consultations/" + q + "/access";
+            c.send("GET", root + check, null, 404);
+            c.token = guest;
+            if (previous != null) c.send("GET", previous, null, 404);
+            previous = root + check;
+            var grant = c.send("GET", root + check, null, 200);
+            assertThat(grant.size()).isEqualTo(2);
+            assertThat(grant.path("consultationId").asText()).isEqualTo(q);
+            assertThat(grant.path("remainingMs").asLong()).isBetween(1L, 3600000L);
+            c.send("GET", other + check, null, 404);
+            c.send("GET", other, null, 404);
+            c.send("GET", incident, null, 404);
+            assertThat(c.send("GET", f.path() + "/casebook", null, 200).size()).isOne();
+            var detail = c.send("GET", root, null, 200);
+            c.version = detail.path("rowVersion").asInt();
+            assertThat(detail.path("owner").asBoolean()).isFalse();
+            assertThat(detail.path("consultationId").asText()).isEqualTo(q);
+            var image =
+                    mvc.perform(
+                                    get("/api/v1" + f.path() + download)
+                                            .header("Authorization", "Bearer " + guest)
+                                            .header("X-Context-Version", 2))
+                            .andReturn()
+                            .getResponse();
+            assertThat(image.getContentAsByteArray()).isEqualTo(tiny);
+            var links = new ArrayList<>(List.of(root, root + check, f.path() + download));
+            for (String kind : List.of("work-items", "notifications")) {
+                String page = f.path() + "/" + kind;
+                var items = c.send("GET", page, null, 200).path("items");
+                var item =
+                        java.util.stream.StreamSupport.stream(items.spliterator(), false)
+                                .filter(it -> it.path("sourceId").asText().equals(q))
+                                .findFirst()
+                                .orElseThrow();
+                String link = page + "/" + item.path("id").asText();
+                c.send("GET", link, null, 200);
+                links.add(link);
+            }
+            c.send("POST", root + "/plans", Map.of(), 403);
+            var opinion = Map.of("kind", "OPINION", "body", "confirmed review");
+            if (revoke) {
+                c.post(root + "/notes", opinion);
+                c.token = f.vet();
+                c.version++;
+                c.post(root + "/revoke", Map.of("consultationId", q));
+                c.token = guest;
+            } else
+                db.update(
+                        "update consultation set expires_at=statement_timestamp()-interval '1"
+                            + " second' where id=?::uuid",
+                        q);
+            for (String link : links) c.send("GET", link, null, 404);
+            c.send("POST", root + "/notes", opinion, 404);
+            assertThat(c.send("GET", f.path() + "/casebook", null, 200).size()).isZero();
+        }
+        c.token = f.vet();
+        c.version = 1;
+    }
+
     @Test
     void sameVetCannotReplayAfterSwitch() throws Exception {
         assertThat(db.queryForObject("select current_database()", String.class))
@@ -97,6 +222,7 @@ class CrossFarmIT {
                         .getResponse();
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsByteArray()).isEqualTo(tiny);
+        verifyConsultations(c, f, caseId, path, download, tiny);
         String key = "incidents/" + f.farm() + "/" + fileId;
         var altered = tiny.clone();
         altered[altered.length - 1] ^= 1;

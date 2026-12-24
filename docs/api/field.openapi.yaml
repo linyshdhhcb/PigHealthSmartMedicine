@@ -554,6 +554,30 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/CaseDetail' }
         default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/cases/{id}/consultations/{invitation}/access:
+    get:
+      summary: 受邀兽医核对当前会诊授权
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - name: invitation
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: 仅返回当前邀请编号和服务端剩余毫秒数
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [consultationId, remainingMs]
+                properties:
+                  consultationId: { type: string, format: uuid }
+                  remainingMs: { type: integer, format: int64, minimum: 0 }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
   /farms/{farm}/cases/{id}/consultations:
     post:
       summary: 会诊邀请

@@ -63,6 +63,21 @@ public class CaseService {
                 CASES + " order by k.updated_at desc", access.farm(farm, false).user().id(), farm);
     }
 
+    public Object consultationAccess(UUID farm, UUID id, UUID invitation) {
+        var actor = access.farm(farm, false).user().id();
+        return one(
+                """
+                select q.id as "consultationId",
+                    floor(extract(epoch from (q.expires_at-statement_timestamp()))*1000)::bigint as "remainingMs"
+                from active_consultation q join accessible_case k on k.id=q.case_id and k.farm_id=q.farm_id
+                where q.farm_id=? and q.case_id=? and q.id=? and q.invited_vet_id=?
+                """,
+                farm,
+                id,
+                invitation,
+                actor);
+    }
+
     public Object detail(UUID farm, UUID id) {
         var actor = access.farm(farm, false).user().id();
         var row = one(CASES + " and k.id=?", actor, farm, id);
