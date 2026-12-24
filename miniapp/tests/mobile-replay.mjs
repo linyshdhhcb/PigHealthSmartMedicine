@@ -73,7 +73,7 @@ try {
       const result = body ? JSON.parse(body) : null
       if (
         method === 'POST' &&
-        (url.includes('/incidents') || /\/(executions|late-feedback)$/.test(url)) &&
+        (url.includes('/incidents') || /\/(executions|late-feedback|feedback)$/.test(url)) &&
         response.ok
       ) {
         writes++
@@ -347,6 +347,72 @@ try {
   assert.equal((await read()).phase, 'CLOSED')
   assert.equal(writes, 5)
   assert.equal(receipts, 6)
+  phase = 'prevention partial response lost'
+  const windowStart = new Date(Date.now() - 3600000).toISOString()
+  const windowEnd = new Date(Date.now() + 3600000).toISOString()
+  const target = { penId: to, locationVersion: 1, count: 3 }
+  const plan = await web(vet, '/prevention-plans', {
+    title: 'test',
+    code: 'P1',
+    batchId: p.batchId,
+    windowStart,
+    windowEnd,
+    reviewRequired: 'check',
+    targets: [target],
+    medicated: false,
+  })
+  await web(vet, '/prevention-plans/' + plan + '/confirm', {})
+  const [entry] = await web(manager, '/prevention-targets')
+  const path = '/prevention-targets/' + entry.id
+  const fetchTarget = () => web(vet, path)
+  async function assignFeedback(completed) {
+    await web(manager, path + '/assign', { memberId: workerId }, (await fetchTarget()).rowVersion)
+    const task = await s.field(path)
+    return {
+      ...f.owner(),
+      key: randomUUID(),
+      saved: Date.now(),
+      title: 'prevention',
+      kind: 'command',
+      state: 'draft',
+      version: task.rowVersion,
+      preventionPenId: task.penId,
+      path: path + '/feedback',
+      payload: { completed, reason: 'checked', occurredAt: new Date().toISOString() },
+    }
+  }
+  const partial = await assignFeedback(1)
+  s.box.save(partial)
+  await assert.rejects(f.transmit(partial), /response dropped/)
+  const hold = await fetchTarget()
+  assert.equal(hold.status, 'HOLD')
+  assert.equal(hold.completed, 1)
+  assert.deepEqual(hold.eligiblePenIds, [to])
+  phase = 'prevention reschedule before receipt'
+  await web(
+    vet,
+    path + '/reschedule',
+    { penId: to, locationVersion: 1, windowStart, windowEnd, reason: 'reschedule' },
+    hold.rowVersion,
+  )
+  const rest = await assignFeedback(2)
+  assert.equal((await f.previewDraft(partial)).readOnly, true)
+  assert.equal((await f.transmit(partial)).id, entry.id)
+  assert.equal((await fetchTarget()).completed, 1)
+  assert.equal(writes, 6)
+  phase = 'prevention finish and review'
+  assert.equal(await replay(rest), entry.id)
+  const check = await fetchTarget()
+  assert.equal(check.status, 'REVIEW')
+  assert.equal(check.completed, 3)
+  assert.deepEqual(
+    check.history.map((x) => x.completed),
+    [1, 2],
+  )
+  await web(vet, path + '/review', { reason: 'verified' }, check.rowVersion)
+  assert.equal((await fetchTarget()).status, 'CLOSED')
+  assert.equal(writes, 7)
+  assert.equal(receipts, 8)
   await s.logout()
   process.stdout.write(JSON.stringify({ id, event, command, attachment }))
 } catch (error) {
