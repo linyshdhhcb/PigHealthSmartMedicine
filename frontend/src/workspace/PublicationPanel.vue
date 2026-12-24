@@ -21,6 +21,8 @@ export type Release = {
   sourceId: string
   sourceVersion: number
   activeBuildId: string | null
+  activeEmbeddingId: string | null
+  candidateEmbeddingId: string | null
   candidateId: string | null
   historical: boolean
   status: string
@@ -62,8 +64,25 @@ const reviewer = ref(''),
 const assignable = computed(() =>
   ['PENDING_REVIEW', 'IN_REVIEW', 'RETURNED', 'ARCHIVED'].includes(props.job.status),
 )
+const published = computed(() => props.job.status === 'PUBLISHED')
+function profile(id: string | null) {
+  if (!id) return '仅关键词'
+  const found = models.value.find((m) => m.id === id)
+  return found
+    ? found.title +
+        ' V' +
+        found.revision +
+        ' · ' +
+        (found.permittedScope === 'CLINICAL'
+          ? '病例'
+          : found.permittedScope === 'PUBLIC'
+            ? '公共'
+            : '猪场')
+    : '不可用的模型版本'
+}
 const approved = computed(() => props.job.status === 'APPROVED')
 const labels: Record<string, string> = {
+  REINDEX: '切换索引',
   PUBLISH: '发布',
   ROLLBACK: '回退',
   WITHDRAW: '撤回',
@@ -88,13 +107,20 @@ onMounted(() =>
   run(async () => {
     await history()
     if (assignable.value) people.value = await s.api(rev + '/reviewers')
-    if (approved.value)
+    if (approved.value || published.value) {
       models.value = (await s.api<Model[]>(base + '/model-profiles')).filter(
         (m) =>
           m.purpose === 'EMBEDDING' &&
-          m.permittedScope === (s.platform ? 'PUBLIC' : 'FARM') &&
+          (s.platform
+            ? m.permittedScope === 'PUBLIC'
+            : ['FARM', 'CLINICAL'].includes(m.permittedScope)) &&
           (!s.platform || (m.enabled && m.configured)),
       )
+      const selected = props.job.candidateId
+        ? props.job.candidateEmbeddingId
+        : props.job.activeEmbeddingId
+      if (selected && models.value.some((m) => m.id === selected)) model.value = selected
+    }
   }),
 )
 function assign() {
@@ -144,8 +170,11 @@ function change(action: string) {
     const j = props.job
     if (
       !(await ElMessageBox.confirm(
-        (whole.value ? '撤回此来源所有版本' : labels[action.toUpperCase()] + '此版本') +
-          '将影响线上检索，确认继续？',
+        (action === 'reindex'
+          ? '切换至' + profile(j.candidateEmbeddingId) + '，'
+          : whole.value
+            ? '撤回此来源所有版本'
+            : labels[action.toUpperCase()] + '此版本') + '将影响线上检索，确认继续？',
         '确认变更',
         { type: 'warning' },
       ).then(
@@ -161,11 +190,14 @@ function change(action: string) {
         revisionId: j.revisionId,
         buildId: j.candidateId,
         expectedActiveBuildId: j.activeBuildId,
-        wholeSource: whole.value,
+        wholeSource: action === 'withdraw' && whole.value,
         reason: reason.value,
       },
       j.sourceVersion,
     )
+    reason.value = summary.value = ''
+    results.value = []
+    await history()
     ElMessage.success('已更新发布状态')
     emit('changed')
   })
@@ -189,17 +221,24 @@ function change(action: string) {
     </template>
     <h3>检索抽检</h3>
     <ElFormItem label="检索词"><ElInput v-model.trim="query" maxlength="240" /></ElFormItem>
-    <template v-if="approved">
+    <template v-if="approved || published">
+      <ElAlert
+        v-if="published"
+        type="info"
+        :closable="false"
+        :title="'线上索引 · ' + profile(job.activeEmbeddingId)"
+        description="抽检期间沿用线上索引。切换后仅匹配新模型版本的查询可使用向量检索，其他查询仍可使用关键词。"
+      />
       <ElFormItem label="候选构建方式"
         ><ElSelect v-model="model"
           ><ElOption label="仅关键词" value="keyword" /><ElOption
             v-for="m in models"
             :key="m.id"
             :value="m.id"
-            :label="'关键词 + ' + m.title + ' V' + m.revision" /></ElSelect
+            :label="'关键词 + ' + profile(m.id)" /></ElSelect
       ></ElFormItem>
       <ElFormItem label="应命中的分块序号（从 1 开始）"
-        ><ElInputNumber v-model="expected" :precision="0" :min="1" :max="job.chunks?.length"
+        ><ElInputNumber v-model="expected" :precision="0" :min="1" :max="job.chunks?.length || 1"
       /></ElFormItem>
       <ElButton type="primary" :disabled="busy || !query" @click="test(true)">抽检候选版本</ElButton>
     </template>
@@ -209,6 +248,7 @@ function change(action: string) {
       {{ r.title }} {{ r.revision ? 'V' + r.revision : '' }} · 分块 {{ r.ordinal + 1 }} · {{ r.body }}
     </p>
     <template v-if="approved || ['ARCHIVED', 'PUBLISHED'].includes(job.status)">
+      <p v-if="job.candidateId">已通过抽检 · {{ profile(job.candidateEmbeddingId) }}</p>
       <ElFormItem label="变更原因"><ElInput v-model.trim="reason" maxlength="240" /></ElFormItem>
       <ElButton
         v-if="approved"
@@ -217,11 +257,18 @@ function change(action: string) {
         @click="change(job.historical ? 'rollback' : 'publish')"
         >{{ job.historical ? '回退至此版本' : '发布此版本' }}</ElButton
       >
-      <template v-else
-        ><ElCheckbox v-model="whole">包含该来源所有版本</ElCheckbox
-        ><ElButton type="danger" :disabled="busy || !reason" @click="change('withdraw')"
-          >撤回</ElButton
-        ></template
+      <template v-else>
+        <ElButton
+          v-if="published"
+          type="primary"
+          :disabled="busy || !reason || !job.candidateId || whole"
+          @click="change('reindex')"
+          >切换索引</ElButton
+        >
+        <div class="withdraw">
+          <ElCheckbox v-model="whole">包含该来源所有版本</ElCheckbox
+          ><ElButton type="danger" :disabled="busy || !reason" @click="change('withdraw')">撤回</ElButton>
+        </div></template
       >
     </template>
   </ElForm>
@@ -232,6 +279,23 @@ function change(action: string) {
   </p>
 </template>
 <style scoped>
+h3 {
+  margin: 18px 0 10px;
+}
+.el-alert,
+p:not(:empty) {
+  margin: 10px 0;
+}
+.withdraw {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--el-border-color-lighter);
+  padding-top: 14px;
+  margin-top: 16px;
+}
+
 p {
   font-size: 14px;
   color: #48635c;
