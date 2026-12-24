@@ -24,6 +24,67 @@ import java.util.*;
 class FarmAccessTest {
     @Autowired com.linyi.pighealth.health.InspectionDispatch dispatch;
 
+    @Test
+    void normalRecordAndStockRecheck() throws Exception {
+        var f = fieldSetup();
+        String path = f.path();
+        var plan =
+                Map.of(
+                        "name",
+                        "once",
+                        "cadenceDays",
+                        0,
+                        "deadlineMinutes",
+                        30,
+                        "memberId",
+                        f.workerId(),
+                        "penId",
+                        f.pen(),
+                        "batchId",
+                        f.batch(),
+                        "checklist",
+                        List.of("check"));
+        post(path + "/inspection-plans", plan);
+        var task = send("GET", path + "/inspection-tasks", null, 200).at("/0/id").asText();
+        token = f.worker();
+        post(path + "/inspection-tasks/" + task + "/start", Map.of());
+        version = 2;
+        var normal =
+                post(
+                        path + "/inspection-tasks/" + task + "/submit",
+                        Map.of(
+                                "observedCount",
+                                20,
+                                "observedAt",
+                                java.time.OffsetDateTime.now().toString(),
+                                "outcome",
+                                "NORMAL",
+                                "answers",
+                                List.of("NORMAL")));
+        assertThat(normal.get("incidentIds").size()).isZero();
+        token = f.owner();
+        version = 1;
+        post(path + "/inspection-plans", plan);
+        post(
+                path + "/stock-events",
+                Map.of(
+                        "source",
+                        Map.of("batchId", f.batch(), "penId", f.pen(), "version", 1),
+                        "count",
+                        3,
+                        "reason",
+                        "test"));
+        var moved = send("GET", path + "/inspection-tasks", null, 200).get(0);
+        assertThat(moved.get("status").asText()).isEqualTo("MOVED");
+        version = 2;
+        post(
+                path + "/inspection-tasks/" + moved.get("id").asText() + "/reassign",
+                Map.of("memberId", f.workerId(), "reason", "checked"));
+        token = f.worker();
+        assertThat(send("GET", path + "/inspection-tasks", null, 200).at("/0/stock").asInt())
+                .isEqualTo(17);
+    }
+
     record Field(
             String farm,
             String owner,
