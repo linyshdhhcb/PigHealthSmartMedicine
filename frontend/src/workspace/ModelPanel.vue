@@ -32,6 +32,15 @@ type Call = {
   durationMs: number
   inputChars: number
 }
+const diagnosis: Record<string, string> = {
+  MODEL_TIMEOUT: '响应超时，请检查服务负载或复制配置调整超时。',
+  MODEL_UNAVAILABLE: '未能读取响应，请检查服务地址、网络和响应大小。',
+  MODEL_HTTP_ERROR: '服务拒绝请求或返回错误，请检查服务路径、凭证及模型名称。',
+  MODEL_INVALID_RESPONSE: '响应格式不符合协议，请检查返回结构、批量结果数量和索引。',
+  INVALID_DIMENSIONS: '向量维度与配置不一致，请核对模型输出维度后复制配置。',
+  INVALID_VECTOR: '向量为空值、全零或含无效数值，请检查嵌入服务。',
+  ENDPOINT_UNAVAILABLE: '端点地址或密钥已变化，请重新核对服务端配置。',
+}
 function blank() {
   return {
     code: '',
@@ -128,8 +137,12 @@ function change(p: Profile, action: string) {
   run(async () => {
     const next = await s.api<Profile>(path + '/' + p.id + '/' + action, 'POST', {}, p.rowVersion)
     profiles.value = profiles.value.map((r) => (r.id === next.id ? next : r))
-    if (action === 'probe' && !next.verifiedAt) ElMessage.error('测试失败，模型已停用，请查看调用记录')
-    else ElMessage.success(action === 'probe' ? '连接及响应校验通过' : next.enabled ? '已启用' : '已停用')
+    if (action === 'probe' && !next.verifiedAt) {
+      error.value = '测试失败，模型已停用。请查看最近的 PROBE 记录。'
+      calls.value = await s.api(path + '/' + p.id + '/calls')
+      history.value = true
+    } else
+      ElMessage.success(action === 'probe' ? '连接及响应校验通过' : next.enabled ? '已启用' : '已停用')
   })
 }
 function logs(p: Profile) {
@@ -158,6 +171,11 @@ function logs(p: Profile) {
         :closable="false"
         title="尚未登记此类服务，请在服务端配置 PIGHEALTH_MODEL_ENDPOINTS 后重启。"
       />
+      <p v-if="admin && options.length">
+        测试连接会发送{{
+          kind === 'CHAT' ? '一条' : '两条'
+        }}固定样本，可能产生费用。测试失败将停用该版本。
+      </p>
       <ElButton v-if="admin" :disabled="busy || !options.length" type="primary" @click="edit()"
         >新增配置</ElButton
       >
@@ -249,6 +267,7 @@ function logs(p: Profile) {
       <article v-for="(c, i) in calls" :key="i">
         <div>
           {{ time(c.createdAt) }} · {{ c.operation }}
+          <p v-if="diagnosis[c.outcome]">{{ diagnosis[c.outcome] }}</p>
           <p>{{ c.outcome }} · {{ c.durationMs }} ms · {{ c.inputChars }} 字符</p>
         </div>
       </article></ElDrawer
