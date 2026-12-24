@@ -368,6 +368,13 @@ async function submit() {
             @click="emit('open', 'assistant', detail.id)"
             >病例辅助分析</ElButton
           >
+          <ElButton
+            v-if="detail.owner && detail.phase !== 'CLOSED'"
+            link
+            type="primary"
+            @click="emit('open', 'prescriptions', 'new:' + detail.id)"
+            >起草处方</ElButton
+          >
           <div class="line">
             <ElButton
               v-for="k in detail.phase === 'CLOSED'

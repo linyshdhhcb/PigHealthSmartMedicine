@@ -531,7 +531,9 @@ async function submit() {
       <div
         v-else-if="
           ['OPEN', 'UNASSIGNED'].includes(detail.status) ||
-          ['INFO', 'INCIDENT', 'CONSULT', 'CASE', 'EXECUTION'].includes(detail.kind)
+          ['INFO', 'INCIDENT', 'CONSULT', 'CASE', 'EXECUTION', 'RX_EXECUTION', 'RX_REVIEW'].includes(
+            detail.kind,
+          )
         "
         class="tools"
       >
@@ -549,6 +551,12 @@ async function submit() {
           type="primary"
           @click="emit('field', 'reviews', detail.sourceId)"
           >查看专业复核</ElButton
+        >
+        <ElButton
+          v-else-if="['RX_EXECUTION', 'RX_REVIEW'].includes(detail.kind)"
+          type="primary"
+          @click="emit('field', 'prescriptions', detail.sourceId)"
+          >查看处方</ElButton
         >
         <ElButton
           v-else-if="detail.kind === 'EXECUTION'"

@@ -25,6 +25,7 @@ import CatalogPanel from '../workspace/CatalogPanel.vue'
 import ReviewPanel from '../workspace/ReviewPanel.vue'
 import ModelPanel from '../workspace/ModelPanel.vue'
 import LibraryPanel from '../workspace/LibraryPanel.vue'
+import Prescriptions from '../workspace/Prescriptions.vue'
 import CareTasks from '../workspace/CareTasks.vue'
 import CasePanel from '../workspace/CasePanel.vue'
 import FieldPanel from '../workspace/FieldPanel.vue'
@@ -74,6 +75,7 @@ const labels: Record<string, string> = {
   triage: '接诊队列',
   casebook: '病例与会诊',
   care: '处置任务',
+  prescriptions: '处方与用药',
   catalogReviews: '目录复核',
   assistant: '智能问答',
   catalog: '疾病与兽药',
@@ -94,6 +96,7 @@ const labels: Record<string, string> = {
   sessions: '登录设备',
 }
 const icons: Record<string, string> = {
+  prescriptions: 'prescription',
   handovers: 'review',
   accounts: 'permission',
   farms: 'farm',
@@ -108,6 +111,7 @@ const icons: Record<string, string> = {
 }
 const menu = computed(() => [
   ...(s.farm || s.platform ? ['dashboard'] : []),
+  ...(s.farm && s.me?.bindings.some((b) => ['WORKER', 'VET'].includes(b.role)) ? ['prescriptions'] : []),
   ...(s.farm ? ['inspection', 'incidents', 'care'] : []),
   ...(s.farm && s.me?.bindings.some((b) => b.role === 'VET') ? ['triage', 'casebook'] : []),
   ...(s.platform ? ['farms', 'accounts'] : s.farm ? ['houses', 'pens', 'batches', 'balances'] : []),
@@ -258,6 +262,7 @@ async function load(first = false) {
     center.value ||
     fieldPage.value ||
     page.value === 'casebook' ||
+    page.value === 'prescriptions' ||
     page.value === 'care' ||
     ['assistant', 'catalogReviews', 'catalog', 'reviews', 'library', 'models'].includes(page.value)
   ) {
@@ -395,6 +400,13 @@ function act(label: string, row?: Row) {
         <LibraryPanel
           v-else-if="page === 'library' && (s.manager || s.platform)"
           :key="s.base + revision"
+        />
+        <Prescriptions
+          v-else-if="page === 'prescriptions' && s.farm"
+          :key="s.farm.id + revision"
+          :target="target"
+          @changed="updateBadge"
+          @open="navigate"
         />
         <CareTasks
           v-else-if="page === 'care' && s.farm"

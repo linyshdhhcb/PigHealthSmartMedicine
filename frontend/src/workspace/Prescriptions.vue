@@ -1,0 +1,469 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import {
+  ElButton,
+  ElAlert,
+  ElDrawer,
+  ElCard,
+  ElTag,
+  ElTable,
+  ElTableColumn,
+  ElInput,
+  ElSelect,
+  ElOption,
+  ElForm,
+  ElFormItem,
+  ElDatePicker,
+  ElCheckbox,
+  ElMessage,
+  ElMessageBox,
+  ElEmpty,
+} from 'element-plus'
+import { useSession } from './session'
+import { err, time } from './field'
+type Member = { memberId: string; login: string; role: string; penId: string }
+type Case = {
+  id: string
+  caseNo: string
+  rowVersion: number
+  roundId: string
+  people: Member[]
+  notes: { id: string; body: string; kind: string; roundId: string }[]
+  sources: {
+    id: string
+    house: string
+    pen: string
+    penId: string
+    batch: string
+    stock: number
+    locationVersion: number
+  }[]
+}
+type Medicine = { id: string; title: string; revision: number; valid: boolean; cautions: string }
+type Rx = {
+  id: string
+  caseId: string
+  caseNo: string
+  author: boolean
+  worker: boolean
+  reviewer: boolean
+  status: string
+  blocked: string
+  rowVersion: number
+  revision: number
+  house: string
+  pen: string
+  batch: string
+  reviewerName: string
+  assignee: string
+  validUntil: string
+  confirmation: string
+  basis: string
+  restrictions: string
+  lines: string
+  events: string
+  reviewReason: string
+  reason: string
+  candidates?: Member[]
+}
+const props = defineProps<{ target: string }>()
+const emit = defineEmits<{ changed: []; open: [page: string, id: string] }>()
+const s = useSession(),
+  base = s.base,
+  path = base + '/prescriptions'
+const states: Record<string, string> = {
+  DRAFT: '草稿',
+  PENDING: '待复核',
+  RETURNED: '已退回',
+  ACTIVE: '待执行',
+  PAUSED: '已暂停',
+  EXECUTED: '待核实限制',
+  RELEASED: '限制已解除',
+  WITHDRAWN: '已撤回',
+}
+const warnings: Record<string, string> = {
+  REVIEWER_REQUIRED: '缺少独立复核兽医，请指定合资格人员或联系管理者协调。',
+  POSITION_CHANGED: '批次或栏位存栏变化',
+  WORKER_REQUIRED: '执行人已失去权限',
+  EXPIRED: '已超过有效期',
+  MEDICINE_CHANGED: '药品版本或来源依据失效',
+  CASE_CHANGED: '病例或权限范围变化',
+  EXECUTION_BLOCKED: '执行人已报告受阻',
+  ACCESS_CHANGED: '成员或栏位授权变化',
+}
+const actions: Record<string, string> = {
+  submit: '提交复核',
+  'assign-reviewer': '指定复核人',
+  approve: '复核通过并派发',
+  return: '退回修订',
+  withdraw: '撤回处方',
+  execute: '记录实际执行',
+  block: '报告受阻',
+  release: '确认解除限制',
+}
+const rows = ref<Rx[]>([]),
+  detail = ref<Rx>(),
+  draft = ref<Case>(),
+  medicines = ref<Medicine[]>([]),
+  visible = ref(false),
+  busy = ref(false),
+  error = ref(''),
+  reason = ref(''),
+  member = ref(''),
+  checked = ref(false),
+  limits = ref(false),
+  occurred = ref<Date>()
+const fresh = () => ({
+  incidentId: '',
+  workerMemberId: '',
+  confirmationId: '',
+  basis: '',
+  restrictions: '',
+  validUntil: undefined as Date | undefined,
+  lines: [{ medicineRevisionId: '', requirements: '' }],
+})
+const form = ref(fresh())
+const source = computed(() => draft.value?.sources.find((x) => x.id === form.value.incidentId))
+const workers = computed(() =>
+  draft.value?.people.filter((x) => x.role === 'WORKER' && x.penId === source.value?.penId),
+)
+const notes = computed(() =>
+  draft.value?.notes.filter((x) => x.kind === 'CONFIRMATION' && x.roundId === draft.value?.roundId),
+)
+const lines = computed<(Medicine & { requirements: string; medicineRevisionId: string })[]>(() =>
+  JSON.parse(detail.value?.lines || '[]'),
+)
+const events = computed<{ action: string; occurredAt: string; actor: string; evidence: string }[]>(() =>
+  JSON.parse(detail.value?.events || '[]'),
+)
+const options = computed(() => {
+  const d = detail.value
+  if (!d) return []
+  const list: string[] = []
+  if (d.author) {
+    if (['DRAFT', 'PENDING'].includes(d.status) && (!d.blocked || d.blocked === 'REVIEWER_REQUIRED'))
+      list.push(d.status === 'DRAFT' ? 'submit' : 'assign-reviewer')
+    if (['DRAFT', 'PENDING', 'ACTIVE', 'PAUSED'].includes(d.status)) list.push('withdraw')
+    if (d.status === 'EXECUTED') list.push('release')
+  }
+  if (d.reviewer && d.status === 'PENDING') {
+    if (!d.blocked) list.push('approve')
+    list.push('return')
+  }
+  if (d.worker && d.status === 'ACTIVE') {
+    if (!d.blocked) list.push('execute')
+    list.push('block')
+  }
+  return list
+})
+async function run(fn: () => Promise<void>) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    await fn()
+  } catch (e) {
+    error.value = err(e)
+  } finally {
+    busy.value = false
+  }
+}
+async function open(id: string) {
+  reason.value = member.value = ''
+  checked.value = limits.value = false
+  occurred.value = undefined
+  visible.value = false
+  detail.value = undefined
+  draft.value = undefined
+  if (id.startsWith('new:')) {
+    form.value = fresh()
+    const c = await s.api<Case>(base + '/cases/' + id.slice(4))
+    medicines.value = (await s.api<Medicine[]>(base + '/medicines')).filter((x) => x.valid)
+    draft.value = c
+  } else detail.value = await s.api<Rx>(path + '/' + id)
+  visible.value = true
+}
+async function load(target = '') {
+  visible.value = false
+  rows.value = await s.api(path)
+  if (target) await open(target)
+}
+async function created(id: string) {
+  visible.value = false
+  emit('changed')
+  ElMessage.success('已保存')
+  await load(id)
+}
+function save() {
+  run(async () => {
+    const c = draft.value!,
+      f = form.value
+    if (
+      !source.value ||
+      !f.workerMemberId ||
+      !f.confirmationId ||
+      !f.basis ||
+      !f.restrictions ||
+      !f.validUntil ||
+      f.lines.some((x) => !x.requirements || !x.medicineRevisionId)
+    )
+      throw Error('请完整填写处方并核对版本')
+    const id = await s.api<string>(
+      base + '/cases/' + c.id + '/prescriptions',
+      'POST',
+      { ...f, locationVersion: source.value.locationVersion },
+      c.rowVersion,
+    )
+    await created(id)
+  })
+}
+function act(action: string) {
+  run(async () => {
+    const d = detail.value!
+    if (action === 'assign-reviewer' && !member.value) throw Error('请选择另一名兽医')
+    if (!['submit', 'assign-reviewer'].includes(action) && !reason.value.trim())
+      throw Error('请填写相应的记录或依据')
+    if (['execute', 'block'].includes(action) && !occurred.value) throw Error('请填写实际发生时间')
+    if (action === 'execute' && (!checked.value || !limits.value)) throw Error('请先核对执行对象和限制项')
+    if (
+      !(await ElMessageBox.confirm(
+        d.caseNo + ' · V' + d.revision + ' · ' + d.pen + ' · ' + d.batch,
+        actions[action]!,
+        { confirmButtonText: actions[action], cancelButtonText: '取消' },
+      ).then(
+        () => true,
+        () => false,
+      ))
+    )
+      return
+    await s.api(
+      path + '/' + d.id + '/' + action,
+      'POST',
+      {
+        reason: reason.value,
+        reviewerMemberId: member.value || null,
+        occurredAt: occurred.value,
+        targetChecked: checked.value,
+        restrictionsChecked: limits.value,
+      },
+      d.rowVersion,
+    )
+    await created(d.id)
+  })
+}
+onMounted(() => run(() => load(props.target)))
+</script>
+<template>
+  <section>
+    <div class="line">
+      <img src="/icons/prescription.svg" width="44" height="44" alt="" />
+      <h1>处方与用药</h1>
+      <ElButton :loading="busy" @click="run(() => load())">刷新</ElButton>
+    </div>
+    <p>仅显示本人负责、受邀复核或已分派执行的处方。责任兽医可从病例的专业记录起草。</p>
+    <ElAlert v-if="error && !visible" type="error" :title="error" :closable="false" />
+    <ElCard shadow="never"
+      ><ElTable :data="rows" stripe>
+        <ElTableColumn label="病例与版本" min-width="185"
+          ><template #default="{ row }"
+            ><ElButton link type="primary" @click="run(() => open(row.id))"
+              >{{ row.caseNo }} · V{{ row.revision }}</ElButton
+            ></template
+          ></ElTableColumn
+        >
+        <ElTableColumn label="状态" min-width="125"
+          ><template #default="{ row }"
+            ><ElTag :type="row.blocked || row.status === 'PAUSED' ? 'warning' : 'primary'">{{
+              states[row.status]
+            }}</ElTag></template
+          ></ElTableColumn
+        >
+        <ElTableColumn prop="house" label="猪舍" /><ElTableColumn prop="pen" label="栏位" /><ElTableColumn
+          prop="batch"
+          label="批次"
+        />
+        <ElTableColumn prop="reviewerName" label="复核兽医" min-width="108" /><ElTableColumn
+          prop="assignee"
+          label="执行人"
+        />
+        <ElTableColumn label="有效期至" min-width="175"
+          ><template #default="{ row }">{{ time(row.validUntil) }}</template></ElTableColumn
+        >
+        <template #empty><ElEmpty description="暂无关联处方" /></template> </ElTable
+    ></ElCard>
+    <ElDrawer
+      v-model="visible"
+      :title="draft ? '起草处方 · ' + draft.caseNo : detail?.caseNo + ' · V' + detail?.revision"
+      size="min(640px,100vw)"
+      :close-on-click-modal="false"
+      destroy-on-close
+    >
+      <ElForm v-if="draft" label-position="top">
+        <ElAlert
+          v-if="!notes?.length"
+          type="warning"
+          title="请先在本轮病例中完成专业确认。"
+          :closable="false"
+        />
+        <ElFormItem label="本轮专业确认"
+          ><ElSelect v-model="form.confirmationId"
+            ><ElOption v-for="n in notes" :key="n.id" :value="n.id" :label="n.body" /></ElSelect
+        ></ElFormItem>
+        <ElFormItem label="目标舍栏与批次"
+          ><ElSelect v-model="form.incidentId" @change="form.workerMemberId = ''"
+            ><ElOption
+              v-for="p in draft.sources"
+              :key="p.id"
+              :value="p.id"
+              :disabled="!p.stock"
+              :label="[p.house, p.pen, p.batch, p.stock + ' 头'].join(' · ')" /></ElSelect
+        ></ElFormItem>
+        <ElFormItem label="指定执行人"
+          ><ElSelect v-model="form.workerMemberId"
+            ><ElOption
+              v-for="p in workers"
+              :key="p.memberId"
+              :value="p.memberId"
+              :label="p.login" /></ElSelect
+        ></ElFormItem>
+        <ElFormItem label="开具依据"
+          ><ElInput v-model.trim="form.basis" type="textarea" maxlength="1000"
+        /></ElFormItem>
+        <ElAlert
+          v-if="!medicines.length"
+          title="暂无依据有效的已发布药品资料"
+          type="warning"
+          :closable="false"
+        />
+        <ElCard v-for="(item, i) in form.lines" :key="i" shadow="never">
+          <ElFormItem label="药品资料版本"
+            ><ElSelect v-model="item.medicineRevisionId" filterable
+              ><ElOption
+                v-for="m in medicines"
+                :key="m.id"
+                :label="m.title + ' · V' + m.revision"
+                :value="m.id" /></ElSelect
+          ></ElFormItem>
+          <ElFormItem label="执行要求"
+            ><ElInput v-model.trim="item.requirements" type="textarea" maxlength="1000"
+          /></ElFormItem>
+          <ElButton v-if="form.lines.length > 1" link type="danger" @click="form.lines.splice(i, 1)"
+            >移除此项</ElButton
+          >
+        </ElCard>
+        <ElButton
+          :disabled="form.lines.length >= 20"
+          @click="form.lines.push({ medicineRevisionId: '', requirements: '' })"
+          >添加药品</ElButton
+        >
+        <ElFormItem label="限制项及解除条件"
+          ><ElInput v-model.trim="form.restrictions" type="textarea" maxlength="1000"
+        /></ElFormItem>
+        <ElFormItem label="有效期至"
+          ><ElDatePicker v-model="form.validUntil" type="datetime"
+        /></ElFormItem>
+        <ElButton type="primary" :loading="busy" @click="save">保存草稿</ElButton>
+      </ElForm>
+      <template v-if="detail">
+        <div class="line">
+          <ElTag>{{ states[detail.status] }}</ElTag
+          ><ElButton
+            v-if="detail.author"
+            link
+            type="primary"
+            @click="emit('open', 'casebook', detail.caseId)"
+            >返回病例</ElButton
+          >
+          <ElButton
+            v-if="detail.author && ['RETURNED', 'WITHDRAWN'].includes(detail.status)"
+            @click="run(() => open('new:' + detail!.caseId))"
+            >另建修订版</ElButton
+          >
+        </div>
+        <h2>{{ detail.house }} · {{ detail.pen }} · {{ detail.batch }}</h2>
+        <p>执行人 {{ detail.assignee }} · 有效期至 {{ time(detail.validUntil) }}</p>
+        <ElAlert
+          v-if="
+            ['ACTIVE', 'PENDING', 'DRAFT', 'PAUSED'].includes(detail.status) &&
+            (detail.blocked || detail.status === 'PAUSED')
+          "
+          type="warning"
+          :closable="false"
+          :title="warnings[detail.reason] || warnings[detail.blocked] || '已暂停，不得继续执行'"
+        />
+        <p v-if="detail.confirmation">专业确认 · {{ detail.confirmation }}</p>
+        <p v-if="detail.basis">依据 · {{ detail.basis }}</p>
+        <ElCard v-for="line in lines" :key="line.medicineRevisionId" shadow="never"
+          ><strong>{{ line.title }} · V{{ line.revision }}</strong>
+          <p>{{ line.requirements }}</p>
+          <p>注意事项 · {{ line.cautions }}</p></ElCard
+        >
+        <p>限制项 · {{ detail.restrictions }}</p>
+        <p v-if="detail.reviewReason">复核意见 · {{ detail.reviewReason }}</p>
+        <p v-if="detail.status === 'WITHDRAWN'">撤回原因 · {{ detail.reason }}</p>
+        <ElCard v-for="e in events" :key="e.action" shadow="never"
+          ><strong
+            >{{ e.action === 'BLOCK' ? '受阻' : e.action === 'EXECUTE' ? '实际执行' : '解除限制' }} ·
+            {{ e.actor }}</strong
+          >
+          <p>{{ time(e.occurredAt) }} · {{ e.evidence }}</p></ElCard
+        >
+        <ElForm v-if="options.length" label-position="top">
+          <ElFormItem
+            v-if="options.includes('submit') || options.includes('assign-reviewer')"
+            label="独立复核兽医"
+            ><ElSelect v-model="member" clearable placeholder="暂缺时可提交为待复核"
+              ><ElOption
+                v-for="p in detail.candidates"
+                :key="p.memberId"
+                :value="p.memberId"
+                :label="p.login" /></ElSelect
+          ></ElFormItem>
+          <template v-if="options.includes('block')"
+            ><ElFormItem label="实际发生时间"
+              ><ElDatePicker v-model="occurred" type="datetime"
+            /></ElFormItem>
+            <ElCheckbox v-model="checked">已核对舍栏、批次和版本</ElCheckbox
+            ><ElCheckbox v-model="limits">已核对限制项</ElCheckbox></template
+          >
+          <ElFormItem label="复核意见、撤回原因、执行记录或解除依据"
+            ><ElInput v-model.trim="reason" type="textarea" maxlength="500"
+          /></ElFormItem>
+          <div class="line">
+            <ElButton
+              v-for="a in options"
+              :key="a"
+              :loading="busy"
+              :type="['withdraw', 'block', 'return'].includes(a) ? 'warning' : 'primary'"
+              @click="act(a)"
+              >{{ actions[a] }}</ElButton
+            >
+          </div>
+        </ElForm>
+      </template>
+      <ElAlert v-if="error" type="error" :title="error" :closable="false" />
+    </ElDrawer>
+  </section>
+</template>
+<style scoped>
+.line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+h1,
+h2 {
+  font-weight: 650;
+  font-size: 20px;
+}
+p,
+h2 {
+  margin: 14px 0;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+section {
+  min-width: 0;
+}
+</style>
