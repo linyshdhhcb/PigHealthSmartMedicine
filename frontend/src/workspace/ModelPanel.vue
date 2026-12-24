@@ -263,7 +263,9 @@ section {
 header {
   padding: 22px;
   border-radius: 16px;
-  background: #d6f9eb url('/brand/models.png') right center/auto 100% no-repeat;
+  background:
+    linear-gradient(90deg, #d6f9eb, transparent 45%) right center/300px 100% no-repeat,
+    #d6f9eb url('/brand/models.png') right center/auto 100% no-repeat;
 }
 h1,
 article {
@@ -289,7 +291,9 @@ article {
 }
 @media (max-width: 720px) {
   header {
-    background-size: auto 55%;
+    background-size:
+      100% 100%,
+      auto 55%;
     background-position: right bottom;
   }
   header p {

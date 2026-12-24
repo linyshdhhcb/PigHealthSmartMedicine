@@ -159,7 +159,7 @@ public class ModelRegistry implements KnowledgeModels {
                     require(
                             db.queryForObject(
                                     "select not exists(select from model_profile where code=? and"
-                                        + " purpose<>?)",
+                                            + " purpose<>?)",
                                     Boolean.class,
                                     code,
                                     purpose),
@@ -232,7 +232,7 @@ public class ModelRegistry implements KnowledgeModels {
                                             "PROBE_REQUIRED");
                                 db.update(
                                         "update model_profile set"
-                                            + " enabled=?,row_version=row_version+1 where id=?",
+                                                + " enabled=?,row_version=row_version+1 where id=?",
                                         enable,
                                         id);
                             }
