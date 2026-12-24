@@ -26,6 +26,7 @@ const account = ref(''),
 const tabs = [
   ['dashboard', '首页'],
   ['assignment', '工作'],
+  ['assistant', '助手'],
   ['profile', '我的'],
 ]
 const enabled = computed(() => farm.value && (vet.value || worker.value))
@@ -149,6 +150,7 @@ function work(mode = '') {
 }
 function go(i: number) {
   if (i === 1) return work()
+  if (i === 2 && !busy.value) return uni.navigateTo({ url: '/pages/assistant/index' })
   run(async () => {
     tab.value = i
     await load()
@@ -234,7 +236,7 @@ onShow(() => {
           ></view
         >
       </template>
-      <template v-if="!enabled || tab === 2">
+      <template v-if="!enabled || tab === 3">
         <view class="card">
           <button v-if="enabled" @tap="work('drafts')">草稿与补传</button
           ><button v-if="farm" :disabled="busy" @tap="change(null)">切换猪场或处理邀请</button>

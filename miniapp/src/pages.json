@@ -2,7 +2,8 @@
   "pages": [
     { "path": "pages/index/index", "style": { "navigationBarTitleText": "牧知" } },
     {"path":"pages/work/index","style":{"navigationBarTitleText":"现场工作"}},
-    {"path":"pages/clinical/index","style":{"navigationBarTitleText":"临床工作"}}
+    {"path":"pages/clinical/index","style":{"navigationBarTitleText":"临床工作"}},
+    {"path":"pages/assistant/index","style":{"navigationBarTitleText":"牧知助手"}}
   ],
   "globalStyle": { "navigationBarBackgroundColor": "#f5f9f7" }
 }

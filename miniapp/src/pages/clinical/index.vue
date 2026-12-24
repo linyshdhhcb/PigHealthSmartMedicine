@@ -118,6 +118,9 @@ function open(id: string) {
     else task.value = await field<Task>('/care-tasks/' + id)
   })
 }
+function assistant() {
+  if (record.value?.owner) uni.navigateTo({ url: '/pages/assistant/index?caseId=' + record.value.id })
+}
 function start() {
   run(async () => {
     const t = task.value!
@@ -271,7 +274,8 @@ onShow(() => {
         <view v-for="p in record.plans" :key="p.revision"
           ><view v-if="p.status === 'ACTIVE'">生效方案 V{{ p.revision }} · {{ p.content }}</view></view
         >
-        <view class="muted">专业确认、方案签发与正式复查请在 Web 办理。</view>
+        <button v-if="record.owner && record.phase !== 'CLOSED'" @tap="assistant">进入病例助手</button
+        ><view class="muted">专业确认、方案签发与正式复查请在 Web 办理。</view>
       </view>
       <view v-else-if="task" class="card">
         <view class="heading">{{ task.caseNo }} · V{{ task.revision }}</view>
