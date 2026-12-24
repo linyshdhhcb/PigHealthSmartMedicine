@@ -146,7 +146,7 @@ public class IdentityService {
                         """
                         select f.id,f.name,f.code from farm f join membership m on m.farm_id=f.id
                         where m.account_id=? and m.status='ACTIVE' and f.status='ACTIVE'
-                        and exists(select 1 from role_grant g where g.membership_id=m.id
+                        and exists(select 1 from eligible_role_grant g where g.membership_id=m.id
                             and g.revoked_at is null and (g.valid_to is null or g.valid_to>now()))
                         order by f.code
                         """,

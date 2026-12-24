@@ -131,7 +131,7 @@ public class Access {
         var grants =
                 db.query(
                         """
-                        select g.role,g.house_id,g.pen_id from membership m join role_grant g
+                        select g.role,g.house_id,g.pen_id from membership m join eligible_role_grant g
                         on g.farm_id=m.farm_id and g.membership_id=m.id
                         where m.farm_id=? and m.account_id=? and m.status='ACTIVE' and g.revoked_at is null
                         and (g.valid_to is null or g.valid_to>now())

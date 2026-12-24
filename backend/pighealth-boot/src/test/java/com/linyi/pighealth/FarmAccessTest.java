@@ -631,6 +631,8 @@ class FarmAccessTest {
                         Map.of(
                                 "targetIdentity",
                                 "admin" + suffix,
+                                "vetVerified",
+                                true,
                                 "bindings",
                                 List.of(Map.of("role", "VET", "houseId", house))));
         token = f.vet();
@@ -965,6 +967,8 @@ class FarmAccessTest {
                         Map.of(
                                 "targetIdentity",
                                 "peer" + suffix,
+                                "vetVerified",
+                                true,
                                 "bindings",
                                 List.of(Map.of("role", "VET", "houseId", f.house()))));
         String peer = sign("peer");
@@ -3017,6 +3021,8 @@ class FarmAccessTest {
                         Map.of(
                                 "targetIdentity",
                                 "expert" + suffix,
+                                "vetVerified",
+                                true,
                                 "bindings",
                                 List.of(Map.of("role", "VET", "houseId", f.house()))));
         var expert = sign("expert");
@@ -3119,6 +3125,8 @@ class FarmAccessTest {
                             Map.of(
                                     "targetIdentity",
                                     name + suffix,
+                                    "vetVerified",
+                                    name.equals("admin"),
                                     "bindings",
                                     List.of(
                                             Map.of(
@@ -3757,7 +3765,7 @@ class FarmAccessTest {
         for (String name : List.of("approver", "lead", "second")) {
             db.update(
                     "insert into account(login_norm,password_hash,admin) select ?,password_hash,?"
-                        + " from account where login_norm=?",
+                            + " from account where login_norm=?",
                     name + suffix,
                     name.equals("approver"),
                     "staff" + suffix);
@@ -3787,6 +3795,8 @@ class FarmAccessTest {
                         Map.of(
                                 "targetIdentity",
                                 "owner" + suffix,
+                                "vetVerified",
+                                true,
                                 "bindings",
                                 List.of(Map.of("role", "VET", "houseId", hb))));
         token = f.owner();
@@ -3811,6 +3821,8 @@ class FarmAccessTest {
                         Map.of(
                                 "targetIdentity",
                                 "lead" + suffix,
+                                "vetVerified",
+                                true,
                                 "bindings",
                                 List.of(Map.of("role", "VET", "houseId", h2))));
         String lead = sign("lead");
@@ -3819,7 +3831,7 @@ class FarmAccessTest {
         var leadId =
                 db.queryForObject(
                         "select member_id from duty_candidate where farm_id=?::uuid and"
-                            + " pen_id=?::uuid and role='VET'",
+                                + " pen_id=?::uuid and role='VET'",
                         UUID.class,
                         f.farm(),
                         p2);
@@ -3911,6 +3923,134 @@ class FarmAccessTest {
         send("POST", clinical + "/notes", Map.of("kind", "CONFIRMATION", "body", "invalid"), 404);
         version = 1;
         send("POST", plan + "/sign", Map.of("caseVersion", 3), 404);
+    }
+
+    @Test
+    void vetVerificationRequired() throws Exception {
+        var f = fieldSetup();
+        var url = f.path() + "/members/" + f.vetId() + "/grants";
+        var bindings = List.of(Map.of("role", "VET", "houseId", f.house()));
+        var missing = Map.of("bindings", bindings);
+        assertThat(
+                        send(
+                                        "POST",
+                                        f.path() + "/invitations",
+                                        Map.of(
+                                                "targetIdentity",
+                                                "missing" + suffix,
+                                                "bindings",
+                                                bindings),
+                                        422)
+                                .path("code")
+                                .asText())
+                .isEqualTo("VET_VERIFICATION_REQUIRED");
+        send("PUT", url, missing, 422);
+        UUID member = UUID.fromString(f.vetId());
+        assertThat(
+                        db.queryForObject(
+                                "select count(*) from vet_assignment v join account a on"
+                                        + " a.id=v.verified_by where v.membership_id=? and"
+                                        + " a.login_norm=?",
+                                Integer.class,
+                                member,
+                                "owner" + suffix))
+                .isOne();
+        // Simulate a pre-migration grant with no attestation.
+        db.update("update role_grant set vet_verified_at=null where membership_id=?", member);
+        assertThat(send("GET", f.path() + "/members", null, 200).toString()).contains("待核验");
+        assertThat(send("GET", f.path() + "/duty-candidates", null, 200).toString())
+                .doesNotContain(f.vetId());
+        assertThat(
+                        db.queryForObject(
+                                "select count(*) from qualified_reviewer where farm_id=?::uuid",
+                                Integer.class,
+                                f.farm()))
+                .isZero();
+        token = f.vet();
+        send("GET", f.path() + "/directory", null, 404);
+        token = f.owner();
+        send("PUT", url, Map.of("bindings", bindings, "vetVerified", true), 200);
+        assertThat(send("GET", f.path() + "/members", null, 200).toString()).contains("已核验");
+        assertThat(
+                        db.queryForObject(
+                                "select count(*) from audit_event where subject=? and"
+                                        + " action='VET_VERIFIED_GRANT'",
+                                Integer.class,
+                                member))
+                .isOne();
+        token = f.vet();
+        send("GET", f.path() + "/directory", null, 200);
+        token = f.owner();
+        version = 2;
+        post(f.path() + "/members/" + member + "/suspend", Map.of("reason", "off duty"));
+        assertThat(
+                        db.queryForObject(
+                                "select count(*) from vet_assignment where membership_id=? and"
+                                        + " revoked_at is not null",
+                                Integer.class,
+                                member))
+                .isOne();
+    }
+
+    @Test
+    void legacyVetGrantKeepsOnlyWorkerRights() throws Exception {
+        var f = fieldSetup();
+        var mixed =
+                List.of(
+                        Map.of("role", "VET", "houseId", f.house()),
+                        Map.of("role", "WORKER", "houseId", f.house()));
+        db.update(
+                "insert into account(login_norm,password_hash,admin) select ?,password_hash,false"
+                    + " from account where login_norm=?",
+                "dual" + suffix,
+                "staff" + suffix);
+        String url = f.path() + "/invitations";
+        var input =
+                Map.of("targetIdentity", "dual" + suffix, "bindings", mixed, "vetVerified", true);
+        var invite = post(url, input);
+        db.update(
+                "update invitation set vet_verified_at=null where id=?::uuid",
+                invite.get("id").asText());
+        assertThat(send("GET", url, null, 200).toString()).contains("须重邀");
+        var dual = sign("dual");
+        send(
+                "POST",
+                "/invitations/accept",
+                Map.of("invitationToken", invite.get("challenge").asText()),
+                422);
+        token = f.owner();
+        epoch = 2;
+        post(url + "/" + invite.get("id").asText() + "/revoke", Map.of());
+        var fresh = post(url, input);
+        token = dual;
+        epoch = 1;
+        accept(fresh);
+        select(f.farm());
+        assertThat(send("GET", "/me", null, 200).path("bindings").size()).isEqualTo(2);
+        db.update(
+                "update role_grant set vet_verified_at=null where role='VET' and membership_id"
+                    + " in(select m.id from membership m join account a on a.id=m.account_id where"
+                    + " a.login_norm=?)",
+                "dual" + suffix);
+        var identity = send("GET", "/me", null, 200);
+        assertThat(identity.path("bindings").toString()).contains("WORKER").doesNotContain("VET");
+        assertThat(
+                        db.queryForObject(
+                                "select is_vet from knowledge_reader(?::uuid,?::uuid,?::uuid,2)",
+                                Boolean.class,
+                                identity.at("/user/sessionId").asText(),
+                                identity.at("/user/id").asText(),
+                                f.farm()))
+                .isFalse();
+        send("POST", f.path() + "/incidents", f.report(), 201);
+        assertThat(
+                        db.queryForList(
+                                "select role from duty_candidate where farm_id=?::uuid and"
+                                    + " login_norm=?",
+                                String.class,
+                                f.farm(),
+                                "dual" + suffix))
+                .containsExactly("WORKER");
     }
 
     @Test
@@ -4090,6 +4230,8 @@ class FarmAccessTest {
                         Map.of(
                                 "targetIdentity",
                                 "staff" + suffix,
+                                "vetVerified",
+                                true,
                                 "bindings",
                                 List.of(
                                         Map.of("role", "WORKER", "penId", pen),

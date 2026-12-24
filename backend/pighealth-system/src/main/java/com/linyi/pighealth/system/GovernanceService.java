@@ -18,7 +18,11 @@ import java.util.*;
 public class GovernanceService {
     record Farm(String code, String name, String timezone, String targetIdentity) {}
 
-    record Invite(String targetIdentity, List<Binding> bindings, OffsetDateTime validTo) {}
+    record Invite(
+            String targetIdentity,
+            List<Binding> bindings,
+            OffsetDateTime validTo,
+            boolean vetVerified) {}
 
     record Issue(UUID id, String challenge) {}
 
@@ -215,7 +219,11 @@ public class GovernanceService {
                 issue(
                         u,
                         farm,
-                        new Invite(target, List.of(new Binding("FARM_MANAGER", null, null)), null),
+                        new Invite(
+                                target,
+                                List.of(new Binding("FARM_MANAGER", null, null)),
+                                null,
+                                false),
                         true);
         return new Issue(farm, invitation.challenge());
     }
@@ -270,6 +278,11 @@ public class GovernanceService {
                             """
                             select m.id,a.login_norm as login,m.status,m.row_version as "rowVersion",
                             string_agg(distinct g.role,',') as roles,
+                            json_agg(json_build_object('role',g.role,'houseId',g.house_id,'penId',g.pen_id) order by g.id)
+                            filter(where g.id is not null)::text as "grantDetails",
+                            case when bool_or(g.role='VET' and g.vet_verified_at is null) then '待核验'
+                                 when bool_or(g.role='VET' and g.valid_to<=now()) then '已到期'
+                                 when bool_or(g.role='VET') then '已核验' end as "vetStatus",
                             string_agg(g.role||' · '||coalesce(h.name,p.name,case when g.role='FARM_MANAGER'
                             then '全场' else '未分区' end),' / ') as scopes, max(g.valid_to) as "validTo"
                             from membership m join account a on m.account_id=a.id
@@ -281,7 +294,9 @@ public class GovernanceService {
             case "invitations" ->
                     db.queryForList(
                             """
-                            select i.id,a.login_norm as login,i.expires_at as "expiresAt" from invitation i
+                            select i.id,a.login_norm as login,i.expires_at as "expiresAt",
+                            case when i.vet_verified_at is not null then '已核验'
+                                 when i.bindings @> '[{"role":"VET"}]'::jsonb then '须重邀' end as "vetStatus" from invitation i
                             join account a on i.target=a.id where i.farm_id=? and i.status='PENDING' and i.expires_at>now()
                             """,
                             farm);
@@ -308,6 +323,10 @@ public class GovernanceService {
                             && (b.houseId() == null || b.penId() == null),
                     422,
                     "INVALID_GRANT");
+            require(
+                    !"VET".equals(b.role()) || body.vetVerified(),
+                    422,
+                    "VET_VERIFICATION_REQUIRED");
             if (b.houseId() != null)
                 require(
                         !db.queryForList(
@@ -357,11 +376,12 @@ public class GovernanceService {
                 farm,
                 target);
         String token = secret();
+        boolean vet = body.bindings().stream().anyMatch(b -> "VET".equals(b.role()));
         UUID id =
                 db.queryForObject(
                         """
-                        insert into invitation(farm_id,target,issued_by,bindings,token_digest,expires_at,valid_to)
-                        values(?,?,?,?::jsonb,?,now()+interval '48 hours',?) returning id
+                        insert into invitation(farm_id,target,issued_by,bindings,token_digest,expires_at,valid_to,vet_verified_at)
+                        values(?,?,?,?::jsonb,?,now()+interval '48 hours',?,case when ? then now() end) returning id
                         """,
                         UUID.class,
                         farm,
@@ -369,7 +389,9 @@ public class GovernanceService {
                         u.id(),
                         mapper.valueToTree(body.bindings()).toString(),
                         digest(token),
-                        body.validTo());
+                        body.validTo(),
+                        vet);
+        if (vet) access.audit(u, farm, "VET_VERIFIED_INVITE", id, null);
         access.audit(u, first ? null : farm, "INVITE", id, null);
         return new Issue(id, token);
     }
@@ -379,7 +401,7 @@ public class GovernanceService {
         var invitations =
                 db.queryForList(
                         """
-                        select id,farm_id,issued_by,bindings::text as grants,valid_to from invitation
+                        select id,farm_id,issued_by,bindings::text as grants,valid_to,vet_verified_at from invitation
                         where token_digest=? and target=? and status='PENDING' and expires_at>now()
                         """,
                         digest(field(token, 100)),
@@ -420,7 +442,7 @@ public class GovernanceService {
                 db.update(
                         "update farm set status='ACTIVE',row_version=row_version+1 where id=?",
                         farm);
-            else validate(farm, new Invite(null, grants, null));
+            else validate(farm, new Invite(null, grants, null, row.get("vet_verified_at") != null));
             UUID member =
                     db.queryForObject(
                             """
@@ -431,12 +453,18 @@ public class GovernanceService {
                             UUID.class,
                             farm,
                             u.id());
-            replace(farm, member, issuer, grants, row.get("valid_to"));
+            replace(farm, member, issuer, grants, row.get("valid_to"), row.get("vet_verified_at"));
         }
         access.audit(u, farm, accept ? "ACCEPT" : "DECLINE", id, null);
     }
 
-    private void replace(UUID farm, UUID member, UUID issuer, List<Binding> grants, Object until) {
+    private void replace(
+            UUID farm,
+            UUID member,
+            UUID issuer,
+            List<Binding> grants,
+            Object until,
+            Object verifiedAt) {
         db.update(
                 "update role_grant set revoked_at=now() where membership_id=? and revoked_at is"
                         + " null",
@@ -444,8 +472,8 @@ public class GovernanceService {
         for (Binding b : grants)
             db.update(
                     """
-                    insert into role_grant(farm_id,membership_id,role,house_id,pen_id,granted_by,valid_to)
-                    values(?,?,?,?,?,?,?)
+                    insert into role_grant(farm_id,membership_id,role,house_id,pen_id,granted_by,valid_to,vet_verified_at)
+                    values(?,?,?,?,?,?,?,?)
                     """,
                     farm,
                     member,
@@ -453,7 +481,8 @@ public class GovernanceService {
                     b.houseId(),
                     b.penId(),
                     issuer,
-                    until);
+                    until,
+                    "VET".equals(b.role()) ? verifiedAt : null);
         db.update(
                 """
                 update work_item set assignee=null,queue='MANAGER',round_no=round_no+1,row_version=row_version+1
@@ -514,12 +543,20 @@ public class GovernanceService {
                                     == 1,
                             412,
                             "VERSION_MISMATCH");
+                    boolean vet =
+                            grants != null
+                                    && grants.bindings().stream()
+                                            .anyMatch(b -> "VET".equals(b.role()));
+                    if (vet) access.audit(u, farm, "VET_VERIFIED_GRANT", id, null);
                     replace(
                             farm,
                             id,
                             u.id(),
                             grants == null ? List.of() : grants.bindings(),
-                            grants == null ? null : grants.validTo());
+                            grants == null ? null : grants.validTo(),
+                            vet
+                                    ? db.queryForObject("select now()", java.sql.Timestamp.class)
+                                    : null);
                     return id;
                 });
     }

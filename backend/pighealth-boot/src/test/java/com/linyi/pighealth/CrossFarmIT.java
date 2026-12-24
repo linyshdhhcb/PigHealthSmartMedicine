@@ -63,14 +63,14 @@ class CrossFarmIT {
                         + "/cases/"
                         + db.queryForObject(
                                 "select id from clinical_case where farm_id=?::uuid and"
-                                    + " id<>?::uuid",
+                                        + " id<>?::uuid",
                                 UUID.class,
                                 f.farm(),
                                 caseId);
         String login = "consult" + c.suffix;
         db.update(
                 "insert into account(login_norm,password_hash,admin) select ?,password_hash,false"
-                    + " from account where login_norm=?",
+                        + " from account where login_norm=?",
                 login,
                 "staff" + c.suffix);
         c.token = f.owner();
@@ -83,6 +83,8 @@ class CrossFarmIT {
                         Map.of(
                                 "targetIdentity",
                                 login,
+                                "vetVerified",
+                                true,
                                 "bindings",
                                 List.of(Map.of("role", "VET", "houseId", house))));
         String guest = c.sign("consult");
@@ -98,7 +100,7 @@ class CrossFarmIT {
             var member =
                     db.queryForObject(
                             "select m.id from membership m join account a on a.id=m.account_id"
-                                + " where m.farm_id=?::uuid and a.login_norm=?",
+                                    + " where m.farm_id=?::uuid and a.login_norm=?",
                             UUID.class,
                             f.farm(),
                             login);
@@ -162,7 +164,7 @@ class CrossFarmIT {
             } else
                 db.update(
                         "update consultation set expires_at=statement_timestamp()-interval '1"
-                            + " second' where id=?::uuid",
+                                + " second' where id=?::uuid",
                         q);
             for (String link : links) c.send("GET", link, null, 404);
             c.send("POST", root + "/notes", opinion, 404);
@@ -270,6 +272,8 @@ class CrossFarmIT {
                         Map.of(
                                 "targetIdentity",
                                 "admin" + c.suffix,
+                                "vetVerified",
+                                true,
                                 "bindings",
                                 List.of(Map.of("role", "VET", "houseId", house))));
         c.token = f.vet();

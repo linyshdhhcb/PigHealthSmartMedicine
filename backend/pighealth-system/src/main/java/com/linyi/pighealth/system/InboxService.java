@@ -55,7 +55,7 @@ public class InboxService {
                         from notification n join work_item w on w.id=n.work_id join account a on a.id=n.recipient
                         left join farm f on f.id=w.farm_id and f.status='ACTIVE'
                         left join membership m on m.farm_id=f.id and m.account_id=a.id and m.status='ACTIVE'
-                        left join role_grant g on g.membership_id=m.id and g.revoked_at is null and (g.valid_to is null or g.valid_to>clock_timestamp())
+                        left join eligible_role_grant g on g.membership_id=m.id and g.revoked_at is null and (g.valid_to is null or g.valid_to>clock_timestamp())
                         where a.id=? and a.enabled and n.id=? and n.read_at is null
                         and (w.space='PERSONAL' or (w.space='PLATFORM' and a.admin) or (w.space='FARM' and g.id is not null))
                         group by w.space,w.farm_id

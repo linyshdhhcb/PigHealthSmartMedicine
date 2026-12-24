@@ -62,6 +62,8 @@ class ConcurrentClaimIT {
                         Map.of(
                                 "targetIdentity",
                                 "expert" + c.suffix,
+                                "vetVerified",
+                                true,
                                 "bindings",
                                 List.of(Map.of("role", "VET", "houseId", f.house()))));
         String expert = c.sign("expert");
@@ -120,7 +122,7 @@ class ConcurrentClaimIT {
             c.version = 1;
             db.update(
                     "update vet_shift set status='CANCELLED',row_version=row_version+1 where"
-                        + " farm_id=?::uuid and member_id=?::uuid",
+                            + " farm_id=?::uuid and member_id=?::uuid",
                     f.farm(),
                     first ? second : UUID.fromString(f.vetId()));
             assertThat(c.send("POST", path + "/claim", Map.of(), 404).has("vet")).isFalse();
