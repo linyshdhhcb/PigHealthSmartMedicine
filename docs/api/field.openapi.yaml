@@ -715,6 +715,273 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Id' }
         default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/care-tasks:
+    get:
+      summary: 处置任务
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200': { description: 处置任务 }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/care-tasks/{id}:
+    get:
+      summary: 任务与执行记录
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { description: 任务与执行记录 }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/care-tasks/{id}/assign:
+    post:
+      summary: 分派与改派
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [memberId, reason]
+              properties:
+                memberId: { $ref: '#/components/schemas/Id' }
+                reason: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/care-tasks/{id}/start:
+    post:
+      summary: 开始处置
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/care-tasks/{id}/executions:
+    post:
+      summary: 部分或全部完成
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [actualTarget, occurredAt, completedItems, result, complete]
+              properties:
+                actualTarget: { type: string }
+                occurredAt: { type: string, format: date-time }
+                completedItems: { type: string }
+                result: { type: string }
+                complete: { type: boolean }
+                attachmentIds: { type: array, maxItems: 6, items: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/care-tasks/{id}/block:
+    post:
+      summary: 受阻
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [actualTarget, occurredAt, completedItems, reason]
+              properties:
+                actualTarget: { type: string }
+                occurredAt: { type: string, format: date-time }
+                completedItems: { type: string }
+                reason: { type: string }
+                attachmentIds: { type: array, maxItems: 6, items: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/care-tasks/{id}/terminate:
+    post:
+      summary: 逐项终止
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/care-tasks/{id}/late-feedback:
+    post:
+      summary: 历史反馈
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [actualTarget, occurredAt, completedItems, result]
+              properties:
+                actualTarget: { type: string }
+                occurredAt: { type: string, format: date-time }
+                completedItems: { type: string }
+                result: { type: string }
+                attachmentIds: { type: array, maxItems: 6, items: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/care-tasks/{id}/verify:
+    post:
+      summary: 核实反馈
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recordId, reason]
+              properties:
+                recordId: { $ref: '#/components/schemas/Id' }
+                reason: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/plans/{id}/discard:
+    post:
+      summary: 撤销草稿
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [caseVersion, reason]
+              properties:
+                caseVersion: { type: integer }
+                reason: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/cases/{id}/follow-ups:
+    post:
+      summary: 复查
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [findings, remaining, nextSteps, decision]
+              properties:
+                findings: { type: string }
+                remaining: { type: string }
+                nextSteps: { type: string }
+                decision: { type: string, enum: [CONTINUE, READY] }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/cases/{id}/close:
+    post:
+      summary: 结案
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conclusion, summary]
+              properties:
+                conclusion: { type: string }
+                summary: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/cases/{id}/reopen:
+    post:
+      summary: 重开
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     Bearer: { type: http, scheme: bearer }

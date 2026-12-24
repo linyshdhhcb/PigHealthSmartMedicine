@@ -4,18 +4,20 @@
 
 ## 当前基线
 
+F12 已在独立 PostgreSQL 数据库通过 17 项后端测试，Web 类型检查和构建通过。Chromium 跑通执行回填、复查、结案，预览见[操作说明](../api/executions.md)。本轮未做执行附件的真实 MinIO 读写验证，微信端尚未接入。
+
 F11 在隔离 PostgreSQL 上通过 16 项后端测试与 Web 构建。Chromium 跑通人工确认、拟定与签发，已检查 390 和 1366 px 预览。未接入 AI 采纳和小程序病例页。
 
 F10 在独立 PostgreSQL 库通过 14 项后端测试。两名值班兽医并发接诊仅一人成功。Chromium 验证兽医退回补充、报告人待办跳转与缺项展示，检查 1366 和 390 px 布局。Web 构建通过，仍有大分包提醒。
 
-核对基准为 `v2` 的 `dcb6a4d`。开始工作时通过 `git log --oneline dcb6a4d..HEAD` 查看之后的改动。工作区有未提交内容时也要检查差异。
+核对基准为 `v2` 的 `9a49450`。开始工作时通过 `git log --oneline 9a49450..HEAD` 查看之后的改动。工作区有未提交内容时也要检查差异。
 
 | 范围 | 已有实现 | 待开发 |
 | --- | --- | --- |
-| 业务后端 | [身份、交接、存栏、统一待办与站内通知](../api/workspace.md)、[审计与消息 API](../api/inbox.openapi.yaml)、[巡检与异常上报](../api/field.md)、[接诊分流与立案](../api/triage.md)、[病例与方案](../api/cases.md) | 任务执行与结案 |
-| 数据 | [Flyway V1–V15](../../backend/pighealth-boot/src/main/resources/db/migration) | 分离数据库角色、行级策略、索引持久化、未绑定附件清理 |
+| 业务后端 | [身份、交接、存栏、统一待办与站内通知](../api/workspace.md)、[审计与消息 API](../api/inbox.openapi.yaml)、[巡检与异常上报](../api/field.md)、[接诊分流与立案](../api/triage.md)、[病例与方案](../api/cases.md)、[执行与结案](../api/executions.md) | 专项处方复核 |
+| 数据 | [Flyway V1–V18](../../backend/pighealth-boot/src/main/resources/db/migration) | 分离数据库角色、行级策略、索引持久化、未绑定附件清理 |
 | 知识库 | [异步文档处理](../../backend/pighealth-knowledge/src/main/java/com/linyi/pighealth/knowledge/DocumentProcessingService.java) 生成待审核材料 | 上传、审核、版本发布、检索、回答与引用 |
-| Web | [真实工作区](../../frontend/src/views/WorkspaceView.vue)、[四角色演示](../design/ui-ux.md)、[图标](../design/icons.md) | 处置任务回填与复查 |
+| Web | [真实工作区](../../frontend/src/views/WorkspaceView.vue)、[四角色演示](../design/ui-ux.md)、[图标](../design/icons.md) | 知识库管理与模型接入 |
 | 微信小程序 | [启动页](../../miniapp/src/pages/index/index.vue) | 身份绑定、巡检和任务入口 |
 
 ## 最近一次功能验证
@@ -30,7 +32,7 @@ F10 在独立 PostgreSQL 库通过 14 项后端测试。两名值班兽医并发
 
 技术设计已覆盖 [系统边界](../architecture/system-design.md)、[数据库设计](../database/database-design.md)、[接口契约](../api/api-design.md) 和 [RAG 架构](../architecture/rag-design.md)。设计阶段用合成 TXT 核对了 JDocIndex 0.1.1 分块字段，在隔离 PostgreSQL 17 实例的最小测试表上验证了四个索引示例和唯一性冲突。完整建表迁移、行级策略、多端接口、模型检索与质量评估仍未实现。
 
-下一步接入 [F12 执行与复查](../product/feature-list.md)，复用 execution_task、CASE 和 EXECUTION 待办。
+下一步接入 [F13 文档入库](../product/feature-list.md)，复用嵌入式 JDocIndex 和异步处理器。
 
 建议验收覆盖未登录、正常访问、同场无权限、跨场读取与写入被拒、退出后会话失效。新任务以用户当前要求为准。
 
