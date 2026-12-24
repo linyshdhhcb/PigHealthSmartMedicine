@@ -41,7 +41,7 @@ public class ExecutionService {
             exists(select from care_task_actor c where c.id=t.id and c.account_id=uid and c.role='WORKER') as worker,
             exists(select from care_task_actor c where c.id=t.id and c.account_id=uid and c.role='VET') as vet
             from care_task_scope t,actor where t.farm_id=?)
-            select id,worker,vet,manager,case_no as "caseNo",revision,status,plan_status as "planStatus",
+            select id,worker,vet,manager,case_no as "caseNo",revision,ordinal,status,plan_status as "planStatus",
             row_version as "rowVersion",pen_id as "penId",valid_position as "validPosition",batch,house,pen,
             due_at as "dueAt",current_status as "workStatus",login_norm as assignee,
             case when worker or vet then content end content,case when worker or vet then feedback_required end as "feedbackRequired"
@@ -298,7 +298,9 @@ case when ? then v.note end as verification,
                     t.get("work_id"));
             db.update(
                     "update care_plan set status='FINISHED',row_version=row_version+1 where id=?"
-                            + " and status in ('ACTIVE','PAUSED')",
+                            + " and status in ('ACTIVE','PAUSED') and not exists(select from"
+                            + " execution_task where plan_id=care_plan.id and status not in"
+                            + " ('DONE','CANCELLED'))",
                     t.get("plan_id"));
         } else
             db.update(

@@ -15,6 +15,8 @@ import java.util.*;
 @Service
 @Transactional
 public class CaseService {
+    record Step(UUID memberId, String body, String feedbackRequired, OffsetDateTime dueAt) {}
+
     record Input(
             UUID memberId,
             UUID consultationId,
@@ -27,7 +29,8 @@ public class CaseService {
             OffsetDateTime dueAt,
             OffsetDateTime followUpDueAt,
             String reason,
-            Long caseVersion) {}
+            Long caseVersion,
+            List<Step> additionalTasks) {}
 
     private final JdbcTemplate db;
     private final Access access;
@@ -84,8 +87,8 @@ public class CaseService {
                     "tasks",
                     db.queryForList(
                             """
-                            select t.id,t.revision,t.status,t.login_norm as worker,t.current_status as "workStatus" from care_task_scope t
-                            where t.case_id=? order by t.revision desc
+                            select t.id,t.revision,t.ordinal,t.due_at as "dueAt",t.status,t.login_norm as worker,t.current_status as "workStatus" from care_task_scope t
+                            where t.case_id=? order by t.revision desc,t.ordinal
                             """,
                             id));
         row.put(
@@ -145,8 +148,7 @@ public class CaseService {
                         id,
                         owner,
                         actor));
-        row.put(
-                "plans",
+        var plans =
                 db.queryForList(
                         """
                         select p.id,p.revision,p.status,p.content,p.row_version as "rowVersion",p.change_reason as reason,p.feedback_required as "feedbackRequired",
@@ -155,7 +157,21 @@ public class CaseService {
                         where p.case_id=? and (? or p.signed_at is not null) order by p.revision desc
                         """,
                         id,
-                        owner));
+                        owner);
+        var extra =
+                db
+                        .queryForList(
+                                """
+                                select t.plan_id as "planId",t.ordinal,t.content,t.feedback_required as "feedbackRequired",
+                                t.due_at as "dueAt",a.login_norm worker from plan_step t join care_plan p on p.id=t.plan_id
+                                left join account a on a.id=t.worker_id where p.case_id=? and t.ordinal>1 and (? or p.signed_at is not null) order by t.ordinal
+                                """,
+                                id,
+                                owner)
+                        .stream()
+                        .collect(java.util.stream.Collectors.groupingBy(x -> x.get("planId")));
+        for (var p : plans) p.put("additionalTasks", extra.getOrDefault(p.get("id"), List.of()));
+        row.put("plans", plans);
         if (owner)
             row.put(
                     "people",
@@ -298,8 +314,9 @@ public class CaseService {
                             owner || action.equals("notes") && "OPINION".equals(in.kind()),
                             403,
                             "ACTION_FORBIDDEN");
-                    bump(id, access.version());
                     UUID round = (UUID) row.get("roundId");
+                    if (action.equals("plans")) return draft(farm, id, round, in);
+                    bump(id, access.version());
                     return switch (action) {
                         case "notes" -> {
                             require(
@@ -398,7 +415,6 @@ public class CaseService {
                                     in.consultationId());
                             yield in.consultationId();
                         }
-                        case "plans" -> draft(farm, id, round, in);
                         default -> throw new ApiError(400, "INVALID_REQUEST");
                     };
                 });
@@ -431,12 +447,37 @@ public class CaseService {
                                         source.get("pen_id"),
                                         in.memberId())
                                 .get("account_id");
+        List<Step> additional = in.additionalTasks() == null ? List.of() : in.additionalTasks();
+        require(additional.size() <= 19, 422, "TOO_MANY_TASKS");
+        var workers = new ArrayList<Object>();
+        for (var step : additional) {
+            require(
+                    step != null
+                            && step.dueAt() != null
+                            && step.dueAt().isAfter(OffsetDateTime.now())
+                            && step.dueAt().isBefore(in.followUpDueAt()),
+                    422,
+                    "INVALID_TIME");
+            field(step.body(), 2000);
+            field(step.feedbackRequired(), 500);
+            workers.add(
+                    step.memberId() == null
+                            ? null
+                            : one(
+                                            "select account_id from duty_candidate where farm_id=?"
+                                                + " and role='WORKER' and pen_id=? and member_id=?",
+                                            farm,
+                                            source.get("pen_id"),
+                                            step.memberId())
+                                    .get("account_id"));
+        }
         var confirmation =
                 one(
                                 "select id from case_note where round_id=? and kind='CONFIRMATION'"
                                         + " order by created_at desc limit 1",
                                 round)
                         .get("id");
+        bump(id, access.version());
         int revision =
                 db.queryForObject(
                         "select coalesce(max(revision),0)+1 from care_plan where case_id=?",
@@ -446,25 +487,47 @@ public class CaseService {
                 "update care_plan set status='SUPERSEDED',row_version=row_version+1 where case_id=?"
                         + " and status='DRAFT'",
                 id);
-        return db.queryForObject(
-                """
-                insert into care_plan(farm_id,case_id,round_id,revision,incident_id,location_version,confirmation_id,content,feedback_required,worker_id,due_at,follow_up_due_at,change_reason)
-                values(?,?,?,?,?,?,?,?,?,?,?,?,?) returning id
-                """,
-                UUID.class,
-                farm,
-                id,
-                round,
-                revision,
-                in.incidentId(),
-                in.locationVersion(),
-                confirmation,
-                field(in.body(), 2000),
-                field(in.feedbackRequired(), 500),
-                worker,
-                in.dueAt(),
-                in.followUpDueAt(),
-                revision > 1 ? field(in.reason(), 240) : null);
+        UUID plan =
+                db.queryForObject(
+                        """
+                        insert into care_plan(farm_id,case_id,round_id,revision,incident_id,location_version,confirmation_id,content,feedback_required,worker_id,due_at,follow_up_due_at,change_reason)
+                        values(?,?,?,?,?,?,?,?,?,?,?,?,?) returning id
+                        """,
+                        UUID.class,
+                        farm,
+                        id,
+                        round,
+                        revision,
+                        in.incidentId(),
+                        in.locationVersion(),
+                        confirmation,
+                        field(in.body(), 2000),
+                        field(in.feedbackRequired(), 500),
+                        worker,
+                        in.dueAt(),
+                        in.followUpDueAt(),
+                        revision > 1 ? field(in.reason(), 240) : null);
+        db.update(
+                "insert into plan_step select"
+                        + " farm_id,id,1,content,feedback_required,worker_id,due_at from care_plan"
+                        + " where id=?",
+                plan);
+        int ordinal = 1;
+        for (var step : additional) {
+            Object executor = workers.get(ordinal - 1);
+            db.update(
+                    "insert into"
+                        + " plan_step(farm_id,plan_id,ordinal,content,feedback_required,worker_id,due_at)"
+                        + " values(?,?,?,?,?,?,?)",
+                    farm,
+                    plan,
+                    ++ordinal,
+                    field(step.body(), 2000),
+                    field(step.feedbackRequired(), 500),
+                    executor,
+                    step.dueAt());
+        }
+        return plan;
     }
 
     public UUID transition(UUID farm, UUID plan, String action, Input in) {
@@ -516,13 +579,18 @@ public class CaseService {
                     if (!pause) {
                         require(
                                 db.queryForObject(
-                                        """
+"""
                                         select exists(select from care_plan p join case_incident l on l.case_id=p.case_id and l.incident_id=p.incident_id and l.ended_at is null
                                         join incident i on i.id=l.incident_id join health_position h on h.farm_id=p.farm_id and h.batch_id=i.batch_id and h.pen_id=i.pen_id
-                                        where p.id=? and p.location_version=h.location_version and p.due_at>clock_timestamp()
+                                        where p.id=? and p.location_version=h.location_version
                                         and p.confirmation_id=(select id from case_note where round_id=p.round_id and kind='CONFIRMATION' order by created_at desc limit 1)
-                                        and (p.worker_id is null or exists(select from duty_candidate c where c.farm_id=p.farm_id and c.role='WORKER' and c.account_id=p.worker_id and c.pen_id=i.pen_id)))
-                                        """,
+                                        and exists(select from plan_step s where s.plan_id=p.id)
+and not exists(select from plan_step s left join care_task_scope t on t.plan_id=s.plan_id and t.ordinal=s.ordinal
+where s.plan_id=p.id and (t.id is null or t.status not in ('DONE','CANCELLED')) and
+(s.due_at<=clock_timestamp() or (coalesce(t.assignee,s.worker_id) is not null and not exists(
+select from duty_candidate c where c.farm_id=p.farm_id and c.role='WORKER' and c.account_id=coalesce(t.assignee,s.worker_id) and c.pen_id=i.pen_id)))))
+
+""",
                                         Boolean.class,
                                         plan),
                                 409,
@@ -573,22 +641,20 @@ public class CaseService {
                                     + " where id=?",
                                 actor,
                                 plan);
-                        UUID task =
-                                db.queryForObject(
-                                        "insert into execution_task(farm_id,plan_id,status)"
-                                                + " values(?,?,'PENDING') returning id",
-                                        UUID.class,
-                                        farm,
-                                        plan);
                         db.update(
-                                """
-                                insert into work_item(space,farm_id,kind,source_id,title,assignee,queue,role,pen_id,due_at)
-                                select 'FARM',farm_id,'EXECUTION',?,?,worker_id,case when worker_id is null then 'MANAGER' end,'WORKER',?,due_at from care_plan where id=?
-                                """,
-                                task,
+"""
+with tasks as (
+ insert into execution_task(farm_id,plan_id,ordinal,status)
+ select farm_id,plan_id,ordinal,'PENDING' from plan_step where plan_id=? order by ordinal
+ returning id,plan_id,ordinal)
+insert into work_item(space,farm_id,kind,source_id,title,assignee,queue,role,pen_id,due_at)
+select 'FARM',s.farm_id,'EXECUTION',t.id,?||' · '||t.ordinal,s.worker_id,
+case when s.worker_id is null then 'MANAGER' end,'WORKER',?,s.due_at from tasks t
+join plan_step s on s.plan_id=t.plan_id and s.ordinal=t.ordinal
+""",
+                                plan,
                                 "方案执行 · " + p.get("case_no") + " V" + p.get("revision"),
-                                p.get("pen_id"),
-                                plan);
+                                p.get("pen_id"));
                     }
                     db.update(
                             "update work_item set"
