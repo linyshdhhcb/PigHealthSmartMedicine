@@ -30,7 +30,9 @@ type Summary = {
   roundNo: number
   rowVersion: number
 }
+type Step = { ordinal: number; worker: string; content: string; feedbackRequired: string; dueAt: string }
 type Plan = {
+  additionalTasks?: Step[]
   id: string
   status: string
   revision: number
@@ -64,7 +66,7 @@ type Detail = Summary & {
     penId: string
     locationVersion: number
   }[]
-  tasks?: { id: string; revision: number; worker: string; status: string }[]
+  tasks?: { id: string; ordinal: number; revision: number; worker: string; status: string }[]
   rounds: {
     roundNo: number
     openedAt: string
@@ -200,8 +202,21 @@ const visible = ref(false),
   action = ref(''),
   failure = ref(''),
   plan = ref<Plan>()
+function newStep(old?: Step) {
+  return {
+    memberId: '',
+    body: old?.content ?? '',
+    feedbackRequired: old?.feedbackRequired ?? '',
+    dueAt: undefined as Date | undefined,
+  }
+}
+function clearWorkers() {
+  form.value.memberId = ''
+  for (const step of form.value.additionalTasks) step.memberId = ''
+}
 function empty() {
   return {
+    additionalTasks: [] as ReturnType<typeof newStep>[],
     findings: '',
     remaining: '',
     nextSteps: '',
@@ -244,6 +259,7 @@ function show(code: string, p?: Plan, invitation = '') {
   if (code === 'plans') {
     const old = detail.value?.plans[0]
     form.value.incidentId = old?.incidentId || detail.value?.sources[0]?.id || ''
+    form.value.additionalTasks = old?.additionalTasks?.map(newStep) ?? []
     form.value.body = old?.content || ''
     form.value.feedbackRequired = old?.feedbackRequired || ''
   }
@@ -266,6 +282,24 @@ async function submit() {
     failure.value = '请填写必填项并核对有效对象'
     return
   }
+  if (action.value === 'plans') {
+    const steps = [f, ...f.additionalTasks]
+    const invalid = steps.findIndex(
+      (t) =>
+        !t.body.trim() ||
+        !t.feedbackRequired.trim() ||
+        !t.dueAt ||
+        t.dueAt.getTime() <= Date.now() ||
+        t.dueAt >= f.followUpDueAt!,
+    )
+    if (invalid >= 0) {
+      failure.value =
+        '请检查任务 ' +
+        (invalid + 1) +
+        ' 的工作内容、反馈项和截止时间。执行截止须晚于当前时间且早于复查时间。'
+      return
+    }
+  }
   busy.value = true
   try {
     const path = plan.value ? '/plans/' + plan.value.id + '/' : '/cases/' + d.id + '/'
@@ -274,6 +308,10 @@ async function submit() {
       'POST',
       {
         ...f,
+        additionalTasks:
+          action.value === 'plans'
+            ? f.additionalTasks.map((t) => ({ ...t, memberId: t.memberId || undefined }))
+            : undefined,
         memberId: f.memberId || undefined,
         incidentId: f.incidentId || undefined,
         consultationId: f.consultationId || undefined,
@@ -447,9 +485,15 @@ async function submit() {
             <strong>V{{ p.revision }} · {{ labels[p.status] }}</strong> ·
             {{ p.worker || '待管理者分派' }} ·
             {{ detail.sources.find((v) => v.id === p.incidentId)?.batch }}
-            <p>{{ p.content }}</p>
+            <p>任务 1 · {{ p.content }}</p>
             <p>反馈项 · {{ p.feedbackRequired }}</p>
             <p>截止 {{ time(p.dueAt) }} · 复查 {{ time(p.followUpDueAt) }}</p>
+            <div v-for="step in p.additionalTasks" :key="step.ordinal" class="item">
+              <strong>任务 {{ step.ordinal }} · {{ step.worker || '待管理者分派' }}</strong>
+              <p>{{ step.content }}</p>
+              <p>反馈项 · {{ step.feedbackRequired }}</p>
+              <p>截止 {{ time(step.dueAt) }}</p>
+            </div>
             <p>依据 · {{ detail.notes.find((n) => n.id === p.confirmationId)?.body }}</p>
             <p v-if="p.reason">变更原因 · {{ p.reason }}</p>
             <p v-if="p.signedAt">签发于 {{ time(p.signedAt) }}</p>
@@ -491,7 +535,7 @@ async function submit() {
             </template>
           </div>
           <p v-for="t in detail.tasks" :key="t.id">
-            V{{ t.revision }} · {{ t.worker || '待分派' }} · {{ labels[t.status] }}
+            V{{ t.revision }} · 任务 {{ t.ordinal }} · {{ t.worker || '待分派' }} · {{ labels[t.status] }}
             <ElButton link type="primary" @click="emit('open', 'care', t.id)">查看执行记录</ElButton>
           </p>
           <article v-for="r in detail.rounds" :key="r.roundNo" class="item">
@@ -534,7 +578,7 @@ async function submit() {
         :closable="false"
       />
       <ElFormItem v-if="action === 'plans'" required label="处置对象"
-        ><ElSelect v-model="form.incidentId" @change="form.memberId = ''"
+        ><ElSelect v-model="form.incidentId" @change="clearWorkers"
           ><ElOption
             v-for="v in detail?.sources"
             :key="v.id"
@@ -573,6 +617,36 @@ async function submit() {
         <ElFormItem required label="执行截止"
           ><ElDatePicker v-model="form.dueAt" type="datetime"
         /></ElFormItem>
+        <div v-for="(item, i) in form.additionalTasks" :key="i" class="item">
+          <div class="line step-heading">
+            <strong>任务 {{ i + 2 }}</strong>
+            <ElButton link type="danger" @click="form.additionalTasks.splice(i, 1)">移除此任务</ElButton>
+          </div>
+          <ElFormItem label="执行人（留空由管理者分派）"
+            ><ElSelect v-model="item.memberId" filterable clearable
+              ><ElOption
+                v-for="v in people"
+                :key="v.memberId"
+                :value="v.memberId"
+                :label="v.login" /></ElSelect
+          ></ElFormItem>
+          <ElFormItem required label="工作内容"
+            ><ElInput v-model="item.body" type="textarea" :rows="2" maxlength="2000"
+          /></ElFormItem>
+          <ElFormItem required label="反馈项"
+            ><ElInput v-model="item.feedbackRequired" maxlength="500"
+          /></ElFormItem>
+          <ElFormItem required label="执行截止"
+            ><ElDatePicker v-model="item.dueAt" type="datetime"
+          /></ElFormItem>
+        </div>
+        <ElFormItem
+          ><ElButton
+            :disabled="form.additionalTasks.length >= 19"
+            @click="form.additionalTasks.push(newStep())"
+            >添加执行任务</ElButton
+          ></ElFormItem
+        >
         <ElFormItem required label="复查时间"
           ><ElDatePicker v-model="form.followUpDueAt" type="datetime"
         /></ElFormItem>
@@ -627,6 +701,10 @@ header {
     #d6f9eb url('/brand/triage.png') right center/auto 100% no-repeat;
 }
 h1,
+.step-heading {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
 .line {
   display: flex;
   align-items: center;

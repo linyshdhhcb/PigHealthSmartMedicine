@@ -29,6 +29,7 @@ type Task = {
   manager: boolean
   caseNo: string
   revision: number
+  ordinal: number
   rowVersion: number
   pen: string
   batch: string
@@ -257,7 +258,7 @@ async function submit() {
       <ElTable :data="shown" stripe empty-text="暂无符合条件的处置任务">
         <ElTableColumn label="病例与对象" min-width="190"
           ><template #default="{ row }"
-            ><strong>{{ row.caseNo }} · V{{ row.revision }}</strong>
+            ><strong>{{ row.caseNo }} · V{{ row.revision }} · 任务 {{ row.ordinal }}</strong>
             <p>{{ row.house }} / {{ row.pen }} · {{ row.batch }}</p>
             <p class="compact">
               {{ state(row as Task) }} · {{ row.assignee || '待分派' }}<br />截止 {{ time(row.dueAt) }}
@@ -290,7 +291,8 @@ async function submit() {
   <ElDrawer v-model="drawer" title="处置任务详情" size="min(540px,94vw)" destroy-on-close>
     <template v-if="detail"
       ><h2>
-        {{ detail.caseNo }} · V{{ detail.revision }} <ElTag>{{ state(detail) }}</ElTag>
+        {{ detail.caseNo }} · V{{ detail.revision }} · 任务 {{ detail.ordinal }}
+        <ElTag>{{ state(detail) }}</ElTag>
       </h2>
       <p>
         {{ detail.house }} / {{ detail.pen }} · {{ detail.batch }} · {{ detail.assignee || '待分派' }}
