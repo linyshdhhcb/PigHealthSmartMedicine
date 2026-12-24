@@ -73,7 +73,7 @@ try {
       const result = body ? JSON.parse(body) : null
       if (
         method === 'POST' &&
-        (url.includes('/incidents') || /\/(executions|late-feedback|feedback|start)$/.test(url)) &&
+        (url.includes('/incidents') || /\/(executions|late-feedback|feedback|start|submit)$/.test(url)) &&
         response.ok
       ) {
         writes++
@@ -123,39 +123,19 @@ try {
   }
   phase = 'incident'
   const id = await replay(draft)
-  phase = 'supplement'
   const row = await s.field('/incidents/' + id)
   phase = 'photo read'
   assert.equal(row.files[0].id, attachment)
   await s.photo(attachment)
   assert.ok(previewed)
-  phase = 'supplement'
-  const supplement = {
-    ...f.owner(),
-    key: command,
-    title: 'follow-up',
-    saved: Date.now(),
-    state: 'draft',
-    kind: 'command',
-    version: row.rowVersion,
-    path: '/incidents/' + id + '/supplements',
-    payload: { description: 'mobile follow-up', attachmentIds: [] },
-  }
-  await replay(supplement)
-  phase = 'stale version'
-  const stale = { ...supplement, key: randomUUID() }
-  s.box.save(stale)
-  await assert.rejects(f.transmit(stale), /CHANGED/)
-  assert.equal(f.draftList()[0].state, 'conflict')
-  s.box.discard(stale)
   phase = 'same key different payload'
   const edited = { ...draft, payload: { ...draft.payload, description: 'changed after receipt' } }
   s.box.save(edited)
   await assert.rejects(f.transmit(edited), /KEY_REUSED/)
   assert.equal(f.draftList()[0].state, 'reused')
   await assert.rejects(f.transmit(edited), /KEY_REUSED/)
-  assert.equal(writes, 2)
-  assert.equal(receipts, 2)
+  assert.equal(writes, 1)
+  assert.equal(receipts, 1)
   s.box.discard(edited)
   phase = 'clinical handoff'
   const { manager, vet, vetId, workerId } = fixture.web
@@ -177,6 +157,59 @@ try {
     if (!response.ok) throw Error(data.code || 'WEB_FAILED')
     return data
   }
+  const pendingWork = async (kind, source) =>
+    (await s.field('/work-items?status=PENDING')).items.filter(
+      (w) => w.kind === kind && w.sourceId === source,
+    )
+  phase = 'inspection start recovery'
+  await web(manager, '/inspection-plans', {
+    name: 'once',
+    cadenceDays: 0,
+    deadlineMinutes: 30,
+    memberId: workerId,
+    penId: p.penId,
+    batchId: p.batchId,
+    checklist: ['check'],
+  })
+  const inspection = async () => (await s.field('/inspection-tasks'))[0]
+  const task = await inspection()
+  const taskPath = '/inspection-tasks/' + task.id
+  assert.equal(task.status, 'PENDING')
+  assert.equal((await pendingWork('INSPECTION', task.id)).length, 1)
+  await assert.rejects(
+    f.onlineDecision(s.scope.value, taskPath + '/start', task.rowVersion),
+    /DECISION_UNCERTAIN/,
+  )
+  const [startHandle] = f.draftList()
+  assert.equal(startHandle.decision, 'start')
+  assert.equal((await f.transmit(startHandle)).id, task.id)
+  const started = await inspection()
+  assert.equal(started.status, 'STARTED')
+  assert.equal(started.rowVersion, task.rowVersion + 1)
+  phase = 'inspection submission recovery'
+  const checkKey = randomUUID()
+  const checkId = await replay({
+    ...draft,
+    key: checkKey,
+    path: taskPath + '/submit',
+    version: started.rowVersion,
+    payload: {
+      clientEventId: checkKey,
+      observedCount: task.stock,
+      observedAt: new Date().toISOString(),
+      outcome: 'NORMAL',
+      answers: ['NORMAL'],
+    },
+  })
+  assert.equal((await inspection()).status, 'DONE')
+  assert.equal((await pendingWork('INSPECTION', task.id)).length, 0)
+  const records = await s.field('/inspection-records')
+  assert.deepEqual(
+    records.filter((r) => r.taskId === task.id).map((r) => r.id),
+    [checkId],
+  )
+  assert.equal(writes, 3)
+  assert.equal(receipts, 3)
   const incident = '/incidents/' + id
   const incidentVersion = async () => (await s.field(incident)).rowVersion
   await web(
@@ -187,7 +220,8 @@ try {
   )
   phase = 'triage receipt recovery'
   const vetScope = { account: vetId, farm: fixture.farm }
-  for (const action of ['claim', 'open-case']) {
+  for (const action of ['claim', 'request-info', 'open-case']) {
+    phase = 'triage receipt ' + action
     let posts = 0
     const relay = async (path, method, body, version, key) => {
       const result = await web(vet, path, body, version, key)
@@ -216,6 +250,38 @@ try {
     assert.equal(seen.id, id)
     assert.equal(posts, 1)
     assert.equal(s.box.list(vetScope).length, 0)
+    if (action === 'request-info') {
+      const waiting = await s.field(incident)
+      assert.equal(waiting.status, 'NEEDS_INFO')
+      assert.equal(waiting.canRespond, true)
+      assert.equal((await pendingWork('INFO', id)).length, 1)
+      phase = 'supplement'
+      const supplement = {
+        ...f.owner(),
+        key: command,
+        title: 'follow-up',
+        saved: Date.now(),
+        state: 'draft',
+        kind: 'command',
+        version: waiting.rowVersion,
+        path: '/incidents/' + id + '/supplements',
+        payload: { description: 'mobile follow-up', attachmentIds: [] },
+      }
+      await replay(supplement)
+      phase = 'stale version'
+      const stale = { ...supplement, key: randomUUID() }
+      s.box.save(stale)
+      await assert.rejects(f.transmit(stale), /CHANGED/)
+      assert.equal(f.draftList()[0].state, 'conflict')
+      s.box.discard(stale)
+
+      const returned = await s.field(incident)
+      assert.equal(returned.status, 'IN_TRIAGE')
+      assert.equal(returned.canRespond, false)
+      assert.equal((await pendingWork('INFO', id)).length, 0)
+      assert.equal(writes, 4)
+      assert.equal(receipts, 4)
+    }
   }
   const casePath = '/cases/' + (await web(vet, '/casebook'))[0].id
   const read = () => web(vet, casePath)
@@ -382,8 +448,8 @@ try {
     (await read()).rowVersion,
   )
   assert.equal((await read()).phase, 'CLOSED')
-  assert.equal(writes, 7)
-  assert.equal(receipts, 8)
+  assert.equal(writes, 9)
+  assert.equal(receipts, 10)
   phase = 'prevention partial response lost'
   const windowStart = new Date(Date.now() - 3600000).toISOString()
   const windowEnd = new Date(Date.now() + 3600000).toISOString()
@@ -436,7 +502,7 @@ try {
   assert.equal((await f.previewDraft(partial)).readOnly, true)
   assert.equal((await f.transmit(partial)).id, entry.id)
   assert.equal((await fetchTarget()).completed, 1)
-  assert.equal(writes, 8)
+  assert.equal(writes, 10)
   phase = 'prevention finish and review'
   assert.equal(await replay(rest), entry.id)
   const check = await fetchTarget()
@@ -448,8 +514,8 @@ try {
   )
   await web(vet, path + '/review', { reason: 'verified' }, check.rowVersion)
   assert.equal((await fetchTarget()).status, 'CLOSED')
-  assert.equal(writes, 9)
-  assert.equal(receipts, 10)
+  assert.equal(writes, 11)
+  assert.equal(receipts, 12)
   await s.logout()
   process.stdout.write(JSON.stringify({ id, event, command, attachment }))
 } catch (error) {
