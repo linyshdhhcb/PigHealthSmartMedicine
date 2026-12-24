@@ -14,8 +14,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 class ConversationController {
     private final Conversations service;
 
-    ConversationController(Conversations service) {
+    private final BusinessFacts facts;
+
+    ConversationController(Conversations service, BusinessFacts facts) {
+        this.facts = facts;
         this.service = service;
+    }
+
+    @GetMapping("/conversation-houses")
+    Object houses(@PathVariable UUID farm) {
+        return facts.houses(farm);
     }
 
     @GetMapping("/conversations")

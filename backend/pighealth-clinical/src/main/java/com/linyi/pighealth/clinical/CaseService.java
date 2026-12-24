@@ -114,7 +114,10 @@ public class CaseService {
                 "notes",
                 db.queryForList(
                         """
-                        select n.id,n.round_id as "roundId",n.kind,n.body,a.login_norm author,n.created_at as "createdAt" from case_note n join account a on a.id=n.author_id
+                        select n.id,n.round_id as "roundId",n.kind,n.body,a.login_norm author,n.created_at as "createdAt",
+                        w.adoption_id is not null as "needsReview",array_to_string(b.selected_evidence,',') as evidence
+                        from case_note n join account a on a.id=n.author_id
+                        left join case_adoption b on b.note_id=n.id left join adoption_warning w on w.adoption_id=b.id
                         where n.case_id=? order by n.created_at desc
                         """,
                         id));
@@ -153,6 +156,104 @@ public class CaseService {
                             actor,
                             id));
         return row;
+    }
+
+    record Adoption(
+            UUID messageId, List<String> selectedEvidence, String editedText, boolean confirmed) {}
+
+    public UUID adopt(UUID farm, UUID id, Adoption input) {
+        var u = access.farm(farm, true).user();
+        return access.command(
+                u,
+                farm,
+                input,
+                null,
+                () -> {
+                    var row = one(CASES + " and k.id=?", u.id(), farm, id);
+                    require((boolean) row.get("owner"), 403, "ACTION_FORBIDDEN");
+                    require(!"CLOSED".equals(row.get("phase")), 409, "CASE_CLOSED");
+                    var keys = input.selectedEvidence();
+                    require(
+                            input.confirmed()
+                                    && keys != null
+                                    && keys.contains("D1")
+                                    && keys.size() <= 6
+                                    && new HashSet<>(keys).size() == keys.size(),
+                            422,
+                            "EVIDENCE_REQUIRED");
+                    long version = access.version();
+                    var source =
+                            one(
+                                    """
+                                    select b.case_version from readable_facts b join answer_run r on r.message_id=b.message_id
+                                    where b.message_id=? and b.case_id=? and b.round_id=? and b.owner_id=? and b.farm_id=?
+                                    and r.status='COMPLETED' and r.chat_id is not null
+                                    """,
+                                    input.messageId(),
+                                    id,
+                                    row.get("roundId"),
+                                    u.id(),
+                                    farm);
+                    require(version == (long) source.get("case_version"), 412, "VERSION_MISMATCH");
+                    db.queryForList(
+                            """
+                            select d.id from document_revision d join message_citation k on k.revision_id=d.id
+                            where k.message_id=? order by d.id for share of d
+                            """,
+                            input.messageId());
+                    var allowed =
+                            db.queryForList(
+                                    """
+                                    select v.key from visible_citations(?,?,?,?,?) v where not v.archived
+                                    """,
+                                    String.class,
+                                    u.sessionId(),
+                                    u.id(),
+                                    farm,
+                                    u.contextVersion(),
+                                    input.messageId());
+                    require(
+                            allowed.size()
+                                            == db.queryForObject(
+                                                    "select count(*) from message_citation where"
+                                                            + " message_id=?",
+                                                    Integer.class,
+                                                    input.messageId())
+                                    && keys.stream()
+                                            .allMatch(k -> "D1".equals(k) || allowed.contains(k)),
+                            409,
+                            "EVIDENCE_CHANGED");
+                    var mentions =
+                            java.util.regex.Pattern.compile("\\[([KD]\\d+)\\]")
+                                    .matcher(field(input.editedText(), 2000));
+                    while (mentions.find())
+                        require(keys.contains(mentions.group(1)), 422, "CITATION_NOT_SELECTED");
+                    bump(id, version);
+                    var note =
+                            db.queryForObject(
+                                    """
+                                    insert into case_note(farm_id,case_id,round_id,kind,author_id,body) values(?,?,?,'AI_DRAFT',?,?) returning id
+                                    """,
+                                    UUID.class,
+                                    farm,
+                                    id,
+                                    row.get("roundId"),
+                                    u.id(),
+                                    field(input.editedText(), 2000));
+                    return db.queryForObject(
+                            """
+                            insert into case_adoption(farm_id,case_id,round_id,note_id,message_id,selected_evidence,confirmed_by)
+                            values(?,?,?,?,?,?::text[],?) returning id
+                            """,
+                            UUID.class,
+                            farm,
+                            id,
+                            row.get("roundId"),
+                            note,
+                            input.messageId(),
+                            keys.toArray(String[]::new),
+                            u.id());
+                });
     }
 
     private void bump(UUID id, Long version) {

@@ -56,12 +56,26 @@ class FarmAccessTest {
                                                                     "message",
                                                                     Map.of(
                                                                             "content",
-                                                                            input.toString()
+                                                                            input.at(
+                                                                                                    "/messages/0/content")
+                                                                                            .asText()
                                                                                             .contains(
-                                                                                                    "token1")
-                                                                                    ? "sample [K1]"
-                                                                                    : "synthetic"
-                                                                                          + " response"))));
+                                                                                                    "\"key\":\"D1\"")
+                                                                                    ? (input.toString()
+                                                                                                    .contains(
+                                                                                                            "token1")
+                                                                                            ? "case summary"
+                                                                                                  + " [D1]"
+                                                                                                  + " [K1]"
+                                                                                            : "case summary"
+                                                                                                  + " [D1]")
+                                                                                    : input.toString()
+                                                                                                    .contains(
+                                                                                                            "token1")
+                                                                                            ? "sample"
+                                                                                                  + " [K1]"
+                                                                                            : "synthetic"
+                                                                                                  + " response"))));
                                     case "/embed" ->
                                             Map.of(
                                                     "data",
@@ -284,6 +298,10 @@ class FarmAccessTest {
     }
 
     private String liveProfile(String purpose) throws Exception {
+        return liveProfile(purpose, null);
+    }
+
+    private String liveProfile(String purpose, String farm) throws Exception {
         String path = "/platform/model-profiles";
         var input =
                 new HashMap<String, Object>(
@@ -306,6 +324,10 @@ class FarmAccessTest {
                                 5,
                                 "permittedScope",
                                 "PUBLIC"));
+        if (farm != null) {
+            input.put("farmId", farm);
+            input.put("permittedScope", "CLINICAL");
+        }
         if (purpose.equals("EMBEDDING")) input.put("dimensions", 2);
         var id = post(path, input).asText();
         version = 1;
@@ -603,11 +625,52 @@ class FarmAccessTest {
                 send("GET", f.path() + "/medicines/" + id, null, 404);
                 token = editor;
                 epoch = 1;
+                String clinical = liveProfile("CHAT", f.farm());
+                epoch = 2;
+                var reported = claim(f);
+                post(reported + "/open-case", Map.of("reason", "check"));
+                var caseId = send("GET", f.path() + "/casebook", null, 200).at("/0/id").asText();
+                var casePath = f.path() + "/cases/" + caseId;
+                String thread =
+                        post(f.path() + "/conversations", Map.of("title", "mix", "caseId", caseId))
+                                .asText();
+                var mix =
+                        send(
+                                "POST",
+                                f.path() + "/conversations/" + thread + "/answers",
+                                Map.of("question", "token1", "chatProfileId", clinical),
+                                202);
+                answerWorker.tick();
+                version = 1;
+                post(
+                        casePath + "/adoptions",
+                        Map.of(
+                                "messageId",
+                                mix.get("messageId").asText(),
+                                "selectedEvidence",
+                                List.of("D1", "K1"),
+                                "editedText",
+                                "reviewed evidence",
+                                "confirmed",
+                                true));
+                token = editor;
+                epoch = 1;
                 version = current.get("sourceVersion").asInt() + 1;
                 change.put("expectedActiveBuildId", previous);
                 send("POST", source + "/withdraw", change, 202);
                 token = f.worker();
                 epoch = 2;
+                token = f.vet();
+                assertThat(send("GET", casePath, null, 200).at("/notes/0/needsReview").asBoolean())
+                        .isTrue();
+                assertThat(
+                                db.queryForObject(
+                                        "select count(*) from notification where recipient=(select"
+                                            + " id from account where login_norm=?) and event like"
+                                            + " 'ADOPTION_RECHECK_%'",
+                                        Integer.class, "admin" + suffix))
+                        .isOne();
+                token = f.worker();
                 send("GET", citationPath, null, 404);
                 var hidden = send("GET", answerPath, null, 200);
                 assertThat(hidden.get("hidden").asBoolean()).isTrue();
@@ -793,6 +856,78 @@ class FarmAccessTest {
         assertThat(send("GET", f.path() + "/notifications", null, 200).toString())
                 .contains("SUPPLEMENT_");
         assertThat(send("GET", path, null, 200).get("status").asText()).isEqualTo("IN_TRIAGE");
+    }
+
+    @Test
+    void businessAdoption() throws Exception {
+        var f = fieldSetup();
+        sign("admin");
+        var chat = liveProfile("CHAT", f.farm());
+        var wrong = liveProfile("CHAT");
+        epoch = 2;
+        var incident = claim(f);
+        String conv = f.path() + "/conversations";
+        token = f.owner();
+        var stats =
+                post(conv, Map.of("title", "reports", "windowDays", 7, "houseId", f.house()))
+                        .asText();
+        var report =
+                send("POST", conv + "/" + stats + "/answers", Map.of("question", "reports"), 202);
+        answerWorker.tick();
+        var fact =
+                send(
+                        "GET",
+                        f.path()
+                                + "/messages/"
+                                + report.get("messageId").asText()
+                                + "/citations/D1",
+                        null,
+                        200);
+        assertThat(json.readTree(fact.get("facts").asText()).get("reports").asInt()).isOne();
+        token = f.vet();
+        version = 3;
+        post(incident + "/open-case", Map.of("reason", "check"));
+        var entry = send("GET", f.path() + "/casebook", null, 200).get(0);
+        var caseId = entry.get("id").asText();
+        var path = f.path() + "/cases/" + caseId;
+        var create = Map.of("title", "case", "caseId", caseId);
+        token = f.worker();
+        send("POST", conv, create, 404);
+        token = f.vet();
+        var session = post(conv, create).asText();
+        var asks = conv + "/" + session + "/answers";
+        send("POST", asks, Map.of("question", "case", "chatProfileId", wrong), 403);
+        var run = send("POST", asks, Map.of("question", "case", "chatProfileId", chat), 202);
+        answerWorker.tick();
+        var msg = run.get("messageId").asText();
+        var answer = send("GET", f.path() + "/answer-runs/" + run.get("runId").asText(), null, 200);
+        assertThat(answer.get("status").asText()).as(answer.toString()).isEqualTo("COMPLETED");
+        var draft =
+                new HashMap<String, Object>(
+                        Map.of(
+                                "messageId",
+                                msg,
+                                "editedText",
+                                "reviewed",
+                                "selectedEvidence",
+                                List.of("D1"),
+                                "confirmed",
+                                false));
+        version = 1;
+        send("POST", path + "/adoptions", draft, 422);
+        draft.put("confirmed", true);
+        token = f.worker();
+        send("POST", path + "/adoptions", draft, 404);
+        token = f.vet();
+        draft.put("editedText", "unknown [K5]");
+        send("POST", path + "/adoptions", draft, 422);
+        draft.put("editedText", "reviewed [D1]");
+        post(path + "/adoptions", draft);
+        var after = send("GET", path, null, 200);
+        assertThat(after.at("/notes/0/kind").asText()).isEqualTo("AI_DRAFT");
+        assertThat(after.get("plans").size()).isZero();
+        version = 2;
+        send("POST", path + "/adoptions", draft, 412);
     }
 
     @Test

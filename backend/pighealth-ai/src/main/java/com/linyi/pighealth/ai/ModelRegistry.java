@@ -272,8 +272,14 @@ public class ModelRegistry implements KnowledgeModels {
         return invoke(authorized(profile, "EMBEDDING", farm, false), "INDEX", texts, null).vectors;
     }
 
-    public void validateSelection(UUID id, String purpose, UUID farm) {
-        if (id != null) authorized(id, purpose, farm, false);
+    public void validateSelection(UUID id, String purpose, UUID farm, boolean clinical) {
+        if (id != null)
+            require(
+                    authorized(id, purpose, farm, clinical)
+                            .get("permittedScope")
+                            .equals(clinical ? "CLINICAL" : farm == null ? "PUBLIC" : "FARM"),
+                    403,
+                    "MODEL_SCOPE");
     }
 
     @Transactional(noRollbackFor = ApiError.class)

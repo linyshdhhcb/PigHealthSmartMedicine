@@ -16,6 +16,14 @@ class CaseController {
         this.cases = cases;
     }
 
+    @PostMapping("/cases/{id}/adoptions")
+    UUID adopt(
+            @PathVariable UUID farm,
+            @PathVariable UUID id,
+            @RequestBody CaseService.Adoption input) {
+        return cases.adopt(farm, id, input);
+    }
+
     @GetMapping("/casebook")
     Object list(@PathVariable UUID farm) {
         return cases.list(farm);
