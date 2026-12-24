@@ -76,7 +76,7 @@ test('版本冲突不写入，撤权后清理', async () => {
   const { submit, box } = setup()
   let writes = 0
   async function send(path, method) {
-    if (method === 'GET') throw new RequestError(404, 'unknown')
+    if (method === 'GET') throw new RequestError(404, 'NOT_FOUND')
     writes++
   }
   await assert.rejects(
@@ -234,3 +234,21 @@ for (const resource of ['prescriptions', 'prevention-targets']) {
     assert.equal(box.list({ ...owner, farm: 'other' }).length, 1)
   })
 }
+test('查回执时网关返回普通 404，保留待确认记录且不重发', async () => {
+  const { box, submit } = setup()
+  await assert.rejects(
+    submit(async () => {
+      throw Error('offline')
+    }),
+  )
+  let writes = 0
+  await assert.rejects(
+    submit(async (_, method) => {
+      if (method === 'POST') writes++
+      throw new RequestError(404, 'FAILED')
+    }),
+    /INVALID_RECEIPT/,
+  )
+  assert.equal(writes, 0)
+  assert.equal(box.list(owner)[0].state, 'uncertain')
+})

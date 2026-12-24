@@ -195,7 +195,7 @@ test('防疫补传拒绝错过时间窗和移交后的旧派发', async () => {
   }
   route = (path, req) => {
     assert.equal(req.method, 'GET')
-    if (path.endsWith('/command-receipts/k')) return { statusCode: 404, data: {} }
+    if (path.endsWith('/command-receipts/k')) return { statusCode: 404, data: { code: 'NOT_FOUND' } }
     return ok(t)
   }
   await assert.rejects(f.transmit(d), /PREVENTION_CONFLICT/)

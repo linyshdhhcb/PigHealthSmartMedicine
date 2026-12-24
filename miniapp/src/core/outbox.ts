@@ -188,6 +188,7 @@ export function outbox(store: Store, now = Date.now) {
           return seen
         } catch (e) {
           if (!(e instanceof RequestError && e.status === 404)) throw e
+          if (e.message !== 'NOT_FOUND') throw new RequestError(502, 'INVALID_RECEIPT')
         }
       }
       check()
