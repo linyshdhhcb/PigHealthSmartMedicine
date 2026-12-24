@@ -52,6 +52,7 @@ type Item = {
   reviewNote: string
   assignee: string
   workers?: { login: string; memberId: string }[]
+  eligiblePenIds?: string[]
   history: {
     revision: number
     remaining: number
@@ -163,6 +164,13 @@ function meds(id: string) {
     (x) => x.house === pen(id)?.house && x.pen === pen(id)?.name && x.batch === balance(id)?.code,
   )
 }
+const choices = computed(() =>
+  positions.value.filter(
+    (b) =>
+      b.batchId === f.value.batchId &&
+      (!d.value || (d.value.eligiblePenIds?.includes(b.penId) && b.count >= pending.value)),
+  ),
+)
 const pending = computed(() => (d.value ? d.value.targetCount - d.value.completed : 0))
 const active = computed(() => d.value && ['ASSIGNED', 'READY', 'HOLD'].includes(d.value.status))
 const options = computed(() => {
@@ -375,6 +383,11 @@ onMounted(() => run(() => load(props.target)))
           v-else
           type="info"
           :closable="false"
+          :description="
+            choices.length
+              ? '仅列出存栏足够的原栏和有转栏记录的可用栏位，请核对实际对象。'
+              : '暂无可承接全部剩余数量的栏位，请核对存栏、转栏记录和权限。'
+          "
           :title="d.batch + ' · 已完成 ' + d.completed + ' 头，本次只调整剩余 ' + pending + ' 头'"
         />
         <ElFormItem label="执行时间窗"
@@ -389,7 +402,7 @@ onMounted(() => run(() => load(props.target)))
           <ElFormItem label="目标栏位"
             ><ElSelect v-model="t.penId" @change="t.prescriptionId = ''">
               <ElOption
-                v-for="b in positions.filter((x) => x.batchId === f.batchId)"
+                v-for="b in choices"
                 :key="b.penId"
                 :value="b.penId"
                 :label="[pen(b.penId)?.house, b.pen, b.count + ' 头'].join(' · ')"
@@ -421,9 +434,13 @@ onMounted(() => run(() => load(props.target)))
         <ElFormItem v-else label="调整原因"
           ><ElInput v-model.trim="reason" maxlength="500" type="textarea"
         /></ElFormItem>
-        <ElButton :loading="busy" type="primary" @click="run(() => submit('reschedule'))">{{
-          d ? '确认调整' : '保存草稿'
-        }}</ElButton>
+        <ElButton
+          :disabled="!f.targets[0]?.penId"
+          :loading="busy"
+          type="primary"
+          @click="run(() => submit('reschedule'))"
+          >{{ d ? '确认调整' : '保存草稿' }}</ElButton
+        >
       </ElForm>
       <template v-else-if="d">
         <div class="line">
