@@ -75,7 +75,7 @@ public class HistoryService {
         if (filter.cursor() != null) {
             sql.append(
                     " and (e.happened_at,e.id)<(select happened_at,id from audit_event where id=?"
-                        + " and farm_id is not distinct from ?::uuid)");
+                            + " and farm_id is not distinct from ?::uuid)");
             args.add(filter.cursor());
             args.add(farm);
         }

@@ -22,6 +22,135 @@ import java.util.*;
 @EnabledIfEnvironmentVariable(named = "PIGHEALTH_DB_TEST", matches = "true")
 @Transactional
 class FarmAccessTest {
+    @Autowired com.linyi.pighealth.system.InboxClock clock;
+
+    @Test
+    void personalInboxAndHistory() throws Exception {
+        setup();
+        String admin = sign("admin");
+        var invitation = register("I");
+        String owner = sign("owner");
+        var notices = send("GET", "/me/notifications?status=UNREAD", null, 200);
+        assertThat(notices.get("items").size()).isOne();
+        assertThat(notices.toString()).doesNotContain(invitation.get("challenge").asText());
+        var notice = notices.at("/items/0/id").asText();
+        for (int i = 0; i < 2; i++) send("PUT", "/me/notifications/" + notice + "/read", null, 200);
+        assertThat(send("GET", "/me/inbox-counts", null, 200).get("pending").asInt()).isOne();
+        assertThat(send("GET", "/me/inbox-counts", null, 200).get("unread").asInt()).isZero();
+        token = admin;
+        send("PUT", "/me/notifications/" + notice + "/read", null, 404);
+        var events =
+                send("GET", "/platform/audit-events?actor=admin" + suffix + "&limit=1", null, 200);
+        assertThat(events.get("hasMore").asBoolean()).isTrue();
+        assertThat(events.toString()).doesNotContain("token_digest", "password_hash", password);
+        var next =
+                send(
+                        "GET",
+                        "/platform/audit-events?actor=admin"
+                                + suffix
+                                + "&cursor="
+                                + events.get("nextCursor").asText(),
+                        null,
+                        200);
+        assertThat(next.at("/items/0/id")).isNotEqualTo(events.at("/items/0/id"));
+        token = owner;
+        accept(invitation);
+        assertThat(send("GET", "/me/notifications/" + notice, null, 200).get("status").asText())
+                .isEqualTo("DONE");
+        select(invitation.get("id").asText());
+        var audit =
+                send(
+                        "GET",
+                        "/farms/" + invitation.get("id").asText() + "/audit-events?action=ACCEPT",
+                        null,
+                        200);
+        assertThat(audit.toString())
+                .contains("membership", "PENDING", "ACCEPTED")
+                .doesNotContain("challenge_digest");
+    }
+
+    @Test
+    void reassignPreservesDeadlineAndOldOwnerLosesAccess() throws Exception {
+        setup();
+        String admin = sign("admin");
+        var invitation = register("W");
+        String owner = sign("owner");
+        accept(invitation);
+        String farm = invitation.get("id").asText(), path = "/farms/" + farm;
+        select(farm);
+        var house = post(path + "/houses", Map.of("code", "H", "name", "House")).asText();
+        var pen =
+                post(path + "/pens", Map.of("code", "P", "name", "Pen", "houseId", house)).asText();
+        for (String target : List.of("staff", "admin")) {
+            var invite =
+                    post(
+                            path + "/invitations",
+                            Map.of(
+                                    "targetIdentity",
+                                    target + suffix,
+                                    "bindings",
+                                    List.of(Map.of("role", "WORKER", "penId", pen))));
+            token = sign(target);
+            accept(invite);
+            select(farm);
+            token = owner;
+        }
+        var candidates = send("GET", path + "/duty-candidates", null, 200);
+        String staff = candidates.get(1).get("memberId").asText();
+        String other = candidates.get(0).get("memberId").asText();
+        var input =
+                Map.of(
+                        "memberId",
+                        staff,
+                        "penId",
+                        pen,
+                        "role",
+                        "WORKER",
+                        "priority",
+                        "URGENT",
+                        "title",
+                        "test",
+                        "dueAt",
+                        java.time.OffsetDateTime.now().plusHours(1).toString());
+        key = UUID.randomUUID().toString();
+        String id = post(path + "/work-items", input).asText();
+        assertThat(post(path + "/work-items", input).asText()).isEqualTo(id);
+        key = null;
+        String item = path + "/work-items/" + id;
+        var deadline = send("GET", item, null, 200).get("dueAt");
+        send("POST", item + "/complete", Map.of("reason", "other"), 403);
+        String worker = sign("staff");
+        select(farm);
+        var old = send("GET", path + "/notifications", null, 200);
+        assertThat(old.get("items").size()).isOne();
+        send("GET", path + "/audit-events", null, 403);
+        token = owner;
+        post(item + "/reassign", Map.of("memberId", other, "reason", "shift"));
+        token = worker;
+        send("GET", item, null, 404);
+        send("GET", path + "/notifications/" + old.at("/items/0/id").asText(), null, 404);
+        send("POST", item + "/complete", Map.of("reason", "late"), 404);
+        sign("admin");
+        select(farm);
+        assertThat(send("GET", item, null, 200).get("dueAt")).isEqualTo(deadline);
+        db.update(
+                "update work_item set due_at=now()-interval '1 hour' where id=?",
+                UUID.fromString(id));
+        clock.tick();
+        clock.tick();
+        assertThat(
+                        db.queryForObject(
+                                "select count(*) from notification where work_id=? and"
+                                    + " event='OVERDUE'",
+                                Integer.class,
+                                UUID.fromString(id)))
+                .isEqualTo(2);
+        send("POST", item + "/complete", Map.of("reason", "done"), 412);
+        version = 2;
+        post(item + "/complete", Map.of("reason", "done"));
+        assertThat(send("GET", item, null, 200).get("status").asText()).isEqualTo("DONE");
+    }
+
     @Test
     void platformGrantRevokesExistingSessionsAndCannotRevokeSelf() throws Exception {
         setup();

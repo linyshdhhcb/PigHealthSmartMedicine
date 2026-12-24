@@ -454,6 +454,14 @@ public class GovernanceService {
                     b.penId(),
                     issuer,
                     until);
+        db.update(
+                """
+                update work_item set assignee=null,queue='MANAGER',round_no=round_no+1,row_version=row_version+1
+                where id in (select id from work_state where farm_id=? and current_status='UNASSIGNED'
+                    and assignee=(select account_id from membership where id=?))
+                """,
+                farm,
+                member);
     }
 
     public UUID change(UUID farm, UUID id, String action, Invite grants, String reason) {
