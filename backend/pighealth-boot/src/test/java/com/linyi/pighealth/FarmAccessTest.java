@@ -1323,6 +1323,17 @@ class FarmAccessTest {
                                         "title",
                                         "reference"),
                                 202);
+                if (!global && step == 1) {
+                    var original = path + "/index-jobs/" + job.get("jobId").asText();
+                    db.update("update farm set status='FROZEN' where id=?::uuid", f.farm());
+                    db.update("update farm set status='ACTIVE' where id=?::uuid", f.farm());
+                    indexWorker.tick();
+                    var stopped = send("GET", original, null, 200);
+                    assertThat(stopped.path("errorCode").asText()).isEqualTo("FARM_FROZEN");
+                    assertThat(stopped.path("retryable").asBoolean()).isTrue();
+                    version = stopped.get("rowVersion").asInt();
+                    job = send("POST", original + "/retry", Map.of(), 202);
+                }
                 indexWorker.tick();
                 if (step == 1) first = job;
             }

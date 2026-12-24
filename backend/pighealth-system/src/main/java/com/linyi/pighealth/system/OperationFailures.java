@@ -26,7 +26,7 @@ class OperationFailures {
             """
             select j.id,j.attempt,j.finished_at as "failedAt",j.row_version as "rowVersion",
             case when j.farm_id is null then 'PUBLIC' else 'PRIVATE' end as scope,
-            case when j.error_code in ('STORAGE_OFFLINE','WORKER_LOST','TIMEOUT','PROCESS_FAILED','INVALID_ARTIFACT','DIGEST_MISMATCH')
+            case when j.error_code in ('STORAGE_OFFLINE','WORKER_LOST','TIMEOUT','PROCESS_FAILED','INVALID_ARTIFACT','DIGEST_MISMATCH','FARM_FROZEN')
             then j.error_code else 'OTHER' end as "errorCode",
             j.farm_id is null and j.error_code in ('STORAGE_OFFLINE','WORKER_LOST','TIMEOUT','PROCESS_FAILED') as retryable
             from index_job j where j.state='FAILED' and not exists(select from index_job newer where newer.revision_id=j.revision_id and newer.attempt>j.attempt)

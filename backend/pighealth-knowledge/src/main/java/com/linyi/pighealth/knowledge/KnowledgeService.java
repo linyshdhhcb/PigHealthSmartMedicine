@@ -130,7 +130,7 @@ public class KnowledgeService {
     private static final String JOB =
             """
                        select j.id as "jobId",j.revision_id as "revisionId",j.stage,j.state,j.attempt,j.error_code as "errorCode",
-                       j.row_version as "rowVersion",j.state='FAILED' and j.error_code in ('STORAGE_OFFLINE','WORKER_LOST','TIMEOUT','PROCESS_FAILED') and not exists(select from index_job later where later.revision_id=j.revision_id and later.attempt>j.attempt) as retryable,
+                       j.row_version as "rowVersion",j.state='FAILED' and j.error_code in ('STORAGE_OFFLINE','WORKER_LOST','TIMEOUT','PROCESS_FAILED','FARM_FROZEN') and not exists(select from index_job later where later.revision_id=j.revision_id and later.attempt>j.attempt) as retryable,
                        j.created_at as "createdAt",j.finished_at as "finishedAt",s.source_key as "sourceKey",r.revision,r.title,
                        r.row_version as "revisionVersion",s.id as "sourceId",s.visibility_epoch as "sourceVersion",
             live.build_id as "activeBuildId",online.embedding_profile_id as "activeEmbeddingId",
