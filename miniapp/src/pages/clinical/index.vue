@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { onLoad, onShow, onHide } from '@dcloudio/uni-app'
-import { box, field, vet, farm, refresh, scope, describe, upload } from '../../core/session'
+import { photo, box, field, vet, farm, refresh, scope, describe, upload } from '../../core/session'
 import { owner, transmit } from '../../core/field'
 import { uuid, type Draft } from '../../core/outbox'
-type Summary = { id: string; caseNo: string; rowVersion: number }
+type Summary = {
+  files?: { id: string }[]
+  consultationId?: string
+  id: string
+  caseNo: string
+  rowVersion: number
+}
 type Case = Summary & {
   owner: boolean
   roundNo: number
@@ -218,7 +224,19 @@ const actions = computed(() => {
 let resume = false
 onLoad((q) => {
   clinical.value = q?.mode === 'cases' && !!vet.value
-  run(list)
+  run(async () => {
+    await list()
+    if (!q?.id) return
+    if (clinical.value) {
+      const c = cases.value.find((x) => x.id === q.id || x.consultationId === q.id)
+      if (!c) throw Error('病例不可用或会诊已结束')
+      record.value = await field<Case>('/cases/' + c.id)
+    } else {
+      const t = tasks.value.find((x) => x.id === q.id)
+      if (!t) throw Error('任务已移交或无权查看')
+      task.value = await field<Task>('/care-tasks/' + t.id)
+    }
+  })
 })
 onHide(() => (resume = true))
 onShow(() => {
@@ -258,6 +276,9 @@ onShow(() => {
       <view v-if="record" class="card">
         <view class="heading">{{ record.caseNo }} · 第 {{ record.roundNo }} 轮</view>
         <view>{{ record.owner ? '责任兽医' : '受邀会诊' }} · {{ record.vet }}</view>
+        <button v-for="(f, i) in record.files" :key="f.id" @tap="run(() => photo(f.id))">
+          现场照片 {{ i + 1 }}
+        </button>
         <view v-for="(s, i) in record.sources" :key="i" class="card"
           >{{ s.batch }} · {{ s.pen }}<view>{{ s.description }}</view
           ><view>{{ s.inspectionNotes }}</view
@@ -290,6 +311,9 @@ onShow(() => {
           ><view>{{ task.content }}</view
           ><view>{{ task.feedbackRequired }}</view></template
         >
+        <button v-for="(f, i) in task.files" :key="f.id" @tap="run(() => photo(f.id))">
+          执行照片 {{ i + 1 }}
+        </button>
         <view v-for="(r, i) in task.records" :key="i" class="card">
           <view class="muted"
             >{{ labels[r.action] }} · {{ r.author }} · {{ new Date(r.occurredAt).toLocaleString() }}</view

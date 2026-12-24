@@ -1,7 +1,19 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onLoad, onShow, onHide } from '@dcloudio/uni-app'
-import { me, farm, worker, vet, box, scope, field, describe, refresh, upload } from '../../core/session'
+import {
+  photo,
+  me,
+  farm,
+  worker,
+  vet,
+  box,
+  scope,
+  field,
+  describe,
+  refresh,
+  upload,
+} from '../../core/session'
 import { type Draft, uuid } from '../../core/outbox'
 import { type Row, type Position, owner, positions, transmit } from '../../core/field'
 const modes = ['异常', '巡检', '批次', '草稿']
@@ -239,7 +251,14 @@ let resume = false
 onLoad((q) =>
   run(async () => {
     if (q?.mode === 'report' && worker.value) await edit('临时上报')
-    else await list(q?.mode === 'drafts' ? 3 : 0)
+    else {
+      await list(q?.mode === 'drafts' ? 3 : q?.mode === 'inspection' ? 1 : 0)
+      if (q?.id) {
+        const r = rows.value.find((x) => x.id === q.id)
+        if (!r) throw Error('记录已移交或无权查看')
+        detail.value = mode.value === 0 ? await field<Row>('/incidents/' + r.id) : r
+      }
+    }
   }),
 )
 onHide(() => (resume = true))
@@ -319,6 +338,9 @@ onShow(() => {
         <view>{{ detail.house }} · {{ detail.pen }}</view
         ><view selectable>{{ detail.id }}</view>
         <view>{{ detail.description }}</view>
+        <button v-for="(f, i) in detail.files" :key="f.id" @tap="run(() => photo(f.id))">
+          现场照片 {{ i + 1 }}
+        </button>
         <view v-for="(s, i) in detail.supplements" :key="i">{{ s.author }} · {{ s.description }}</view>
         <view v-for="(e, i) in detail.events" :key="i">{{ e.note }}</view>
         <template v-if="mode === 1 && detail.login === me?.user.login">

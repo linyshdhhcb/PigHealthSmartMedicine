@@ -130,3 +130,27 @@ test('会话已撤销时清理身份及本机草稿', async () => {
   assert.equal(s.me.value, undefined)
   assert.equal(data.size, 0)
 })
+test('待办来源只映射允许的小程序业务', () => {
+  const id = '11111111-1111-4111-8111-111111111111'
+  assert.equal(s.destination('CONSULT', id), '/pages/clinical/index?mode=cases&id=' + id)
+  assert.equal(s.destination('INFO', id), '/pages/work/index?mode=incident&id=' + id)
+  assert.equal(s.destination('EXECUTION', id), '/pages/clinical/index?mode=care&id=' + id)
+  assert.equal(s.destination('DOCUMENT_REVIEW', id), '')
+  assert.equal(s.destination('CASE', id + '&mode=care'), '')
+})
+test('照片请求携带当前场次，切场后拒绝展示迟到的图片', async () => {
+  const id = '11111111-1111-4111-8111-111111111111'
+  let finish,
+    shown = false
+  uni.downloadFile = (req) => {
+    assert.equal(req.header['X-Context-Version'], '2')
+    assert.equal(req.url, 'https://farm.invalid/api/v1/farms/F/files/' + id + '/content')
+    return new Promise((resolve) => (finish = resolve))
+  }
+  uni.previewImage = () => (shown = true)
+  const result = s.photo(id)
+  await s.select('G')
+  finish({ statusCode: 200, tempFilePath: 'local' })
+  await assert.rejects(result, /SCOPE_CHANGED/)
+  assert.equal(shown, false)
+})

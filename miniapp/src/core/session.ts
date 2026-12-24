@@ -173,3 +173,28 @@ export async function upload() {
   if (result.statusCode < 200 || result.statusCode >= 300) throw Error('上传失败，可标记附件待补')
   return (JSON.parse(result.data) as { id: string }).id
 }
+export async function photo(id: string) {
+  const context = scope.value
+  if (!farm.value || !/^[a-f0-9-]{36}$/.test(id)) throw Error('无效附件')
+  const file = await uni.downloadFile({
+    url: url('/farms/' + farm.value.id + '/files/' + id + '/content'),
+    header: headers(),
+    timeout: 15000,
+  })
+  if (context !== scope.value) throw new RequestError(403, 'SCOPE_CHANGED')
+  if (file.statusCode === 401) reset()
+  if (file.statusCode !== 200 || !file.tempFilePath) throw Error('照片不可用或访问权限已变更')
+  await uni.previewImage({ urls: [file.tempFilePath] })
+}
+export function destination(kind: string, id: string) {
+  if (!/^[a-f0-9-]{36}$/.test(id)) return ''
+  const target: Record<string, string> = {
+    INCIDENT: 'work/index?mode=incident',
+    INFO: 'work/index?mode=incident',
+    INSPECTION: 'work/index?mode=inspection',
+    CASE: 'clinical/index?mode=cases',
+    CONSULT: 'clinical/index?mode=cases',
+    EXECUTION: 'clinical/index?mode=care',
+  }
+  return Object.prototype.hasOwnProperty.call(target, kind) ? '/pages/' + target[kind] + '&id=' + id : ''
+}

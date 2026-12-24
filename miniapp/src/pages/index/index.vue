@@ -14,6 +14,7 @@ import {
   api,
   field,
   describe,
+  destination,
 } from '../../core/session'
 const account = ref(''),
   password = ref(''),
@@ -31,6 +32,10 @@ const tabs = [
 ]
 const enabled = computed(() => farm.value && (vet.value || worker.value))
 type Item = {
+  kind: string
+  sourceId: string
+  status: string
+  resolution?: string
   id: string
   title: string
   pen?: string
@@ -80,6 +85,24 @@ async function notifications(next = '') {
   )
   notes.value = next ? notes.value.concat(page.items) : page.items
   cursor.value = page.nextCursor
+}
+function inspect(row: Item, notification = false) {
+  run(async () => {
+    const path = notification ? '/notifications/' : '/work-items/'
+    const live = await field<Item>(path + row.id)
+    if (notification && !live.readAt) {
+      await field(path + row.id + '/read', 'PUT')
+      row.readAt = new Date().toISOString()
+    }
+    const url = destination(live.kind, live.sourceId)
+    if (url) await uni.navigateTo({ url })
+    else
+      await uni.showModal({
+        title: live.title,
+        content: live.resolution || '请在 Web 消息中心查看详情和处理。',
+        showCancel: false,
+      })
+  })
 }
 function read(row: Item) {
   run(async () => {
@@ -228,7 +251,7 @@ onShow(() => {
         <button v-if="worker" type="primary" @tap="work('report')">临时异常上报</button>
         <view class="heading">我的待办</view>
         <view v-if="loaded && !tasks.length" class="card muted">暂无待办</view>
-        <view v-for="t in tasks" :key="t.id" class="card"
+        <view v-for="t in tasks" @tap="inspect(t)" :key="t.id" class="card"
           ><view>{{ t.title }}</view
           ><view :class="t.overdue ? 'warning' : 'muted'"
             >{{ t.pen }} {{ t.overdue ? '已超时' : '' }}
@@ -247,7 +270,7 @@ onShow(() => {
           <view class="heading">猪场通知</view>
           <view v-if="loaded && !notes.length" class="card muted">暂无通知</view>
           <view v-for="n in notes" :key="n.id" class="card line"
-            ><text class="grow">{{ n.title }}</text
+            ><text class="grow" @tap="inspect(n, true)">{{ n.title }}</text
             ><button v-if="!n.readAt" size="mini" :disabled="busy" @tap="read(n)">标为已读</button></view
           >
           <button v-if="cursor" :disabled="busy" @tap="run(() => notifications(cursor))">更多通知</button>

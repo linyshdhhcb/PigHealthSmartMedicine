@@ -9,6 +9,7 @@ export type Position = {
   label: string
 }
 export type Row = {
+  files?: { id: string }[]
   id: string
   status: string
   rowVersion: number
