@@ -163,6 +163,54 @@ public class FarmService {
                 });
     }
 
+    public List<Map<String, Object>> blockers(UUID farm, UUID id) {
+        access.farm(farm, false).manage();
+        require(
+                !db.queryForList("select id from herd_batch where farm_id=? and id=?", farm, id)
+                        .isEmpty(),
+                404,
+                "NOT_FOUND");
+        return pending(farm, id);
+    }
+
+    private List<Map<String, Object>> pending(UUID farm, UUID id) {
+        return db.queryForList(
+                """
+                with batch as (select id,farm_id from herd_batch where farm_id=? and id=?),
+                plans as (select p.* from inspection_plan p join batch b on p.batch_id=b.id and p.farm_id=b.farm_id),
+                reports as (select i.* from incident i join batch b on i.batch_id=b.id and i.farm_id=b.farm_id),
+                items(kind,id,owner,queue) as (
+                    select 'STOCK',z.pen_id,null::uuid,'MANAGER' from batch_balance z
+                        join batch b on z.batch_id=b.id and z.farm_id=b.farm_id where z.head_count>0
+                    union all
+                    select 'PLAN',p.id,m.account_id,null from plans p join membership m on m.id=p.member_id
+                        where p.status='ACTIVE'
+                    union all
+                    select 'TASK',t.id,w.assignee,w.queue from inspection_task t join plans p on p.id=t.plan_id
+                        left join work_item w on w.source_id=t.id and w.kind='INSPECTION' and w.status='OPEN'
+                        where t.status in ('PENDING','STARTED','MOVED')
+                    union all
+                    select 'INCIDENT',i.id,w.assignee,coalesce(w.queue,'VET') from reports i
+                        left join work_item w on w.source_id=i.id and w.kind in ('INCIDENT','INFO') and w.status='OPEN'
+                        where i.status in ('WAITING','IN_TRIAGE','NEEDS_INFO','REVIEW')
+                    union all
+                    select distinct 'CASE',k.id,k.owner_vet_id,null from reports i join case_incident l on l.incident_id=i.id
+                        join clinical_case k on k.id=l.case_id join case_phase c on c.id=k.id
+                        where l.ended_at is null and c.phase<>'CLOSED'
+                    union all
+                    select 'RX',r.id,r.author_id,null from prescription r join reports i on r.incident_id=i.id
+                        where r.status in ('DRAFT','PENDING','ACTIVE','PAUSED')
+                    union all
+                    select 'PREVENTION',p.id,p.owner_vet_id,null from prevention_plan p
+                        join batch b on p.batch_id=b.id and p.farm_id=b.farm_id where p.status in ('DRAFT','CONFIRMED')
+                )
+                select i.kind,i.id,a.login_norm as login,i.queue from items i left join account a on a.id=i.owner
+                order by i.kind,i.id
+                """,
+                farm,
+                id);
+    }
+
     public UUID state(UUID farm, String kind, UUID id, String action, String reason) {
         var scope = access.farm(farm, true);
         scope.manage();
@@ -198,6 +246,13 @@ public class FarmService {
                                         .isEmpty(),
                                 409,
                                 "STOCK_REMAINS");
+                        require(pending(farm, id).isEmpty(), 409, "BATCH_PENDING");
+                        db.update(
+                                "update inspection_plan set"
+                                    + " status='FINISHED',row_version=row_version+1 where farm_id=?"
+                                    + " and batch_id=? and status='PAUSED'",
+                                farm,
+                                id);
                         require(
                                 db.update(
                                                 """
@@ -403,7 +458,7 @@ public class FarmService {
                     var animals =
                             db.queryForList(
                                     "select animal_id from animal_assignment where farm_id=? and"
-                                        + " outbound_id=?",
+                                            + " outbound_id=?",
                                     UUID.class,
                                     farm,
                                     original);
@@ -486,8 +541,8 @@ public class FarmService {
                                 "ANIMAL_MOVED");
                         db.update(
                                 "update animal set status='ACTIVE',row_version=row_version+1 where"
-                                    + " id in(select animal_id from animal_assignment where"
-                                    + " outbound_id=?)",
+                                        + " id in(select animal_id from animal_assignment where"
+                                        + " outbound_id=?)",
                                 original);
                     }
                     return event;

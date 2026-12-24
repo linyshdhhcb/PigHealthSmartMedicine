@@ -22,6 +22,11 @@ class FarmController {
         return service.directory(farm);
     }
 
+    @GetMapping("/batches/{id}/blockers")
+    Object blockers(@PathVariable UUID farm, @PathVariable UUID id) {
+        return service.blockers(farm, id);
+    }
+
     @GetMapping("/stock-events")
     Object ledger(@PathVariable UUID farm) {
         return service.ledger(farm);

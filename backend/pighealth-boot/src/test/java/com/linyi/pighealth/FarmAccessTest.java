@@ -2415,6 +2415,64 @@ class FarmAccessTest {
     }
 
     @Test
+    void archiveChecksPendingWork() throws Exception {
+        var f = fieldSetup();
+        String base = f.path() + "/batches/" + f.batch(), blockers = base + "/blockers";
+        var reason = Map.of("reason", "finished");
+        token = f.worker();
+        send("GET", blockers, null, 403);
+        token = f.owner();
+        assertThat(send("GET", blockers, null, 200).at("/0/kind").asText()).isEqualTo("STOCK");
+        var plan =
+                post(
+                                f.path() + "/inspection-plans",
+                                Map.of(
+                                        "name",
+                                        "daily",
+                                        "cadenceDays",
+                                        1,
+                                        "deadlineMinutes",
+                                        30,
+                                        "memberId",
+                                        f.workerId(),
+                                        "batchId",
+                                        f.batch(),
+                                        "penId",
+                                        f.pen(),
+                                        "checklist",
+                                        List.of("check")))
+                        .asText();
+        dispatch.tick();
+        post(
+                f.path() + "/stock-events",
+                Map.of(
+                        "source",
+                        Map.of("batchId", f.batch(), "penId", f.pen(), "version", 1),
+                        "count",
+                        20,
+                        "reason",
+                        "out"));
+        var list = send("GET", blockers, null, 200);
+        assertThat(list.at("/0/kind").asText()).isEqualTo("PLAN");
+        assertThat(list.at("/1/kind").asText()).isEqualTo("TASK");
+        post(f.path() + "/inspection-plans/" + plan + "/pause", reason);
+        assertThat(send("POST", base + "/archive", reason, 409).path("code").asText())
+                .isEqualTo("BATCH_PENDING");
+        var task = send("GET", f.path() + "/inspection-tasks", null, 200).get(0);
+        version = task.path("rowVersion").asInt();
+        post(f.path() + "/inspection-tasks/" + task.path("id").asText() + "/cancel", reason);
+        version = 1;
+        assertThat(send("GET", blockers, null, 200).size()).isZero();
+        post(base + "/archive", reason);
+        assertThat(
+                        db.queryForObject(
+                                "select status from inspection_plan where id=?::uuid",
+                                String.class,
+                                plan))
+                .isEqualTo("FINISHED");
+    }
+
+    @Test
     void stockCorrections() throws Exception {
         var f = fieldSetup();
         var stock = f.path() + "/stock-events";
