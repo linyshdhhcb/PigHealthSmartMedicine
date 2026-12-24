@@ -58,14 +58,16 @@ public class InboxService {
         args.add(v.space());
         args.add(v.farm());
         if (!v.manager() && !v.space().equals("PLATFORM")) {
-            sql.append("and w.assignee=? ");
+            sql.append("and (w.assignee=? or (w.queue='VET' and exists(select from on_call v where v.farm_id=w.farm_id and v.pen_id=w.pen_id and v.account_id=?))) ");
+            args.add(v.user().id());
             args.add(v.user().id());
             if (v.farm() != null)
                 sql.append(
                         """
                         and exists(select from duty_candidate c where c.farm_id=w.farm_id and c.pen_id=w.pen_id
-                          and c.role=w.role and c.account_id=w.assignee)
+                          and c.role=w.role and c.account_id=?)
                         """);
+            if(v.farm()!=null)args.add(v.user().id());
         }
         return sql.toString();
     }

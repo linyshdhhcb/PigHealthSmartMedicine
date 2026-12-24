@@ -22,20 +22,20 @@ public class InboxClock {
         db.update(
                 """
                 update work_item set assignee=null,queue='MANAGER',round_no=round_no+1,row_version=row_version+1
-                where id in (select id from work_state where current_status='UNASSIGNED' and assignee is not null
+                where id in (select id from work_state where current_status='UNASSIGNED' and (assignee is not null or queue='VET')
                     order by due_at,id limit 200 for update skip locked)
                 """);
         db.update(
                 """
                 update work_item set status='EXPIRED',closed_at=now(),row_version=row_version+1
-                where id in (select id from work_item where kind<>'DUTY' and status='OPEN' and due_at<=now()
+                where id in (select id from work_item where space<>'FARM' and status='OPEN' and due_at<=now()
                              order by due_at,id limit 200 for update skip locked)
                 """);
         db.queryForList(
                 """
                 with due as (
                     select w.id from work_item w join farm f on f.id=w.farm_id
-                    where f.status='ACTIVE' and w.status='OPEN' and w.kind='DUTY' and w.due_at<=now()
+                    where f.status='ACTIVE' and w.status='OPEN' and w.space='FARM' and w.due_at<=now()
                     and w.reminded_round<w.round_no order by w.due_at,w.id limit 200 for update of w skip locked
                 ), marked as (
                     update work_item set reminded_round=round_no where id in (select id from due) returning work_item.*
