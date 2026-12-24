@@ -150,6 +150,38 @@ public class DashboardService {
         response.put("end", end);
         response.put("asOf", now);
         response.put("houseId", filter.houseId());
+        if ("trends".equals(report)) {
+            s.manage();
+            access.requireWeb(s.user());
+            args.addValue("zone", zone.getId()).addValue("first", from).addValue("last", to);
+            response.put(
+                    "items",
+                    named.queryForList(
+                            """
+                            with days as (select cast(:first as date)+i as day from generate_series(0,cast(:last as date)-cast(:first as date)) i),
+                            checks as (select ("dueAt" at time zone :zone)::date as day,count(*) due,count(*) filter(where timely) timely from (
+                            %s
+                            ) a group by 1),
+                            intake as (select ("receivedAt" at time zone :zone)::date as day,count(*) received,count(seconds) accepted,
+                            percentile_cont(0.5) within group(order by seconds) median,
+                            percentile_cont(0.9) within group(order by seconds) p90 from (
+                            %s
+                            ) a group by 1),
+                            followup as (select ("dueAt" at time zone :zone)::date as day,count(*) reviews,count(*) filter(where overdue) overdue from (
+                            %s
+                            ) a group by 1)
+                            select day,coalesce(due,0) due,coalesce(timely,0) timely,coalesce(received,0) received,
+                            coalesce(accepted,0) accepted,round(median::numeric,2) median,round(p90::numeric,2) p90,
+                            coalesce(reviews,0) reviews,coalesce(overdue,0) overdue
+                            from days left join checks using(day) left join intake using(day) left join followup using(day) order by day
+                            """
+                                    .formatted(
+                                            INSPECTIONS,
+                                            ACCEPTANCE,
+                                            REVIEWS + " and d.due>=:start and d.due<:end"),
+                            args));
+            return response;
+        }
         if (report != null) {
             String sql =
                     switch (report) {
@@ -157,6 +189,11 @@ public class DashboardService {
                         case "incidents" -> QUEUE;
                         case "acceptance" -> ACCEPTANCE;
                         case "reviews" -> REVIEWS;
+                        case "review-dates" -> {
+                            s.manage();
+                            access.requireWeb(s.user());
+                            yield REVIEWS + " and d.due>=:start and d.due<:end";
+                        }
                         default -> throw new IllegalArgumentException();
                     };
             String order =

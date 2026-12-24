@@ -47,36 +47,7 @@ public class HistoryService {
                         from audit_event e left join account a on e.actor=a.id
                         where e.farm_id is not distinct from ?::uuid
                         """);
-        List<Object> args = new ArrayList<>();
-        args.add(farm);
-        if (filter.id() != null) {
-            sql.append(" and e.id=?");
-            args.add(filter.id());
-        }
-        if (filter.actor() != null) {
-            sql.append(" and a.login_norm=?");
-            args.add(filter.actor());
-        }
-        if (filter.action() != null) {
-            sql.append(" and position(lower(?) in lower(e.action))>0");
-            args.add(filter.action());
-        }
-        if (filter.outcome() != null) {
-            sql.append(" and e.outcome=?");
-            args.add(filter.outcome());
-        }
-        if (filter.from() != null) {
-            sql.append(" and e.happened_at>=?");
-            args.add(filter.from());
-        }
-        if (filter.to() != null) {
-            sql.append(" and e.happened_at<?");
-            args.add(filter.to());
-        }
-        if (filter.requestId() != null) {
-            sql.append(" and e.request_id=?");
-            args.add(filter.requestId());
-        }
+        List<Object> args = predicates(sql, farm, filter);
         if (filter.cursor() != null) {
             sql.append(
                     " and (e.happened_at,e.id)<(select happened_at,id from audit_event where id=?"
@@ -109,5 +80,50 @@ public class HistoryService {
         result.put("hasMore", more);
         result.put("nextCursor", more ? rows.getLast().get("id") : null);
         return result;
+    }
+
+    public List<Map<String, Object>> summary(Filter filter) {
+        access.platform();
+        var sql =
+                new StringBuilder(
+                        "select (e.happened_at at time zone 'UTC')::date as day,e.outcome,count(*)"
+                            + " total from audit_event e left join account a on a.id=e.actor where"
+                            + " e.farm_id is not distinct from ?::uuid");
+        var args = predicates(sql, null, filter);
+        return db.queryForList(sql + " group by 1,2 order by 1,2", args.toArray());
+    }
+
+    private List<Object> predicates(StringBuilder sql, UUID farm, Filter filter) {
+        List<Object> args = new ArrayList<>();
+        args.add(farm);
+        if (filter.id() != null) {
+            sql.append(" and e.id=?");
+            args.add(filter.id());
+        }
+        if (filter.actor() != null) {
+            sql.append(" and a.login_norm=?");
+            args.add(filter.actor());
+        }
+        if (filter.action() != null) {
+            sql.append(" and position(lower(?) in lower(e.action))>0");
+            args.add(filter.action());
+        }
+        if (filter.outcome() != null) {
+            sql.append(" and e.outcome=?");
+            args.add(filter.outcome());
+        }
+        if (filter.from() != null) {
+            sql.append(" and e.happened_at>=?");
+            args.add(filter.from());
+        }
+        if (filter.to() != null) {
+            sql.append(" and e.happened_at<?");
+            args.add(filter.to());
+        }
+        if (filter.requestId() != null) {
+            sql.append(" and e.request_id=?");
+            args.add(filter.requestId());
+        }
+        return args;
     }
 }

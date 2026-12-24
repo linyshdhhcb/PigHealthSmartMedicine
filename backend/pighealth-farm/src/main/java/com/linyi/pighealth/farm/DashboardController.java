@@ -21,7 +21,7 @@ class DashboardController {
 
     @GetMapping({
         "/farms/{farm}/dashboard",
-        "/farms/{farm}/reports/{report:inspections|incidents|acceptance|reviews}"
+        "/farms/{farm}/reports/{report:inspections|incidents|acceptance|reviews|review-dates|trends}"
     })
     Object report(
             @PathVariable UUID farm,
