@@ -272,6 +272,11 @@ public class ModelRegistry implements KnowledgeModels {
         return invoke(authorized(profile, "EMBEDDING", farm, false), "INDEX", texts, null).vectors;
     }
 
+    public void validateSelection(UUID id, String purpose, UUID farm) {
+        if (id != null) authorized(id, purpose, farm, false);
+    }
+
+    @Transactional(noRollbackFor = ApiError.class)
     public String chat(UUID profile, UUID farm, boolean clinical, String prompt) {
         return invoke(authorized(profile, "CHAT", farm, clinical), "CHAT", List.of(prompt), null)
                 .message;

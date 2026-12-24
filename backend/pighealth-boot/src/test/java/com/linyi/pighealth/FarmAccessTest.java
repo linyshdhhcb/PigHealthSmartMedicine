@@ -56,8 +56,12 @@ class FarmAccessTest {
                                                                     "message",
                                                                     Map.of(
                                                                             "content",
-                                                                            "synthetic"
-                                                                                + " response"))));
+                                                                            input.toString()
+                                                                                            .contains(
+                                                                                                    "token1")
+                                                                                    ? "sample [K1]"
+                                                                                    : "synthetic"
+                                                                                          + " response"))));
                                     case "/embed" ->
                                             Map.of(
                                                     "data",
@@ -115,6 +119,7 @@ class FarmAccessTest {
     }
 
     @Autowired com.linyi.pighealth.ai.ModelRegistry registry;
+    @Autowired com.linyi.pighealth.ai.AnswerWorker answerWorker;
 
     @Test
     void customProfiles() throws Exception {
@@ -333,6 +338,7 @@ class FarmAccessTest {
                                         "audience",
                                         global ? "ALL" : "VET"))
                         .asText();
+        String chat = global ? liveProfile("CHAT") : null;
         String embed = global ? liveProfile("EMBEDDING") : null;
         String rank = global ? liveProfile("RERANK") : null;
         var route = path + "/knowledge-bases/" + library + "/revisions";
@@ -478,6 +484,7 @@ class FarmAccessTest {
             send("POST", source + "/publish", change, 412);
             previous = passed.get("buildId").asText();
             assertThat(post(tests, Map.of("query", "token" + n)).size()).isOne();
+            String answerPath = null, citationPath = null;
             var search = f.path() + "/knowledge-search";
             int savedVersion = version;
             token = f.worker();
@@ -487,6 +494,43 @@ class FarmAccessTest {
             if (global) {
                 request.put("embeddingProfileId", embed);
                 request.put("rerankProfileId", rank);
+                var conversations = f.path() + "/conversations";
+                var convo =
+                        post(conversations, Map.of("title", "test guide", "publicOnly", true))
+                                .asText();
+                var asks = conversations + "/" + convo + "/answers";
+                var run =
+                        send(
+                                "POST",
+                                asks,
+                                Map.of(
+                                        "question",
+                                        "token1",
+                                        "chatProfileId",
+                                        chat,
+                                        "embeddingProfileId",
+                                        embed,
+                                        "rerankProfileId",
+                                        rank),
+                                202);
+                answerPath = f.path() + "/answer-runs/" + run.get("runId").asText();
+                citationPath =
+                        f.path() + "/messages/" + run.get("messageId").asText() + "/citations/K1";
+                answerWorker.tick();
+                assertThat(send("GET", answerPath, null, 200).get("status").asText())
+                        .isEqualTo("COMPLETED");
+                assertThat(send("GET", citationPath, null, 200).get("body").asText())
+                        .contains("token1");
+                var stopped = send("POST", asks, Map.of("question", "token1"), 202);
+                String stop = f.path() + "/answer-runs/" + stopped.get("runId").asText();
+                post(stop + "/cancel", Map.of());
+                post(stop + "/cancel", Map.of());
+                assertThat(send("GET", stop, null, 200).get("status").asText())
+                        .isEqualTo("CANCELLED");
+                token = f.owner();
+                send("GET", answerPath, null, 404);
+                send("GET", citationPath, null, 404);
+                token = f.worker();
                 var matches = post(search, request);
                 assertThat(matches.get("warnings").size()).isZero();
                 assertThat(matches.at("/hits/0/body").asText()).contains("token1");
@@ -564,6 +608,10 @@ class FarmAccessTest {
                 send("POST", source + "/withdraw", change, 202);
                 token = f.worker();
                 epoch = 2;
+                send("GET", citationPath, null, 404);
+                var hidden = send("GET", answerPath, null, 200);
+                assertThat(hidden.get("hidden").asBoolean()).isTrue();
+                assertThat(hidden.get("body").isNull()).isTrue();
                 var stale = send("GET", detail, null, 200);
                 assertThat(stale.get("valid").asBoolean()).isFalse();
                 assertThat(stale.toString()).doesNotContain("token1", "sample summary");
