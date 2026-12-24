@@ -112,7 +112,7 @@ function save(now: boolean) {
     )
       return
     const d: Draft = {
-      ...owner(),
+      ...owner(initial),
       key: uuid(),
       title: '防疫 · ' + t.code + ' · ' + t.pen + ' · ' + n + ' 头',
       kind: 'command',

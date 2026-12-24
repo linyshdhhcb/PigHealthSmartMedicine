@@ -1,4 +1,4 @@
-import { field, box, me, farm, refresh, scope } from './session'
+import { field, box, me, farm, refresh, scope, worker, vet } from './session'
 import { RequestError, type Draft } from './outbox'
 export type Position = {
   batchId: string
@@ -31,7 +31,10 @@ export type Row = {
   supplements?: { description: string; author: string }[]
   events?: { note: string; action: string }[]
 }
-export const owner = () => ({ account: me.value!.user.id, farm: farm.value!.id })
+export function owner(expected = scope.value) {
+  if (!me.value || !farm.value || expected !== scope.value) throw new RequestError(403, 'SCOPE_CHANGED')
+  return { account: me.value.user.id, farm: farm.value.id }
+}
 export async function positions() {
   type Unit = { id: string; name: string; houseId: string }
   const dir = await field<{ houses: Unit[]; pens: Unit[]; balances: (Position & { code: string })[] }>(
@@ -49,56 +52,123 @@ export async function positions() {
       }
     })
 }
-export async function transmit(draft: Draft) {
+
+async function validate(d: Draft, current: () => boolean, review = false): Promise<boolean> {
+  await refresh()
+  if (!current()) throw new RequestError(403, 'SCOPE_CHANGED')
+  if (d.kind === 'health' && !worker.value) throw new RequestError(403, 'ACTION_FORBIDDEN')
+  if (d.kind === 'command' && d.version === undefined) throw new RequestError(400, 'INVALID_DRAFT')
+  const pos = d.position
+  if (d.kind === 'health' && (!pos || (d.path !== '/incidents' && d.version === undefined)))
+    throw new RequestError(400, 'INVALID_DRAFT')
+  if (
+    pos &&
+    !(await positions()).some(
+      (p) => p.penId === pos.penId && p.batchId === pos.batchId && p.version === pos.version,
+    )
+  )
+    throw new RequestError(412, 'MOVED')
+  if (d.version !== undefined) {
+    const [, kind, id] = d.path.split('/')
+    const item =
+      kind === 'inspection-tasks'
+        ? (await field<Row[]>('/inspection-tasks')).find((t) => t.id === id)
+        : await field<Row>('/' + kind + '/' + id)
+    if (!item) throw new RequestError(403, 'ACTION_FORBIDDEN')
+    if (kind === 'inspection-tasks') {
+      if (item.login !== me.value?.user.login) throw new RequestError(403, 'ACTION_FORBIDDEN')
+      if (item.status !== 'STARTED') throw new RequestError(412, 'CHANGED')
+    }
+    if (kind === 'cases') {
+      const c = item as Row & { owner: boolean; phase: string }
+      if (!vet.value || d.payload.kind !== (c.owner ? 'FACT' : 'OPINION'))
+        throw new RequestError(403, 'ACTION_FORBIDDEN')
+      if (c.phase === 'CLOSED') throw new RequestError(412, 'CHANGED')
+    }
+    if (kind === 'care-tasks') {
+      const t = item as Row & { worker: boolean; validPosition: boolean; planStatus: string }
+      if (!t.worker) throw new RequestError(403, 'ACTION_FORBIDDEN')
+      // The original worker can check a superseded execution before explicitly recording late feedback.
+      const live =
+        t.validPosition && t.planStatus === 'ACTIVE' && !['CANCELLED', 'DONE'].includes(t.status)
+      if (review && (!live || item.rowVersion !== d.version)) return true
+      if (
+        live === d.path.endsWith('/late-feedback') ||
+        (live && t.status !== 'STARTED' && !(t.status === 'PENDING' && d.path.endsWith('/block')))
+      )
+        throw new RequestError(412, 'CHANGED')
+    }
+    if (
+      kind === 'incidents' &&
+      !item.canRespond &&
+      !(
+        ['WAITING', 'IN_TRIAGE', 'UNASSIGNED'].includes(item.status) &&
+        (item.mine || item.vet === me.value?.user.login)
+      )
+    )
+      throw new RequestError(412, 'CHANGED')
+    if (kind === 'prevention-targets' && item) {
+      const t = item as Row & {
+        worker: boolean
+        ownerActive: boolean
+        blocked?: string
+        windowStart: string
+        windowEnd: string
+      }
+      if (!t.worker) throw new RequestError(403, 'ACTION_FORBIDDEN')
+      const when = Date.parse(String(d.payload.occurredAt))
+      if (
+        !t.ownerActive ||
+        t.status !== 'ASSIGNED' ||
+        t.blocked ||
+        !(when >= Date.parse(t.windowStart) && when < Date.parse(t.windowEnd))
+      )
+        throw new RequestError(412, 'PREVENTION_CONFLICT')
+    }
+    if (kind === 'prescriptions' && item) {
+      const rx = item as Row & { blocked?: string; worker: boolean }
+      if (!rx.worker) throw new RequestError(403, 'ACTION_FORBIDDEN')
+      if (rx.status !== 'ACTIVE' || (rx.blocked && d.path.endsWith('/execute')))
+        throw new RequestError(412, 'RX_INVALID')
+    }
+    if (item.rowVersion !== d.version) throw new RequestError(412, 'CHANGED')
+  }
+  return false
+}
+type Handle = Pick<Draft, 'account' | 'farm' | 'key'>
+function guard(d: Handle) {
   const context = scope.value
-  const current = () => scope.value === context
+  const o = owner(context)
+  if (d.account !== o.account || d.farm !== o.farm) throw new RequestError(403, 'SCOPE_CHANGED')
+  return () => scope.value === context
+}
+export function draftList() {
+  return box.list(owner()).map(({ account, farm, key, saved, state, path }) => ({
+    account,
+    farm,
+    key,
+    saved,
+    state,
+    category: path.split('/')[1],
+  }))
+}
+export async function previewDraft(handle: Handle) {
+  const current = guard(handle)
+  const d = box.list(owner()).find((x) => x.key === handle.key)
+  if (!d) throw new RequestError(404, 'DRAFT_EXPIRED')
+  const readOnly = await validate(d, current, true)
+  if (!current() || !box.list(owner()).some((x) => x.key === d.key && x.saved === d.saved))
+    throw new RequestError(403, 'SCOPE_CHANGED')
+  return { ...d, readOnly }
+}
+export async function transmit(draft: Handle) {
+  const current = guard(draft)
   return box.submit(
     owner(),
     draft.key,
     field,
     async (d) => {
-      await refresh()
-      if (!current()) throw new RequestError(403, 'SCOPE_CHANGED')
-      const pos = d.position
-      if (
-        pos &&
-        !(await positions()).some(
-          (p) => p.penId === pos.penId && p.batchId === pos.batchId && p.version === pos.version,
-        )
-      )
-        throw new RequestError(412, 'MOVED')
-      if (d.version !== undefined) {
-        const [, kind, id] = d.path.split('/')
-        const item =
-          kind === 'inspection-tasks'
-            ? (await field<Row[]>('/inspection-tasks')).find((t) => t.id === id)
-            : await field<Row>('/' + kind + '/' + id)
-        if (kind === 'prevention-targets' && item) {
-          const t = item as Row & {
-            worker: boolean
-            ownerActive: boolean
-            blocked?: string
-            windowStart: string
-            windowEnd: string
-          }
-          if (!t.worker) throw new RequestError(403, 'ACTION_FORBIDDEN')
-          const when = Date.parse(String(d.payload.occurredAt))
-          if (
-            !t.ownerActive ||
-            t.status !== 'ASSIGNED' ||
-            t.blocked ||
-            !(when >= Date.parse(t.windowStart) && when < Date.parse(t.windowEnd))
-          )
-            throw new RequestError(412, 'PREVENTION_CONFLICT')
-        }
-        if (kind === 'prescriptions' && item) {
-          const rx = item as Row & { blocked?: string; worker: boolean }
-          if (!rx.worker) throw new RequestError(403, 'ACTION_FORBIDDEN')
-          if (rx.status !== 'ACTIVE' || (rx.blocked && d.path.endsWith('/execute')))
-            throw new RequestError(412, 'RX_INVALID')
-        }
-        if (!item || item.rowVersion !== d.version) throw new RequestError(412, 'CHANGED')
-      }
+      await validate(d, current)
     },
     current,
   )

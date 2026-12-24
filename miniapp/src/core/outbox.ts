@@ -95,7 +95,7 @@ export function outbox(store: Store, now = Date.now) {
     if (existing && JSON.parse(existing).state !== 'draft') throw new RequestError(409, 'FROZEN')
     store.set(key, JSON.stringify(r))
   }
-  function discard(r: Draft) {
+  function discard(r: Owner & { key: string }) {
     const key = address(r) + r.key
     if (!locks.has(key)) store.remove(key)
   }
@@ -135,6 +135,11 @@ export function outbox(store: Store, now = Date.now) {
       }
       check()
       await validate(r)
+      check()
+      if (r.saved + ttl <= now()) {
+        store.remove(addressKey)
+        throw new RequestError(410, 'DRAFT_EXPIRED')
+      }
       mark('sending')
       const result = await send(r.path, 'POST', r.payload, r.version, r.key)
       check()

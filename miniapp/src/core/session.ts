@@ -38,6 +38,9 @@ const messages: Record<string, string> = {
   WECHAT_CODE_INVALID: '微信凭证过期，请重新登录',
   WECHAT_UNAVAILABLE: '微信服务暂不可用',
   SCOPE_CHANGED: '账号或猪场已切换，请刷新',
+  MOVED: '存栏或栏位已变化，请核对原任务',
+  CHANGED: '任务已变化，请核对最新记录',
+  DRAFT_EXPIRED: '草稿已过期或已移除',
   CONTEXT_CHANGED: '身份已变化，请刷新',
 }
 export function describe(e: unknown) {

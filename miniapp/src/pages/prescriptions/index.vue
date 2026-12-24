@@ -97,7 +97,7 @@ function submit(block: boolean) {
     )
       return
     const draft: Draft = {
-      ...owner(),
+      ...owner(initial),
       kind: 'command',
       key: uuid(),
       title: action + ' · ' + d.caseNo + ' V' + d.revision,

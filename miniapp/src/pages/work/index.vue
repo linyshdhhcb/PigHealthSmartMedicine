@@ -15,7 +15,66 @@ import {
   upload,
 } from '../../core/session'
 import { type Draft, uuid } from '../../core/outbox'
-import { type Row, type Position, owner, positions, transmit } from '../../core/field'
+import {
+  type Row,
+  type Position,
+  owner,
+  positions,
+  transmit,
+  draftList,
+  previewDraft,
+} from '../../core/field'
+type Summary = ReturnType<typeof draftList>[number]
+const categories: Record<string, string> = {
+  incidents: '异常记录',
+  'inspection-tasks': '巡检记录',
+  cases: '病例记录',
+  'care-tasks': '处置反馈',
+  prescriptions: '用药反馈',
+  'prevention-targets': '防疫反馈',
+}
+const preview = ref<Awaited<ReturnType<typeof previewDraft>>>()
+const previewLines = computed(() => {
+  const p = preview.value?.payload
+  if (!p) return []
+  const fields: Record<string, string> = {
+    occurredAt: '发生时间',
+    observedAt: '观察时间',
+    actualTarget: '实际对象',
+    completedItems: '完成项',
+    result: '执行结果',
+    reason: '原因或备注',
+    body: '记录',
+    observedCount: '观察头数',
+    notes: '巡检备注',
+    completed: '完成头数',
+    description: '现场描述',
+    affectedCount: '异常头数',
+    discrepancy: '数量差异说明',
+  }
+  const lines: string[] = []
+  function append(data: Record<string, unknown>) {
+    for (const [key, label] of Object.entries(fields)) {
+      const value = data[key]
+      if ((typeof value === 'string' && value.trim()) || typeof value === 'number')
+        lines.push(label + ' · ' + value)
+    }
+    if (data.countUnknown) lines.push('异常头数待核实')
+    if (Array.isArray(data.attachmentIds) && data.attachmentIds.length)
+      lines.push('附件 · ' + data.attachmentIds.length + ' 份')
+  }
+  append(p)
+  if (Array.isArray(p.incidents)) p.incidents.forEach(append)
+  return lines
+})
+let viewGeneration = 0
+function inspectDraft(d: Summary) {
+  run(async () => {
+    const expected = viewGeneration
+    const result = await previewDraft(d)
+    if (expected === viewGeneration && active.value) preview.value = result
+  })
+}
 const modes = ['异常', '巡检', '批次', '草稿']
 const state: Record<string, string> = {
   WAITING: '待接诊',
@@ -43,7 +102,7 @@ const busy = ref(false),
   mode = ref(0),
   rows = ref<Row[]>([]),
   places = ref<Position[]>([]),
-  drafts = ref<Draft[]>([]),
+  drafts = ref<Summary[]>([]),
   detail = ref<Row>()
 const form = ref(''),
   index = ref(-1),
@@ -72,11 +131,12 @@ function run(action: () => Promise<void>) {
   if (busy.value || !active.value) return
   busy.value = true
   error.value = ''
+  preview.value = undefined
   action()
     .catch((e) => (error.value = describe(e)))
     .finally(() => {
       busy.value = false
-      if (active.value) drafts.value = box.list(owner())
+      if (active.value) drafts.value = draftList()
     })
 }
 async function list(i: number) {
@@ -84,7 +144,7 @@ async function list(i: number) {
   detail.value = undefined
   form.value = ''
   rows.value = []
-  drafts.value = box.list(owner())
+  drafts.value = draftList()
   if (i === 2) places.value = await positions()
   if (i < 2) rows.value = await field<Row[]>(i ? '/inspection-tasks' : '/incidents')
 }
@@ -137,6 +197,7 @@ function act(action: string, title: string) {
       ).confirm
     )
       return
+    if (!active.value) return
     await field(
       (mode.value ? '/inspection-tasks/' : '/incidents/') + r.id + '/' + action,
       'POST',
@@ -205,7 +266,7 @@ function make(): Draft {
         }
       : { ...incident, clientEventId: key }
   return {
-    ...owner(),
+    ...owner(context),
     key,
     saved: Date.now(),
     state: 'draft',
@@ -221,7 +282,7 @@ function make(): Draft {
     payload,
   }
 }
-async function send(d: Draft) {
+async function send(d: Summary | Draft) {
   await transmit(d)
   uni.showToast({ title: '服务端已接收' })
 }
@@ -233,7 +294,7 @@ function save(now: boolean) {
     if (now) await send(d)
   })
 }
-function remove(d: Draft) {
+function remove(d: Summary) {
   run(async () => {
     if (
       (
@@ -270,7 +331,11 @@ onLoad((q) =>
     }
   }),
 )
-onHide(() => (resume = true))
+onHide(() => {
+  viewGeneration++
+  preview.value = undefined
+  resume = true
+})
 onShow(() => {
   if (resume && !busy.value) run(refresh)
   resume = false
@@ -398,18 +463,22 @@ onShow(() => {
         </button>
         <template v-if="mode === 3">
           <view class="muted"
-            >草稿仅在本机保留 24 小时。待确认会先查回执，冲突请核对原记录后重新填写。</view
+            >草稿仅在本机保留 24
+            小时。联网核验权限和版本后可查看内容。待确认会先查回执，冲突请核对原记录后重新填写。</view
           >
           <view v-for="d in drafts" :key="d.key" class="card">
-            <view>{{ d.title }} · {{ state[d.state] }}</view
-            ><view class="muted" selectable>{{ d.key }}</view>
-            <view>{{
-              d.payload.description ||
-              d.payload.notes ||
-              d.payload.body ||
-              d.payload.result ||
-              d.payload.reason
-            }}</view>
+            <view>{{ categories[d.category] || '现场记录' }} · {{ state[d.state] }}</view>
+            <view class="muted">{{ new Date(d.saved).toLocaleString() }}</view>
+            <view class="muted" selectable>{{ d.key }}</view>
+            <template v-if="preview && preview.key === d.key">
+              <view>{{ preview.title }}</view>
+              <view v-if="preview.readOnly" class="warning"
+                >原任务已变化，仅供核对。请从任务详情补录既往事实。</view
+              >
+              <view v-for="(line, i) in previewLines" :key="i">{{ line }}</view>
+              <button @tap="preview = undefined">收起内容</button>
+            </template>
+            <button v-else :disabled="busy" @tap="inspectDraft(d)">核验并查看</button>
             <button :disabled="busy" type="primary" @tap="run(() => send(d))">
               {{ d.state === 'draft' ? '提交' : '核对回执并尝试补传' }}
             </button>

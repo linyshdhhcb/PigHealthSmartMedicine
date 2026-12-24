@@ -191,7 +191,7 @@ function submit(action: string, now: boolean) {
     )
       return
     const draft: Draft = {
-      ...owner(),
+      ...owner(initial),
       key: uuid(),
       kind: 'command',
       state: 'draft',
