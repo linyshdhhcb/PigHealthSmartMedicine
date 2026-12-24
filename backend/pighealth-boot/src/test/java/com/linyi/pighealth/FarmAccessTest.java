@@ -1254,7 +1254,114 @@ class FarmAccessTest {
         return id;
     }
 
+    @Test
+    @EnabledIfEnvironmentVariable(named = "PIGHEALTH_INGEST_TEST", matches = "true")
+    void executedPrescriptionHandover() throws Exception {
+        publication(true, RxScenario.EXECUTED);
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "PIGHEALTH_INGEST_TEST", matches = "true")
+    void activePrescriptionHandover() throws Exception {
+        publication(true, RxScenario.ACTIVE);
+    }
+
+    enum RxScenario {
+        CATALOG_WITHDRAWAL,
+        ACTIVE,
+        EXECUTED
+    }
+
+    private void handoverPrescription(Field f, String rx, boolean executed) throws Exception {
+        token = f.worker();
+        epoch = 2;
+        version = 3;
+        if (executed)
+            post(
+                    rx + "/execute",
+                    Map.of(
+                            "targetChecked",
+                            true,
+                            "restrictionsChecked",
+                            true,
+                            "reason",
+                            "recorded",
+                            "occurredAt",
+                            java.time.OffsetDateTime.now().toString()));
+        db.update(
+                "insert into account(login_norm,password_hash,admin) select ?,password_hash,false"
+                        + " from account where login_norm=?",
+                "replacement" + suffix,
+                "staff" + suffix);
+        token = f.owner();
+        version = 1;
+        var invite =
+                post(
+                        f.path() + "/invitations",
+                        Map.of(
+                                "targetIdentity",
+                                "replacement" + suffix,
+                                "vetVerified",
+                                true,
+                                "bindings",
+                                List.of(Map.of("role", "VET", "houseId", f.house()))));
+        var successor = sign("replacement");
+        accept(invite);
+        select(f.farm());
+        send("GET", rx, null, 404);
+        token = f.owner();
+        post(f.path() + "/members/" + f.vetId() + "/suspend", Map.of("reason", "departure"));
+        var work =
+                db.queryForMap(
+                        "select id,row_version from work_item where farm_id=?::uuid and"
+                                + " kind='CASE'",
+                        f.farm());
+        var item = f.path() + "/work-items/" + work.get("id");
+        version = ((Number) work.get("row_version")).intValue();
+        var member =
+                db.queryForObject(
+                        "select member_id from duty_candidate where farm_id=?::uuid and"
+                                + " login_norm=? and pen_id=?::uuid",
+                        UUID.class,
+                        f.farm(),
+                        "replacement" + suffix,
+                        f.pen());
+        post(item + "/reassign", Map.of("reason", "handover", "memberId", member));
+        send("GET", rx, null, 404);
+        token = f.worker();
+        version = 3;
+        send("POST", rx + "/execute", Map.of("reason", "stale"), 412);
+        assertThat(
+                        db.queryForObject(
+                                "select count(*) from work_item where farm_id=?::uuid and kind in"
+                                    + " ('RX_EXECUTION','RX_REVIEW') and status='OPEN'",
+                                Integer.class,
+                                f.farm()))
+                .isZero();
+        token = successor;
+        var record = send("GET", rx, null, 200);
+        assertThat(record.path("responsible").asBoolean()).isTrue();
+        assertThat(record.path("author").asBoolean()).isFalse();
+        assertThat(record.path("reviewer").asBoolean()).isFalse();
+        assertThat(record.path("status").asText()).isEqualTo(executed ? "EXECUTED" : "PAUSED");
+        version = record.get("rowVersion").asInt();
+        var evidence = Map.of("reason", "handover verification");
+        send("POST", rx + "/submit", evidence, 403);
+        send("POST", rx + (executed ? "/withdraw" : "/release"), evidence, 409);
+        post(rx + (executed ? "/release" : "/withdraw"), evidence);
+        token = f.worker();
+        var result = send("GET", rx, null, 200);
+        assertThat(result.path("status").asText()).isEqualTo(executed ? "RELEASED" : "WITHDRAWN");
+        if (executed)
+            assertThat(result.path("events").asText())
+                    .contains("EXECUTE", "RELEASE", "replacement" + suffix);
+    }
+
     void publication(boolean global) throws Exception {
+        publication(global, RxScenario.CATALOG_WITHDRAWAL);
+    }
+
+    void publication(boolean global, RxScenario scenario) throws Exception {
         var f = fieldSetup();
         String editor = f.owner();
         if (global) {
@@ -1708,6 +1815,10 @@ class FarmAccessTest {
                                 "confirmed",
                                 true));
                 String rx = prescriptionLifecycle(f, casePath, med);
+                if (scenario != RxScenario.CATALOG_WITHDRAWAL) {
+                    handoverPrescription(f, rx, scenario == RxScenario.EXECUTED);
+                    return;
+                }
                 token = editor;
                 epoch = 1;
                 version = current.get("sourceVersion").asInt() + 1;
@@ -1761,6 +1872,7 @@ class FarmAccessTest {
                 var stale = send("GET", detail, null, 200);
                 assertThat(stale.get("valid").asBoolean()).isFalse();
                 assertThat(stale.toString()).doesNotContain("token1", "sample summary");
+                handoverPrescription(f, rx, false);
                 return;
             }
             if (step == 3) {

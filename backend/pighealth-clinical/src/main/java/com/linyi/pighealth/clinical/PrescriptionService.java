@@ -55,28 +55,29 @@ public class PrescriptionService {
                 db.queryForList(
                         """
                         with visible as (
-                        select s.*,author_id=? and exists(select from duty_candidate c where c.account_id=s.author_id and c.role='VET' and c.pen_id=s.pen_id) as author,
+                        select s.*,exists(select from rx_custodian x where x.id=s.id and x.responsible_id=?) responsible,author_id=? and exists(select from duty_candidate c where c.account_id=s.author_id and c.role='VET' and c.pen_id=s.pen_id) as author,
                         reviewer_id=? and reviewer_ok as reviewer,
                         worker_id=? and worker_ok and status in ('ACTIVE','PAUSED','EXECUTED','RELEASED','WITHDRAWN')
                         and exists(select from prescription_review v where v.prescription_id=s.id and v.decision='APPROVE') as worker
                         from rx_state s where s.farm_id=? and (?::uuid is null or s.id=?))
                         select id,case_no as "caseNo",case_id as "caseId",revision,status,row_version as "rowVersion",valid_until as "validUntil",
-                        author,coalesce(reviewer,false) reviewer,worker,house,pen,batch,blocked,
+                        author,responsible,coalesce(reviewer,false) reviewer,worker,house,pen,batch,blocked,
                         pen_id as "targetPenId",location_version as "locationVersion",
                         (select login_norm from account where id=r.worker_id) as assignee,
                         (select login_norm from account where id=r.reviewer_id) as "reviewerName",
-                        case when author or reviewer then basis end as basis,
-                        case when author or reviewer then (select body from case_note where id=r.confirmation_id) end as confirmation,
-                        case when author or reviewer then reason end reason,restrictions,
-                        case when author or reviewer or (status='ACTIVE' and blocked is null) then
+                        case when author or reviewer or responsible then basis end as basis,
+                        case when author or reviewer or responsible then (select body from case_note where id=r.confirmation_id) end as confirmation,
+                        case when author or reviewer or responsible then reason end reason,restrictions,
+                        case when author or reviewer or responsible or (status='ACTIVE' and blocked is null) then
                         (select jsonb_agg(jsonb_build_object('title',m.title,'revision',m.revision,'medicineRevisionId',m.id,
                         'requirements',l.requirements,'cautions',m.cautions) order by m.title,m.id)::text
                         from prescription_line l join catalog_revision m on m.id=l.medicine_revision_id where l.prescription_id=r.id) end as lines,
-                        (select v.reason from prescription_review v where v.prescription_id=r.id and (r.author or r.reviewer)) as "reviewReason",
+                        (select v.reason from prescription_review v where v.prescription_id=r.id and (r.author or r.reviewer or r.responsible)) as "reviewReason",
                         (select jsonb_agg(jsonb_build_object('action',e.action,'evidence',e.evidence,'occurredAt',e.occurred_at,'actor',a.login_norm)
                         order by e.created_at)::text from prescription_event e join account a on a.id=e.actor where e.prescription_id=r.id) as events
-                        from visible r where author or reviewer or worker order by created_at desc
+                        from visible r where author or reviewer or responsible or worker order by created_at desc
                         """,
+                        actor,
                         actor,
                         actor,
                         actor,
@@ -276,6 +277,15 @@ public class PrescriptionService {
                                 !actor.equals(author)
                                         && actor.equals(reviewer)
                                         && (boolean) p.get("reviewer_ok"),
+                                403,
+                                "ACTION_FORBIDDEN");
+                    else if (Set.of("withdraw", "release").contains(action))
+                        require(
+                                !db.queryForList(
+                                                "select id from rx_custodian where id=? and responsible_id=?",
+                                                id,
+                                                actor)
+                                        .isEmpty(),
                                 403,
                                 "ACTION_FORBIDDEN");
                     else
