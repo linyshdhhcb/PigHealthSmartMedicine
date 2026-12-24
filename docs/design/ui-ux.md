@@ -1,6 +1,6 @@
 # 牧知 V2 · Web 交互与视觉规范
 
-在仓库根目录运行 `npm --prefix frontend run dev`，打开终端给出的地址。首页进入管理者工作台，顶栏切换演示身份，侧栏可重置数据。切换角色保留本轮操作，刷新恢复样例。连接检测移至 `/health`，图鉴在 `/icons`。
+在仓库根目录运行 `npm --prefix frontend run dev`，首页进入[真实登录页](previews/login.png)，按[工作区说明](../api/workspace.md)操作。评审演示请访问 `/prototype`，顶栏切换演示身份，侧栏可重置数据。切换角色保留本轮操作，刷新恢复样例。连接检测位于 `/health`，图鉴在 `/icons`。
 
 ## 角色与任务
 

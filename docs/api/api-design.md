@@ -1,6 +1,6 @@
 # HTTP API 与流式事件契约
 
-面向 Web、小程序与后端联调。依据 [角色矩阵](../product/user-roles.md)、[菜单结构](../product/menu-structure.md) 和 [数据模型](../database/database-design.md)。当前 [HealthController](../../backend/pighealth-boot/src/main/java/com/linyi/pighealth/HealthController.java) 提供 `GET /api/health`，返回服务名及 UP。下文是目标契约清单，尚无对应业务 Controller 或可执行 OpenAPI 文件。
+面向 Web、小程序与后端联调。依据 [角色矩阵](../product/user-roles.md)、[菜单结构](../product/menu-structure.md) 和 [数据模型](../database/database-design.md)。下文是目标契约清单。当前可调用接口及差异见[身份与猪场工作区](workspace.md)，连通性检查使用 `GET /api/health`。
 
 ## 1. 请求和响应
 

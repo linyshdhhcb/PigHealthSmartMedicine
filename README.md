@@ -12,8 +12,17 @@ V2 技术设计见 [系统架构](docs/architecture/system-design.md)、[数据�
 
 使用 JDK 25、Maven 3.9、Node.js 24、npm 和 Docker Compose V2。在仓库根目录打开 PowerShell，确认 `JAVA_HOME` 指向 JDK 25。
 
+首次在空账号库启动前，在当前终端设置平台管理员账号和密码。账号使用 3–64 位字母、数字或 `_.@+-`，密码至少 12 个字符、最多 72 个 UTF-8 字节。没有内置密码。已存在账号时不会覆盖凭据，后续启动直接运行开发脚本即可。
+
 ```powershell
-./scripts/dev.ps1
+$env:PIGHEALTH_ADMIN_LOGIN = Read-Host '管理员账号'
+$env:PIGHEALTH_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host '管理员密码' -AsSecureString)).Password
+```
+
+```powershell
+try { ./scripts/dev.ps1 } finally {
+    Remove-Item Env:PIGHEALTH_ADMIN_LOGIN,Env:PIGHEALTH_ADMIN_PASSWORD -ErrorAction SilentlyContinue
+}
 ```
 
 脚本首次运行会在 `deploy/.env` 生成随机的本地数据库与对象存储密码，启动依赖、构建后端并在前台运行。该文件不纳入 Git，保留数据卷时请保留密码。访问 [健康检查](http://127.0.0.1:18080/api/health) 可查看 HTTP 服务状态。
@@ -24,6 +33,8 @@ V2 技术设计见 [系统架构](docs/architecture/system-design.md)、[数据�
 npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
+
+打开终端显示的地址进入[登录页](docs/design/previews/login.png)。先创建普通账号，再登记猪场并指定该账号。对方用一次性验证码设置密码，登录后在「处理邀请」输入入场邀请码，接受后从顶部选择猪场。详见[开场步骤及接口](docs/api/workspace.md)。刷新浏览器需重新登录。
 
 微信小程序使用独立的 uni-app 工程。构建后将 `miniapp/dist/build/mp-weixin` 导入微信开发者工具。正式发布前需配置自己的微信 AppID。
 
@@ -47,11 +58,11 @@ npm --prefix miniapp run build
 | 目录 | 用途 |
 | --- | --- |
 | backend | Spring Boot 3.5 模块化单体。boot 负责启动，common、system、farm、health、clinical、medicine、knowledge、ai 分别承载公共能力、权限、猪场、巡检、诊疗、医药、知识库和 AI |
-| frontend | Vue 3、TypeScript、Pinia、Vue Router、Element Plus、Tailwind CSS、Hugeicons、ECharts。首页为[四角色演示原型](docs/design/ui-ux.md)，另有[图鉴](docs/design/icons.md) `/icons` 和连接检测 `/health` |
+| frontend | Vue 3、TypeScript、Pinia、Vue Router、Element Plus、Tailwind CSS、Hugeicons、ECharts。首页为真实业务入口，[演示原型](docs/design/ui-ux.md) 位于 `/prototype`，另有[图鉴](docs/design/icons.md) `/icons` 和连接检测 `/health` |
 | miniapp | uni-app 微信小程序启动页 |
 | deploy | 本机 PostgreSQL 17 + pgvector (15432)、Redis (16379)、MinIO (19000 / 19001) |
 
-[JDocIndex](https://github.com/linyshdhhcb/JDocIndex) 0.1.1 以 Spring Boot Starter 内嵌运行。DocumentProcessingService 将文档处理交给单线程有界队列，生成复核材料。每个本地索引目录只允许一个写入实例。Starter 的 LocalIndex 使用内存中的活动索引，Flyway 目前仅启用 vector 扩展。审核发布、pgvector 写入、在线问答、认证授权和业务页面尚待实现。
+[JDocIndex](https://github.com/linyshdhhcb/JDocIndex) 0.1.1 以 Spring Boot Starter 内嵌运行。DocumentProcessingService 将文档处理交给单线程有界队列，生成复核材料。每个本地索引目录只允许一个写入实例。Starter 的 LocalIndex 使用内存中的活动索引。Flyway 已覆盖 vector、身份权限、猪场与存栏表。审核发布、pgvector 写入和在线问答尚待实现。
 
 ## 验证
 
