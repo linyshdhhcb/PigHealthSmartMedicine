@@ -1,0 +1,363 @@
+<script setup lang="ts">
+import { computed, reactive, ref, watch } from 'vue'
+import {
+  ElForm,
+  ElFormItem,
+  ElInput,
+  ElSelect,
+  ElOption,
+  ElInputNumber,
+  ElDialog,
+  ElDatePicker,
+  ElButton,
+  ElAlert,
+  ElMessage,
+  ElRadioGroup,
+  ElRadioButton,
+  ElDivider,
+} from 'element-plus'
+import { useSession } from './session'
+import { type FieldRow, type Candidate, type Position, reportDraft, err } from './field'
+import ReportFields from './ReportFields.vue'
+const s = useSession()
+const props = defineProps<{ positions: Position[]; candidates: Candidate[] }>()
+const emit = defineEmits<{ saved: [] }>()
+const open = ref(false),
+  busy = ref(false),
+  uploads = ref(0),
+  error = ref(''),
+  mode = ref(''),
+  row = ref<FieldRow>()
+const uploading = computed(() => uploads.value > 0)
+const initial = () => ({
+  key: crypto.randomUUID(),
+  name: '',
+  checklist: '精神状态\n采食饮水\n栏舍环境',
+  location: '',
+  memberId: '',
+  firstAt: '',
+  days: 1,
+  minutes: 120,
+  observedAt: new Date().toISOString(),
+  count: 1,
+  answers: [] as string[],
+  notes: '',
+  reports: [reportDraft()],
+  reason: '',
+  changes: '',
+  startsAt: new Date().toISOString(),
+  endsAt: '',
+  version: 0,
+})
+const form = reactive(initial())
+const pos = computed(() => props.positions.find((x) => x.batchId + '/' + x.penId === form.location))
+const people = computed(() => {
+  const vet = ['安排值班', '分派兽医'].includes(mode.value)
+  const pen = pos.value?.penId ?? row.value?.penId
+  const subset = props.candidates.filter(
+    (c) => c.role === (vet ? 'VET' : 'WORKER') && (mode.value === '安排值班' || c.penId === pen),
+  )
+  return [...new Map(subset.map((c) => [c.memberId, c])).values()]
+})
+const checks = computed<string[]>(() => JSON.parse(row.value?.checklist || '[]'))
+const abnormal = computed(() => form.answers.includes('ABNORMAL'))
+const reporting = computed(
+  () => ['临时上报', '补充材料'].includes(mode.value) || (mode.value === '填写巡检' && abnormal.value),
+)
+const draftKey = ref('')
+const restored = ref(false)
+watch(
+  form,
+  () => {
+    if (open.value && draftKey.value) s.saveDraft(draftKey.value, JSON.stringify(form))
+  },
+  { deep: true, flush: 'sync' },
+)
+function show(action: string, record?: FieldRow) {
+  mode.value = action
+  row.value = record
+  error.value = ''
+  restored.value = false
+  draftKey.value = ['填写巡检', '临时上报', '补充材料'].includes(action)
+    ? [s.base, action, record?.id].join(':')
+    : ''
+  const stored = s.draft(draftKey.value)
+  const data = initial()
+  data.version = record?.rowVersion ?? 0
+  data.answers = checks.value.map(() => '')
+  if (record?.stock) data.count = record.stock
+  if (record?.attachmentPending) data.reports[0]!.attachmentPending = true
+  if (stored) {
+    const draft = JSON.parse(stored)
+    if (
+      draft.version === data.version &&
+      (!draft.location || props.positions.some((p) => p.batchId + '/' + p.penId === draft.location))
+    ) {
+      Object.assign(data, draft)
+      restored.value = true
+    }
+  }
+  Object.assign(form, data)
+  open.value = true
+}
+defineExpose({ show })
+function restart() {
+  s.discard(draftKey.value)
+  open.value = false
+  show(mode.value, row.value)
+}
+function payload() {
+  const a = mode.value,
+    r = row.value
+  const where = pos.value ?? r
+  const location = { batchId: where?.batchId, penId: where?.penId, houseId: where?.houseId }
+  const report = (x: ReturnType<typeof reportDraft>) => ({
+    ...x,
+    ...location,
+    affectedCount: x.countUnknown ? null : x.affectedCount,
+    occurredAt: form.observedAt,
+  })
+  const change = { reason: form.reason, memberId: form.memberId || null }
+  let path = '',
+    body: unknown = change
+  switch (a) {
+    case '新建计划':
+      path = 'inspection-plans'
+      body = {
+        ...location,
+        name: form.name,
+        checklist: form.checklist
+          .split('\n')
+          .map((x) => x.trim())
+          .filter(Boolean),
+        firstAt: form.firstAt || null,
+        cadenceDays: form.days,
+        deadlineMinutes: form.minutes,
+        memberId: form.memberId || null,
+      }
+      break
+    case '安排值班':
+      path = 'vet-shifts'
+      body = { memberId: form.memberId || null, startsAt: form.startsAt, endsAt: form.endsAt || null }
+      break
+    case '取消值班':
+      path = 'vet-shifts/' + r!.id + '/cancel'
+      break
+    case '暂停计划':
+    case '恢复计划':
+      path = 'inspection-plans/' + r!.id + (a === '暂停计划' ? '/pause' : '/resume')
+      break
+    case '开始巡检':
+    case '撤销任务':
+    case '重新分派':
+      path =
+        'inspection-tasks/' +
+        r!.id +
+        '/' +
+        (a === '开始巡检' ? 'start' : a === '撤销任务' ? 'cancel' : 'reassign')
+      break
+    case '填写巡检':
+      if (form.answers.some((x) => !x)) throw new Error('请逐项确认检查结果')
+      path = 'inspection-tasks/' + r!.id + '/submit'
+      body = {
+        clientEventId: form.key,
+        observedAt: form.observedAt,
+        observedCount: form.count,
+        answers: form.answers,
+        notes: form.notes,
+        outcome: abnormal.value ? 'ABNORMAL' : 'NORMAL',
+        incidents: abnormal.value ? form.reports.map(report) : [],
+      }
+      break
+    case '追加更正':
+      path = 'inspection-records/' + r!.id + '/corrections'
+      body = { reason: form.reason, changes: form.changes }
+      break
+    case '临时上报':
+      path = 'incidents'
+      body = { ...report(form.reports[0]!), clientEventId: form.key }
+      break
+    case '分派兽医':
+      path = 'incidents/' + r!.id + '/assign'
+      break
+    case '补充材料':
+      path = 'incidents/' + r!.id + '/supplements'
+      body = form.reports[0]
+      break
+    default:
+      throw new Error('不支持该操作')
+  }
+  return { path, body }
+}
+async function save() {
+  if (busy.value || uploading.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    if (['新建计划', '临时上报'].includes(mode.value) && !pos.value)
+      throw new Error('请选择有存栏的批次和栏位')
+    if (reporting.value && form.reports.some((x) => !x.description.trim()))
+      throw new Error('请填写现场描述')
+    const { path, body } = payload()
+    const result = await s.api<{ id?: string; incidentIds?: string[]; status?: string }>(
+      s.base + '/' + path,
+      'POST',
+      body,
+      row.value?.rowVersion,
+      form.key,
+    )
+    open.value = false
+    s.discard(draftKey.value)
+    ElMessage.success(
+      result?.status === 'UNASSIGNED'
+        ? '上报成功，已通知管理者分派'
+        : result?.status === 'WAITING'
+          ? '上报成功，已通知值班兽医'
+          : result?.incidentIds?.length
+            ? '巡检与异常已一并提交'
+            : mode.value + '成功',
+    )
+    emit('saved')
+  } catch (e) {
+    error.value = err(e)
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+<template>
+  <ElDialog
+    v-model="open"
+    :title="mode"
+    width="min(94vw,590px)"
+    top="5vh"
+    :close-on-click-modal="false"
+    :show-close="!busy && !uploading"
+    :close-on-press-escape="!busy && !uploading"
+    destroy-on-close
+  >
+    <ElForm label-position="top" @submit.prevent="save" :disabled="busy">
+      <ElAlert
+        v-if="restored"
+        title="已恢复本次登录下的草稿，请核对后提交"
+        type="info"
+        :closable="false"
+      />
+      <p v-if="row">
+        {{ [row.name, row.house, row.pen, row.batch, row.login].filter(Boolean).join(' · ') }}
+      </p>
+      <ElFormItem v-if="mode === '新建计划'" label="计划名称"
+        ><ElInput v-model.trim="form.name" maxlength="60"
+      /></ElFormItem>
+      <ElFormItem v-if="['临时上报', '新建计划'].includes(mode)" label="场舍 / 栏位 / 批次">
+        <ElSelect
+          v-model="form.location"
+          filterable
+          no-data-text="暂无可用存栏，请先核对责任区和入栏记录"
+          @change="form.memberId = ''"
+        >
+          <ElOption
+            v-for="p in positions"
+            :key="p.batchId + p.penId"
+            :label="p.label"
+            :value="p.batchId + '/' + p.penId"
+        /></ElSelect>
+      </ElFormItem>
+      <ElFormItem
+        v-if="['新建计划', '重新分派', '分派兽医', '安排值班'].includes(mode)"
+        :label="['分派兽医', '安排值班'].includes(mode) ? '兽医' : '执行人'"
+        ><ElSelect v-model="form.memberId" no-data-text="暂无合资格成员，请检查责任区">
+          <ElOption
+            v-for="c in people"
+            :key="c.memberId"
+            :label="c.login"
+            :value="c.memberId" /></ElSelect
+      ></ElFormItem>
+      <template v-if="mode === '新建计划'">
+        <ElFormItem label="首次派单时间"
+          ><ElDatePicker type="datetime" v-model="form.firstAt" placeholder="留空立即派发"
+        /></ElFormItem>
+        <ElFormItem label="间隔天数（0 表示仅一次）"
+          ><ElInputNumber v-model="form.days" :min="0" :max="365" :precision="0"
+        /></ElFormItem>
+        <ElFormItem label="办结时限（分钟）"
+          ><ElInputNumber v-model="form.minutes" :min="1" :max="10080" :precision="0"
+        /></ElFormItem>
+        <ElFormItem label="检查项（每行一项）"
+          ><ElInput v-model="form.checklist" type="textarea" :rows="4"
+        /></ElFormItem>
+      </template>
+      <template v-if="mode === '安排值班'"
+        ><ElFormItem label="开始时间"><ElDatePicker v-model="form.startsAt" type="datetime" /></ElFormItem
+        ><ElFormItem label="结束时间"><ElDatePicker v-model="form.endsAt" type="datetime" /></ElFormItem
+      ></template>
+      <ElFormItem v-if="['填写巡检', '临时上报'].includes(mode)" label="现场观察时间"
+        ><ElDatePicker type="datetime" v-model="form.observedAt"
+      /></ElFormItem>
+      <template v-if="mode === '填写巡检'">
+        <ElFormItem label="观察数量（头）"
+          ><ElInputNumber v-model="form.count" :min="1" :precision="0"
+        /></ElFormItem>
+        <ElFormItem v-for="(check, i) in checks" :key="check" :label="check"
+          ><ElRadioGroup v-model="form.answers[i]"
+            ><ElRadioButton value="NORMAL">正常</ElRadioButton
+            ><ElRadioButton value="ABNORMAL">异常</ElRadioButton></ElRadioGroup
+          ></ElFormItem
+        >
+        <ElFormItem label="巡检备注"
+          ><ElInput type="textarea" v-model="form.notes" maxlength="1000"
+        /></ElFormItem>
+      </template>
+      <template v-if="reporting">
+        <template v-for="(x, i) in form.reports" :key="i">
+          <ElDivider v-if="mode === '填写巡检'">异常 {{ i + 1 }}</ElDivider>
+          <ReportFields
+            :model-value="x"
+            @update:model-value="(v) => (form.reports[i] = v)"
+            :supplement="mode === '补充材料'"
+            :stock="pos?.count ?? row?.stock"
+            @busy="(v) => (uploads += v ? 1 : -1)"
+          />
+          <ElButton v-if="i > 0" :disabled="uploading" @click="form.reports.splice(i, 1)"
+            >移除此条</ElButton
+          >
+        </template>
+        <ElButton
+          v-if="mode === '填写巡检' && form.reports.length < 10"
+          type="primary"
+          plain
+          @click="form.reports.push(reportDraft())"
+          >再登记一条异常</ElButton
+        >
+      </template>
+      <ElFormItem v-if="mode === '追加更正'" label="更正内容（保留原记录）"
+        ><ElInput v-model="form.changes" type="textarea" maxlength="1000"
+      /></ElFormItem>
+      <ElFormItem
+        v-if="
+          ['撤销任务', '暂停计划', '恢复计划', '重新分派', '追加更正', '取消值班', '分派兽医'].includes(
+            mode,
+          )
+        "
+        label="操作原因"
+        ><ElInput type="textarea" v-model.trim="form.reason" maxlength="240"
+      /></ElFormItem>
+      <ElAlert v-if="error" :title="error" type="error" :closable="false" />
+    </ElForm>
+    <template #footer>
+      <ElButton v-if="draftKey" :disabled="busy || uploading" link @click="restart">清空草稿</ElButton>
+      <ElButton :disabled="busy || uploading" @click="open = false">{{
+        draftKey ? '保存草稿并关闭' : '取消'
+      }}</ElButton>
+      <ElButton type="primary" :disabled="uploading" :loading="busy" @click="save">{{
+        mode === '填写巡检' && abnormal ? '提交巡检和异常' : '确认'
+      }}</ElButton>
+    </template>
+  </ElDialog>
+</template>
+<style scoped>
+p {
+  margin: 0 0 14px;
+  font-weight: 600;
+}
+</style>

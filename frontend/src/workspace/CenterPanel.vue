@@ -23,7 +23,15 @@ import {
 } from 'element-plus'
 import { useSession } from './session'
 const props = defineProps<{ audit: boolean }>()
-const emit = defineEmits<{ source: [id: string]; invite: []; changed: [] }>()
+const emit = defineEmits<{
+  source: [id: string]
+  field: [page: string, id: string]
+  invite: []
+  changed: []
+}>()
+function eventLabel(event: string) {
+  return event?.startsWith('SUPPLEMENT_') ? '补充材料' : (labels[event] ?? event)
+}
 const viewport = window.matchMedia('(max-width: 760px)')
 const compact = ref(viewport.matches)
 function resize() {
@@ -368,7 +376,8 @@ async function submit() {
             >
             <p>{{ row.title }}</p>
             <p>
-              {{ task ? row.login : labels[row.event] }} · {{ time(task ? row.dueAt : row.createdAt) }}
+              {{ task ? row.login : eventLabel(row.event) }} ·
+              {{ time(task ? row.dueAt : row.createdAt) }}
             </p>
           </template>
         </template>
@@ -397,7 +406,7 @@ async function submit() {
           </template></ElTableColumn
         >
         <ElTableColumn v-if="!task" label="消息类型" width="120"
-          ><template #default="{ row }">{{ labels[row.event] ?? row.event }}</template></ElTableColumn
+          ><template #default="{ row }">{{ eventLabel(row.event) }}</template></ElTableColumn
         >
         <ElTableColumn v-if="task" label="负责人" min-width="115"
           ><template #default="{ row }">{{
@@ -496,6 +505,14 @@ async function submit() {
       <div v-else-if="['OPEN', 'UNASSIGNED'].includes(detail.status)" class="tools">
         <ElButton v-if="detail.kind === 'INVITATION'" type="primary" @click="emit('invite')"
           >处理邀请</ElButton
+        >
+        <ElButton
+          v-else-if="['INSPECTION', 'INCIDENT'].includes(detail.kind)"
+          type="primary"
+          @click="
+            emit('field', detail.kind === 'INSPECTION' ? 'inspection' : 'incidents', detail.sourceId)
+          "
+          >查看业务详情</ElButton
         >
         <ElButton
           v-else-if="detail.kind !== 'DUTY'"

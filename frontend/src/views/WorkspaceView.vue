@@ -18,12 +18,15 @@ import {
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import LoginPanel from '../workspace/LoginPanel.vue'
 import CenterPanel from '../workspace/CenterPanel.vue'
+import FieldPanel from '../workspace/FieldPanel.vue'
 import CommandDialog from '../workspace/CommandDialog.vue'
 import { useSession, type Row } from '../workspace/session'
 const s = useSession()
 const page = ref('sessions')
 const counts = ref({ pending: 0, unread: 0 })
 const revision = ref(0)
+const target = ref('')
+const fieldPage = computed(() => page.value === 'inspection' || page.value === 'incidents')
 const center = computed(() => page.value === 'center' || page.value === 'audit-events')
 let counterGeneration = 0
 async function recount() {
@@ -47,6 +50,8 @@ const directory = ref<Record<string, Row[]>>({})
 const records = ref<Row[]>([])
 const dialog = ref<InstanceType<typeof CommandDialog>>()
 const labels: Record<string, string> = {
+  inspection: '健康巡检',
+  incidents: '异常上报',
   handovers: '管理交接',
   accounts: '账号管理',
   farms: '猪场管理',
@@ -74,6 +79,7 @@ const icons: Record<string, string> = {
   sessions: 'profile',
 }
 const menu = computed(() => [
+  ...(s.farm ? ['inspection', 'incidents'] : []),
   ...(s.platform ? ['farms', 'accounts'] : s.farm ? ['houses', 'pens', 'batches', 'balances'] : []),
   ...(s.manager ? ['stock-events', 'members', 'invitations'] : []),
   ...(s.manager || s.platform ? ['audit-events'] : []),
@@ -208,7 +214,7 @@ async function load(first = false) {
   clear()
   if (first || (page.value !== 'center' && !menu.value.includes(page.value))) page.value = menu.value[0]!
   await recount()
-  if (center.value) {
+  if (center.value || fieldPage.value) {
     revision.value++
     return
   }
@@ -250,10 +256,11 @@ function openHandover(id: string) {
     if (!records.value.length) throw new Error('交接已结束或无权查看，请刷新')
   })
 }
-function navigate(key: string) {
+function navigate(key: string, source?: unknown) {
   if (!s.busy)
     s.run(async () => {
       page.value = key
+      target.value = typeof source === 'string' ? source : ''
       await load()
     })
 }
@@ -315,11 +322,20 @@ function act(label: string, row?: Row) {
               : '暂无可用猪场，请使用管理者提供的邀请码加入。'
           "
         />
+        <FieldPanel
+          v-if="fieldPage && s.farm"
+          :key="s.farm.id + page + revision"
+          :incidents="page === 'incidents'"
+          :target="target"
+          @changed="updateBadge"
+          @open="navigate"
+        />
         <CenterPanel
-          v-if="center"
+          v-else-if="center"
           :key="revision"
           :audit="page === 'audit-events'"
           @source="openHandover"
+          @field="navigate"
           @invite="act('处理邀请')"
           @changed="updateBadge"
         />

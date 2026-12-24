@@ -33,6 +33,18 @@ interface Identity {
   bindings: { role: string }[]
 }
 const messages: Record<string, string> = {
+  INVALID_TIME: '请核对时间，观察时间不得晚于现在或早于任务时段',
+  NO_STOCK_AT_TIME: '该时段没有对应存栏，请核对批次和发现时间',
+  INVALID_COUNT: '请核对数量，数量未知请勾选待核实',
+  COUNT_EXPLANATION: '受影响数量超过事发时存栏，请说明差异',
+  INVALID_CHECKLIST: '请完整填写检查项，各项名称不能重复',
+  INCIDENT_REQUIRED: '异常巡检需同步提交至少一条异常',
+  TASK_STATE: '任务状态已变化，请刷新后核对',
+  LOCATION_CHANGED: '存栏已变化，请联系管理者核对',
+  STORAGE_OFFLINE: '附件服务暂不可用，可先提交文字并标记待补',
+  MEDIA_UNSUPPORTED: '仅支持有效的 JPEG 和 PNG 图片',
+  FILE_TOO_LARGE: '每张图片最多 8 MB，最多 1600 万像素',
+  KEY_REUSED: '原提交标识已使用，请刷新并核实提交结果',
   INELIGIBLE_MEMBER: '成员没有该栏位的有效角色，请重新选择',
   INVALID_DEADLINE: '截止时间必须晚于现在',
   WORK_CLOSED: '任务已结束，请刷新',
@@ -67,11 +79,13 @@ export const useSession = defineStore('workspace', () => {
   const busy = ref(false)
   const error = ref('')
   let token = ''
+  const drafts = new Map<string, string>()
   const farm = computed(() => me.value?.spaces.find((x) => x.id === me.value?.user.spaceId))
   const platform = computed(() => me.value?.user.admin && !me.value.user.spaceId)
   const manager = computed(() => me.value?.bindings.some((b) => b.role === 'FARM_MANAGER'))
   const base = computed(() => (farm.value ? '/farms/' + farm.value.id : '/platform'))
   function clear() {
+    drafts.clear()
     token = ''
     me.value = undefined
   }
@@ -89,12 +103,16 @@ export const useSession = defineStore('workspace', () => {
     }
     if (token) headers.Authorization = 'Bearer ' + token
     if (version) headers['If-Match'] = '"' + version + '"'
+    const multipart = body instanceof FormData
+    if (multipart) delete headers['Content-Type']
     const response = await fetch('/api/v1' + path, {
       method,
       headers,
-      body: JSON.stringify(body),
+      body: multipart ? body : JSON.stringify(body),
       cache: 'no-store',
     })
+    if (response.ok && response.headers.get('content-type')?.startsWith('image/'))
+      return (await response.blob()) as T
     const raw = await response.text()
     const data =
       raw && response.headers.get('content-type')?.includes('json') ? JSON.parse(raw) : undefined
@@ -140,5 +158,22 @@ export const useSession = defineStore('workspace', () => {
       contextVersion: me.value?.user.contextVersion,
     })
   }
-  return { me, busy, error, farm, platform, manager, base, api, run, refresh, login, select, clear }
+  return {
+    me,
+    busy,
+    error,
+    farm,
+    platform,
+    manager,
+    base,
+    api,
+    run,
+    refresh,
+    login,
+    select,
+    clear,
+    saveDraft: (key: string, value: string) => drafts.set(key, value),
+    draft: (key: string) => drafts.get(key),
+    discard: (key: string) => drafts.delete(key),
+  }
 })
