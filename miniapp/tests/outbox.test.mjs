@@ -137,3 +137,20 @@ test('补充材料使用命令回执，服务异常不能盲目重发', async ()
   )
   assert.equal(box.list(owner)[0].state, 'uncertain')
 })
+test('核验过程中超过保留期的草稿不得补写', async () => {
+  const { box, submit, advance } = setup()
+  let sent = false
+  await assert.rejects(
+    submit(
+      async () => {
+        sent = true
+      },
+      async () => {
+        advance()
+      },
+    ),
+    /DRAFT_EXPIRED/,
+  )
+  assert.equal(sent, false)
+  assert.equal(box.list(owner).length, 0)
+})

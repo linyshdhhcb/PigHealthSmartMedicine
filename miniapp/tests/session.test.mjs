@@ -112,7 +112,7 @@ test('病例提交携带原始版本、场次和幂等编号', async () => {
   }
   s.box.save(d)
   route = (path, req) => {
-    if (req.method === 'GET') return ok({ rowVersion: 4 })
+    if (req.method === 'GET') return ok({ rowVersion: 4, owner: true, phase: 'OPEN' })
     assert.equal(path, '/farms/F' + d.path)
     assert.equal(req.header['If-Match'], '"4"')
     assert.equal(req.header['X-Context-Version'], '2')
@@ -202,4 +202,100 @@ test('防疫补传拒绝错过时间窗和移交后的旧派发', async () => {
   t.worker = false
   await assert.rejects(f.transmit(d), /ACTION_FORBIDDEN/)
   assert.equal(data.size, 0)
+})
+const note = () => ({
+  ...draft(),
+  kind: 'command',
+  version: 4,
+  path: '/cases/11111111-1111-4111-8111-111111111111/notes',
+  title: '病例 ABC',
+  payload: { kind: 'FACT', body: 'privatetext' },
+})
+test('重新登录后列表无正文、对象或标题，核验通过才显示，离线不丢草稿', async () => {
+  const n = note()
+  s.box.save(n)
+  actor.user.sessionId = 'new'
+  await s.login({ login: 'worker', password: 'synthetic' })
+  const [item] = f.draftList()
+  assert.deepEqual(Object.keys(item).sort(), ['account', 'category', 'farm', 'key', 'saved', 'state'])
+  route = () => {
+    throw Error('offline')
+  }
+  await assert.rejects(f.previewDraft(item), /offline/)
+  assert.equal(f.draftList().length, 1)
+  route = (path, req) => {
+    assert.equal(req.method, 'GET')
+    assert.equal(path, '/farms/F/cases/11111111-1111-4111-8111-111111111111')
+    return ok({ rowVersion: 4, owner: true, phase: 'OPEN' })
+  }
+  assert.deepEqual(await f.previewDraft(item), { ...n, readOnly: false })
+})
+test('病例责任转交或版本变更后不能展示旧正文或提交', async () => {
+  const n = note()
+  s.box.save(n)
+  const [item] = f.draftList()
+  const c = { rowVersion: 5, owner: true, phase: 'OPEN' }
+  route = (path, req) => {
+    assert.equal(req.method, 'GET')
+    return ok(c)
+  }
+  await assert.rejects(f.previewDraft(item), /CHANGED/)
+  c.owner = false
+  await assert.rejects(f.previewDraft(item), /ACTION_FORBIDDEN/)
+  await assert.rejects(f.transmit(item), /ACTION_FORBIDDEN/)
+  assert.equal(data.size, 0)
+})
+test('切场后同编号也不能使用旧场的草稿或确认弹窗', async () => {
+  const old = s.scope.value
+  s.box.save(note())
+  const [item] = f.draftList()
+  await s.select('G')
+  s.box.save(note())
+  assert.throws(() => f.owner(old), /SCOPE_CHANGED/)
+  await assert.rejects(f.transmit(item), /SCOPE_CHANGED/)
+  await assert.rejects(f.previewDraft(item), /SCOPE_CHANGED/)
+  assert.equal(data.size, 2)
+})
+test('旧方案不自动改为补录，显式补录仅在原执行人有权限时发送', async () => {
+  const d = { ...note(), path: '/care-tasks/11111111-1111-4111-8111-111111111111/executions' }
+  const obj = {
+    worker: true,
+    rowVersion: 4,
+    validPosition: false,
+    planStatus: 'REPLACED',
+    status: 'STARTED',
+  }
+  route = (path, req) => (req.method === 'GET' ? ok(obj) : ok('received'))
+  s.box.save(d)
+  assert.equal((await f.previewDraft(d)).readOnly, true)
+  await assert.rejects(f.transmit(d), /CHANGED/)
+  const late = { ...d, key: 'late', path: d.path.replace('executions', 'late-feedback') }
+  s.box.save(late)
+  assert.equal(await f.transmit(late), 'received')
+  obj.worker = false
+  const moved = { ...late, key: 'moved' }
+  s.box.save(moved)
+  await assert.rejects(f.transmit(moved), /ACTION_FORBIDDEN/)
+})
+test('巡检改派后旧执行人不能恢复现场文字，未发送写请求', async () => {
+  const id = '11111111-1111-4111-8111-111111111111'
+  const d = {
+    ...draft(),
+    version: 1,
+    path: '/inspection-tasks/' + id + '/submit',
+    position: { batchId: 'b', penId: 'p', version: 1 },
+  }
+  s.box.save(d)
+  route = (path, req) => {
+    assert.equal(req.method, 'GET')
+    if (path.endsWith('/directory'))
+      return ok({
+        houses: [{ id: 'h' }],
+        pens: [{ id: 'p', houseId: 'h' }],
+        balances: [{ count: 4, batchId: 'b', penId: 'p', version: 1 }],
+      })
+    return ok([{ id, rowVersion: 1, login: 'other', status: 'STARTED' }])
+  }
+  await assert.rejects(f.previewDraft(d), /ACTION_FORBIDDEN/)
+  await assert.rejects(f.transmit(d), /ACTION_FORBIDDEN/)
 })
