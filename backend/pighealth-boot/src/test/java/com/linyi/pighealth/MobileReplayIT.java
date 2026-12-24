@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"server.address=127.0.0.1", "jdocindex.directory=target/mobile-replay-index"})
 @AutoConfigureMockMvc
-@EnabledIfEnvironmentVariable(named = "PIGHEALTH_DB_TEST", matches = "true")
+@EnabledIfEnvironmentVariable(named = "PIGHEALTH_INGEST_TEST", matches = "true")
 class MobileReplayIT {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
@@ -78,6 +78,16 @@ class MobileReplayIT {
                                 "staff" + c.suffix,
                                 "password",
                                 c.password,
+                                "web",
+                                Map.of(
+                                        "manager",
+                                        f.owner(),
+                                        "vet",
+                                        f.vet(),
+                                        "vetId",
+                                        f.vetId(),
+                                        "workerId",
+                                        f.workerId()),
                                 "code",
                                 code));
             }

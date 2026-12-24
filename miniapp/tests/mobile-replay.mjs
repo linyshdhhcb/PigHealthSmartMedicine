@@ -71,7 +71,11 @@ try {
       })
       const body = await response.text()
       const result = body ? JSON.parse(body) : null
-      if (method === 'POST' && url.includes('/incidents') && response.ok) {
+      if (
+        method === 'POST' &&
+        (url.includes('/incidents') || /\/(executions|late-feedback)$/.test(url)) &&
+        response.ok
+      ) {
         writes++
         throw Error('response dropped')
       }
@@ -152,6 +156,153 @@ try {
   await assert.rejects(f.transmit(edited), /KEY_REUSED/)
   assert.equal(writes, 2)
   assert.equal(receipts, 2)
+  s.box.discard(edited)
+  phase = 'clinical handoff'
+  const { manager, vet, vetId, workerId } = fixture.web
+  async function web(token, path, body, version = 1) {
+    const response = await fetch(origin + '/api/v1/farms/' + fixture.farm + path, {
+      method: body ? 'POST' : 'GET',
+      headers: {
+        Authorization: 'Bearer ' + token,
+        'X-Context-Version': '2',
+        'Content-Type': 'application/json',
+        'Idempotency-Key': randomUUID(),
+        'If-Match': '"' + version + '"',
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      redirect: 'error',
+      signal: AbortSignal.timeout(6000),
+    })
+    const data = await response.json()
+    if (!response.ok) throw Error(data.code || 'WEB_FAILED')
+    return data
+  }
+  const incident = '/incidents/' + id
+  const incidentVersion = async () => (await s.field(incident)).rowVersion
+  await web(
+    manager,
+    incident + '/assign',
+    { memberId: vetId, reason: 'dispatch' },
+    await incidentVersion(),
+  )
+  await web(vet, incident + '/claim', {}, await incidentVersion())
+  await web(vet, incident + '/open-case', { reason: 'review' }, await incidentVersion())
+  const casePath = '/cases/' + (await web(vet, '/casebook'))[0].id
+  const read = () => web(vet, casePath)
+  const record = await read()
+  await web(vet, casePath + '/notes', { kind: 'CONFIRMATION', body: 'checked' }, record.rowVersion)
+  const issue = async (action) => {
+    const plan = await web(
+      vet,
+      casePath + '/plans',
+      {
+        incidentId: id,
+        locationVersion: record.sources[0].locationVersion,
+        memberId: workerId,
+        body: 'observe',
+        feedbackRequired: 'record',
+        reason: 'reviewed',
+        dueAt: new Date(Date.now() + 7200000).toISOString(),
+        followUpDueAt: new Date(Date.now() + 18000000).toISOString(),
+      },
+      (await read()).rowVersion,
+    )
+    await web(vet, '/plans/' + plan + '/' + action, { caseVersion: (await read()).rowVersion })
+  }
+  phase = 'first plan'
+  await issue('sign')
+  async function start(revision) {
+    const task = (await s.field('/care-tasks')).find((t) => t.revision === revision)
+    const path = '/care-tasks/' + task.id
+    await s.field(path + '/start', 'POST', {}, task.rowVersion)
+    const current = await s.field(path)
+    assert.equal(current.status, 'STARTED')
+    return {
+      ...f.owner(),
+      key: randomUUID(),
+      saved: Date.now(),
+      title: 'execution',
+      kind: 'command',
+      state: 'draft',
+      version: current.rowVersion,
+      path: path + '/executions',
+      payload: {
+        actualTarget: 'P',
+        completedItems: 'observe',
+        result: 'mobile feedback',
+        complete: true,
+        occurredAt: new Date().toISOString(),
+        attachmentIds: [],
+      },
+    }
+  }
+  const original = await start(1)
+  const old = original.path.replace('/executions', '')
+  s.box.save(original)
+  phase = 'supersede'
+  await issue('supersede')
+  await assert.rejects(f.transmit(original), /CHANGED/)
+  assert.equal((await f.previewDraft(original)).readOnly, true)
+  const previous = await s.field(old)
+  assert.equal(previous.planStatus, 'SUPERSEDED')
+  assert.ok(!previous.records.some((r) => r.action === 'COMPLETE'))
+  s.box.discard(original)
+  phase = 'manual late feedback'
+  const late = await replay({
+    ...original,
+    key: randomUUID(),
+    version: previous.rowVersion,
+    path: old + '/late-feedback',
+    payload: { ...original.payload, complete: false },
+  })
+  const history = await web(vet, old)
+  assert.equal(history.records.filter((r) => r.action === 'LATE').length, 1)
+  assert.ok(history.records.some((r) => r.id === late && r.verificationStatus === 'PENDING'))
+  assert.equal((await s.field('/care-tasks')).find((t) => t.revision === 2).status, 'PENDING')
+  await web(vet, old + '/verify', { recordId: late, reason: 'verified' }, history.rowVersion)
+  assert.ok(
+    (await s.field(old)).records.some((r) => r.id === late && r.verificationStatus === 'VERIFIED'),
+  )
+  phase = 'replacement execution'
+  const replacement = await start(2)
+  await replay(replacement)
+  phase = 'unfinished old task'
+  const paused = await read()
+  assert.equal(paused.phase, 'PAUSED')
+  await assert.rejects(
+    web(
+      vet,
+      casePath + '/follow-ups',
+      { findings: 'checked', remaining: 'none', nextSteps: 'observe', decision: 'READY' },
+      paused.rowVersion,
+    ),
+    /REVIEW_REQUIRED/,
+  )
+  await web(
+    vet,
+    old + '/terminate',
+    { reason: 'superseded after verified partial work' },
+    (await web(vet, old)).rowVersion,
+  )
+  assert.equal((await s.field(old)).status, 'CANCELLED')
+  phase = 'review'
+  const finished = await read()
+  assert.equal(finished.phase, 'REVIEW')
+  await web(
+    vet,
+    casePath + '/follow-ups',
+    { findings: 'checked', remaining: 'none', nextSteps: 'observe', decision: 'READY' },
+    finished.rowVersion,
+  )
+  await web(
+    vet,
+    casePath + '/close',
+    { summary: 'reviewed', conclusion: 'private details' },
+    (await read()).rowVersion,
+  )
+  assert.equal((await read()).phase, 'CLOSED')
+  assert.equal(writes, 4)
+  assert.equal(receipts, 4)
   await s.logout()
   process.stdout.write(JSON.stringify({ id, event, command, attachment }))
 } catch (error) {
