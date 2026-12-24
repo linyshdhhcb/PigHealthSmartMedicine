@@ -55,6 +55,8 @@ public class FollowUpService {
                                     .findFirst()
                                     .orElseThrow(() -> new ApiError(404, "NOT_FOUND"));
                     long version = access.version();
+                    if (action.equals("follow-ups"))
+                        require("REVIEW".equals(k.get("phase")), 409, "REVIEW_REQUIRED");
                     if (action.equals("close"))
                         require("READY".equals(k.get("phase")), 409, "REVIEW_REQUIRED");
                     require(

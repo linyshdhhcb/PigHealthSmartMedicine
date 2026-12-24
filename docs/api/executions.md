@@ -25,8 +25,8 @@
 病例动作使用病例 rowVersion。管理者和报告人从异常详情查看阶段和结案摘要。责任兽医从病例进入各版任务核对历史记录。
 
 1. 处置任务逐项完成或说明终止原因，核实旧版补传。方案草稿可用 POST /plans/{id}/discard 撤销，传 caseVersion、reason 及方案 If-Match。
-2. POST /cases/{id}/follow-ups 填写 findings、remaining、nextSteps、decision。CONTINUE 回到评估，READY 允许按当前版本结案。
+2. 仅 REVIEW 待复查阶段允许记录复查。继续跟进后进入评估，须完成新处置周期才能再次复查。POST /cases/{id}/follow-ups 填写 findings、remaining、nextSteps、decision。CONTINUE 回到评估，READY 允许按当前版本结案。
 3. POST /cases/{id}/close 传内部 conclusion 和对外 summary。服务端检查 Web 会话、有效责任人、当前复查及未办事项，关闭会诊与病例待办。报告人收到站内通知。
 4. POST /cases/{id}/reopen 传 reason。保留病例号、旧轮次和原结论，创建新的评估待办。本轮拟定方案必须有新的专业确认。
 
-数据库升级顺序为 V16、V17、V18。生产回退前应先停写并备份，验证可恢复后再回到上一版应用和匹配的数据库快照。接入 F21 时还需将待审处方纳入结案校验。
+数据库升级顺序为 V16、V17、V18。生产回退前应先停写并备份，验证可恢复后再回到上一版应用和匹配的数据库快照。F21 已将待审、执行中及待复核处方纳入结案校验。

@@ -481,7 +481,7 @@ async function submit() {
                 v-else
                 type="primary"
                 :disabled="
-                  ['ACTIVE', 'PAUSED'].includes(detail.phase) ||
+                  detail.phase !== 'REVIEW' ||
                   detail.plans.some((p) => p.status === 'DRAFT') ||
                   detail.tasks?.some((t) => !['DONE', 'CANCELLED'].includes(t.status))
                 "

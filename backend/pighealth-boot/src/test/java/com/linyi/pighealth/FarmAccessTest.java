@@ -1679,6 +1679,29 @@ class FarmAccessTest {
     @Test
     void manualPlanLifecycle() throws Exception {
         var f = fieldSetup();
+        db.update(
+                "insert into account(login_norm,password_hash,admin) select ?,password_hash,false"
+                    + " from account where login_norm=?",
+                "relief" + suffix,
+                "staff" + suffix);
+        var invite =
+                post(
+                        f.path() + "/invitations",
+                        Map.of(
+                                "targetIdentity",
+                                "relief" + suffix,
+                                "bindings",
+                                List.of(Map.of("role", "WORKER", "houseId", f.house()))));
+        String relief = sign("relief");
+        accept(invite);
+        select(f.farm());
+        var replacement =
+                db.queryForObject(
+                        "select m.id from membership m join account a on a.id=m.account_id where"
+                            + " a.login_norm=? and m.farm_id=?::uuid",
+                        UUID.class,
+                        "relief" + suffix,
+                        f.farm());
         var incident = claim(f);
         post(incident + "/open-case", Map.of("reason", "check"));
         var entry = send("GET", f.path() + "/casebook", null, 200).get(0);
@@ -1687,6 +1710,17 @@ class FarmAccessTest {
         send("GET", path, null, 404);
         token = f.vet();
         version = 1;
+        var ready =
+                Map.of(
+                        "findings",
+                        "checked",
+                        "remaining",
+                        "none",
+                        "nextSteps",
+                        "observe",
+                        "decision",
+                        "READY");
+        send("POST", path + "/follow-ups", ready, 409);
         var source = send("GET", path, null, 200).at("/sources/0");
         post(path + "/notes", Map.of("kind", "CONFIRMATION", "body", "confirmed"));
         var now = java.time.OffsetDateTime.now();
@@ -1778,9 +1812,15 @@ class FarmAccessTest {
         assertThat(send("GET", live, null, 200).toString())
                 .contains("BLOCKED")
                 .doesNotContain("observe");
-        post(live + "/assign", Map.of("memberId", f.workerId(), "reason", "resource ready"));
+        post(live + "/assign", Map.of("memberId", replacement, "reason", "shift change"));
         token = f.worker();
         version++;
+        send("GET", live, null, 404);
+        send("POST", live + "/executions", feedback, 404);
+        token = relief;
+        var transferred = send("GET", live, null, 200);
+        assertThat(transferred.path("records").toString())
+                .contains("staff" + suffix, "blocked", "check", "shift change");
         post(live + "/start", Map.of());
         version++;
         feedback.put("complete", true);
@@ -1812,11 +1852,34 @@ class FarmAccessTest {
                         "findings",
                         "checked",
                         "remaining",
-                        "none",
+                        "more",
                         "nextSteps",
-                        "observe",
+                        "review",
                         "decision",
-                        "READY"));
+                        "CONTINUE"));
+        version++;
+        assertThat(send("GET", path, null, 200).path("phase").asText()).isEqualTo("ASSESSMENT");
+        send("POST", path + "/close", close, 409);
+        send("POST", path + "/follow-ups", ready, 409);
+        var next = f.path() + "/plans/" + post(path + "/plans", draft).asText();
+        int nextCaseVersion = version + 1;
+        version = 1;
+        post(next + "/sign", Map.of("caseVersion", nextCaseVersion));
+        token = f.worker();
+        String lastTask = null;
+        for (var t : send("GET", f.path() + "/care-tasks", null, 200))
+            if (t.path("revision").asInt() == 3)
+                lastTask = f.path() + "/care-tasks/" + t.path("id").asText();
+        assertThat(lastTask).isNotNull();
+        post(lastTask + "/start", Map.of());
+        version++;
+        feedback.put("occurredAt", java.time.OffsetDateTime.now().toString());
+        post(lastTask + "/executions", feedback);
+        token = f.vet();
+        var reviewed = send("GET", path, null, 200);
+        assertThat(reviewed.path("phase").asText()).isEqualTo("REVIEW");
+        version = reviewed.path("rowVersion").asInt();
+        post(path + "/follow-ups", ready);
         version++;
         db.update(
                 "update device_session set channel='MINIAPP' where account_id=(select id from"
@@ -1828,6 +1891,43 @@ class FarmAccessTest {
                         + " where login_norm=?)",
                 "admin" + suffix);
         post(path + "/close", close);
+        for (var action :
+                Map.of(
+                                incident + "/claim",
+                                "admin",
+                                path + "/notes",
+                                "admin",
+                                newer + "/supersede",
+                                "admin",
+                                live + "/assign",
+                                "owner",
+                                live + "/block",
+                                "staff",
+                                lastTask + "/executions",
+                                "staff",
+                                path + "/close",
+                                "admin")
+                        .entrySet()) {
+            assertThat(
+                            db.queryForList(
+                                    "select a.login_norm from audit_event e join account a on"
+                                        + " a.id=e.actor where e.farm_id=?::uuid and e.action=? and"
+                                        + " e.outcome='SUCCESS'",
+                                    String.class,
+                                    f.farm(),
+                                    "POST /api/v1" + action.getKey()))
+                    .as(action.getKey())
+                    .containsExactly(action.getValue() + suffix);
+        }
+        assertThat(
+                        db.queryForList(
+                                "select a.login_norm from audit_event e join account a on"
+                                    + " a.id=e.actor where e.farm_id=?::uuid and e.action=? and"
+                                    + " e.outcome='SUCCESS'",
+                                String.class,
+                                f.farm(),
+                                "POST /api/v1" + live + "/executions"))
+                .containsExactlyInAnyOrder("staff" + suffix, "relief" + suffix);
         token = f.worker();
         assertThat(send("GET", incident, null, 200).toString())
                 .contains("visible summary")
@@ -2239,8 +2339,8 @@ class FarmAccessTest {
         var note =
                 db.queryForObject(
                         "select n.id from notification n join reminder_delivery d on"
-                            + " n.id=d.notification_id where n.work_id=?::uuid and"
-                            + " d.subscription_id=?::uuid",
+                                + " n.id=d.notification_id where n.work_id=?::uuid and"
+                                + " d.subscription_id=?::uuid",
                         UUID.class,
                         read,
                         sub);
@@ -2263,7 +2363,7 @@ class FarmAccessTest {
         token = f.worker();
         db.update(
                 "update reminder_delivery set state='SENDING',lease_until=now()-interval '1"
-                    + " minute',attempt=1 where subscription_id=?::uuid and state='WAITING'",
+                        + " minute',attempt=1 where subscription_id=?::uuid and state='WAITING'",
                 sub);
         reminderCode = 400;
         assertThat(reminderWorker.deliver()).isTrue();
@@ -2277,8 +2377,8 @@ class FarmAccessTest {
         assertThat(
                         db.queryForObject(
                                 "select count(*) from reminder_delivery where"
-                                    + " subscription_id=?::uuid and state in"
-                                    + " ('FAILED','WAITING','SENDING')",
+                                        + " subscription_id=?::uuid and state in"
+                                        + " ('FAILED','WAITING','SENDING')",
                                 Integer.class,
                                 sub))
                 .isZero();
