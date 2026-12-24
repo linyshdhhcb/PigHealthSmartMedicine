@@ -276,7 +276,8 @@ components:
         revision: { type: integer }
         rowVersion: { type: integer, format: int64 }
         status: { type: string, enum: [DRAFT, PENDING, RETURNED, WITHDRAWN, ACTIVE, PAUSED, EXECUTED, RELEASED] }
-        author: { type: boolean }
+        author: { type: boolean, description: 当前用户是仍有目标栏权限的原开具人 }
+        responsible: { type: boolean, description: 当前用户是未结处方所属病例的现任责任兽医，可按状态撤回或登记解除依据 }
         reviewer: { type: boolean }
         worker: { type: boolean }
         validUntil: { type: string, format: date-time }
