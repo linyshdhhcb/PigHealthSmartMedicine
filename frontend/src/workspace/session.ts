@@ -126,6 +126,8 @@ const messages: Record<string, string> = {
   RATE_LIMITED: '请求过于频繁，请稍后重试',
   MANAGER_REQUIRED: '请先恢复该场管理者账号',
 }
+export class ClaimConflict extends Error {}
+
 export const useSession = defineStore('workspace', () => {
   const me = ref<Identity>()
   const busy = ref(false)
@@ -175,6 +177,8 @@ export const useSession = defineStore('workspace', () => {
       raw && response.headers.get('content-type')?.includes('json') ? JSON.parse(raw) : undefined
     if (!response.ok) {
       if (response.status === 401) clear()
+      if (response.status === 412 && data?.code === 'TRIAGE_CLAIMED' && typeof data.vet === 'string')
+        throw new ClaimConflict('本次接诊未生效，当前负责人为 ' + data.vet)
       throw new Error(messages[data?.code] ?? '请求失败，请核对输入或检查服务状态')
     }
     return data

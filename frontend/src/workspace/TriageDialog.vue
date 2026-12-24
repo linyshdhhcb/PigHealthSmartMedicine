@@ -11,7 +11,7 @@ import {
   ElAlert,
   ElMessage,
 } from 'element-plus'
-import { useSession } from './session'
+import { ClaimConflict, useSession } from './session'
 import { err, type FieldRow, type Candidate } from './field'
 const props = defineProps<{ rows: FieldRow[]; candidates: Candidate[] }>()
 const emit = defineEmits<{ saved: [] }>()
@@ -90,6 +90,12 @@ async function submit() {
     ElMessage.success('已完成' + title.value)
     emit('saved')
   } catch (e) {
+    if (e instanceof ClaimConflict) {
+      visible.value = false
+      ElMessage.warning({ message: e.message, duration: 6000, showClose: true })
+      emit('saved')
+      return
+    }
     error.value = err(e) + '，请刷新核对当前进度'
   } finally {
     busy.value = false
