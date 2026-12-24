@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch, onUnmounted } from 'vue'
+import { defineAsyncComponent, h, type Component, computed, ref, watch, onUnmounted } from 'vue'
 import {
   ElConfigProvider,
+  ElSkeleton,
   ElSelect,
   ElOption,
   ElButton,
@@ -18,22 +19,34 @@ import {
 } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import LoginPanel from '../workspace/LoginPanel.vue'
-import DashboardPanel from '../workspace/DashboardPanel.vue'
-import CenterPanel from '../workspace/CenterPanel.vue'
-import AssistantPanel from '../workspace/AssistantPanel.vue'
-import CatalogPanel from '../workspace/CatalogPanel.vue'
-import ReviewPanel from '../workspace/ReviewPanel.vue'
-import ModelPanel from '../workspace/ModelPanel.vue'
-import LibraryPanel from '../workspace/LibraryPanel.vue'
-import Animals from '../workspace/Animals.vue'
-import Prevention from '../workspace/Prevention.vue'
-import Prescriptions from '../workspace/Prescriptions.vue'
-import CareTasks from '../workspace/CareTasks.vue'
-import CasePanel from '../workspace/CasePanel.vue'
-import FieldPanel from '../workspace/FieldPanel.vue'
 import CommandDialog from '../workspace/CommandDialog.vue'
 import ReminderSettings from '../workspace/ReminderSettings.vue'
 import { useSession, type Row } from '../workspace/session'
+function lazyPanel<T extends Component>(loader: () => Promise<{ default: T }>) {
+  return defineAsyncComponent<T>({
+    loader,
+    loadingComponent: () => h(ElSkeleton, { rows: 5, animated: true }),
+    errorComponent: () =>
+      h(ElAlert, { type: 'error', title: '页面加载失败，请检查网络后刷新页面', closable: false }),
+    onError(_error, retry, fail, attempts) {
+      if (attempts === 1) setTimeout(retry, 600)
+      else fail()
+    },
+  })
+}
+const DashboardPanel = lazyPanel(() => import('../workspace/DashboardPanel.vue'))
+const CenterPanel = lazyPanel(() => import('../workspace/CenterPanel.vue'))
+const AssistantPanel = lazyPanel(() => import('../workspace/AssistantPanel.vue'))
+const CatalogPanel = lazyPanel(() => import('../workspace/CatalogPanel.vue'))
+const ReviewPanel = lazyPanel(() => import('../workspace/ReviewPanel.vue'))
+const ModelPanel = lazyPanel(() => import('../workspace/ModelPanel.vue'))
+const LibraryPanel = lazyPanel(() => import('../workspace/LibraryPanel.vue'))
+const Animals = lazyPanel(() => import('../workspace/Animals.vue'))
+const Prevention = lazyPanel(() => import('../workspace/Prevention.vue'))
+const Prescriptions = lazyPanel(() => import('../workspace/Prescriptions.vue'))
+const CareTasks = lazyPanel(() => import('../workspace/CareTasks.vue'))
+const CasePanel = lazyPanel(() => import('../workspace/CasePanel.vue'))
+const FieldPanel = lazyPanel(() => import('../workspace/FieldPanel.vue'))
 const s = useSession()
 const page = ref('sessions')
 const counts = ref({ pending: 0, unread: 0 })
