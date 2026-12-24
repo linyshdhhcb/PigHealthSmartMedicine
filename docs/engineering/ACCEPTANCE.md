@@ -84,7 +84,9 @@ Web 在 `16c7274` 单独完成生产构建。Chromium 拦截 API 使用合成响
 
 V52 专项覆盖管理与兽医权限不跨场或跨舍叠加、未核验邀请拒绝后撤销重发、历史双岗保留饲养员权限。Chromium 模拟接口下检查授权确认，390 px 视口弹窗内容宽度与可用宽度均为 359 px，成员图标以 48 px 在浅深背景核对。核验依据是管理者确认，未连接外部执业登记系统。
 
-V61 通过 stockReviewLifecycle、archiveChecksPendingWork、stockCorrections。核对无冲突拒绝申请、非管理者拒绝、幂等与重复、消息和待办、归档阻断、申请后出栏导致快照冲突、核实结案、审计及未追加更正流水。Web 构建通过。Chromium 模拟 API 在 390 px 下分别核对直接冲销、申请核查和提交核实，三次弹窗宽度与内容宽度均为 359 px。核查图标以 48 px 在浅深背景检查。尚未联测管理权交接后接续核查。
+V61 通过 stockReviewLifecycle、archiveChecksPendingWork、stockCorrections。核对无冲突拒绝申请、非管理者拒绝、幂等与重复、消息和待办、归档阻断、申请后出栏导致快照冲突、核实结案、审计及未追加更正流水。Web 构建通过。Chromium 模拟 API 在 390 px 下分别核对直接冲销、申请核查和提交核实，三次弹窗宽度与内容宽度均为 359 px。核查图标以 48 px 在浅深背景检查。
+
+V62 通过 managerInheritsReviewQueue、frozenSuccessionKeepsInboxOnly、stockReviewLifecycle、handoverNeedsAcceptanceAndIndependentReview、freezeCancelsDispatchOnlyForAffectedFarm、externalReminders 六项专项。复现并修复接任人收到待办却没有未读消息的问题。核对重复确认只产生一条接任通知、离任人失去读写权限、接任人可驳回并保留原申请人。停用原场长后紧急接任，已订阅的接任人在恢复后可见消息，冻结期间未生成对应外部提醒。
 
 提交 `1ef1733` 在干净工作区通过 V60 验收。常规回归 51 项、隔离库集成测试 5 项通过，启动包逐字节核对 60 份迁移。Web 与微信生产构建通过，小程序通过 63 项测试并核对 7 页和 AppID。competingManagerSessionsCorrectOnce 使用同一场长两个登录会话并发更正，一次成功、一次 412，重试仍只有一笔更正。archiveChecksPendingWork 覆盖越权拒绝、清栏后待办阻断、取消任务后归档和暂停计划结束。Chromium 模拟清单刷新与提交，390 px 视口弹窗宽度及内容宽度均为 359 px，48 px 批次图标在浅深背景与标题对齐。
 
