@@ -1,0 +1,18 @@
+[mcp_servers.context7]
+url = "https://mcp.context7.com/mcp"
+startup_timeout_sec = 30
+tool_timeout_sec = 60
+
+[mcp_servers.pighealth_postgres]
+command = "docker"
+args = [
+  "run", "--rm", "--init", "-i", "--network", "pighealth-v2_default",
+  "--env-file", ".codex/postgres.local",
+  "--entrypoint", "sh",
+  "crystaldba/postgres-mcp@sha256:dbbd346860d29f1543e991f30f3284bf4ab5f096d049ecc3426528f20b1b6e6b",
+  # End the server on stdin EOF so disconnected clients do not leave a container running.
+  "-ec", 'mkfifo /tmp/mcp-in; postgres-mcp --access-mode=restricted --transport=stdio </tmp/mcp-in & pid=$!; cat >/tmp/mcp-in; kill "$pid" 2>/dev/null || true'
+]
+startup_timeout_sec = 45
+tool_timeout_sec = 60
+enabled_tools = ["list_schemas", "list_objects", "get_object_details", "explain_query", "execute_sql"]
