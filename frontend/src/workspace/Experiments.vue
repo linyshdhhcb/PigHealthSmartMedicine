@@ -35,13 +35,14 @@ type Metric = {
   micros: number
   hits: { body: string; sources: Source[] }[]
 }
-const methods = ['BM25', 'VECTOR', 'RRF'] as const
-type Method = (typeof methods)[number]
-const names = { BM25: '关键词', VECTOR: '向量', RRF: '混合' }
+const allMethods = ['BM25', 'VECTOR', 'RRF', 'RERANK'] as const
+type Method = (typeof allMethods)[number]
+const names = { BM25: '关键词', VECTOR: '向量', RRF: '混合', RERANK: '混合后重排' }
 type Question = { query: string; expected: string; expectedIds?: string[] } & Record<Method, Metric>
 type Detail = {
   report: {
     profile: { code: string; revision: number; modelRevision: string }
+    reranker?: { id?: string; code: string; revision: number; modelRevision: string }
     settings: string
     questions: Question[]
   }
@@ -58,6 +59,20 @@ const open = ref(false),
   id = ref(''),
   data = ref<Detail>(),
   synthetic = ref(false)
+type Profile = {
+  id: string
+  title: string
+  purpose: string
+  revision: number
+  permittedScope: string
+  enabled: boolean
+  configured: boolean
+}
+const rerank = ref(''),
+  rerankers = ref<Profile[]>([])
+const methods = computed(() =>
+  allMethods.filter((m) => m !== 'RERANK' || data.value?.report.reranker?.id),
+)
 const blank = () => ({ query: '', chunkIds: [] as string[] })
 const labels = ref([blank()])
 const profiles = computed(() => Array.from(new Map(options.value.map((o) => [o.profileId, o])).values()))
@@ -105,10 +120,20 @@ async function guard(fn: () => Promise<void>) {
 }
 function start() {
   open.value = true
+  rerank.value = ''
+  synthetic.value = false
+  rerankers.value = []
   data.value = undefined
   id.value = ''
   guard(async () => {
     runs.value = await s.api<Run[]>(url)
+    rerankers.value = (await s.api<Profile[]>(s.base + '/model-profiles')).filter(
+      (p) =>
+        p.purpose === 'RERANK' &&
+        (s.platform
+          ? p.permittedScope === 'PUBLIC' && p.enabled && p.configured
+          : p.permittedScope === 'FARM'),
+    )
     options.value = await s.api<Label[]>(url + '/labels')
     if (!profiles.value.some((p) => p.profileId === profile.value)) {
       profile.value = profiles.value[0]?.profileId ?? ''
@@ -123,6 +148,7 @@ function run() {
   guard(async () => {
     id.value = await s.api<string>(url, 'POST', {
       profileId: profile.value,
+      rerankProfileId: rerank.value || undefined,
       synthetic: synthetic.value,
       labels: labels.value.map(({ query, chunkIds }) => ({
         query,
@@ -188,6 +214,10 @@ function record(question: number, method: Method, rank: number, chunkId: string,
           {{ data.report.profile.code }} v{{ data.report.profile.revision }} ·
           {{ data.report.profile.modelRevision }}<br />{{ data.report.settings }}
         </p>
+        <p v-if="data.report.reranker?.id">
+          重排 · {{ data.report.reranker.code }} v{{ data.report.reranker.revision }} ·
+          {{ data.report.reranker.modelRevision }}，计时含融合与重排请求。
+        </p>
         <div class="summary">
           <article v-for="m in methods" :key="m">
             <strong>{{ names[m] }}</strong>
@@ -250,6 +280,28 @@ function record(question: number, method: Method, rank: number, chunkId: string,
             :value="p.profileId"
           />
         </ElSelect>
+        <ElSelect
+          v-if="rerankers.length"
+          v-model="rerank"
+          clearable
+          :disabled="busy"
+          aria-label="重排模型"
+          placeholder="可选重排模型，默认不重排"
+          @change="synthetic = false"
+        >
+          <ElOption
+            v-for="r in rerankers"
+            :key="r.id"
+            :value="r.id"
+            :label="'重排 · ' + r.title + ' v' + r.revision"
+          />
+        </ElSelect>
+        <ElAlert
+          v-if="rerank"
+          type="warning"
+          :closable="false"
+          title="问题与最多 12 条候选原文将发送到所选重排服务，请确认资料允许发送。"
+        />
         <article v-for="(row, i) in labels" :key="i">
           <ElInput
             v-model.trim="row.query"
@@ -297,7 +349,7 @@ function record(question: number, method: Method, rank: number, chunkId: string,
           :loading="busy"
           :disabled="!synthetic || labels.some((l) => !l.query || !l.chunkIds.length)"
           @click="run"
-          >运行三路比较</ElButton
+          >{{ rerank ? '运行四路比较' : '运行三路比较' }}</ElButton
         >
       </template>
       <ElEmpty v-else-if="!busy" description="请先用已启用的嵌入模型构建并发布资料" />
