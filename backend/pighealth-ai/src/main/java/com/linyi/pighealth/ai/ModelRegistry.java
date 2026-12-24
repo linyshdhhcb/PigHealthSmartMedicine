@@ -277,6 +277,14 @@ public class ModelRegistry implements KnowledgeModels {
                 .message;
     }
 
+    @Transactional(noRollbackFor = ApiError.class)
+    public float[] queryVector(UUID profile, UUID farm, String text) {
+        return invoke(authorized(profile, "EMBEDDING", farm, false), "QUERY", List.of(text), null)
+                .vectors
+                .getFirst();
+    }
+
+    @Transactional(noRollbackFor = ApiError.class)
     public List<Ranked> rerank(
             UUID profile, UUID farm, boolean clinical, String query, List<String> documents) {
         return invoke(

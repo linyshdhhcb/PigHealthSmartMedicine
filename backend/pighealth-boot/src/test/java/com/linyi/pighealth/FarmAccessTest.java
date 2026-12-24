@@ -278,13 +278,45 @@ class FarmAccessTest {
         publication(true);
     }
 
+    private String liveProfile(String purpose) throws Exception {
+        String path = "/platform/model-profiles";
+        var input =
+                new HashMap<String, Object>(
+                        Map.of(
+                                "code",
+                                purpose + suffix,
+                                "title",
+                                "local",
+                                "purpose",
+                                purpose,
+                                "endpointRef",
+                                "LOCAL",
+                                "modelName",
+                                "test",
+                                "modelRevision",
+                                "v1",
+                                "maxInputChars",
+                                8000,
+                                "timeoutSeconds",
+                                5,
+                                "permittedScope",
+                                "PUBLIC"));
+        if (purpose.equals("EMBEDDING")) input.put("dimensions", 2);
+        var id = post(path, input).asText();
+        version = 1;
+        post(path + "/" + id + "/probe", Map.of());
+        version = 2;
+        post(path + "/" + id + "/enable", Map.of());
+        return id;
+    }
+
     void publication(boolean global) throws Exception {
         var f = fieldSetup();
         String editor = f.owner();
         if (global) {
             db.update(
                     "insert into account(login_norm,password_hash,admin) select"
-                        + " ?,password_hash,true from account where login_norm=?",
+                            + " ?,password_hash,true from account where login_norm=?",
                     "editor" + suffix,
                     "admin" + suffix);
             editor = sign("editor");
@@ -301,6 +333,8 @@ class FarmAccessTest {
                                         "audience",
                                         global ? "ALL" : "VET"))
                         .asText();
+        String embed = global ? liveProfile("EMBEDDING") : null;
+        String rank = global ? liveProfile("RERANK") : null;
         var route = path + "/knowledge-bases/" + library + "/revisions";
         String previous = null;
         String source = "";
@@ -416,9 +450,8 @@ class FarmAccessTest {
                                     0));
             assertThat(failure.get("passed").asBoolean()).isFalse();
             if (n == 2) assertThat(post(tests, Map.of("query", "token1")).size()).isOne();
-            var passed =
-                    post(
-                            tests,
+            var probe =
+                    new HashMap<String, Object>(
                             Map.of(
                                     "revisionId",
                                     revision,
@@ -426,6 +459,8 @@ class FarmAccessTest {
                                     "token" + n,
                                     "expectedOrdinal",
                                     0));
+            if (global) probe.put("embeddingProfileId", embed);
+            var passed = post(tests, probe);
             assertThat(passed.get("passed").asBoolean()).isTrue();
             var change =
                     new HashMap<String, Object>(
@@ -443,6 +478,42 @@ class FarmAccessTest {
             send("POST", source + "/publish", change, 412);
             previous = passed.get("buildId").asText();
             assertThat(post(tests, Map.of("query", "token" + n)).size()).isOne();
+            var search = f.path() + "/knowledge-search";
+            int savedVersion = version;
+            token = f.worker();
+            epoch = 2;
+            var request =
+                    new HashMap<String, Object>(Map.of("query", "token" + n, "publicOnly", global));
+            if (global) {
+                request.put("embeddingProfileId", embed);
+                request.put("rerankProfileId", rank);
+                var matches = post(search, request);
+                assertThat(matches.get("warnings").size()).isZero();
+                assertThat(matches.at("/hits/0/body").asText()).contains("token1");
+                token = editor;
+                epoch = 1;
+                version = 3;
+                for (String model : List.of(embed, rank))
+                    post("/platform/model-profiles/" + model + "/disable", Map.of());
+                token = f.worker();
+                epoch = 2;
+                var fallback = post(search, request);
+                assertThat(fallback.get("warnings").toString())
+                        .contains("EMBEDDING_UNAVAILABLE", "RERANK_UNAVAILABLE");
+                assertThat(fallback.at("/hits/0/body").asText()).contains("token1");
+            } else {
+                assertThat(post(search, request).get("hits").size()).isZero();
+                token = f.vet();
+                assertThat(post(search, request).at("/hits/0/body").asText()).contains("token" + n);
+                assertThat(
+                                post(search, Map.of("query", "token" + n, "publicOnly", true))
+                                        .get("hits")
+                                        .size())
+                        .isZero();
+            }
+            token = editor;
+            epoch = global ? 1 : 2;
+            version = savedVersion;
             if (global) {
                 var hit = send("GET", "/platform/catalog-evidence?query=token1", null, 200).get(0);
                 var input = new HashMap<String, Object>();
