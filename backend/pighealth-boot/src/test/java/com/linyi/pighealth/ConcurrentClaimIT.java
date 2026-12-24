@@ -42,6 +42,66 @@ class ConcurrentClaimIT {
                 .getResponse();
     }
 
+    private int correct(String token, String path, String key, int count, CyclicBarrier start)
+            throws Exception {
+        start.await(10, TimeUnit.SECONDS);
+        return mvc.perform(
+                        post("/api/v1" + path)
+                                .header("Authorization", "Bearer " + token)
+                                .header("X-Context-Version", 2)
+                                .header("Idempotency-Key", key)
+                                .header("If-Match", "\"1\"")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        mapper.writeValueAsBytes(
+                                                Map.of("count", count, "reason", "counted"))))
+                .andReturn()
+                .getResponse()
+                .getStatus();
+    }
+
+    @Test
+    void competingManagerSessionsCorrectOnce() throws Exception {
+        assertThat(db.queryForObject("select current_database()", String.class))
+                .startsWith("muzhi_qa_race_");
+        var c = new FarmAccessTest();
+        c.mvc = mvc;
+        c.db = db;
+        c.json = mapper;
+        var f = c.fieldSetup();
+        var other = c.sign("owner");
+        c.select(f.farm());
+        var stock = f.path() + "/stock-events";
+        var id = c.send("GET", stock, null, 200).at("/0/id").asText();
+        var path = stock + "/" + id + "/corrections";
+        var start = new CyclicBarrier(2);
+        String left = UUID.randomUUID().toString(), right = UUID.randomUUID().toString();
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var a = pool.submit(() -> correct(f.owner(), path, left, 17, start));
+            var b = pool.submit(() -> correct(other, path, right, 18, start));
+            var results = List.of(a.get(20, TimeUnit.SECONDS), b.get(20, TimeUnit.SECONDS));
+            assertThat(results).containsExactlyInAnyOrder(200, 412);
+            boolean first = results.getFirst() == 200;
+            int count = first ? 17 : 18;
+            c.token = first ? f.owner() : other;
+            c.key = first ? left : right;
+            var receipt = c.post(path, Map.of("count", count, "reason", "counted"));
+            assertThat(
+                            db.queryForList(
+                                    "select id::text from stock_event where corrects_id=?::uuid",
+                                    String.class,
+                                    id))
+                    .containsExactly(receipt.asText());
+            assertThat(
+                            db.queryForList(
+                                    "select head_count from batch_balance where farm_id=?::uuid and"
+                                        + " location_version=2",
+                                    Integer.class,
+                                    f.farm()))
+                    .containsExactly(count);
+        }
+    }
+
     @Test
     void onlyOneVetMayClaimOfflineReplay() throws Exception {
         assertThat(db.queryForObject("select current_database()", String.class))
