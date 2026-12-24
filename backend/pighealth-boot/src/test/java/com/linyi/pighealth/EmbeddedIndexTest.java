@@ -11,11 +11,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(properties = {
+@SpringBootTest(classes = EmbeddedIndexTest.IndexOnly.class, properties = {
     "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration",
     "jdocindex.directory=target/test-index"
 })
 class EmbeddedIndexTest {
+    @org.springframework.boot.autoconfigure.EnableAutoConfiguration
+    @org.springframework.context.annotation.ComponentScan(basePackageClasses = DocumentProcessingService.class)
+    static class IndexOnly {}
+
     @Autowired
     DocumentProcessingService documents;
 
