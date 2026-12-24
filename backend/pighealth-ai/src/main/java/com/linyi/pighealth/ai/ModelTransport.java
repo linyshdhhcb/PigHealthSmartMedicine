@@ -41,12 +41,18 @@ class ModelTransport {
             response.body().subscribe(stream);
             try {
                 if (response.statusCode() / 100 != 2) throw new ApiError(502, "MODEL_HTTP_ERROR");
-                return json.readTree(
-                        stream.result.get(
-                                Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS));
+                return json.readerFor(JsonNode.class)
+                        .with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
+                        .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                        .readValue(
+                                stream.result.get(
+                                        Math.max(0, deadline - System.nanoTime()),
+                                        TimeUnit.NANOSECONDS));
             } finally {
                 stream.cancel();
             }
+        } catch (com.fasterxml.jackson.core.JsonProcessingException malformed) {
+            throw new ApiError(502, "MODEL_INVALID_RESPONSE");
         } catch (ApiError e) {
             throw e;
         } catch (InterruptedException e) {

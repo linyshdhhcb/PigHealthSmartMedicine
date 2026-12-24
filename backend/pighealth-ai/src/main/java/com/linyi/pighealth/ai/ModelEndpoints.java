@@ -22,7 +22,11 @@ class ModelEndpoints {
     ModelEndpoints(Environment env, ObjectMapper mapper) {
         this.env = env;
         try {
-            var configured = mapper.readTree(env.getProperty("PIGHEALTH_MODEL_ENDPOINTS", "{}"));
+            JsonNode configured =
+                    mapper.readerFor(JsonNode.class)
+                            .with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
+                            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                            .readValue(env.getProperty("PIGHEALTH_MODEL_ENDPOINTS", "{}"));
             if (!configured.isObject()) throw new IllegalArgumentException();
             configured
                     .fields()
@@ -32,15 +36,31 @@ class ModelEndpoints {
                                 if (!ref.matches("[A-Z][A-Z0-9_]{0,39}"))
                                     throw new IllegalArgumentException();
                                 var entry = e.getValue();
-                                for (String purpose : List.of("CHAT", "EMBEDDING", "RERANK")) {
+                                var purposes = List.of("CHAT", "EMBEDDING", "RERANK");
+                                if (!entry.isObject()
+                                        || purposes.stream().noneMatch(entry::has)
+                                        || (entry.has("keyRequired")
+                                                && !entry.get("keyRequired").isBoolean()))
+                                    throw new IllegalArgumentException();
+                                entry.fieldNames()
+                                        .forEachRemaining(
+                                                name -> {
+                                                    if (!purposes.contains(name)
+                                                            && !name.equals("keyRequired"))
+                                                        throw new IllegalArgumentException();
+                                                });
+                                for (String purpose : purposes) {
                                     var field = entry.path(purpose);
                                     if (field.isMissingNode()) continue;
-                                    var uri = URI.create(field.asText());
+                                    if (!field.isTextual()) throw new IllegalArgumentException();
+                                    var uri = URI.create(field.textValue());
                                     var host = uri.getHost();
                                     boolean loopback =
                                             Set.of("localhost", "127.0.0.1", "[::1]")
                                                     .contains(host);
                                     if (host == null
+                                            || uri.getPort() == 0
+                                            || uri.getPort() > 65535
                                             || uri.getRawUserInfo() != null
                                             || uri.getRawQuery() != null
                                             || uri.getRawFragment() != null

@@ -215,7 +215,9 @@ public class ModelRegistry implements KnowledgeModels {
                                     invoke(
                                             p,
                                             "PROBE",
-                                            List.of("sample"),
+                                            purpose.equals("CHAT")
+                                                    ? List.of("sample")
+                                                    : List.of("sample", "second"),
                                             purpose.equals("RERANK") ? "sample" : null);
                                 } catch (ApiError e) {
                                     outcome = e.getMessage();
@@ -391,6 +393,7 @@ public class ModelRegistry implements KnowledgeModels {
             int index = item.path("index").asInt(-1);
             require(
                     item.path("index").isIntegralNumber()
+                            && item.path("index").canConvertToInt()
                             && index >= 0
                             && index < count
                             && seen.add(index),

@@ -66,6 +66,11 @@ class FarmAccessTest {
                             exchange.sendResponseHeaders(503, -1);
                             return;
                         }
+                        // 2^32 + 1 would overflow to a plausible second index on int conversion.
+                        java.util.function.IntToLongFunction responseIndex =
+                                "bad-index".equals(input.path("model").asText())
+                                        ? i -> i == 1 ? 4294967297L : i
+                                        : i -> i;
                         var payload =
                                 switch (exchange.getRequestURI().getPath()) {
                                     case "/chat" ->
@@ -87,7 +92,9 @@ class FarmAccessTest {
                                                                     i ->
                                                                             Map.of(
                                                                                     "index",
-                                                                                    i,
+                                                                                    responseIndex
+                                                                                            .applyAsLong(
+                                                                                                    i),
                                                                                     "embedding",
                                                                                     List.of(3, 4)))
                                                             .toList());
@@ -101,7 +108,9 @@ class FarmAccessTest {
                                                                     i ->
                                                                             Map.of(
                                                                                     "index",
-                                                                                    i,
+                                                                                    responseIndex
+                                                                                            .applyAsLong(
+                                                                                                    i),
                                                                                     "relevance_score",
                                                                                     i + 0.5))
                                                             .toList());
@@ -210,6 +219,19 @@ class FarmAccessTest {
             version++;
             post(url + "/disable", Map.of());
             assertThat(registry.available(id, null)).isFalse();
+            if (!purpose.equals("CHAT")) {
+                var broken = new HashMap<>(input);
+                broken.put("code", "bad" + purpose + suffix);
+                broken.put("modelName", "bad-index");
+                version = 1;
+                var invalidUrl = path + "/" + post(path, broken).asText();
+                assertThat(post(invalidUrl + "/probe", Map.of()).get("verifiedAt").isNull())
+                        .isTrue();
+                assertThat(send("GET", invalidUrl + "/calls", null, 200).at("/0/outcome").asText())
+                        .isEqualTo("MODEL_INVALID_RESPONSE");
+                version = 2;
+                send("POST", invalidUrl + "/enable", Map.of(), 409);
+            }
             if (purpose.equals("EMBEDDING")) {
                 input.put("dimensions", 3);
                 version = 1;
@@ -1334,7 +1356,7 @@ class FarmAccessTest {
         assertThat(
                         db.queryForObject(
                                 "select count(*) from work_item where farm_id=?::uuid and kind in"
-                                    + " ('RX_EXECUTION','RX_REVIEW') and status='OPEN'",
+                                        + " ('RX_EXECUTION','RX_REVIEW') and status='OPEN'",
                                 Integer.class,
                                 f.farm()))
                 .isZero();
