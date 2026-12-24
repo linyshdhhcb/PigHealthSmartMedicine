@@ -49,6 +49,23 @@ class FarmAccessTest {
                         String endpoint = exchange.getRequestURI().getPath();
                         if (input.toString().contains("scopefixture"))
                             evidenceRequests.put(endpoint, input);
+                        if (endpoint.equals("/chat") && input.toString().contains("slowbody")) {
+                            // Both phases fit the five-second timeout individually, but exceed it
+                            // together.
+                            try {
+                                Thread.sleep(3000);
+                                exchange.sendResponseHeaders(200, 2);
+                                Thread.sleep(3000);
+                                exchange.getResponseBody().write(new byte[] {123, 125});
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                            }
+                            return;
+                        }
+                        if (endpoint.equals("/rank") && input.toString().contains("rankfault")) {
+                            exchange.sendResponseHeaders(503, -1);
+                            return;
+                        }
                         var payload =
                                 switch (exchange.getRequestURI().getPath()) {
                                     case "/chat" ->
@@ -318,12 +335,91 @@ class FarmAccessTest {
 
     static String syntheticReply(JsonNode input) {
         var prompt = input.at("/messages/0/content").asText();
+        if (prompt.contains("malformed")) return "bad [D1] [Kx]";
+        if (prompt.contains("badcite")) return "bad [D1] [K9]";
         if (prompt.contains("\"key\":\"D1\"")) {
             if (prompt.contains("scopefixture") && prompt.contains("\"key\":\"K2\""))
                 return "combined [D1] [K1] [K2]";
             return prompt.contains("token1") ? "case summary [D1] [K1]" : "case summary [D1]";
         }
         return prompt.contains("token1") ? "sample [K1]" : "synthetic response";
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "PIGHEALTH_INGEST_TEST", matches = "true")
+    void modelFaults() throws Exception {
+        var f = fieldSetup();
+        var incident = claim(f);
+        post(incident + "/open-case", Map.of("reason", "check"));
+        var caseId = send("GET", f.path() + "/casebook", null, 200).at("/0/id").asText();
+        db.update(
+                "insert into account(login_norm,password_hash,admin) select ?,password_hash,true"
+                        + " from account where login_norm=?",
+                "editor" + suffix,
+                "admin" + suffix);
+        var editor = sign("editor");
+        var chat = liveProfile("CHAT", f.farm());
+        var embed = liveProfile("EMBEDDING", f.farm());
+        var rank = liveProfile("RERANK", f.farm());
+        token = f.owner();
+        epoch = 2;
+        publishMarker(f.path(), "onlyalpha", f.vet(), 2, embed);
+        token = f.vet();
+        var thread =
+                post(f.path() + "/conversations", Map.of("title", "faults", "caseId", caseId))
+                        .asText();
+        var path = f.path() + "/conversations/" + thread + "/answers";
+        for (String mode : List.of("badcite", "malformed", "rankfault", "slowbody", "disabled")) {
+            var options =
+                    Map.of(
+                            "question",
+                            "scopefixture " + mode,
+                            "chatProfileId",
+                            chat,
+                            "embeddingProfileId",
+                            embed,
+                            "rerankProfileId",
+                            rank);
+            var run = send("POST", path, options, 202);
+            if (mode.equals("disabled")) {
+                token = editor;
+                epoch = 1;
+                for (var model : List.of(chat, embed, rank)) {
+                    version = 3;
+                    post("/platform/model-profiles/" + model + "/disable", Map.of());
+                }
+                token = f.vet();
+                epoch = 2;
+            }
+            evidenceRequests.clear();
+            answerWorker.tick();
+            var response =
+                    send("GET", f.path() + "/answer-runs/" + run.path("runId").asText(), null, 200);
+            switch (mode) {
+                case "slowbody" -> {
+                    assertThat(response.path("status").asText()).isEqualTo("FAILED");
+                    assertThat(response.path("errorCode").asText()).isEqualTo("MODEL_TIMEOUT");
+                    assertThat(response.path("citationKeys").asText()).contains("D1", "K1");
+                    assertThat(response.path("body").asText("")).isEmpty();
+                }
+                case "disabled" -> {
+                    assertThat(response.path("status").asText()).isEqualTo("FAILED");
+                    assertThat(response.path("errorCode").asText()).isEqualTo("PROFILE_DISABLED");
+                    assertThat(evidenceRequests).isEmpty();
+                    send("POST", path, options, 409);
+                    assertThat(send("GET", f.path() + "/casebook", null, 200).toString())
+                            .contains(caseId);
+                }
+                case "badcite", "malformed" ->
+                        assertThat(response.path("status").asText()).isEqualTo("REFUSED");
+                case "rankfault" -> {
+                    assertThat(response.path("status").asText()).isEqualTo("COMPLETED");
+                    assertThat(response.path("warnings").asText()).contains("RERANK_UNAVAILABLE");
+                    assertThat(evidenceRequests.keySet()).contains("/rank", "/chat");
+                }
+            }
+        }
+        evidenceRequests.clear();
     }
 
     @Test
@@ -398,6 +494,23 @@ class FarmAccessTest {
         assertThat(post(f.path() + "/knowledge-search", query).toString())
                 .contains("onlyalpha", "commonmark")
                 .doesNotContain("onlybeta");
+        evidenceRequests.clear();
+        var ordinary =
+                post(
+                        f.path() + "/knowledge-search",
+                        Map.of(
+                                "query",
+                                "scopefixture",
+                                "publicOnly",
+                                false,
+                                "embeddingProfileId",
+                                embed,
+                                "rerankProfileId",
+                                rank));
+        assertThat(ordinary.toString())
+                .contains("onlyalpha", "commonmark", "EMBEDDING_UNAVAILABLE", "RERANK_UNAVAILABLE")
+                .doesNotContain("onlybeta");
+        assertThat(evidenceRequests).isEmpty();
         var thread =
                 post(
                                 f.path() + "/conversations",
