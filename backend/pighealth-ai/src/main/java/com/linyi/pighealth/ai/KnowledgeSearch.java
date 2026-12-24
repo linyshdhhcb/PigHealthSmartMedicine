@@ -44,7 +44,7 @@ public class KnowledgeSearch {
 
     public record Result(List<Hit> hits, List<String> warnings) {}
 
-    private record Chunk(Source source, String body, String input, UUID embedding) {}
+    record Chunk(Source source, String body, String input, UUID embedding) {}
 
     private final JdbcTemplate db;
     private final ModelRegistry models;
@@ -153,14 +153,7 @@ public class KnowledgeSearch {
         return List.copyOf(out);
     }
 
-    public Result search(Reader reader, Query input) {
-        String query = field(input.query(), 2048);
-        require(reader.publicOnly == input.publicOnly(), 403, "MODEL_SCOPE");
-        check(reader, List.of());
-        var chunks = candidates(reader);
-        if (chunks.isEmpty()) return new Result(List.of(), List.of());
-        var warnings = new ArrayList<String>();
-        var byId = chunks.stream().collect(Collectors.toMap(c -> c.source.chunkId, c -> c));
+    static List<UUID> lexical(List<Chunk> chunks, String query) {
         var passages =
                 chunks.stream()
                         .map(
@@ -172,27 +165,15 @@ public class KnowledgeSearch {
                                                 new ChunkStrategy.Span(0, c.input.length()),
                                                 c.input))
                         .toList();
-        var scores = new HashMap<UUID, Double>();
-        fuse(
-                scores,
-                new Bm25(passages)
-                        .retrieve(query, 20).stream()
-                                .filter(m -> m.similarity() > 0)
-                                .map(m -> m.id())
-                                .toList());
-        UUID embed = input.embeddingProfileId();
-        if (embed != null) {
-            if (chunks.stream().noneMatch(c -> embed.equals(c.embedding)))
-                warnings.add("NO_MATCHING_INDEX");
-            else
-                try {
-                    check(reader, List.of());
-                    fuse(scores, nearest(reader, embed, query));
-                } catch (ApiError ex) {
-                    if ("ACCESS_CHANGED".equals(ex.getMessage())) throw ex;
-                    warnings.add("EMBEDDING_UNAVAILABLE");
-                }
-        }
+        return new Bm25(passages)
+                .retrieve(query, 20).stream()
+                        .filter(m -> m.similarity() > 0)
+                        .map(m -> m.id())
+                        .toList();
+    }
+
+    private static List<Hit> pool(List<Chunk> chunks, Map<UUID, Double> scores) {
+        var byId = chunks.stream().collect(Collectors.toMap(c -> c.source.chunkId, c -> c));
         var unique = new LinkedHashMap<String, Hit>();
         scores.keySet().stream()
                 .sorted(
@@ -208,7 +189,39 @@ public class KnowledgeSearch {
                                     .sources
                                     .add(c.source);
                         });
-        List<Hit> pool = unique.values().stream().limit(12).toList();
+        return unique.values().stream().limit(12).toList();
+    }
+
+    static List<Hit> compare(List<Chunk> chunks, List<UUID> lexical, List<UUID> vector) {
+        var scores = new HashMap<UUID, Double>();
+        fuse(scores, lexical);
+        fuse(scores, vector);
+        return diversify(pool(chunks, scores));
+    }
+
+    public Result search(Reader reader, Query input) {
+        String query = field(input.query(), 2048);
+        require(reader.publicOnly == input.publicOnly(), 403, "MODEL_SCOPE");
+        check(reader, List.of());
+        var chunks = candidates(reader);
+        if (chunks.isEmpty()) return new Result(List.of(), List.of());
+        var warnings = new ArrayList<String>();
+        var scores = new HashMap<UUID, Double>();
+        fuse(scores, lexical(chunks, query));
+        UUID embed = input.embeddingProfileId();
+        if (embed != null) {
+            if (chunks.stream().noneMatch(c -> embed.equals(c.embedding)))
+                warnings.add("NO_MATCHING_INDEX");
+            else
+                try {
+                    check(reader, List.of());
+                    fuse(scores, nearest(reader, embed, query));
+                } catch (ApiError ex) {
+                    if ("ACCESS_CHANGED".equals(ex.getMessage())) throw ex;
+                    warnings.add("EMBEDDING_UNAVAILABLE");
+                }
+        }
+        List<Hit> pool = pool(chunks, scores);
         check(reader, pool);
         if (input.rerankProfileId() != null && !pool.isEmpty()) {
             try {

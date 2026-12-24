@@ -567,6 +567,7 @@ class FarmAccessTest {
         String previous = null;
         String source = "";
         JsonNode first = null;
+        String experiment = null;
         for (int step = 1; step <= 3; step++) {
             int n = step == 2 ? 2 : 1;
             JsonNode job = first;
@@ -706,11 +707,56 @@ class FarmAccessTest {
             send("POST", source + "/publish", change, 412);
             previous = passed.get("buildId").asText();
             assertThat(post(tests, Map.of("query", "token" + n)).size()).isOne();
+            if (global && step == 1) {
+                var url = path + "/retrieval-experiments";
+                var chunk = send("GET", url + "/labels", null, 200).get(0).path("id").asText();
+                var run =
+                        post(
+                                        url,
+                                        Map.of(
+                                                "synthetic",
+                                                true,
+                                                "profileId",
+                                                embed,
+                                                "labels",
+                                                List.of(
+                                                        Map.of("query", "token1", "chunkId", chunk),
+                                                        Map.of(
+                                                                "query",
+                                                                "absentword",
+                                                                "chunkId",
+                                                                chunk))))
+                                .asText();
+                var detail = url + "/" + run;
+                experiment = detail;
+                var questions = send("GET", detail, null, 200).path("report").path("questions");
+                assertThat(questions.size()).isEqualTo(2);
+                for (var method : List.of("BM25", "VECTOR", "RRF"))
+                    assertThat(questions.get(0).path(method).path("rank").asInt()).isOne();
+                assertThat(questions.get(1).path("BM25").path("rank").asInt()).isZero();
+                var sample =
+                        Map.of(
+                                "question",
+                                0,
+                                "method",
+                                "RRF",
+                                "rank",
+                                1,
+                                "chunkId",
+                                chunk,
+                                "supported",
+                                true);
+                post(detail + "/samples", sample);
+                send("POST", detail + "/samples", sample, 409);
+                assertThat(send("GET", detail, null, 200).path("samples").size()).isOne();
+            }
+            if (global && step == 2) send("GET", experiment, null, 404);
             String answerPath = null, citationPath = null;
             var search = f.path() + "/knowledge-search";
             int savedVersion = version;
             token = f.worker();
             epoch = 2;
+            if (global && step == 1) send("GET", experiment, null, 403);
             var request =
                     new HashMap<String, Object>(Map.of("query", "token" + n, "publicOnly", global));
             if (global) {

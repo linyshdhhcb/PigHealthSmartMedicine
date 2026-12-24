@@ -1,0 +1,322 @@
+package com.linyi.pighealth.ai;
+
+import static com.linyi.pighealth.system.ApiError.*;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.linyi.pighealth.ai.KnowledgeSearch.*;
+import com.linyi.pighealth.system.Access;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.*;
+
+@RestController
+@RequestMapping({
+    "/api/v1/platform/retrieval-experiments",
+    "/api/v1/farms/{farm}/retrieval-experiments"
+})
+public class RetrievalExperiments {
+    record Label(String query, UUID chunkId) {}
+
+    record Run(UUID profileId, List<Label> labels, boolean synthetic) {}
+
+    record Sample(int question, String method, int rank, UUID chunkId, Boolean supported) {}
+
+    private final Access access;
+    private final JdbcTemplate db;
+    private final ObjectMapper mapper;
+    private final ModelRegistry models;
+
+    RetrievalExperiments(
+            Access access, JdbcTemplate db, ObjectMapper mapper, ModelRegistry models) {
+        this.access = access;
+        this.db = db;
+        this.mapper = mapper;
+        this.models = models;
+    }
+
+    private Access.User manager(UUID farm, boolean write) {
+        if (farm == null) return access.platform();
+        var scope = access.farm(farm, write);
+        access.requireWeb(scope.user());
+        scope.manage();
+        return scope.user();
+    }
+
+    private static final String ACTIVE =
+            " not exists(select from unnest(x.build_ids) b(id) where not exists(select from"
+                + " published_knowledge p where p.build_id=b.id and p.farm_id is not distinct from"
+                + " x.farm_id)) ";
+
+    @GetMapping
+    public Object list(@PathVariable(required = false) UUID farm) {
+        manager(farm, false);
+        return db.queryForList(
+                "select x.id,x.created_at as \"createdAt\",x.profile_id as \"profileId\","
+                        + ACTIVE
+                        + " as active from retrieval_experiment x where x.farm_id is not distinct"
+                        + " from ?::uuid order by x.created_at desc limit 50",
+                farm);
+    }
+
+    @GetMapping("/labels")
+    public Object labels(@PathVariable(required = false) UUID farm) {
+        manager(farm, false);
+        return db.queryForList(
+"""
+select c.id,p.title,p.revision,c.ordinal,b.embedding_profile_id as "profileId",m.title as model,m.revision as "modelVersion",left(c.body,90) as excerpt
+from published_knowledge p join index_build b on b.id=p.build_id join model_profile m on m.id=b.embedding_profile_id
+join knowledge_chunk c on c.revision_id=p.revision_id
+where p.farm_id is not distinct from ?::uuid and m.farm_id is not distinct from ?::uuid and m.enabled
+order by p.source_id,c.ordinal
+""",
+                farm,
+                farm);
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode report(UUID farm, UUID id) {
+        var json =
+                db.queryForList(
+                        "select x.report::text from retrieval_experiment x where x.id=? and"
+                                + " x.farm_id is not distinct from ?::uuid and "
+                                + ACTIVE,
+                        String.class,
+                        id,
+                        farm);
+        require(!json.isEmpty(), 404, "EXPERIMENT_UNAVAILABLE");
+        try {
+            return mapper.readTree(json.getFirst());
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @GetMapping("/{id}")
+    public Object detail(@PathVariable(required = false) UUID farm, @PathVariable UUID id) {
+        manager(farm, false);
+        return Map.of(
+                "report",
+                report(farm, id),
+                "samples",
+                db.queryForList(
+                        "select question,method,rank,chunk_id as \"chunkId\",supported from"
+                                + " citation_sample where experiment_id=?",
+                        id));
+    }
+
+    @PostMapping("/{id}/samples")
+    @Transactional
+    public UUID sample(
+            @PathVariable(required = false) UUID farm,
+            @PathVariable UUID id,
+            @RequestBody Sample s) {
+        var u = manager(farm, true);
+        return access.command(
+                u,
+                farm,
+                s,
+                "引用抽检",
+                () -> {
+                    require(
+                            s.supported != null
+                                    && s.method != null
+                                    && s.chunkId != null
+                                    && s.rank > 0
+                                    && s.question >= 0,
+                            400,
+                            "INVALID_SAMPLE");
+                    var refs =
+                            report(farm, id)
+                                    .path("questions")
+                                    .path(s.question)
+                                    .path(s.method)
+                                    .path("hits")
+                                    .path(s.rank - 1)
+                                    .path("sources");
+                    boolean found = false;
+                    for (var ref : refs)
+                        if (s.chunkId.toString().equals(ref.path("chunkId").asText())) found = true;
+                    require(found, 400, "INVALID_SAMPLE");
+                    var ids =
+                            db.queryForList(
+                                    "insert into"
+                                        + " citation_sample(experiment_id,question,method,rank,chunk_id,supported,actor)"
+                                        + " values(?,?,?,?,?,?,?) on conflict do nothing returning"
+                                        + " id",
+                                    UUID.class,
+                                    id,
+                                    s.question,
+                                    s.method,
+                                    s.rank,
+                                    s.chunkId,
+                                    s.supported,
+                                    u.id());
+                    require(!ids.isEmpty(), 409, "ALREADY_SAMPLED");
+                    return ids.getFirst();
+                });
+    }
+
+    private static Object metric(List<Hit> hits, UUID expected, long start) {
+        int rank = 0;
+        for (int i = 0; i < hits.size(); i++)
+            if (hits.get(i).sources().stream().anyMatch(s -> s.chunkId().equals(expected)))
+                rank = i + 1;
+        return Map.of("hits", hits, "rank", rank, "micros", (System.nanoTime() - start) / 1000);
+    }
+
+    @PostMapping
+    @Transactional
+    public UUID run(@PathVariable(required = false) UUID farm, @RequestBody Run input) {
+        var u = manager(farm, true);
+        require(
+                input.synthetic
+                        && input.profileId != null
+                        && input.labels != null
+                        && !input.labels.isEmpty()
+                        && input.labels.size() <= 8,
+                400,
+                "INVALID_EXPERIMENT");
+        return access.command(
+                u,
+                farm,
+                input,
+                "合成问题检索评估",
+                () -> {
+                    var chunks =
+                            db.query(
+"""
+select p.source_id,p.build_id,p.revision_id,c.id,p.title,p.revision,c.ordinal,c.source_ranges::text,c.body,c.embedding_input
+from published_knowledge p join index_build b on b.id=p.build_id join knowledge_chunk c on c.revision_id=p.revision_id
+where p.farm_id is not distinct from ?::uuid and b.embedding_profile_id=? order by p.source_id,c.ordinal
+""",
+                                    (r, i) ->
+                                            new Chunk(
+                                                    new Source(
+                                                            r.getObject(1, UUID.class),
+                                                            r.getObject(2, UUID.class),
+                                                            r.getObject(3, UUID.class),
+                                                            r.getObject(4, UUID.class),
+                                                            r.getString(5),
+                                                            r.getInt(6),
+                                                            r.getInt(7),
+                                                            r.getString(8)),
+                                                    r.getString(9),
+                                                    r.getString(10),
+                                                    input.profileId),
+                                    farm,
+                                    input.profileId);
+                    var builds =
+                            chunks.stream()
+                                    .map(c -> c.source().buildId())
+                                    .distinct()
+                                    .toArray(UUID[]::new);
+                    var seen = new HashSet<String>();
+                    for (var l : input.labels)
+                        require(
+                                l != null
+                                        && seen.add(field(l.query, 240))
+                                        && chunks.stream()
+                                                .anyMatch(
+                                                        c ->
+                                                                c.source()
+                                                                        .chunkId()
+                                                                        .equals(l.chunkId)),
+                                400,
+                                "INVALID_LABEL");
+                    var rows = new ArrayList<Object>();
+                    for (var l : input.labels) {
+                        var query = l.query.strip();
+                        long start = System.nanoTime();
+                        var lexical = KnowledgeSearch.lexical(chunks, query);
+                        var bm =
+                                metric(
+                                        KnowledgeSearch.compare(chunks, lexical, List.of()),
+                                        l.chunkId,
+                                        start);
+                        start = System.nanoTime();
+                        var vector = models.queryVector(input.profileId, farm, query);
+                        var nearest =
+                                db.queryForList(
+                                        "select chunk_id from chunk_embedding where"
+                                                + " build_id=any(?::uuid[]) order by embedding <=>"
+                                                + " ?::vector,chunk_id limit 20",
+                                        UUID.class,
+                                        builds,
+                                        Arrays.toString(vector));
+                        require(!nearest.isEmpty(), 409, "NO_MATCHING_INDEX");
+                        var dense =
+                                metric(
+                                        KnowledgeSearch.compare(chunks, List.of(), nearest),
+                                        l.chunkId,
+                                        start);
+                        start = System.nanoTime();
+                        var hybrid =
+                                metric(
+                                        KnowledgeSearch.compare(chunks, lexical, nearest),
+                                        l.chunkId,
+                                        start);
+                        rows.add(
+                                Map.of(
+                                        "query",
+                                        query,
+                                        "expected",
+                                        l.chunkId,
+                                        "BM25",
+                                        bm,
+                                        "VECTOR",
+                                        dense,
+                                        "RRF",
+                                        hybrid));
+                    }
+                    manager(farm, true);
+                    var profile =
+                            db.queryForMap(
+                                    "select code,revision,model_revision as"
+                                        + " \"modelRevision\",dimensions from model_profile where"
+                                        + " id=?",
+                                    input.profileId);
+                    String payload;
+                    try {
+                        payload =
+                                mapper.writeValueAsString(
+                                        Map.of(
+                                                "profile",
+                                                profile,
+                                                "builds",
+                                                builds,
+                                                "questions",
+                                                rows,
+                                                "settings",
+                                                "BM25 / cosine top20 · RRF k=60 1:1 · pool12 · top5"
+                                                        + " · source≤2 · no rerank",
+                                                "version",
+                                                "F24-v1"));
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                    require(
+                            db.queryForObject(
+                                            "select count(*) from published_knowledge where farm_id"
+                                                    + " is not distinct from ?::uuid and"
+                                                    + " build_id=any(?::uuid[])",
+                                            Integer.class,
+                                            farm,
+                                            builds)
+                                    == builds.length,
+                            409,
+                            "EVIDENCE_CHANGED");
+                    return db.queryForObject(
+                            "insert into"
+                                + " retrieval_experiment(farm_id,actor,profile_id,build_ids,report)"
+                                + " values(?,?,?,?,?::jsonb) returning id",
+                            UUID.class,
+                            farm,
+                            u.id(),
+                            input.profileId,
+                            builds,
+                            payload);
+                });
+    }
+}
