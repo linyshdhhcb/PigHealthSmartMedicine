@@ -49,10 +49,10 @@ $env:PIGHEALTH_DB_TEST = 'true'
 $env:PIGHEALTH_INGEST_TEST = 'true'
 mvn -f backend/pom.xml clean verify
 # 切换 DB_URL 至上述临时库后执行
-mvn -f backend/pom.xml -Pqa-it clean test "-Dtest=ConcurrentClaimIT,CrossFarmIT,MobileReplayIT" "-Dsurefire.failIfNoSpecifiedTests=false"
+mvn -f backend/pom.xml -Pqa-it clean test "-Dtest=ConcurrentClaimIT,CrossFarmIT,MobileReplayIT,StorageRestoreIT" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-V49 常规回归通过 36 项，另在 V49 临时库执行三项 IT 通过，均无跳过。小程序 42 项通过，构建产物核对 7 页。核对 pighealth-boot 的 Surefire 报告是否实际执行，不能只看 Maven 退出状态。
+V49 常规回归通过 36 项，另在 V49 临时库执行三项 IT 通过，随后单跑更新的 CrossFarmIT 与新增 StorageRestoreIT 通过，均无跳过。小程序 42 项通过，构建产物核对 7 页。核对 pighealth-boot 的 Surefire 报告是否实际执行，不能只看 Maven 退出状态。
 
 ## 本地完整验收脚本
 
@@ -64,3 +64,17 @@ V49 常规回归通过 36 项，另在 V49 临时库执行三项 IT 通过，均
 - 核对 JAR 中所有 SQL 迁移与源码文件摘要，以及 git.properties 中的提交号和工作区改动标记。工作区存在改动时允许本地回归，正式对照要在干净工作区重新构建。
 - 编译 Web，执行小程序测试与生产构建。检查微信 AppID、路由顺序及每个页面的脚本、模板和配置文件。未执行微信登录、上传或远程发布。
 - 脚本不回显原始构建输出。排查失败时按上方单项命令复现，仅在本地检查 Surefire 报告，原始报告可能含模拟会话和请求内容。
+
+## 数据与附件恢复演练
+
+仅限本机合成联测环境。先执行完整验收，服务停写后在导出文件过期清理前运行 [恢复脚本](../../scripts/restore-drill.py)。使用本机 Docker 上下文和 Python 3，依赖 boto3（本次使用 1.35.53），如需安装仅在项目虚拟环境执行。复用联测的 MinIO 环境变量，知识桶默认 muzhi-knowledge，可通过 KNOWLEDGE_BUCKET 指定。密钥由当前终端提供，不写入脚本和报告。
+
+```powershell
+python scripts/restore-drill.py --container pighealth-v2-postgres-1 --database muzhi_qa_race_example
+```
+
+- 仅从指定联测库读取。使用源容器内的 pg_dump，备份暂存在内存。相同镜像启动无网络临时 PostgreSQL，数据目录为 512 MiB tmpfs。单事务还原后对照 public 下每张表的行数及排序后的行摘要，最后复查源库未发生数据变化。
+- 依据还原库读取照片、公共与私有知识原件、已发布导出对象。优先使用源对象版本号，未启用版本控制时按 ETag 条件读取当前对象。照片与知识原件另核验库内长度和 SHA-256。导出对象没有库内摘要，仅对照复制前后字节和媒体类型。
+- 临时桶中开启版本控制，每类首个对象模拟一次误覆盖，按首次写入版本号取回并重新写入。脚本退出时按本次写入的版本号清理临时对象，删除临时桶并停止自建容器。源桶版本策略保持不变。
+- V49 实测 88 张表、24 张现场照片、2 份知识原件、1 个导出文件，临时桶按版本恢复 3 类样本。CrossFarmIT 还验证等长篡改、截短、追加均返回 409，还原后重新下载与原件一致。
+- 源测试桶未启用版本控制。此演练未证明能从已损坏源桶还原旧副本，也未覆盖生产备份保留期、角色与授权恢复、异地灾备或密钥轮换。生产须另行保存一致时间点的数据库与对象版本清单、角色授权和密钥引用。
