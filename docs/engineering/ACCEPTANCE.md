@@ -49,7 +49,7 @@ $env:PIGHEALTH_DB_TEST = 'true'
 $env:PIGHEALTH_INGEST_TEST = 'true'
 mvn -f backend/pom.xml clean verify
 # 切换 DB_URL 至上述临时库后执行
-mvn -f backend/pom.xml clean test "-Dtest=ConcurrentClaimIT,CrossFarmIT,MobileReplayIT" "-Dsurefire.failIfNoSpecifiedTests=false"
+mvn -f backend/pom.xml -Pqa-it clean test "-Dtest=ConcurrentClaimIT,CrossFarmIT,MobileReplayIT" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
 V49 常规回归通过 36 项，另在 V49 临时库执行三项 IT 通过，均无跳过。小程序 42 项通过，构建产物核对 7 页。核对 pighealth-boot 的 Surefire 报告是否实际执行，不能只看 Maven 退出状态。
@@ -60,7 +60,7 @@ V49 常规回归通过 36 项，另在 V49 临时库执行三项 IT 通过，均
 
 - DB_URL 形如 `jdbc:postgresql://127.0.0.1:15432/muzhi_qa_example`，联测库必须使用独立的 muzhi_qa_race_ 前缀。MinIO 使用本机 HTTP 地址及明确端口。
 - 从仓库根目录运行 `pwsh -NoProfile -File scripts/verify-local.ps1 -RaceDatabase muzhi_qa_race_example`。脚本不创建或删除数据库与存储桶。联测会提交合成业务记录，完成后按环境管理流程清理。
-- 第一轮 clean verify 生成后端包并清除旧测试报告。核对启动模块 Test 类的 Surefire XML 和测试数。第二轮只选择 IT 类，保留首轮报告。缺报告、有跳过、执行数量低于源码中直接声明的 @Test 数量或失败都不能通过。
+- 第一轮 clean verify 生成后端包并清除旧测试报告。核对启动模块 Test 类的 Surefire XML 和测试数。第二轮通过 qa-it 配置在每个模块的 target/qa-it 下独立清理并重新编译，只选择 IT 类，保留首轮报告和 JAR。两次构建共用 target/classes 时曾出现联测类包含未解析类型的错误。缺报告、有跳过、执行数量低于源码中直接声明的 @Test 数量或失败都不能通过。
 - 核对 JAR 中所有 SQL 迁移与源码文件摘要，以及 git.properties 中的提交号和工作区改动标记。工作区存在改动时允许本地回归，正式对照要在干净工作区重新构建。
 - 编译 Web，执行小程序测试与生产构建。检查微信 AppID、路由顺序及每个页面的脚本、模板和配置文件。未执行微信登录、上传或远程发布。
 - 脚本不回显原始构建输出。排查失败时按上方单项命令复现，仅在本地检查 Surefire 报告，原始报告可能含模拟会话和请求内容。

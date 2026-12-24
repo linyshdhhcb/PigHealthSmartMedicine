@@ -25,4 +25,12 @@
     <module>pighealth-ai</module>
     <module>pighealth-boot</module>
   </modules>
+  <profiles>
+    <profile>
+      <id>qa-it</id>
+      <build>
+        <directory>${project.basedir}/target/qa-it</directory>
+      </build>
+    </profile>
+  </profiles>
 </project>

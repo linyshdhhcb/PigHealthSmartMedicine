@@ -41,13 +41,13 @@ function Invoke-CheckedBuild([string]$Stage, [string]$Program, [string[]]$Argume
     }
 }
 
-function Confirm-Reports([System.IO.FileInfo[]]$Suites) {
+function Confirm-Reports([System.IO.FileInfo[]]$Suites, [string]$OutputRoot = 'target') {
     $total = 0
     foreach ($suite in $Suites) {
         $source = Get-Content -LiteralPath $suite.FullName -Raw
         $package = [regex]::Match($source,'(?m)^package ([\w.]+);').Groups[1].Value
         $class = $package + '.' + $suite.BaseName
-        $file = "backend/pighealth-boot/target/surefire-reports/TEST-$class.xml"
+        $file = "backend/pighealth-boot/$OutputRoot/surefire-reports/TEST-$class.xml"
         if (!(Test-Path -LiteralPath $file)) { throw "缺少 $class 的测试报告。" }
         [xml]$report = Get-Content -LiteralPath $file -Raw
         $result = $report.testsuite
@@ -77,8 +77,8 @@ try {
     & (Join-Path $PSScriptRoot 'check-boot-package.ps1')
     $env:DB_URL = $initial -replace '/muzhi_qa_[a-z0-9_]+$',('/' + $RaceDatabase)
     $selected = $integration.BaseName -join ','
-    Invoke-CheckedBuild '跨线程集成测试' mvn @('-f','backend/pom.xml','test',"-Dtest=$selected",'-Dsurefire.failIfNoSpecifiedTests=false')
-    Confirm-Reports $integration
+    Invoke-CheckedBuild '跨线程集成测试' mvn @('-f','backend/pom.xml','-Pqa-it','clean','test',"-Dtest=$selected",'-Dsurefire.failIfNoSpecifiedTests=false')
+    Confirm-Reports $integration 'target/qa-it'
     Invoke-CheckedBuild 'Web 生产构建' npm @('--prefix','frontend','run','build')
     if (!(Test-Path frontend/dist/index.html)) { throw '缺少 Web 入口。' }
     Invoke-CheckedBuild '小程序测试' npm @('--prefix','miniapp','test')
