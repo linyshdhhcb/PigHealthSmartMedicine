@@ -40,6 +40,8 @@ npm --prefix frontend run dev
 
 进入猪场后可使用[健康巡检与异常上报](docs/api/field.md)。管理者先配置责任区、批次存栏与兽医值班，再创建巡检计划。现场人员也可直接临时上报。附件使用本地 MinIO，开发脚本会传递存储凭据。兽医可进入[接诊队列](docs/api/triage.md)处理异常、退回补充或建案。详见 [OpenAPI](docs/api/field.openapi.yaml)。
 
+平台管理员和猪场管理者可进入[知识库](docs/api/knowledge.md)登记资料并核对质量报告。文档解析使用内嵌 JDocIndex，原件和产物使用 MinIO，处理成功后等待专业复核。
+
 微信小程序使用独立的 uni-app 工程。构建后将 `miniapp/dist/build/mp-weixin` 导入微信开发者工具。正式发布前需配置自己的微信 AppID。
 
 ```powershell

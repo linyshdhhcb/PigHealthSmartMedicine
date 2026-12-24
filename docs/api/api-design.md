@@ -135,8 +135,8 @@ F 下资源默认提供授权列表和详情 GET。变更状态使用下列显�
 
 | 功能 | 路径 | 结果及限制 |
 | --- | --- | --- |
-| F09、F13 | POST F/files、GET F/files/{id}/content | multipart 上传，返回文件编号、摘要和状态。核对绑定对象及当前权限后流式读取。公共管理上传使用 P/files |
-| F13 | POST F/knowledge-bases、POST F/knowledge-bases/{id}/revisions | fileId、sourceKey、处理配置和可见范围。202 返回 revisionId、jobId、statusUrl |
+| F09、F13 | POST F/files、GET F/files/{id}/content | 现场附件走原路径。知识原件使用 files?knowledge=true 与 knowledge-files/{id}/content，公共管理前缀为 P。见[入库说明](knowledge.md)及[知识接口](knowledge.openapi.yaml) |
+| F13 | POST F/knowledge-bases、POST F/knowledge-bases/{id}/revisions | fileId、sourceKey、title。配置由服务端确定，可见范围沿用知识库。202 返回 revisionId、jobId、statusUrl |
 | F13、F14 | GET F/index-jobs/{id}、POST F/index-jobs/{id}/retry | 返回阶段、尝试号、错误类别与可重试标志。禁止接收本机路径 |
 | F14 | POST F/revisions/{id}/review-assignments、POST /review-assignments/{id}/decisions | 管理者指派。指定兽医按任务读取 GET /review-assignments/{id}/materials，提交决定需回传清单和报告摘要 |
 | F14 | POST F/sources/{id}/publish、/withdraw、/rollback | 指定候选版本、预期当前构建和原因。发布返回 202，只有状态为生效才对外可检索 |

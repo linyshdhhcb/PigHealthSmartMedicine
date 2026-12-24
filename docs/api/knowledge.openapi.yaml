@@ -1,0 +1,317 @@
+openapi: 3.0.3
+info: { title: 牧知知识管理, version: 2.0.0 }
+servers: [{ url: /api/v1 }]
+security:
+  - Bearer: []
+paths:
+  /platform/knowledge-bases:
+    get:
+      summary: 知识库列表
+      parameters:
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200':
+          description: 知识库列表
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Library' } }
+        default: { description: 请求或权限校验失败 }
+    post:
+      summary: 创建知识库
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Base' }
+      responses:
+        '200':
+          description: 创建知识库
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /platform/files:
+    post:
+      summary: 上传原件
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - { name: knowledge, in: query, required: true, schema: { type: boolean, enum: [true] } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/Upload' }
+      responses:
+        '200':
+          description: 上传原件
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/File' }
+        default: { description: 请求或权限校验失败 }
+  /platform/knowledge-files/{id}/content:
+    get:
+      summary: 下载原件
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 下载原件
+          content:
+            application/octet-stream:
+              schema: { $ref: '#/components/schemas/Download' }
+        default: { description: 请求或权限校验失败 }
+  /platform/knowledge-bases/{id}/revisions:
+    get:
+      summary: 各版本最近一次处理
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 各版本最近一次处理
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Job' } }
+        default: { description: 请求或权限校验失败 }
+    post:
+      summary: 登记版本
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Revision' }
+      responses:
+        '202':
+          description: 登记版本
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        default: { description: 请求或权限校验失败 }
+  /platform/index-jobs/{id}:
+    get:
+      summary: 查看处理尝试与产物
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 查看处理尝试与产物
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        default: { description: 请求或权限校验失败 }
+  /platform/index-jobs/{id}/retry:
+    post:
+      summary: 重试最近失败的任务
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      responses:
+        '202':
+          description: 重试最近失败的任务
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/knowledge-bases:
+    get:
+      summary: 知识库列表
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Farm'
+      responses:
+        '200':
+          description: 知识库列表
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Library' } }
+        default: { description: 请求或权限校验失败 }
+    post:
+      summary: 创建知识库
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Base' }
+      responses:
+        '200':
+          description: 创建知识库
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/files:
+    post:
+      summary: 上传原件
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Key'
+        - { name: knowledge, in: query, required: true, schema: { type: boolean, enum: [true] } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/Upload' }
+      responses:
+        '200':
+          description: 上传原件
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/File' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/knowledge-files/{id}/content:
+    get:
+      summary: 下载原件
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 下载原件
+          content:
+            application/octet-stream:
+              schema: { $ref: '#/components/schemas/Download' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/knowledge-bases/{id}/revisions:
+    get:
+      summary: 各版本最近一次处理
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 各版本最近一次处理
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Job' } }
+        default: { description: 请求或权限校验失败 }
+    post:
+      summary: 登记版本
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Revision' }
+      responses:
+        '202':
+          description: 登记版本
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/index-jobs/{id}:
+    get:
+      summary: 查看处理尝试与产物
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 查看处理尝试与产物
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/index-jobs/{id}/retry:
+    post:
+      summary: 重试最近失败的任务
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      responses:
+        '202':
+          description: 重试最近失败的任务
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        default: { description: 请求或权限校验失败 }
+components:
+  securitySchemes:
+    Bearer: { type: http, scheme: bearer }
+  parameters:
+    Context: { name: X-Context-Version, required: true, in: header, schema: { type: integer } }
+    Farm: { name: farm, required: true, in: path, schema: { type: string, format: uuid } }
+    Id: { name: id, required: true, in: path, schema: { type: string, format: uuid } }
+    Key: { name: Idempotency-Key, required: true, in: header, schema: { type: string, format: uuid } }
+    Version: { name: If-Match, required: true, in: header, schema: { type: string } }
+  schemas:
+    UUID: { type: string, format: uuid }
+    Base:
+      type: object
+      required: [code, title, audience]
+      properties:
+        code: { type: string, maxLength: 32 }
+        title: { type: string, maxLength: 120 }
+        audience: { type: string, enum: [VET, ALL] }
+    Library:
+      allOf:
+        - $ref: '#/components/schemas/Base'
+        - type: object
+          properties:
+            id: { $ref: '#/components/schemas/UUID' }
+            sourceCount: { type: integer }
+    Upload:
+      type: object
+      required: [file]
+      properties:
+        file: { type: string, format: binary }
+    File:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        digest: { type: string }
+        sizeBytes: { type: integer }
+    Download: { type: string, format: binary }
+    Revision:
+      type: object
+      required: [fileId, sourceKey, title]
+      properties:
+        fileId: { $ref: '#/components/schemas/UUID' }
+        sourceKey: { type: string, maxLength: 120 }
+        title: { type: string, maxLength: 160 }
+    Job:
+      type: object
+      properties:
+        jobId: { $ref: '#/components/schemas/UUID' }
+        revisionId: { $ref: '#/components/schemas/UUID' }
+        revision: { type: integer }
+        rowVersion: { type: integer }
+        statusUrl: { type: string }
+        stage: { type: string }
+        status: { type: string }
+        state: { type: string, enum: [QUEUED, RUNNING, FAILED, SUCCEEDED] }
+        retryable: { type: boolean }
+        errorCode: { type: string, nullable: true }
+        attempt: { type: integer }
+        history: { type: array, items: { type: object } }
+        markdown: { type: string }
+        report: { type: string }
+        reportDigest: { type: string }
+        chunks: { type: array, items: { type: object } }
