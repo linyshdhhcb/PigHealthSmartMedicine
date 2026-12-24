@@ -18,6 +18,7 @@ import {
   ElMessage,
   ElDivider,
 } from 'element-plus'
+import { consultationGuard } from '../../../shared/consultation'
 import { useSession } from './session'
 import { time, err } from './field'
 type Summary = {
@@ -171,46 +172,86 @@ async function viewFile(id: string) {
   const original = detail.value
   try {
     const file = await s.api<Blob>(s.base + '/files/' + id + '/content')
-    if (original === detail.value && !photos.value[id]) photos.value[id] = URL.createObjectURL(file)
+    if (original && original === detail.value && (original.owner || guard.valid()) && !photos.value[id])
+      photos.value[id] = URL.createObjectURL(file)
   } catch (e) {
     ElMessage.error(err(e))
   }
 }
-const expiry = window.setInterval(() => {
-  const d = detail.value
-  if (!d || d.owner) return
-  const active = d.consultations.some((q) => q.active && new Date(q.expiresAt).getTime() > Date.now())
-  if (!active) {
-    clearImages()
-    detail.value = undefined
-    visible.value = false
-    error.value = '会诊授权已到期'
+let generation = 0
+const guard = consultationGuard(
+  (path) => s.api(s.base + path),
+  () => {
+    clearGuest()
+    error.value = '会诊授权已失效或无法核实，请刷新病例列表'
+  },
+)
+function clearGuest() {
+  generation++
+  guard.stop()
+  loading.value = false
+  rows.value = rows.value.filter((r) => r.owner)
+  if (detail.value?.owner) return
+  clearImages()
+  detail.value = undefined
+  visible.value = false
+  form.value = empty()
+}
+let resumeTarget: string | undefined
+function visibility() {
+  if (document.hidden) {
+    if (!detail.value?.owner) resumeTarget = detail.value?.consultationId ?? props.target
+    clearGuest()
+  } else if (resumeTarget !== undefined) {
+    const target = resumeTarget
+    resumeTarget = undefined
+    void load(target)
   }
-}, 1000)
+}
 onUnmounted(() => {
+  generation++
+  guard.stop()
+  document.removeEventListener('visibilitychange', visibility)
   detail.value = undefined
   clearImages()
-  window.clearInterval(expiry)
 })
 async function load(target = '') {
+  if (document.hidden) {
+    resumeTarget = target
+    return
+  }
+  const start = ++generation
+  guard.stop()
   clearImages()
   loading.value = true
   error.value = ''
   detail.value = undefined
   try {
-    rows.value = await s.api(s.base + '/casebook')
-    const row = target
-      ? rows.value.find((r) => r.id === target || r.consultationId === target)
-      : rows.value[0]
-    if (row) detail.value = await s.api(s.base + '/cases/' + row.id)
-    else if (target) error.value = '会诊已到期或当前无权访问，请刷新列表'
+    const list = await s.api<Summary[]>(s.base + '/casebook')
+    if (start !== generation) return
+    rows.value = list
+    const row = target ? list.find((r) => r.id === target || r.consultationId === target) : list[0]
+    if (row) {
+      const data = await s.api<Detail>(s.base + '/cases/' + row.id)
+      if (start !== generation) return
+      if (data.id !== row.id || data.consultationId !== row.consultationId) {
+        clearGuest()
+        error.value = '会诊邀请已变化，请重新选择病例'
+        return
+      }
+      if (!data.owner && !(await guard.begin(data.id, data.consultationId))) return
+      if (start === generation) detail.value = data
+    } else if (target) error.value = '会诊已到期或当前无权访问，请刷新列表'
   } catch (e) {
-    error.value = err(e)
+    if (start === generation) error.value = err(e)
   } finally {
-    loading.value = false
+    if (start === generation) loading.value = false
   }
 }
-onMounted(() => load(props.target))
+onMounted(() => {
+  document.addEventListener('visibilitychange', visibility)
+  void load(props.target)
+})
 const visible = ref(false),
   busy = ref(false),
   action = ref(''),
@@ -304,7 +345,7 @@ function show(code: string, p?: Plan, invitation = '') {
 async function submit() {
   const d = detail.value,
     f = form.value
-  if (!d || busy.value) return
+  if (!d || busy.value || (!d.owner && !guard.valid())) return
   if (
     ((note.value || ['plans', 'consultations'].includes(action.value)) && !f.body.trim()) ||
     (action.value === 'close' && (!f.conclusion.trim() || !f.summary.trim())) ||
@@ -358,6 +399,7 @@ async function submit() {
       },
       plan.value?.rowVersion ?? d.rowVersion,
     )
+    if (detail.value !== d) return
     visible.value = false
     ElMessage.success('已保存')
     emit('changed')
@@ -806,6 +848,9 @@ h2 {
   font-size: 20px;
   font-weight: 650;
   margin: 0;
+}
+.line h2 {
+  color: inherit;
 }
 h2 {
   font-size: 17px;
