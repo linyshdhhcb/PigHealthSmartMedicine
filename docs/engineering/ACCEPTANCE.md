@@ -52,4 +52,15 @@ mvn -f backend/pom.xml clean verify
 mvn -f backend/pom.xml clean test "-Dtest=ConcurrentClaimIT,CrossFarmIT,MobileReplayIT" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-V45 时常规回归通过 32 项，另在 V45 临时库按上述命令执行三项 IT 通过，均无跳过。核对 pighealth-boot 的 Surefire 报告是否实际执行，不能只看 Maven 退出状态。
+V49 常规回归通过 36 项，另在 V49 临时库执行三项 IT 通过，均无跳过。小程序 42 项通过，构建产物核对 7 页。核对 pighealth-boot 的 Surefire 报告是否实际执行，不能只看 Maven 退出状态。
+
+## 本地完整验收脚本
+
+使用 PowerShell 7.2 及以上版本、JDK 25、Maven、Node 24、Git。先分别运行 `npm --prefix frontend ci` 和 `npm --prefix miniapp ci`。在独立终端配置本机 DB_URL、DB_USER、DB_PASSWORD 和专用测试对象存储的 MINIO_ENDPOINT、MINIO_USER、MINIO_PASSWORD、MINIO_BUCKET。两个数据库均需提前创建，账号具备迁移和使用 vector 的权限。禁止使用生产备份和真实附件。避免通过其他 Spring 配置或 JVM 参数覆盖测试连接。
+
+- DB_URL 形如 `jdbc:postgresql://127.0.0.1:15432/muzhi_qa_example`，联测库必须使用独立的 muzhi_qa_race_ 前缀。MinIO 使用本机 HTTP 地址及明确端口。
+- 从仓库根目录运行 `pwsh -NoProfile -File scripts/verify-local.ps1 -RaceDatabase muzhi_qa_race_example`。脚本不创建或删除数据库与存储桶。联测会提交合成业务记录，完成后按环境管理流程清理。
+- 第一轮 clean verify 生成后端包并清除旧测试报告。核对启动模块 Test 类的 Surefire XML 和测试数。第二轮只选择 IT 类，保留首轮报告。缺报告、有跳过、执行数量低于源码中直接声明的 @Test 数量或失败都不能通过。
+- 核对 JAR 中所有 SQL 迁移与源码文件摘要，以及 git.properties 中的提交号和工作区改动标记。工作区存在改动时允许本地回归，正式对照要在干净工作区重新构建。
+- 编译 Web，执行小程序测试与生产构建。检查微信 AppID、路由顺序及每个页面的脚本、模板和配置文件。未执行微信登录、上传或远程发布。
+- 脚本不回显原始构建输出。排查失败时按上方单项命令复现，仅在本地检查 Surefire 报告，原始报告可能含模拟会话和请求内容。

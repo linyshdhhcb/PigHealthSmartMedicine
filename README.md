@@ -86,6 +86,14 @@ $env:PIGHEALTH_DB_TEST = 'true'
 mvn -f backend/pom.xml clean verify
 ```
 
+### 本地完整验收
+
+按[验收环境说明](docs/engineering/ACCEPTANCE.md)准备两个独立测试库和隔离 MinIO，在 Git 工作区执行下列命令。常规回归读取 DB_URL，联测使用同一 PostgreSQL 实例上的另一个库。请将示例库名替换为本次专用库名。
+
+```powershell
+pwsh -NoProfile -File scripts/verify-local.ps1 -RaceDatabase muzhi_qa_race_example
+```
+
 ### 增强功能与首版验收
 
 工作台支持[每日趋势与授权导出](docs/api/exports.md)，知识库内可进行[检索实验](docs/api/experiments.md)。[外部提醒](docs/api/reminders.md)默认关闭，配置组织网关后由本人主动订阅。小程序支持[个体档案](docs/api/animals.md)、[防疫任务](docs/api/prevention.md)和[处方执行](docs/api/prescriptions.md)。
