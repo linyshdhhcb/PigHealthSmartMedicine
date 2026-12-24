@@ -87,7 +87,11 @@ public class CaseService {
                     "tasks",
                     db.queryForList(
                             """
-                            select t.id,t.revision,t.ordinal,t.due_at as "dueAt",t.status,t.login_norm as worker,t.current_status as "workStatus" from care_task_scope t
+                            select t.id,t.revision,t.ordinal,t.due_at as "dueAt",t.status,t.login_norm as worker,t.current_status as "workStatus",
+                            t.plan_status as "planStatus",
+                            (select count(*) from execution_record e where e.task_id=t.id and e.action='LATE'
+                              and not exists(select from execution_verification v where v.record_id=e.id)) as "pendingVerifications"
+                            from care_task_scope t
                             where t.case_id=? order by t.revision desc,t.ordinal
                             """,
                             id));

@@ -523,7 +523,11 @@ paths:
         - $ref: '#/components/parameters/Farm'
         - $ref: '#/components/parameters/Context'
       responses:
-        '200': { description: 本人病例及会诊 }
+        '200':
+          description: 本人病例及会诊
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/CaseSummary' } }
         default: { $ref: '#/components/responses/Error' }
   /farms/{farm}/cases/{id}:
     get:
@@ -533,7 +537,11 @@ paths:
         - $ref: '#/components/parameters/Context'
         - $ref: '#/components/parameters/Id'
       responses:
-        '200': { description: 病例详情 }
+        '200':
+          description: 病例详情
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CaseDetail' }
         default: { $ref: '#/components/responses/Error' }
   /farms/{farm}/cases/{id}/consultations:
     post:
@@ -1004,6 +1012,43 @@ components:
     Version: { name: If-Match, in: header, required: true, schema: { type: string, example: '"1"' } }
     Context: { name: X-Context-Version, in: header, required: true, schema: { type: integer } }
   schemas:
+    CaseSummary:
+      type: object
+      required: [id, caseNo, phase, roundNo, roundId, rowVersion, owner, vet]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        caseNo: { type: string }
+        phase: { type: string, enum: [ASSESSMENT, ACTIVE, PAUSED, REVIEW, READY, CLOSED] }
+        roundNo: { type: integer }
+        roundId: { $ref: '#/components/schemas/Id' }
+        rowVersion: { type: integer, format: int64 }
+        owner: { type: boolean }
+        vet: { type: string }
+        updatedAt: { type: string, format: date-time }
+        planStatus: { type: string, nullable: true }
+        consultationId: { type: string, format: uuid, nullable: true }
+    CaseDetail:
+      allOf:
+        - $ref: '#/components/schemas/CaseSummary'
+        - type: object
+          properties:
+            tasks:
+              description: 仅责任兽医可见，按方案版本降序及任务序号升序排列
+              type: array
+              items: { $ref: '#/components/schemas/CaseTask' }
+    CaseTask:
+      type: object
+      required: [id, revision, ordinal, status, planStatus, pendingVerifications]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        revision: { type: integer }
+        ordinal: { type: integer, minimum: 1 }
+        dueAt: { type: string, format: date-time }
+        worker: { type: string, nullable: true }
+        status: { type: string }
+        planStatus: { type: string }
+        workStatus: { type: string }
+        pendingVerifications: { type: integer, minimum: 0, description: 本任务尚未核实的历史反馈数 }
     Id: { type: string, format: uuid }
     Start: { type: object }
     Reason:

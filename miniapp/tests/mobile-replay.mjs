@@ -246,15 +246,18 @@ try {
   const previous = await s.field(old)
   assert.equal(previous.planStatus, 'SUPERSEDED')
   assert.ok(!previous.records.some((r) => r.action === 'COMPLETE'))
-  s.box.discard(original)
   phase = 'manual late feedback'
-  const late = await replay({
-    ...original,
-    key: randomUUID(),
-    version: previous.rowVersion,
-    path: old + '/late-feedback',
-    payload: { ...original.payload, complete: false },
-  })
+  const converted = await f.convertToLate(await f.previewDraft(original), () => true)
+  assert.notEqual(converted.lateKey, original.key)
+  assert.equal(converted.payload.occurredAt, original.payload.occurredAt)
+  assert.equal(converted.payload.complete, false)
+  assert.equal(f.draftList().length, 1)
+  await assert.rejects(f.transmit(converted), /response dropped/)
+  const late = (await f.transmit(f.draftList()[0])).id
+  assert.equal(f.draftList().length, 0)
+  const priorTask = async () => (await read()).tasks.find((t) => t.revision === 1)
+  assert.equal((await priorTask()).pendingVerifications, 1)
+  assert.equal((await priorTask()).planStatus, 'SUPERSEDED')
   const history = await web(vet, old)
   assert.equal(history.records.filter((r) => r.action === 'LATE').length, 1)
   assert.ok(history.records.some((r) => r.id === late && r.verificationStatus === 'PENDING'))
@@ -263,6 +266,7 @@ try {
   assert.ok(
     (await s.field(old)).records.some((r) => r.id === late && r.verificationStatus === 'VERIFIED'),
   )
+  assert.equal((await priorTask()).pendingVerifications, 0)
   phase = 'replacement execution'
   const replacement = await start(2)
   await replay(replacement)
@@ -302,7 +306,7 @@ try {
   )
   assert.equal((await read()).phase, 'CLOSED')
   assert.equal(writes, 4)
-  assert.equal(receipts, 4)
+  assert.equal(receipts, 5)
   await s.logout()
   process.stdout.write(JSON.stringify({ id, event, command, attachment }))
 } catch (error) {

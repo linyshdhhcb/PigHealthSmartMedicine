@@ -66,7 +66,15 @@ type Detail = Summary & {
     penId: string
     locationVersion: number
   }[]
-  tasks?: { id: string; ordinal: number; revision: number; worker: string; status: string }[]
+  tasks?: {
+    id: string
+    planStatus: string
+    pendingVerifications: number
+    ordinal: number
+    revision: number
+    worker: string
+    status: string
+  }[]
   rounds: {
     roundNo: number
     openedAt: string
@@ -250,6 +258,13 @@ const needsReason = computed(
     (action.value === 'plans' && !!detail.value?.plans.length),
 )
 const current = computed(() => detail.value?.plans.find((p) => ['ACTIVE', 'PAUSED'].includes(p.status)))
+const pendingVerification = computed(() => detail.value?.tasks?.some((t) => t.pendingVerifications > 0))
+const unfinishedOld = computed(
+  () =>
+    detail.value?.tasks?.filter(
+      (t) => t.planStatus === 'SUPERSEDED' && !['DONE', 'CANCELLED'].includes(t.status),
+    ) ?? [],
+)
 function show(code: string, p?: Plan, invitation = '') {
   action.value = code
   plan.value = p
@@ -518,7 +533,11 @@ async function submit() {
             <h2>任务与复查</h2>
             <template v-if="detail.owner">
               <ElButton v-if="detail.phase === 'CLOSED'" @click="show('reopen')">重开病例</ElButton>
-              <ElButton v-else-if="detail.phase === 'READY'" type="primary" @click="show('close')"
+              <ElButton
+                v-else-if="detail.phase === 'READY'"
+                :disabled="pendingVerification"
+                type="primary"
+                @click="show('close')"
                 >正式结案</ElButton
               >
               <ElButton
@@ -526,6 +545,7 @@ async function submit() {
                 type="primary"
                 :disabled="
                   detail.phase !== 'REVIEW' ||
+                  pendingVerification ||
                   detail.plans.some((p) => p.status === 'DRAFT') ||
                   detail.tasks?.some((t) => !['DONE', 'CANCELLED'].includes(t.status))
                 "
@@ -534,8 +554,28 @@ async function submit() {
               >
             </template>
           </div>
+          <ElAlert
+            v-if="unfinishedOld.length"
+            type="warning"
+            :closable="false"
+            :title="
+              '旧版还有 ' +
+              unfinishedOld.length +
+              ' 项任务未终止。请查看执行记录，核对已做部分并逐项填写终止原因。'
+            "
+          />
+          <ElAlert
+            v-if="pendingVerification"
+            type="info"
+            :closable="false"
+            title="请先在执行记录中核实历史补录，再复查或结案。"
+          />
           <p v-for="t in detail.tasks" :key="t.id">
             V{{ t.revision }} · 任务 {{ t.ordinal }} · {{ t.worker || '待分派' }} · {{ labels[t.status] }}
+            <ElTag v-if="unfinishedOld.includes(t)" type="warning">旧版待终止</ElTag>
+            <ElTag v-if="t.pendingVerifications" type="info"
+              >待核实 {{ t.pendingVerifications }} 条</ElTag
+            >
             <ElButton link type="primary" @click="emit('open', 'care', t.id)">查看执行记录</ElButton>
           </p>
           <article v-for="r in detail.rounds" :key="r.roundNo" class="item">
