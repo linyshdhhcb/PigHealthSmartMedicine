@@ -1,0 +1,252 @@
+openapi: 3.0.3
+info: { title: 牧知公共目录, version: 2.0.0 }
+servers: [{ url: /api/v1 }]
+security:
+  - Bearer: []
+paths:
+  /platform/catalog-reviewers:
+    get:
+      summary: 可指派兽医
+      parameters:
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200':
+          description: 可指派兽医
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Object' } }
+        default: { description: 请求或权限校验失败 }
+  /platform/catalog-evidence:
+    get:
+      summary: 检索公开依据
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: query, name: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 检索公开依据
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Object' } }
+        default: { description: 请求或权限校验失败 }
+  /platform/catalog-entries:
+    get:
+      summary: 全部版本
+      parameters:
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200':
+          description: 全部版本
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Object' } }
+        default: { description: 请求或权限校验失败 }
+    post:
+      summary: 新建条目
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Entry' }
+      responses:
+        '200':
+          description: 新建条目
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /platform/catalog-entries/{entry}/revisions:
+    post:
+      summary: 提交新版
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: entry, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Entry' }
+      responses:
+        '200':
+          description: 提交新版
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /platform/catalog-revisions/{id}/publish:
+    post:
+      summary: 发布
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Change' }
+      responses:
+        '200':
+          description: 发布
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /platform/catalog-revisions/{id}/withdraw:
+    post:
+      summary: 撤回
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Change' }
+      responses:
+        '200':
+          description: 撤回
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /catalog-reviews:
+    get:
+      summary: 本人复核任务
+      parameters:
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200':
+          description: 本人复核任务
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Object' } }
+        default: { description: 请求或权限校验失败 }
+  /catalog-reviews/{id}/decisions:
+    post:
+      summary: 复核决定
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Decision' }
+      responses:
+        '200':
+          description: 复核决定
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/diseases:
+    get:
+      summary: 疾病目录
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 疾病目录
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Object' } }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/diseases/{id}:
+    get:
+      summary: 疾病资料
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 疾病资料
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Object' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/medicines:
+    get:
+      summary: 兽药目录
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 兽药目录
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Object' } }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/medicines/{id}:
+    get:
+      summary: 兽药资料
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 兽药资料
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Object' }
+        default: { description: 请求或权限校验失败 }
+components:
+  securitySchemes:
+    Bearer: { type: http, scheme: bearer }
+  parameters:
+    Context: { name: X-Context-Version, required: true, in: header, schema: { type: integer } }
+    Farm: { name: farm, required: true, in: path, schema: { type: string, format: uuid } }
+    Id: { name: id, required: true, in: path, schema: { type: string, format: uuid } }
+    Key: { name: Idempotency-Key, required: true, in: header, schema: { type: string, format: uuid } }
+    Version: { name: If-Match, required: true, in: header, schema: { type: string } }
+  schemas:
+    UUID: { type: string, format: uuid }
+    Object: { type: object, additionalProperties: true }
+    Entry:
+      type: object
+      required: [kind, code, category, title, summary, cautions, reviewerId, expiresAt, evidence]
+      properties:
+        kind: { type: string, enum: [DISEASE, MEDICINE] }
+        code: { type: string, maxLength: 32 }
+        category: { type: string, maxLength: 60 }
+        title: { type: string, maxLength: 120 }
+        aliases: { type: string, maxLength: 240 }
+        summary: { type: string, maxLength: 2000 }
+        cautions: { type: string, maxLength: 1000 }
+        reviewerId: { $ref: '#/components/schemas/UUID' }
+        expiresAt: { type: string, format: date-time }
+        evidence:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: object
+            required: [buildId, chunkId]
+            properties:
+              buildId: { $ref: '#/components/schemas/UUID' }
+              chunkId: { $ref: '#/components/schemas/UUID' }
+    Change:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 240 }
+    Decision:
+      type: object
+      required: [decision, reason]
+      properties:
+        decision: { type: string, enum: [APPROVE, RETURN] }
+        reason: { type: string, maxLength: 1000 }

@@ -1,0 +1,332 @@
+openapi: 3.0.3
+info: { title: 牧知模型和资料问答, version: 2.0.0 }
+servers: [{ url: /api/v1 }]
+security:
+  - Bearer: []
+paths:
+  /platform/model-endpoints:
+    get:
+      summary: 受控端点
+      parameters:
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200':
+          description: 受控端点
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Object' } }
+        default: { description: 请求或权限校验失败 }
+  /platform/model-profiles:
+    get:
+      summary: 平台配置
+      parameters:
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200':
+          description: 平台配置
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Object' } }
+        default: { description: 请求或权限校验失败 }
+    post:
+      summary: 新增配置版本
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Profile' }
+      responses:
+        '200':
+          description: 新增配置版本
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/model-profiles:
+    get:
+      summary: 已授权模型摘要
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 已授权模型摘要
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Object' } }
+        default: { description: 请求或权限校验失败 }
+  /platform/model-profiles/{id}/probe:
+    post:
+      summary: 测试连接
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 测试连接
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Object' }
+        default: { description: 请求或权限校验失败 }
+  /platform/model-profiles/{id}/enable:
+    post:
+      summary: 启用模型
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 启用模型
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Object' }
+        default: { description: 请求或权限校验失败 }
+  /platform/model-profiles/{id}/disable:
+    post:
+      summary: 停用模型
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 停用模型
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Object' }
+        default: { description: 请求或权限校验失败 }
+  /platform/model-profiles/{id}/calls:
+    get:
+      summary: 调用摘要
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 调用摘要
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Object' } }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/knowledge-search:
+    post:
+      summary: 授权检索
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Query' }
+      responses:
+        '200':
+          description: 授权检索
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Object' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/conversations:
+    get:
+      summary: 我的会话
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 我的会话
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Object' } }
+        default: { description: 请求或权限校验失败 }
+    post:
+      summary: 新建会话
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Create' }
+      responses:
+        '200':
+          description: 新建会话
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/conversations/{id}/messages:
+    get:
+      summary: 会话历史
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 会话历史
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Message' } }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/conversations/{id}/answers:
+    post:
+      summary: 提问
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Ask' }
+      responses:
+        '202':
+          description: 提问
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Created' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/answer-runs/{id}:
+    get:
+      summary: 回答快照
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 回答快照
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/answer-runs/{id}/cancel:
+    post:
+      summary: 停止回答
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 停止回答
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/answer-runs/{id}/events:
+    get:
+      summary: 回答事件
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Last-Event-ID, schema: { type: integer, minimum: 0 } }
+      responses:
+        '200':
+          description: 回答事件
+          content:
+            text/event-stream:
+              schema: { type: string }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/messages/{id}/citations/{key}:
+    get:
+      summary: 原文回查
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: key, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 原文回查
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Object' }
+        default: { description: 请求或权限校验失败 }
+components:
+  securitySchemes:
+    Bearer: { type: http, scheme: bearer }
+  parameters:
+    Context: { name: X-Context-Version, required: true, in: header, schema: { type: integer } }
+    Farm: { name: farm, required: true, in: path, schema: { type: string, format: uuid } }
+    Id: { name: id, required: true, in: path, schema: { type: string, format: uuid } }
+    Key: { name: Idempotency-Key, required: true, in: header, schema: { type: string, format: uuid } }
+    Version: { name: If-Match, required: true, in: header, schema: { type: string } }
+  schemas:
+    UUID: { type: string, format: uuid }
+    Object: { type: object, additionalProperties: true }
+    Profile:
+      type: object
+      required: [code, title, purpose, endpointRef, modelName, modelRevision, permittedScope, maxInputChars, timeoutSeconds]
+      properties:
+        code: { type: string, maxLength: 32 }
+        title: { type: string, maxLength: 100 }
+        purpose: { type: string, enum: [CHAT, EMBEDDING, RERANK] }
+        endpointRef: { type: string }
+        modelName: { type: string }
+        modelRevision: { type: string }
+        permittedScope: { type: string, enum: [PUBLIC, FARM, CLINICAL] }
+        farmId: { type: string, format: uuid, nullable: true }
+        dimensions: { type: integer, minimum: 1, maximum: 16000, nullable: true }
+        maxInputChars: { type: integer, minimum: 64, maximum: 500000 }
+        timeoutSeconds: { type: integer, minimum: 1, maximum: 120 }
+    Create:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, maxLength: 120 }
+        publicOnly: { type: boolean, default: false }
+    Options:
+      type: object
+      properties:
+        embeddingProfileId: { type: string, format: uuid, nullable: true }
+        rerankProfileId: { type: string, format: uuid, nullable: true }
+    Query:
+      allOf:
+        - $ref: '#/components/schemas/Options'
+        - type: object
+          required: [query]
+          properties:
+            query: { type: string, maxLength: 2048 }
+            publicOnly: { type: boolean, default: false }
+    Ask:
+      allOf:
+        - $ref: '#/components/schemas/Options'
+        - type: object
+          required: [question]
+          properties:
+            question: { type: string, maxLength: 2048 }
+            chatProfileId: { type: string, format: uuid, nullable: true }
+    Created:
+      type: object
+      properties:
+        runId: { $ref: '#/components/schemas/UUID' }
+        messageId: { $ref: '#/components/schemas/UUID' }
+        events: { type: string }
+    Message:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        role: { type: string, enum: [USER, ASSISTANT] }
+        body: { type: string, nullable: true }
+        hidden: { type: boolean }
+        citationKeys: { type: string }
+        warnings: { type: string, nullable: true }
+        status: { type: string, nullable: true, enum: [QUEUED, RUNNING, COMPLETED, REFUSED, CANCELLED, FAILED, null] }
+        errorCode: { type: string, nullable: true }
