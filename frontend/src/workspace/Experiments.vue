@@ -27,11 +27,18 @@ type Label = {
 }
 type Run = { id: string; createdAt: string; active: boolean }
 type Source = { title: string; revision: number; ordinal: number; chunkId: string; ranges: string }
-type Metric = { rank: number; micros: number; hits: { body: string; sources: Source[] }[] }
+type Metric = {
+  matched?: number
+  recallAt5?: number
+  reciprocalRank?: number
+  rank: number
+  micros: number
+  hits: { body: string; sources: Source[] }[]
+}
 const methods = ['BM25', 'VECTOR', 'RRF'] as const
 type Method = (typeof methods)[number]
 const names = { BM25: '关键词', VECTOR: '向量', RRF: '混合' }
-type Question = { query: string; expected: string } & Record<Method, Metric>
+type Question = { query: string; expected: string; expectedIds?: string[] } & Record<Method, Metric>
 type Detail = {
   report: {
     profile: { code: string; revision: number; modelRevision: string }
@@ -51,16 +58,37 @@ const open = ref(false),
   id = ref(''),
   data = ref<Detail>(),
   synthetic = ref(false)
-const blank = () => ({ query: '', chunkId: '' })
+const blank = () => ({ query: '', chunkIds: [] as string[] })
 const labels = ref([blank()])
 const profiles = computed(() => Array.from(new Map(options.value.map((o) => [o.profileId, o])).values()))
 const choices = computed(() => options.value.filter((o) => o.profileId === profile.value))
 const questions = computed(() => data.value?.report.questions ?? [])
+function targets(q: Question) {
+  return q.expectedIds ?? [q.expected]
+}
+function matched(q: Question, m: Method) {
+  return q[m].matched ?? Number(q[m].rank > 0)
+}
 function summary(m: Method) {
   const q = questions.value
   const hits = q.filter((x) => x[m].rank > 0).length
   const ms = q.reduce((sum, x) => sum + x[m].micros, 0) / 1000 / q.length
-  return hits + '/' + q.length + ' 命中 · 平均 ' + ms.toFixed(2) + ' ms'
+  const recall = q.reduce((total, x) => total + (x[m].recallAt5 ?? Number(x[m].rank > 0)), 0) / q.length
+  const mrr =
+    q.reduce((total, x) => total + (x[m].reciprocalRank ?? (x[m].rank ? 1 / x[m].rank : 0)), 0) / q.length
+  return (
+    'Recall@5 ' +
+    (100 * recall).toFixed(1) +
+    '% · MRR ' +
+    mrr.toFixed(3) +
+    ' · ' +
+    hits +
+    '/' +
+    q.length +
+    ' 题命中 · 平均 ' +
+    ms.toFixed(2) +
+    ' ms'
+  )
 }
 async function guard(fn: () => Promise<void>) {
   if (busy.value) return
@@ -96,7 +124,11 @@ function run() {
     id.value = await s.api<string>(url, 'POST', {
       profileId: profile.value,
       synthetic: synthetic.value,
-      labels: labels.value,
+      labels: labels.value.map(({ query, chunkIds }) => ({
+        query,
+        chunkId: chunkIds[0],
+        additionalChunkIds: chunkIds.slice(1),
+      })),
     })
     synthetic.value = false
     runs.value = await s.api<Run[]>(url)
@@ -162,21 +194,25 @@ function record(question: number, method: Method, rank: number, chunkId: string,
             <p>{{ summary(m) }}</p>
           </article>
         </div>
-        <p>命中指前 5 条含标注片段。向量计时含模型请求，混合仅计复用两路结果后的融合与排序。</p>
+        <p>
+          前 5 条命中至少一个标注片段即算该题命中。Recall@5 按题平均标注片段找回比例，MRR
+          按题平均首次命中排名的倒数，未命中计零。向量计时含模型请求，混合仅计复用两路结果后的融合与排序。
+        </p>
         <ElCollapse>
           <ElCollapseItem v-for="(q, i) in questions" :key="i" :name="i" :title="i + 1 + ' · ' + q.query">
-            <p>预期片段 {{ q.expected }}</p>
+            <p>标注 {{ targets(q).length }} 个片段 · {{ targets(q).join('、') }}</p>
             <section v-for="m in methods" :key="m">
               <strong
-                >{{ names[m] }} · {{ q[m].rank ? '第 ' + q[m].rank + ' 位命中' : '未命中' }} ·
+                >{{ names[m] }} · 找回 {{ matched(q, m) }}/{{ targets(q).length }} ·
+                {{ q[m].rank ? '第 ' + q[m].rank + ' 位命中' : '未命中' }} ·
                 {{ q[m].micros / 1000 }} ms</strong
               >
               <article v-for="(hit, j) in q[m].hits" :key="j">
                 <p>{{ j + 1 }}. {{ hit.body }}</p>
                 <div v-for="src in hit.sources" :key="src.chunkId">
                   <p>
-                    {{ src.title }} v{{ src.revision }} · 片段 {{ src.ordinal }} · {{ src.ranges }}
-                    {{ src.chunkId === q.expected ? '（标注）' : '' }}
+                    {{ src.title }} v{{ src.revision }} · 片段 {{ src.ordinal + 1 }} · {{ src.ranges }}
+                    {{ targets(q).includes(src.chunkId) ? '（标注）' : '' }}
                   </p>
                   <ElTag v-if="sample(i, m, j + 1, src.chunkId)" type="info">{{
                     sample(i, m, j + 1, src.chunkId)?.supported ? '支持' : '不支持'
@@ -222,12 +258,22 @@ function record(question: number, method: Method, rank: number, chunkId: string,
             :placeholder="'合成问题 ' + (i + 1)"
             @input="synthetic = false"
           />
-          <ElSelect v-model="row.chunkId" :disabled="busy" filterable placeholder="标注应命中的片段">
+          <ElSelect
+            v-model="row.chunkIds"
+            multiple
+            :multiple-limit="20"
+            collapse-tags
+            collapse-tags-tooltip
+            @change="synthetic = false"
+            :disabled="busy"
+            filterable
+            placeholder="选择应命中的片段（可多选）"
+          >
             <ElOption
               v-for="o in choices"
               :key="o.id"
               :value="o.id"
-              :label="o.title + ' v' + o.revision + ' #' + o.ordinal + ' · ' + o.excerpt"
+              :label="o.title + ' v' + o.revision + ' #' + (o.ordinal + 1) + ' · ' + o.excerpt"
             />
           </ElSelect>
           <ElButton v-if="labels.length > 1" text :disabled="busy" @click="labels.splice(i, 1)"
@@ -249,7 +295,7 @@ function record(question: number, method: Method, rank: number, chunkId: string,
         <ElButton
           type="primary"
           :loading="busy"
-          :disabled="!synthetic || labels.some((l) => !l.query || !l.chunkId)"
+          :disabled="!synthetic || labels.some((l) => !l.query || !l.chunkIds.length)"
           @click="run"
           >运行三路比较</ElButton
         >
