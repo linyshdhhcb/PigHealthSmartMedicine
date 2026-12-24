@@ -68,7 +68,9 @@ public class Publications {
             join document_review d on d.assignment_id=q.id
             where d.decision='APPROVE' and q.revoked_at is null and q.audience=s.audience
             and q.manifest_digest=s.manifest_digest and q.report_digest=s.report_digest and q.reviewer_id<>s.submitted_by
-            and s.status='APPROVED' and s.farm_id is not distinct from ?::uuid and s.revision_id=?
+            and (s.status='APPROVED' or (s.status='PUBLISHED' and exists(
+                select from published_knowledge pk where pk.revision_id=s.revision_id)))
+            and s.farm_id is not distinct from ?::uuid and s.revision_id=?
             """;
 
     public Object test(UUID farm, Probe input) {
@@ -106,7 +108,7 @@ public class Publications {
                             int count =
                                     db.queryForObject(
                                             "select jsonb_array_length(manifest->'chunks') from"
-                                                + " document_artifact where revision_id=?",
+                                                    + " document_artifact where revision_id=?",
                                             Integer.class,
                                             input.revisionId());
                             require(count > 0 && chunks.size() == count, 409, "BUILD_INVALID");
@@ -183,7 +185,7 @@ public class Publications {
                                     passed);
                             db.update(
                                     "update index_build set status=?,validated_at=clock_timestamp()"
-                                        + " where id=?",
+                                            + " where id=?",
                                     passed ? "PASSED" : "FAILED",
                                     id);
                             return id;
@@ -219,7 +221,7 @@ public class Publications {
                 require(vectors.get(i).length == q.length, 409, "BUILD_INVALID");
                 db.update(
                         "insert into chunk_embedding(build_id,revision_id,chunk_id,embedding)"
-                            + " values(?,?,?,?::vector)",
+                                + " values(?,?,?,?::vector)",
                         id,
                         revision,
                         part.get(i).get("id"),
@@ -259,7 +261,7 @@ public class Publications {
                     var s =
                             one(
                                     "select visibility_epoch from knowledge_source where id=? and"
-                                        + " farm_id is not distinct from ?::uuid for update",
+                                            + " farm_id is not distinct from ?::uuid for update",
                                     source,
                                     farm);
                     require(
@@ -269,14 +271,14 @@ public class Publications {
                     var r =
                             one(
                                     "select status from document_revision where id=? and"
-                                        + " source_id=? for update",
+                                            + " source_id=? for update",
                                     input.revisionId(),
                                     source);
                     UUID old =
                             db
                                     .queryForList(
                                             "select build_id from active_publication where"
-                                                + " source_id=?",
+                                                    + " source_id=?",
                                             UUID.class,
                                             source)
                                     .stream()
@@ -307,7 +309,18 @@ public class Publications {
                                 input.revisionId(),
                                 input.wholeSource());
                     } else {
-                        require("APPROVED".equals(r.get("status")), 409, "INVALID_TRANSITION");
+                        boolean rebuild = action.equals("reindex");
+                        require(
+                                (rebuild ? "PUBLISHED" : "APPROVED").equals(r.get("status")),
+                                409,
+                                "INVALID_TRANSITION");
+                        if (rebuild)
+                            require(
+                                    old != null
+                                            && !old.equals(input.buildId())
+                                            && !input.wholeSource(),
+                                    409,
+                                    "INVALID_TRANSITION");
                         var reviewed = one(REVIEW, farm, input.revisionId());
                         var b =
                                 one(
@@ -326,24 +339,30 @@ public class Publications {
                                     models.getObject().available(profile, farm),
                                     409,
                                     "PROFILE_DISABLED");
-                        boolean historical =
-                                db.queryForObject(
-                                        "select exists(select from publication_event where"
-                                            + " revision_id=? and action in"
-                                            + " ('PUBLISH','ROLLBACK'))",
-                                        Boolean.class,
-                                        input.revisionId());
-                        require(historical == action.equals("rollback"), 409, "INVALID_TRANSITION");
                         next = input.buildId();
-                        db.update(
-                                "update document_revision set"
-                                    + " status='ARCHIVED',row_version=row_version+1 where"
-                                    + " source_id=? and status='PUBLISHED'",
-                                source);
-                        db.update(
-                                "update document_revision set"
-                                    + " status='PUBLISHED',row_version=row_version+1 where id=?",
-                                input.revisionId());
+                        if (!rebuild) {
+                            boolean historical =
+                                    db.queryForObject(
+                                            "select exists(select from publication_event where"
+                                                    + " revision_id=? and action in"
+                                                    + " ('PUBLISH','ROLLBACK'))",
+                                            Boolean.class,
+                                            input.revisionId());
+                            require(
+                                    historical == action.equals("rollback"),
+                                    409,
+                                    "INVALID_TRANSITION");
+                            db.update(
+                                    "update document_revision set"
+                                            + " status='ARCHIVED',row_version=row_version+1 where"
+                                            + " source_id=? and status='PUBLISHED'",
+                                    source);
+                            db.update(
+                                    "update document_revision set"
+                                        + " status='PUBLISHED',row_version=row_version+1 where"
+                                        + " id=?",
+                                    input.revisionId());
+                        }
                         db.update(
                                 """
                                 insert into active_publication(source_id,revision_id,build_id,published_by) values(?,?,?,?)
@@ -357,7 +376,7 @@ public class Publications {
                     }
                     db.update(
                             "update knowledge_source set visibility_epoch=visibility_epoch+1 where"
-                                + " id=?",
+                                    + " id=?",
                             source);
                     return db.queryForObject(
                             """

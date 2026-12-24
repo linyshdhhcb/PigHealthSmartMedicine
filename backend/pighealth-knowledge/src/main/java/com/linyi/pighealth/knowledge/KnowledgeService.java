@@ -133,15 +133,22 @@ public class KnowledgeService {
                        j.row_version as "rowVersion",j.state='FAILED' and j.error_code in ('STORAGE_OFFLINE','WORKER_LOST','TIMEOUT','PROCESS_FAILED') and not exists(select from index_job later where later.revision_id=j.revision_id and later.attempt>j.attempt) as retryable,
                        j.created_at as "createdAt",j.finished_at as "finishedAt",s.source_key as "sourceKey",r.revision,r.title,
                        r.row_version as "revisionVersion",s.id as "sourceId",s.visibility_epoch as "sourceVersion",
-            (select p.build_id from active_publication p where p.source_id=s.id) as "activeBuildId",
-            (select b.id from index_build b join document_review d on d.id=b.review_id join review_assignment q on q.id=d.assignment_id
-             where b.revision_id=r.id and q.revoked_at is null and b.status='PASSED' and not exists(select from index_build newer where newer.revision_id=b.revision_id and newer.generation>b.generation) order by b.generation desc limit 1) as "candidateId",
+            live.build_id as "activeBuildId",online.embedding_profile_id as "activeEmbeddingId",
+            candidate.id as "candidateId",candidate.embedding_profile_id as "candidateEmbeddingId",
             exists(select from publication_event pe where pe.revision_id=r.id and pe.action in ('PUBLISH','ROLLBACK')) as historical,
             (select a.login_norm from review_assignment q join account a on a.id=q.reviewer_id where q.revision_id=r.id and q.revoked_at is null) as reviewer,
             (select d.reason from document_review d join review_assignment q on q.id=d.assignment_id where q.revision_id=r.id and q.revoked_at is null) as "reviewReason",
             r.status,r.content_digest as digest,r.original_file_id as "fileId",r.extraction_profile as profile,a.login_norm as submitter
                        from index_job j join document_revision r on r.id=j.revision_id join knowledge_source s on s.id=r.source_id
-                       join account a on a.id=r.submitted_by where j.farm_id is not distinct from ?::uuid
+                       join account a on a.id=r.submitted_by
+            left join active_publication live on live.source_id=s.id
+            left join index_build online on online.id=live.build_id
+            left join lateral (
+              select b.id,b.embedding_profile_id from index_build b join document_review d on d.id=b.review_id join review_assignment q on q.id=d.assignment_id
+              where b.revision_id=r.id and q.revoked_at is null and b.status='PASSED' and b.id is distinct from live.build_id
+              and not exists(select from index_build newer where newer.revision_id=b.revision_id and newer.generation>b.generation)
+              order by b.generation desc limit 1
+            ) candidate on true where j.farm_id is not distinct from ?::uuid
             """;
 
     public Object revisions(UUID farm, UUID base) {

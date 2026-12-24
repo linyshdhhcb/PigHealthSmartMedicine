@@ -347,6 +347,89 @@ class FarmAccessTest {
 
     @Test
     @EnabledIfEnvironmentVariable(named = "PIGHEALTH_INGEST_TEST", matches = "true")
+    void publishedReindex() throws Exception {
+        var f = fieldSetup();
+        db.update(
+                "insert into account(login_norm,password_hash,admin) select ?,password_hash,true"
+                    + " from account where login_norm=?",
+                "editor" + suffix,
+                "admin" + suffix);
+        sign("editor");
+        var embed = liveProfile("EMBEDDING", f.farm());
+        token = f.owner();
+        epoch = 2;
+        var doc = publishMarker(f.path(), "onlyalpha", f.vet(), 2, null);
+        var detail =
+                f.path()
+                        + "/index-jobs/"
+                        + db.queryForObject(
+                                "select id from index_job where revision_id=?::uuid",
+                                UUID.class,
+                                doc.revision);
+        var original = send("GET", detail, null, 200);
+        int revisionVersion = original.path("revisionVersion").asInt();
+        version = revisionVersion;
+        var tests = f.path() + "/retrieval-tests";
+        var failed =
+                post(
+                        tests,
+                        Map.of(
+                                "revisionId",
+                                doc.revision,
+                                "query",
+                                "missingword",
+                                "expectedOrdinal",
+                                0));
+        assertThat(failed.path("passed").asBoolean()).isFalse();
+        var unchanged = send("GET", detail, null, 200);
+        assertThat(unchanged.path("activeBuildId").asText()).isEqualTo(doc.build);
+        assertThat(unchanged.path("candidateId").isNull()).isTrue();
+        var probe =
+                Map.of(
+                        "revisionId",
+                        doc.revision,
+                        "query",
+                        "scopefixture",
+                        "expectedOrdinal",
+                        0,
+                        "embeddingProfileId",
+                        embed);
+        var candidate = post(tests, probe).path("buildId").asText();
+        var ready = send("GET", detail, null, 200);
+        assertThat(ready.path("candidateEmbeddingId").asText()).isEqualTo(embed);
+        assertThat(ready.path("activeBuildId").asText()).isEqualTo(doc.build);
+        var request =
+                new HashMap<>(
+                        Map.of(
+                                "revisionId",
+                                doc.revision,
+                                "expectedActiveBuildId",
+                                doc.build,
+                                "buildId",
+                                candidate,
+                                "reason",
+                                "profile upgrade"));
+        version = doc.version;
+        var url = doc.source + "/reindex";
+        token = f.worker();
+        send("POST", url, request, 403);
+        token = f.owner();
+        send("POST", doc.source + "/rollback", request, 409);
+        send("POST", url, request, 202);
+        send("POST", url, request, 412);
+        version++;
+        send("POST", url, request, 409);
+        var active = send("GET", detail, null, 200);
+        assertThat(active.path("revisionVersion").asInt()).isEqualTo(revisionVersion);
+        assertThat(active.path("status").asText()).isEqualTo("PUBLISHED");
+        assertThat(active.path("activeEmbeddingId").asText()).isEqualTo(embed);
+        assertThat(active.path("candidateId").isNull()).isTrue();
+        assertThat(send("GET", doc.source + "/history", null, 200).at("/0/action").asText())
+                .isEqualTo("REINDEX");
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "PIGHEALTH_INGEST_TEST", matches = "true")
     void modelFaults() throws Exception {
         var f = fieldSetup();
         var incident = claim(f);

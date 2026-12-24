@@ -19,7 +19,7 @@ class PublicationController {
         return service.test(farm, input);
     }
 
-    @PostMapping("/sources/{source}/{action:publish|withdraw|rollback}")
+    @PostMapping("/sources/{source}/{action:publish|withdraw|rollback|reindex}")
     @ResponseStatus(HttpStatus.ACCEPTED)
     UUID change(
             @PathVariable(required = false) UUID farm,

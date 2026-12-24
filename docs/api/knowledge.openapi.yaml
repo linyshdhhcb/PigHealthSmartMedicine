@@ -324,6 +324,26 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/UUID' }
         default: { description: 请求或权限校验失败 }
+  /platform/sources/{id}/reindex:
+    post:
+      summary: 切换已发布版本的索引
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Release' }
+      responses:
+        '202':
+          description: 切换已发布版本的索引
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
   /platform/sources/{id}/rollback:
     post:
       summary: 回退
@@ -449,6 +469,27 @@ paths:
       responses:
         '202':
           description: 发布
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/sources/{id}/reindex:
+    post:
+      summary: 切换已发布版本的索引
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Release' }
+      responses:
+        '202':
+          description: 切换已发布版本的索引
           content:
             application/json:
               schema: { $ref: '#/components/schemas/UUID' }
