@@ -1,0 +1,107 @@
+openapi: 3.0.3
+info: { title: 牧知微信身份与补传, version: 2.0.0 }
+servers: [{ url: /api/v1 }]
+security:
+  - Bearer: []
+paths:
+  /auth/wechat-sessions:
+    post:
+      summary: 通过临时凭证登录，首次绑定同时验证账号
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, writeOnly: true }
+                bind: { type: boolean, default: false }
+                login: { type: string, description: 首次绑定必填 }
+                password: { type: string, format: password, writeOnly: true, description: 首次绑定必填 }
+      responses:
+        '201':
+          description: 微信设备会话
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accessToken, sessionId, expiresAt]
+                properties:
+                  accessToken: { type: string }
+                  sessionId: { type: string, format: uuid }
+                  expiresAt: { type: string, format: date-time }
+        '401': { description: 凭证失效、未绑定或验证失败 }
+        '409': { description: 已绑定 }
+        '429': { description: 登录尝试过多 }
+        '503': { description: 微信未配置或暂不可用 }
+  /me/wechat-bindings:
+    parameters:
+      - $ref: '#/components/parameters/Context'
+    get:
+      summary: 列出当前账号的有效绑定
+      responses:
+        '200':
+          description: 仅返回绑定编号与时间
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Binding' }
+    post:
+      summary: 通过已登录 Web 会话绑定微信
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, writeOnly: true }
+      responses:
+        '200':
+          description: 绑定编号
+          content:
+            application/json:
+              schema: { type: string, format: uuid }
+        '409': { description: 已绑定 }
+  /me/wechat-bindings/{id}:
+    delete:
+      summary: 解除本人绑定并撤销关联会话
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: 已解绑 }
+        '404': { description: 无有效绑定 }
+  /farms/{farm}/command-receipts/{key}:
+    get:
+      summary: 按本人、当前猪场及原幂等键查命令回执
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: key, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 原业务编号和接收时间
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  receivedAt: { type: string, format: date-time }
+        '404': { description: 当前权限下无可见回执 }
+components:
+  securitySchemes:
+    Bearer: { type: http, scheme: bearer }
+  parameters:
+    Context: { in: header, name: X-Context-Version, required: true, schema: { type: integer } }
+  schemas:
+    Binding:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }

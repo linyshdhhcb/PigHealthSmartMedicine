@@ -4,6 +4,8 @@
 
 ## 当前基线
 
+F20 [微信现场端](../api/wechat.md) 已接入身份、待办通知、巡检、上报、接诊、病例、执行、弱网队列与知识助手。V28 隔离库 clean verify 24 项通过，小程序 12 项测试和两端构建通过。微信开发者工具已看到登录页，未做真实换码或真机验收。
+
 F19 [角色工作台与明细](../api/dashboard.md) 已设为 Web 默认入口。隔离数据库与对象存储 clean verify 23 项通过。已核对巡检到期边界、零样本、首次接诊、待复查、跨角色和越权场舍。Web 构建通过，仍有大分包提示。浏览器用合成响应验证平台、猪场、明细和窄屏布局。
 
 F18 [业务快照及病例辅助](../api/answers.md) 已接入智能问答、病例和通知。V27 隔离库 clean verify 共 23 项通过，无跳过。Web 构建通过，仍有分包提醒。测试覆盖统计、跨角色拒绝、病例版本、引用勾选、采纳不签发、来源撤回与责任兽医通知。模型使用本地模拟服务。Chromium 用模拟数据验证确认按钮、引用展开、草稿和 390 px 宽度。
@@ -30,7 +32,7 @@ F10 在独立 PostgreSQL 库通过 14 项后端测试。两名值班兽医并发
 | 数据 | [Flyway V1–V19](../../backend/pighealth-boot/src/main/resources/db/migration) | 分离数据库角色、行级策略、索引持久化、未绑定附件清理 |
 | 知识库 | [异步文档处理](../../backend/pighealth-knowledge/src/main/java/com/linyi/pighealth/knowledge/DocumentProcessingService.java) 生成待审核材料、[公共和私有文档库](../api/knowledge.md) | 审核、版本发布、检索、回答与引用 |
 | Web | [真实工作区](../../frontend/src/views/WorkspaceView.vue)、[四角色演示](../design/ui-ux.md)、[图标](../design/icons.md) | 知识审核发布与模型接入 |
-| 微信小程序 | [启动页](../../miniapp/src/pages/index/index.vue) | 身份绑定、巡检和任务入口 |
+| 微信小程序 | [现场端](../../miniapp/src/pages/index/index.vue) | 真机与跨端验收 |
 
 ## 最近一次功能验证
 
@@ -44,7 +46,7 @@ F10 在独立 PostgreSQL 库通过 14 项后端测试。两名值班兽医并发
 
 技术设计已覆盖 [系统边界](../architecture/system-design.md)、[数据库设计](../database/database-design.md)、[接口契约](../api/api-design.md) 和 [RAG 架构](../architecture/rag-design.md)。设计阶段用合成 TXT 核对了 JDocIndex 0.1.1 分块字段，在隔离 PostgreSQL 17 实例的最小测试表上验证了四个索引示例和唯一性冲突。迁移已覆盖到 V27，多端联调和检索质量评估待完成。
 
-下一步开发 F20 微信身份绑定、现场任务、弱网草稿与补传，随后按依赖推进 P1 功能。
+下一步推进 F21 处方与用药复核。F20 仍需补全消息到来源的直接跳转、现场图片回查和真实设备联测。
 
 建议验收覆盖未登录、正常访问、同场无权限、跨场读取与写入被拒、退出后会话失效。新任务以用户当前要求为准。
 
