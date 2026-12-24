@@ -17,6 +17,7 @@ import java.util.*;
 public class ExecutionService {
     record Input(
             UUID memberId,
+            UUID recordId,
             String reason,
             String result,
             String completedItems,
@@ -71,12 +72,14 @@ public class ExecutionService {
         row.put(
                 "records",
                 db.queryForList(
-                        """
-                        select r.id,r.action,a.login_norm as author,r.occurred_at as "occurredAt",r.verification_status as "verificationStatus",
+"""
+                        select r.id,r.action,a.login_norm as author,r.occurred_at as "occurredAt",case when v.id is null then r.verification_status else 'VERIFIED' end as "verificationStatus",
+case when ? then v.note end as verification,
                         case when ? or action in ('ASSIGN','BLOCK') then result end result,
                         case when ? then completed_items end as "completedItems",case when ? then actual_target end as "actualTarget"
-                        from execution_record r join account a on a.id=r.actor_id where r.task_id=? order by r.created_at desc
-                        """,
+                        from execution_record r left join execution_verification v on v.record_id=r.id join account a on a.id=r.actor_id where r.task_id=? order by r.created_at desc
+""",
+                        clinical,
                         clinical,
                         clinical,
                         clinical,
@@ -95,7 +98,7 @@ public class ExecutionService {
                     "people",
                     db.queryForList(
                             "select member_id as \"memberId\",login_norm login from duty_candidate"
-                                + " where farm_id=? and pen_id=? and role='WORKER'",
+                                    + " where farm_id=? and pen_id=? and role='WORKER'",
                             farm,
                             row.get("penId")));
         return row;
@@ -117,17 +120,38 @@ public class ExecutionService {
                     if (assign) s.manage();
                     else
                         require(
-                                (boolean) row.get(terminate ? "vet" : "worker"),
+                                (boolean)
+                                        row.get(
+                                                terminate || action.equals("verify")
+                                                        ? "vet"
+                                                        : "worker"),
                                 403,
                                 "ACTION_FORBIDDEN");
                     var t =
                             db.queryForMap(
                                     "select t.* from care_task_scope t join work_item w on"
-                                        + " t.work_id=w.id where t.id=? for update of w",
+                                            + " t.work_id=w.id where t.id=? for update of w",
                                     id);
                     long version = access.version();
                     if (!late)
                         require((long) t.get("row_version") == version, 412, "VERSION_MISMATCH");
+                    if (action.equals("verify")) {
+                        require(
+                                db.update(
+                                                """
+                                                insert into execution_verification(farm_id,record_id,verified_by,note)
+                                                select farm_id,id,?,? from execution_record where task_id=? and id=? and action='LATE'
+                                                on conflict do nothing
+                                                """,
+                                                actor,
+                                                field(body.reason(), 240),
+                                                id,
+                                                body.recordId())
+                                        == 1,
+                                409,
+                                "NOT_PENDING");
+                        return body.recordId();
+                    }
                     String status = (String) t.get("status");
                     boolean active =
                             "ACTIVE".equals(t.get("plan_status"))
@@ -204,7 +228,12 @@ public class ExecutionService {
                                             : null,
                                     late ? "PENDING" : "RECORDED");
                     if (body.attachmentIds() != null) {
-                        require(body.attachmentIds().size() <= 6, 422, "TOO_MANY_FILES");
+                        require(
+                                body.attachmentIds().isEmpty()
+                                        || (feedback || event.equals("BLOCK"))
+                                                && body.attachmentIds().size() <= 6,
+                                422,
+                                "TOO_MANY_FILES");
                         for (UUID file : body.attachmentIds())
                             require(
                                     db.update(
@@ -223,7 +252,7 @@ public class ExecutionService {
                     if (!assign && !event.equals("START")) {
                         db.queryForList(
                                 "select deliver_work(w,?) from work_item w where kind='CASE' and"
-                                    + " source_id=?",
+                                        + " source_id=?",
                                 "CARE_" + event + "_" + record,
                                 t.get("case_id"));
                         if (event.equals("BLOCK"))
@@ -264,19 +293,19 @@ public class ExecutionService {
         } else if (next.equals("CANCELLED") || next.equals("DONE")) {
             db.update(
                     "update work_item set status=?,closed_at=now(),row_version=row_version+1 where"
-                        + " id=?",
+                            + " id=?",
                     next,
                     t.get("work_id"));
             db.update(
                     "update care_plan set status='FINISHED',row_version=row_version+1 where id=?"
-                        + " and status in ('ACTIVE','PAUSED')",
+                            + " and status in ('ACTIVE','PAUSED')",
                     t.get("plan_id"));
         } else
             db.update(
                     "update work_item set row_version=row_version+1 where id=?", t.get("work_id"));
         db.update(
                 "update clinical_case set row_version=row_version+1,updated_at=clock_timestamp()"
-                    + " where id=?",
+                        + " where id=?",
                 t.get("case_id"));
     }
 }

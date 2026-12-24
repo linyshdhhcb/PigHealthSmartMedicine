@@ -264,9 +264,17 @@ class FarmAccessTest {
         feedback.put("result", "done");
         feedback.put("complete", false);
         send("POST", old + "/executions", feedback, 412);
-        post(old + "/late-feedback", feedback);
+        var historical = post(old + "/late-feedback", feedback);
         assertThat(send("GET", old, null, 200).at("/records/0/verificationStatus").asText())
                 .isEqualTo("PENDING");
+        var verification = Map.of("recordId", historical.asText(), "reason", "checked");
+        version = send("GET", old, null, 200).get("rowVersion").asInt();
+        send("POST", old + "/verify", verification, 403);
+        token = f.vet();
+        post(old + "/verify", verification);
+        assertThat(send("GET", old, null, 200).at("/records/0/verificationStatus").asText())
+                .isEqualTo("VERIFIED");
+        version = 1;
         token = f.owner();
         send("POST", live + "/start", Map.of(), 403);
         token = f.worker();
@@ -276,6 +284,11 @@ class FarmAccessTest {
         version++;
         feedback.put("reason", "blocked");
         post(live + "/block", feedback);
+        token = f.vet();
+        int previous = version;
+        version = send("GET", path, null, 200).get("rowVersion").asInt();
+        send("POST", path + "/close", Map.of("summary", "no", "conclusion", "no"), 409);
+        version = previous;
         version++;
         token = f.owner();
         assertThat(send("GET", live, null, 200).toString())
@@ -289,6 +302,96 @@ class FarmAccessTest {
         feedback.put("complete", true);
         post(live + "/executions", feedback);
         assertThat(send("GET", live, null, 200).get("status").asText()).isEqualTo("DONE");
+        token = f.vet();
+        var finished = send("GET", path, null, 200);
+        assertThat(finished.get("phase").asText()).isEqualTo("REVIEW");
+        version = finished.get("rowVersion").asInt();
+        var close = Map.of("summary", "visible summary", "conclusion", "private details");
+        send("POST", path + "/close", close, 409);
+        post(
+                path + "/follow-ups",
+                Map.of(
+                        "findings",
+                        "checked",
+                        "remaining",
+                        "none",
+                        "nextSteps",
+                        "observe",
+                        "decision",
+                        "READY"));
+        version++;
+        db.update(
+                "update device_session set channel='MINIAPP' where account_id=(select id from"
+                        + " account where login_norm=?)",
+                "admin" + suffix);
+        send("POST", path + "/close", close, 403);
+        db.update(
+                "update device_session set channel='WEB' where account_id=(select id from account"
+                        + " where login_norm=?)",
+                "admin" + suffix);
+        post(path + "/close", close);
+        token = f.worker();
+        assertThat(send("GET", incident, null, 200).toString())
+                .contains("visible summary")
+                .doesNotContain("private details");
+        token = f.vet();
+        version++;
+        send("POST", path + "/notes", Map.of("kind", "FACT", "body", "closed"), 409);
+        post(path + "/reopen", Map.of("reason", "new evidence"));
+        var reopened = send("GET", path, null, 200);
+        assertThat(reopened.get("roundNo").asInt()).isEqualTo(2);
+        assertThat(reopened.at("/rounds/1/conclusion").asText()).isEqualTo("private details");
+    }
+
+    @Test
+    void positionChangeFreezesExecution() throws Exception {
+        var f = fieldSetup();
+        var incident = claim(f);
+        post(incident + "/open-case", Map.of("reason", "test"));
+        var entry = send("GET", f.path() + "/casebook", null, 200).get(0);
+        String path = f.path() + "/cases/" + entry.get("id").asText();
+        version = 1;
+        post(path + "/notes", Map.of("kind", "CONFIRMATION", "body", "confirmed"));
+        var now = java.time.OffsetDateTime.now();
+        version = 2;
+        var draft =
+                Map.of(
+                        "incidentId",
+                        send("GET", path, null, 200).at("/sources/0/id").asText(),
+                        "locationVersion",
+                        1,
+                        "body",
+                        "observe",
+                        "feedbackRequired",
+                        "record",
+                        "dueAt",
+                        now.plusHours(2).toString(),
+                        "followUpDueAt",
+                        now.plusHours(5).toString());
+        var plan = f.path() + "/plans/" + post(path + "/plans", draft).asText();
+        version = 1;
+        post(plan + "/sign", Map.of("caseVersion", 3));
+        token = f.owner();
+        var task = send("GET", f.path() + "/care-tasks", null, 200).get(0);
+        assertThat(task.get("workStatus").asText()).isEqualTo("UNASSIGNED");
+        var live = f.path() + "/care-tasks/" + task.get("id").asText();
+        post(live + "/assign", Map.of("memberId", f.workerId(), "reason", "assigned"));
+        post(
+                f.path() + "/stock-events",
+                Map.of(
+                        "source",
+                        Map.of("batchId", f.batch(), "penId", f.pen(), "version", 1),
+                        "count",
+                        2,
+                        "reason",
+                        "moved"));
+        token = f.worker();
+        assertThat(send("GET", live, null, 200).get("status").asText()).isEqualTo("PAUSED");
+        version = 3;
+        send("POST", live + "/start", Map.of(), 409);
+        token = f.vet();
+        version = 3;
+        send("POST", plan + "/resume", Map.of("caseVersion", 6, "reason", "check"), 409);
     }
 
     @Test

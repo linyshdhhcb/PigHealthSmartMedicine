@@ -141,6 +141,17 @@ public class Access {
                 u, farm, grants.stream().anyMatch(g -> "FARM_MANAGER".equals(g.role())), grants);
     }
 
+    public void requireWeb(User user) {
+        require(
+                db.queryForObject(
+                        "select channel='WEB' from device_session where id=? and account_id=?",
+                        Boolean.class,
+                        user.sessionId(),
+                        user.id()),
+                403,
+                "WEB_REQUIRED");
+    }
+
     public long version() {
         String value = request.getHeader("If-Match");
         require(value != null && value.matches("\"[0-9]{1,18}\""), 428, "VERSION_REQUIRED");

@@ -23,7 +23,7 @@ class ExecutionController {
         return execution.detail(farm, id);
     }
 
-    @PostMapping("/{id}/{action:assign|start|executions|block|terminate|late-feedback}")
+    @PostMapping("/{id}/{action:assign|start|executions|block|terminate|late-feedback|verify}")
     UUID change(
             @PathVariable UUID farm,
             @PathVariable UUID id,

@@ -29,7 +29,7 @@ public class TriageService {
         var user = access.farm(farm, false).user().id();
         return db.queryForList(
                 """
-                select id,case_no as "caseNo",created_at as "createdAt" from accessible_case
+                select id,case_no as "caseNo",created_at as "createdAt" from open_clinical_case
                 where farm_id=? and owner_vet_id=? order by updated_at desc
                 """,
                 farm,
@@ -246,7 +246,7 @@ public class TriageService {
         } else {
             key =
                     lookup(
-                            "select id from accessible_case where farm_id=? and id=? and"
+                            "select id from open_clinical_case where farm_id=? and id=? and"
                                     + " owner_vet_id=?",
                             farm,
                             existing,

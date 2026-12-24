@@ -9,7 +9,10 @@ import java.util.UUID;
 class CaseController {
     private final CaseService cases;
 
-    CaseController(CaseService cases) {
+    private final FollowUpService reviews;
+
+    CaseController(CaseService cases, FollowUpService reviews) {
+        this.reviews = reviews;
         this.cases = cases;
     }
 
@@ -32,7 +35,16 @@ class CaseController {
         return cases.change(farm, id, action, input);
     }
 
-    @PostMapping("/plans/{id}/{action:sign|pause|supersede|resume}")
+    @PostMapping("/cases/{id}/{action:follow-ups|close|reopen}")
+    UUID review(
+            @PathVariable UUID farm,
+            @PathVariable UUID id,
+            @PathVariable String action,
+            @RequestBody FollowUpService.Review body) {
+        return reviews.apply(farm, id, action, body);
+    }
+
+    @PostMapping("/plans/{id}/{action:sign|pause|supersede|resume|discard}")
     UUID transition(
             @PathVariable UUID farm,
             @PathVariable UUID id,

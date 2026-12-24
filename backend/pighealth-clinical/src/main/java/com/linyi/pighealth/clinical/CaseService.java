@@ -40,11 +40,11 @@ public class CaseService {
     private static final String CASES =
             """
             with actor as (select ?::uuid uid)
-            select k.id,k.case_no as "caseNo",k.row_version as "rowVersion",k.current_round_id as "roundId",
+            select phase.phase,phase.round_no as "roundNo",k.id,k.case_no as "caseNo",k.row_version as "rowVersion",k.current_round_id as "roundId",
             k.owner_vet_id=uid as owner,k.updated_at as "updatedAt",a.login_norm as vet,
             (select p.status from care_plan p where p.case_id=k.id and p.status in ('ACTIVE','PAUSED')) as "planStatus",
             (select q.id from active_consultation q where q.case_id=k.id and q.invited_vet_id=uid limit 1) as "consultationId"
-            from actor,accessible_case k join account a on a.id=k.owner_vet_id
+            from actor,accessible_case k join case_phase phase on phase.id=k.id join account a on a.id=k.owner_vet_id
             where k.farm_id=? and (k.owner_vet_id=uid or exists(select from active_consultation q where q.case_id=k.id and q.invited_vet_id=uid))
             """;
 
@@ -63,6 +63,31 @@ public class CaseService {
         var actor = access.farm(farm, false).user().id();
         var row = one(CASES + " and k.id=?", actor, farm, id);
         boolean owner = (boolean) row.get("owner");
+        row.put(
+                "rounds",
+                db.queryForList(
+                        """
+                        select round_no as "roundNo",opened_at as "openedAt",closed_at as "closedAt",conclusion,public_summary as summary,reopened_reason as reason
+                        from case_round where case_id=? order by round_no desc
+                        """,
+                        id));
+        row.put(
+                "reviews",
+                db.queryForList(
+                        """
+                        select u.id,r.round_no as "roundNo",findings,remaining,next_steps as "nextSteps",decision,reviewed_at as "reviewedAt"
+                        from case_follow_up u join case_round r on r.id=u.round_id where u.case_id=? order by u.reviewed_at desc
+                        """,
+                        id));
+        if (owner)
+            row.put(
+                    "tasks",
+                    db.queryForList(
+                            """
+                            select t.id,t.revision,t.status,t.login_norm as worker,t.current_status as "workStatus" from care_task_scope t
+                            where t.case_id=? order by t.revision desc
+                            """,
+                            id));
         row.put(
                 "sources",
                 db.queryForList(
@@ -89,7 +114,7 @@ public class CaseService {
                 "notes",
                 db.queryForList(
                         """
-                        select n.id,n.kind,n.body,a.login_norm author,n.created_at as "createdAt" from case_note n join account a on a.id=n.author_id
+                        select n.id,n.round_id as "roundId",n.kind,n.body,a.login_norm author,n.created_at as "createdAt" from case_note n join account a on a.id=n.author_id
                         where n.case_id=? order by n.created_at desc
                         """,
                         id));
@@ -153,6 +178,7 @@ public class CaseService {
                 null,
                 () -> {
                     var row = one(CASES + " and k.id=?", actor, farm, id);
+                    require(!"CLOSED".equals(row.get("phase")), 409, "CASE_CLOSED");
                     boolean owner = (boolean) row.get("owner");
                     require(
                             owner || action.equals("notes") && "OPINION".equals(in.kind()),
@@ -334,12 +360,14 @@ public class CaseService {
                 s.user(),
                 farm,
                 in,
-                action.equals("pause") || action.equals("resume") ? field(in.reason(), 240) : null,
+                action.equals("pause") || action.equals("resume") || action.equals("discard")
+                        ? field(in.reason(), 240)
+                        : null,
                 () -> {
                     var p =
                             one(
                                     """
-                                    select p.*,i.pen_id,k.case_no from care_plan p join accessible_case k on k.id=p.case_id and k.current_round_id=p.round_id
+                                    select p.*,i.pen_id,k.case_no from care_plan p join open_clinical_case k on k.id=p.case_id and k.current_round_id=p.round_id
                                     join incident i on i.id=p.incident_id where p.farm_id=? and p.id=? and k.owner_vet_id=? for update of p
                                     """,
                                     farm,
@@ -351,7 +379,21 @@ public class CaseService {
                             412,
                             "VERSION_MISMATCH");
                     bump(id, in.caseVersion());
+                    if (action.equals("discard")) {
+                        field(in.reason(), 240);
+                        require(
+                                db.update(
+                                                "update care_plan set"
+                                                    + " status='SUPERSEDED',row_version=row_version+1"
+                                                    + " where id=? and status='DRAFT'",
+                                                plan)
+                                        == 1,
+                                409,
+                                "INVALID_TRANSITION");
+                        return plan;
+                    }
                     boolean pause = action.equals("pause"), resume = action.equals("resume");
+                    if (!pause) access.requireWeb(s.user());
                     require(
                             (pause ? "ACTIVE" : resume ? "PAUSED" : "DRAFT")
                                     .equals(p.get("status")),
