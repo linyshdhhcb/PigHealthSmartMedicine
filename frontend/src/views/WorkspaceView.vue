@@ -34,6 +34,8 @@ function lazyPanel<T extends Component>(loader: () => Promise<{ default: T }>) {
     },
   })
 }
+const BatchLocations = lazyPanel(() => import('../workspace/BatchLocations.vue'))
+const historyBatch = ref<Row>()
 const DashboardPanel = lazyPanel(() => import('../workspace/DashboardPanel.vue'))
 const CenterPanel = lazyPanel(() => import('../workspace/CenterPanel.vue'))
 const AssistantPanel = lazyPanel(() => import('../workspace/AssistantPanel.vue'))
@@ -298,7 +300,7 @@ function actions(r: Row) {
           ? ['调整授权', '暂停', '退场']
           : ['重新授权', '退场']
     case 'batches':
-      return r.archived ? [] : ['归档']
+      return r.archived ? ['存栏轨迹'] : ['存栏轨迹', '归档']
     case 'invitations':
       return ['撤销']
     case 'sessions':
@@ -314,6 +316,7 @@ const canAct = computed(
     ((s.manager || s.platform) && !['audit-events', 'balances'].includes(page.value)),
 )
 function clear() {
+  historyBatch.value = undefined
   counterGeneration++
   counts.value = { pending: 0, unread: 0 }
   records.value = []
@@ -393,6 +396,10 @@ function navigate(key: string, source?: unknown) {
     })
 }
 function act(label: string, row?: Row) {
+  if (label === '存栏轨迹') {
+    historyBatch.value = row
+    return
+  }
   if (label === '退出登录' || label === '移除设备') {
     s.run(async () => {
       await s.api('/me/sessions/' + row!.id, 'DELETE')
@@ -612,6 +619,11 @@ function act(label: string, row?: Row) {
           </ElTable>
         </ElCard>
       </section>
+      <BatchLocations
+        v-if="historyBatch && s.manager && page === 'batches'"
+        :batch="historyBatch"
+        @close="historyBatch = undefined"
+      />
       <CommandDialog ref="dialog" :page="page" :directory="directory" @saved="refresh()" />
     </main>
   </ElConfigProvider>
