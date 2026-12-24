@@ -30,6 +30,20 @@ const emit = defineEmits<{
   changed: []
 }>()
 function eventLabel(event: string) {
+  if (event?.startsWith('TRIAGE_CASE_CLOSE_')) return '病例已结案'
+  if (event?.startsWith('TRIAGE_CASE_REOPEN_')) return '病例已重开'
+  if (event?.startsWith('CARE_'))
+    return (
+      (
+        {
+          BLOCK: '任务受阻',
+          PARTIAL: '部分完成',
+          COMPLETE: '执行完成',
+          TERMINATE: '任务终止',
+          LATE: '历史补传待核实',
+        } as Record<string, string>
+      )[event.split('_')[1]!] || '处置进度更新'
+    )
   if (event?.startsWith('OPINION_')) return '已收到会诊意见'
   return event?.startsWith('SUPPLEMENT_') ? '补充材料' : (labels[event] ?? event)
 }
@@ -513,12 +527,18 @@ async function submit() {
       <div
         v-else-if="
           ['OPEN', 'UNASSIGNED'].includes(detail.status) ||
-          ['INFO', 'INCIDENT', 'CONSULT', 'CASE'].includes(detail.kind)
+          ['INFO', 'INCIDENT', 'CONSULT', 'CASE', 'EXECUTION'].includes(detail.kind)
         "
         class="tools"
       >
         <ElButton v-if="detail.kind === 'INVITATION'" type="primary" @click="emit('invite')"
           >处理邀请</ElButton
+        >
+        <ElButton
+          v-else-if="detail.kind === 'EXECUTION'"
+          type="primary"
+          @click="emit('field', 'care', detail.sourceId)"
+          >查看处置任务</ElButton
         >
         <ElButton
           v-else-if="['CONSULT', 'CASE'].includes(detail.kind)"

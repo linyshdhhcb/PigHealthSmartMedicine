@@ -35,6 +35,7 @@ export interface FieldRow {
   firstAcceptedAt: string
   caseNo: string
   caseProgress: string
+  caseSummary: string
   confirmed: boolean
   feedback: string
   originalStatus: string

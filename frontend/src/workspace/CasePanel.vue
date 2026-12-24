@@ -25,7 +25,9 @@ type Summary = {
   owner: boolean
   vet: string
   consultationId: string
-  planStatus: string
+  phase: string
+  roundId: string
+  roundNo: number
   rowVersion: number
 }
 type Plan = {
@@ -61,7 +63,25 @@ type Detail = Summary & {
     penId: string
     locationVersion: number
   }[]
-  notes: { id: string; kind: string; body: string; author: string; createdAt: string }[]
+  tasks?: { id: string; revision: number; worker: string; status: string }[]
+  rounds: {
+    roundNo: number
+    openedAt: string
+    closedAt: string
+    conclusion: string
+    summary: string
+    reason: string
+  }[]
+  reviews: {
+    id: string
+    roundNo: number
+    findings: string
+    remaining: string
+    nextSteps: string
+    decision: string
+    reviewedAt: string
+  }[]
+  notes: { id: string; roundId: string; kind: string; body: string; author: string; createdAt: string }[]
   consultations: {
     id: string
     purpose: string
@@ -82,6 +102,20 @@ const rows = ref<Summary[]>([]),
   loading = ref(false),
   error = ref('')
 const labels: Record<string, string> = {
+  FINISHED: '已结束',
+  CLOSED: '已结案',
+  REVIEW: '待复查',
+  READY: '待结案',
+  ASSESSMENT: '评估中',
+  discard: '撤销草稿',
+  'follow-ups': '记录复查',
+  close: '正式结案',
+  reopen: '重开病例',
+  PENDING: '待执行',
+  STARTED: '执行中',
+  BLOCKED: '受阻',
+  CANCELLED: '已撤销',
+  DONE: '已完成',
   FACT: '现场事实',
   QUESTION: '待核实项',
   OPINION: '会诊意见',
@@ -157,6 +191,12 @@ const visible = ref(false),
   plan = ref<Plan>()
 function empty() {
   return {
+    findings: '',
+    remaining: '',
+    nextSteps: '',
+    decision: 'CONTINUE',
+    conclusion: '',
+    summary: '',
     memberId: '',
     consultationId: '',
     incidentId: '',
@@ -180,7 +220,7 @@ const people = computed(() =>
 const note = computed(() => ['FACT', 'QUESTION', 'OPINION', 'CONFIRMATION'].includes(action.value))
 const needsReason = computed(
   () =>
-    ['pause', 'resume'].includes(action.value) ||
+    ['pause', 'resume', 'discard', 'reopen'].includes(action.value) ||
     (action.value === 'plans' && !!detail.value?.plans.length),
 )
 const current = computed(() => detail.value?.plans.find((p) => ['ACTIVE', 'PAUSED'].includes(p.status)))
@@ -204,6 +244,9 @@ async function submit() {
   if (!d || busy.value) return
   if (
     ((note.value || ['plans', 'consultations'].includes(action.value)) && !f.body.trim()) ||
+    (action.value === 'close' && (!f.conclusion.trim() || !f.summary.trim())) ||
+    (action.value === 'follow-ups' &&
+      (!f.findings.trim() || !f.remaining.trim() || !f.nextSteps.trim())) ||
     (needsReason.value && !f.reason.trim()) ||
     (action.value === 'plans' &&
       (!source.value?.stock || !f.dueAt || !f.followUpDueAt || !f.feedbackRequired.trim())) ||
@@ -264,13 +307,13 @@ async function submit() {
             @click="load(r.id)"
             >{{ r.caseNo }}</ElButton
           >
-          <ElTag>{{ r.owner ? labels[r.planStatus] || '评估中' : '受邀会诊' }}</ElTag>
+          <ElTag>{{ r.owner ? labels[r.phase] || '评估中' : '受邀会诊' }}</ElTag>
           <p>责任兽医 · {{ r.vet }}</p>
         </div>
       </ElCard>
       <div v-if="detail" class="stack">
         <ElCard shadow="never"
-          ><h2>{{ detail.caseNo }} · 现场资料</h2>
+          ><h2>{{ detail.caseNo }} · 第 {{ detail.roundNo }} 轮 · {{ labels[detail.phase] }}</h2>
           <div class="item" v-for="v in detail.sources" :key="v.id">
             <strong>{{ v.house }} / {{ v.pen }} · {{ v.batch }}</strong>
             <p>
@@ -310,7 +353,11 @@ async function submit() {
           ><h2>专业记录</h2>
           <div class="line">
             <ElButton
-              v-for="k in detail.owner ? ['FACT', 'QUESTION', 'CONFIRMATION'] : ['OPINION']"
+              v-for="k in detail.phase === 'CLOSED'
+                ? []
+                : detail.owner
+                  ? ['FACT', 'QUESTION', 'CONFIRMATION']
+                  : ['OPINION']"
               :key="k"
               :type="k === 'CONFIRMATION' ? 'primary' : 'default'"
               @click="show(k)"
@@ -325,7 +372,9 @@ async function submit() {
           <div class="line">
             <img src="/icons/consultation.svg" width="32" height="32" alt="" />
             <h2>病例会诊</h2>
-            <ElButton v-if="detail.owner" @click="show('consultations')">邀请会诊</ElButton>
+            <ElButton v-if="detail.owner && detail.phase !== 'CLOSED'" @click="show('consultations')"
+              >邀请会诊</ElButton
+            >
           </div>
           <div v-for="q in detail.consultations" :key="q.id" class="item">
             {{ q.vet }} ·
@@ -344,9 +393,11 @@ async function submit() {
           ><div class="line">
             <h2>方案版本</h2>
             <ElButton
-              v-if="detail.owner"
+              v-if="detail.owner && detail.phase !== 'CLOSED'"
               type="primary"
-              :disabled="!detail.notes.some((n) => n.kind === 'CONFIRMATION')"
+              :disabled="
+                !detail.notes.some((n) => n.kind === 'CONFIRMATION' && n.roundId === detail?.roundId)
+              "
               @click="show('plans')"
               >{{ detail.plans.length ? '拟定新版' : '拟定方案' }}</ElButton
             >
@@ -363,6 +414,7 @@ async function submit() {
             <p v-if="p.reason">变更原因 · {{ p.reason }}</p>
             <p v-if="p.signedAt">签发于 {{ time(p.signedAt) }}</p>
             <div v-if="detail.owner" class="line">
+              <ElButton v-if="p.status === 'DRAFT'" @click="show('discard', p)">撤销草稿</ElButton>
               <ElButton
                 v-if="p.status === 'DRAFT'"
                 type="primary"
@@ -375,6 +427,47 @@ async function submit() {
               <ElButton v-if="p.status === 'PAUSED'" @click="show('resume', p)">确认恢复</ElButton>
             </div>
           </div>
+        </ElCard>
+        <ElCard shadow="never">
+          <div class="line">
+            <img src="/icons/followup.svg" width="38" height="38" alt="" />
+            <h2>任务与复查</h2>
+            <template v-if="detail.owner">
+              <ElButton v-if="detail.phase === 'CLOSED'" @click="show('reopen')">重开病例</ElButton>
+              <ElButton v-else-if="detail.phase === 'READY'" type="primary" @click="show('close')"
+                >正式结案</ElButton
+              >
+              <ElButton
+                v-else
+                type="primary"
+                :disabled="
+                  ['ACTIVE', 'PAUSED'].includes(detail.phase) ||
+                  detail.plans.some((p) => p.status === 'DRAFT') ||
+                  detail.tasks?.some((t) => !['DONE', 'CANCELLED'].includes(t.status))
+                "
+                @click="show('follow-ups')"
+                >记录复查</ElButton
+              >
+            </template>
+          </div>
+          <p v-for="t in detail.tasks" :key="t.id">
+            V{{ t.revision }} · {{ t.worker || '待分派' }} · {{ labels[t.status] }}
+            <ElButton link type="primary" @click="emit('open', 'care', t.id)">查看执行记录</ElButton>
+          </p>
+          <article v-for="r in detail.rounds" :key="r.roundNo" class="item">
+            <strong>第 {{ r.roundNo }} 轮 · {{ time(r.openedAt) }}</strong>
+            <p v-if="r.reason">重开原因 · {{ r.reason }}</p>
+            <div v-for="v in detail.reviews.filter((v) => v.roundNo === r.roundNo)" :key="v.id">
+              <p>
+                {{ time(v.reviewedAt) }} · {{ v.decision === 'READY' ? '可结案' : '继续跟进' }} ·
+                {{ v.findings }}
+              </p>
+              <p>遗留事项 · {{ v.remaining }}</p>
+              <p>后续安排 · {{ v.nextSteps }}</p>
+            </div>
+            <p v-if="r.closedAt">{{ time(r.closedAt) }} · 结案结论 · {{ r.conclusion }}</p>
+            <p v-if="r.summary">反馈 · {{ r.summary }}</p>
+          </article>
         </ElCard>
       </div>
     </div>
@@ -442,6 +535,31 @@ async function submit() {
         /></ElFormItem>
         <ElFormItem required label="复查时间"
           ><ElDatePicker v-model="form.followUpDueAt" type="datetime"
+        /></ElFormItem>
+      </template>
+      <template v-if="action === 'follow-ups'">
+        <ElFormItem label="复查结果" required
+          ><ElInput type="textarea" maxlength="1000" v-model="form.findings"
+        /></ElFormItem>
+        <ElFormItem label="遗留事项" required
+          ><ElInput maxlength="1000" v-model="form.remaining"
+        /></ElFormItem>
+        <ElFormItem label="后续安排" required
+          ><ElInput maxlength="1000" v-model="form.nextSteps"
+        /></ElFormItem>
+        <ElFormItem label="复查决定" required
+          ><ElSelect v-model="form.decision"
+            ><ElOption value="CONTINUE" label="继续跟进" /><ElOption
+              value="READY"
+              label="可结案" /></ElSelect
+        ></ElFormItem>
+      </template>
+      <template v-if="action === 'close'">
+        <ElFormItem label="结案结论" required
+          ><ElInput type="textarea" maxlength="1000" v-model="form.conclusion"
+        /></ElFormItem>
+        <ElFormItem label="给报告人和管理者的摘要" required
+          ><ElInput type="textarea" maxlength="500" v-model="form.summary"
         /></ElFormItem>
       </template>
       <ElFormItem v-if="needsReason" required label="变更原因"

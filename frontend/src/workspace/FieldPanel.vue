@@ -23,6 +23,13 @@ import FieldEditor from './FieldEditor.vue'
 import { useSession, type Row } from './session'
 import { options, time, err, type FieldRow, type Candidate, type Position } from './field'
 const s = useSession()
+const phases: Record<string, string> = {
+  ACTIVE: '执行中',
+  PAUSED: '已暂停',
+  CLOSED: '已结案',
+  REVIEW: '待复查',
+  READY: '待结案',
+}
 const props = defineProps<{ triage: boolean; incidents: boolean; target: string }>()
 const emit = defineEmits<{ changed: []; open: [page: string, id: string] }>()
 const tabs = computed(() =>
@@ -422,15 +429,12 @@ onUnmounted(() => small.removeEventListener('change', responsive))
           }}</ElDescriptionsItem>
           <ElDescriptionsItem v-if="detail.caseNo" label="关联病例"
             >{{ detail.caseNo }} ·
-            {{
-              detail.caseProgress === 'ACTIVE'
-                ? '执行中'
-                : detail.caseProgress === 'PAUSED'
-                  ? '已暂停'
-                  : '评估中'
-            }}
+            {{ phases[detail.caseProgress] || '评估中' }}
             · {{ detail.confirmed ? '已专业确认' : '待专业确认' }}</ElDescriptionsItem
           >
+          <ElDescriptionsItem v-if="detail.caseSummary" label="结案反馈">{{
+            detail.caseSummary
+          }}</ElDescriptionsItem>
           <ElDescriptionsItem v-if="detail.originalStatus" label="原件进度">{{
             options[detail.originalStatus]
           }}</ElDescriptionsItem>

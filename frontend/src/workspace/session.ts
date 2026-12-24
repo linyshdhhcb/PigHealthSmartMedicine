@@ -33,6 +33,16 @@ interface Identity {
   bindings: { role: string }[]
 }
 const messages: Record<string, string> = {
+  HISTORY_PENDING: '请在对应任务中核实历史补传，再提交复查或结案',
+  REVIEW_REQUIRED: '请先完成本轮复查，并确认可以结案',
+  WEB_REQUIRED: '请使用 Web 登录后办理',
+  TASKS_REMAIN: '请先处理未结任务和方案草稿',
+  CASE_CLOSED: '病例已结案，请刷新查看',
+  INVALID_TRANSITION: '当前状态无法执行此操作，请刷新核对',
+  RECHECK_PLAN: '请重新核对方案的授权、存栏、专业确认与时限',
+  ALREADY_INVITED: '该兽医已在会诊授权期内',
+  NOT_PENDING: '反馈已核实或不属于当前任务',
+  NOT_HISTORICAL: '当前任务请通过执行入口回填',
   INVALID_TIME: '请核对时间，观察时间不得晚于现在或早于任务时段',
   NO_STOCK_AT_TIME: '该时段没有对应存栏，请核对批次和发现时间',
   INVALID_COUNT: '请核对数量，数量未知请勾选待核实',
