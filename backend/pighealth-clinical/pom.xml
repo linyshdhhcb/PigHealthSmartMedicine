@@ -10,7 +10,7 @@
   <dependencies>
     <dependency>
       <groupId>com.linyi</groupId>
-      <artifactId>pighealth-common</artifactId>
+      <artifactId>pighealth-system</artifactId>
       <version>${project.version}</version>
     </dependency>
   </dependencies>

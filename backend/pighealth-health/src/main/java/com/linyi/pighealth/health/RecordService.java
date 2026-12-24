@@ -39,7 +39,7 @@ public class RecordService {
                  r.outcome,r.notes,r.row_version as "rowVersion",r.answers::text as answers,p.checklist::text as checklist,
                  r.snapshot->>'house_name' as house,r.snapshot->>'pen_name' as pen,r.snapshot->>'batch_code' as batch,
                  a.login_norm as login,p.name,
-                 (select jsonb_agg(jsonb_build_object('id',i.id,'priority',i.priority) order by i.id)::text
+                 (select jsonb_agg(jsonb_build_object('id',i.id,'priority',i.priority,'status',(select progress from triage_source where id=i.id)) order by i.id)::text
                      from incident i where i.record_id=r.id) as incidents,
                  (select jsonb_agg(jsonb_build_object('at',c.created_at,'reason',c.reason,'changes',c.changes)
                    order by c.created_at)::text from inspection_correction c where c.record_id=r.id) as corrections
@@ -184,7 +184,7 @@ public class RecordService {
                     require(
                             store.db.update(
                                             "update inspection_record set row_version=row_version+1"
-                                                + " where id=? and row_version=?",
+                                                    + " where id=? and row_version=?",
                                             id,
                                             store.access.version())
                                     == 1,
@@ -207,7 +207,7 @@ public class RecordService {
         var s = store.access.farm(farm, false);
         return store.one(
                 "select subject as id from health_submission where farm_id=? and actor=? and"
-                    + " client_event_id=?",
+                        + " client_event_id=?",
                 farm,
                 s.user().id(),
                 id);

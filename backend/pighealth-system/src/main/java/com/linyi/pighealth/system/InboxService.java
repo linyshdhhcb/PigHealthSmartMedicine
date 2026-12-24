@@ -47,18 +47,21 @@ public class InboxService {
         StringBuilder sql =
                 new StringBuilder(
                         " from work_state w left join account a on w.assignee=a.id left join pen p"
-                            + " on p.id=w.pen_id ");
+                                + " on p.id=w.pen_id ");
         if (notifications) {
             sql.append(
                     "join notification n on n.work_id=w.id and n.recipient=? and"
-                        + " n.round_no=w.round_no ");
+                            + " n.round_no=w.round_no ");
             args.add(v.user().id());
         }
         sql.append("where w.space=? and w.farm_id is not distinct from ?::uuid ");
         args.add(v.space());
         args.add(v.farm());
         if (!v.manager() && !v.space().equals("PLATFORM")) {
-            sql.append("and (w.assignee=? or (w.queue='VET' and exists(select from on_call v where v.farm_id=w.farm_id and v.pen_id=w.pen_id and v.account_id=?))) ");
+            sql.append("and (");
+            sql.append(
+                    "(w.assignee=? or (w.queue='VET' and exists(select from on_call v where"
+                        + " v.farm_id=w.farm_id and v.pen_id=w.pen_id and v.account_id=?))) ");
             args.add(v.user().id());
             args.add(v.user().id());
             if (v.farm() != null)
@@ -67,7 +70,15 @@ public class InboxService {
                         and exists(select from duty_candidate c where c.farm_id=w.farm_id and c.pen_id=w.pen_id
                           and c.role=w.role and c.account_id=?)
                         """);
-            if(v.farm()!=null)args.add(v.user().id());
+            if (v.farm() != null) args.add(v.user().id());
+            if (notifications)
+                sql.append(
+                        """
+                        or (w.kind='INCIDENT' and n.event like 'TRIAGE_%' and exists(
+                        select from incident i join duty_candidate c on i.farm_id=c.farm_id and i.pen_id=c.pen_id and i.reporter=c.account_id
+                        where i.id=w.source_id and i.reporter=n.recipient))
+                        """);
+            sql.append(") ");
         }
         return sql.toString();
     }

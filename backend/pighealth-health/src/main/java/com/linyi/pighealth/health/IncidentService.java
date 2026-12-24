@@ -59,14 +59,16 @@ public class IncidentService {
     // Use one authorization projection for collection, object, supplemental material and file
     // reads.
     private static final String SELECT =
-            """
-            with permitted as (
+"""
+            with actor as (select ?::uuid uid), permitted as (
               select i.*,w.id as work_id,w.due_at,w.row_version,w.assignee,w.queue,w.current_status,
-                i.reporter=? as mine,
+                i.reporter=uid as mine,
+exists(select from triage_actor t where t.id=i.id and t.account_id=uid) as clinician,
+exists(select from work_state r where r.kind='INFO' and r.source_id=i.id and r.assignee=uid and r.current_status='OPEN') as responder,
                 exists(select from duty_candidate c where c.farm_id=i.farm_id and c.account_id=? and c.pen_id=i.pen_id
                   and (i.reporter=c.account_id or (c.role='VET' and (w.assignee=c.account_id or
                     (w.queue='VET' and exists(select from on_call v where v.pen_id=i.pen_id and v.account_id=c.account_id)))))) as has_area
-              from incident i join work_state w on w.farm_id=i.farm_id and w.source_id=i.id and w.kind='INCIDENT'
+              from actor,incident i join work_state w on w.farm_id=i.farm_id and w.source_id=i.id and w.kind='INCIDENT'
               where i.farm_id=?
             )
             select x.id,x.record_id as "recordId",x.work_id as "workId",x.row_version as "rowVersion",
@@ -74,13 +76,18 @@ public class IncidentService {
               x.affected_count as "affectedCount",x.count_unknown as "countUnknown",x.attachment_pending as "attachmentPending",
               x.pen_id as "penId",x.snapshot->>'house_name' as house,x.snapshot->>'pen_name' as pen,
               x.snapshot->>'batch_code' as batch,x.snapshot->>'head_count' as stock,
-              x.mine,x.mine or x.has_area as "canRead",a.login_norm as reporter,b.login_norm as vet,
-              case when x.current_status='UNASSIGNED' then 'UNASSIGNED' else 'WAITING' end status,
-              case when x.mine or x.has_area then x.description end description,
-              case when x.mine or x.has_area then x.discrepancy end discrepancy
+              x.mine,x.clinician as "canTriage",x.responder as "canRespond",
+x.first_accepted_at as "firstAcceptedAt",x.closed_at as "closedAt",
+(select progress from triage_source where id=x.duplicate_of_id) as "originalStatus",
+(select k.case_no from case_incident l join clinical_case k on k.id=l.case_id where l.incident_id=x.id and l.ended_at is null) as "caseNo",
+case when x.mine or x.clinician then x.feedback end feedback,
+x.mine or x.has_area or x.responder as "canRead",a.login_norm as reporter,b.login_norm as vet,
+              case when x.current_status='UNASSIGNED' then 'UNASSIGNED' else x.status end status,
+              case when x.mine or x.has_area or x.responder then x.description end description,
+              case when x.mine or x.has_area or x.responder then x.discrepancy end discrepancy
             from permitted x join account a on a.id=x.reporter left join account b on b.id=x.assignee
-            where (? or x.has_area)
-            """;
+            where (? or x.has_area or x.responder)
+""";
 
     static Map<String, Object> visible(FieldStore store, Scope s, UUID id, boolean privateData) {
         var row =
@@ -109,6 +116,18 @@ public class IncidentService {
         var s = store.access.farm(farm, false);
         var row = visible(store, s, id, false);
         if ((boolean) row.get("canRead")) {
+            row.put(
+                    "events",
+                    store.db.queryForList(
+"""
+select action,happened_at as "happenedAt",case when ? or action='REQUEST_INFO'
+ or (? and action='REQUEST_REVIEW') then note end note from incident_event
+where farm_id=? and incident_id=? order by id desc
+""",
+                            row.get("canTriage"),
+                            row.get("mine"),
+                            farm,
+                            id));
             row.put(
                     "supplements",
                     store.db.queryForList(
@@ -206,7 +225,10 @@ public class IncidentService {
         if (assign) s.manage();
         var row = visible(store, s, id, !assign);
         require(
-                assign || (boolean) row.get("mine") || s.user().login().equals(row.get("vet")),
+                assign
+                        || (boolean) row.get("canRespond")
+                        || (boolean) row.get("mine")
+                        || s.user().login().equals(row.get("vet")),
                 403,
                 "ACTION_FORBIDDEN");
         return store.access.command(
@@ -217,6 +239,13 @@ public class IncidentService {
                 () -> {
                     long version = store.access.version();
                     UUID work = (UUID) row.get("workId");
+                    if (assign)
+                        require(
+                                Set.of("WAITING", "UNASSIGNED").contains(row.get("status")),
+                                409,
+                                "INVALID_TRANSITION");
+                    else if ("NEEDS_INFO".equals(row.get("status")))
+                        require((boolean) row.get("canRespond"), 403, "ACTION_FORBIDDEN");
                     if (assign) {
                         UUID who =
                                 store.candidate(
@@ -237,8 +266,8 @@ public class IncidentService {
                         require(
                                 store.db.update(
                                                 "update work_item set row_version=row_version+1"
-                                                    + " where id=? and row_version=? and"
-                                                    + " status='OPEN'",
+                                                        + " where id=? and row_version=? and"
+                                                        + " status='OPEN'",
                                                 work,
                                                 version)
                                         == 1,
@@ -298,12 +327,12 @@ public class IncidentService {
                             "INVALID_TIME");
                     store.one(
                             "select member_id from duty_candidate where farm_id=? and member_id=?"
-                                + " and role='VET'",
+                                    + " and role='VET'",
                             farm,
                             input.memberId());
                     return store.db.queryForObject(
                             "insert into vet_shift(farm_id,member_id,starts_at,ends_at)"
-                                + " values(?,?,?,?) returning id",
+                                    + " values(?,?,?,?) returning id",
                             UUID.class,
                             farm,
                             input.memberId(),

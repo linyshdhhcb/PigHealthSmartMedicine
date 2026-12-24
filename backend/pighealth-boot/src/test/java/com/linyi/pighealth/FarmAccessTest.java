@@ -85,6 +85,86 @@ class FarmAccessTest {
                 .isEqualTo(17);
     }
 
+    String claim(Field f) throws Exception {
+        version = 1;
+        token = f.worker();
+        String path =
+                f.path()
+                        + "/incidents/"
+                        + send("POST", f.path() + "/incidents", f.report(), 201).get("id").asText();
+        send("POST", path + "/claim", Map.of(), 404);
+        token = f.owner();
+        var assign = Map.of("memberId", f.vetId(), "reason", "dispatch");
+        post(path + "/assign", assign);
+        version = 2;
+        token = f.vet();
+        key = UUID.randomUUID().toString();
+        post(path + "/claim", Map.of());
+        post(path + "/claim", Map.of());
+        key = null;
+        send("POST", path + "/claim", Map.of(), 412);
+        version = 3;
+        token = f.owner();
+        send("POST", path + "/assign", assign, 409);
+        token = f.vet();
+        return path;
+    }
+
+    @Test
+    void triageAndReview() throws Exception {
+        var f = fieldSetup();
+        String path = claim(f);
+        post(path + "/request-info", Map.of("reason", "missing"));
+        version++;
+        send("POST", path + "/supplements", Map.of("description", "extra"), 403);
+        token = f.worker();
+        assertThat(send("GET", path, null, 200).toString()).contains("missing", "NEEDS_INFO");
+        post(path + "/supplements", Map.of("description", "extra"));
+        version++;
+        token = f.vet();
+        post(path + "/close", Map.of("reason", "private", "feedback", "public"));
+        token = f.worker();
+        assertThat(send("GET", path, null, 200).toString())
+                .contains("public")
+                .doesNotContain("private");
+        version++;
+        post(path + "/request-review", Map.of("reason", "again"));
+        version++;
+        token = f.vet();
+        post(path + "/reopen", Map.of("reason", "review"));
+        version++;
+        post(path + "/transfer", Map.of("reason", "shift"));
+        send("GET", path, null, 404);
+        token = f.owner();
+        assertThat(send("GET", path, null, 200).toString()).contains("UNASSIGNED");
+    }
+
+    @Test
+    void triageCase() throws Exception {
+        var f = fieldSetup();
+        var path = claim(f);
+        var other = claim(f);
+        var link =
+                Map.of(
+                        "targetIncidentId",
+                        path.substring(path.lastIndexOf('/') + 1),
+                        "reason",
+                        "duplicate");
+        send("POST", path + "/link", link, 404);
+        post(other + "/link", link);
+        post(path + "/open-case", Map.of("reason", "new"));
+        var cases = send("GET", f.path() + "/cases", null, 200);
+        assertThat(cases.size()).isOne();
+        var third = claim(f);
+        post(
+                third + "/open-case",
+                Map.of("reason", "related", "caseId", cases.get(0).get("id").asText()));
+        token = f.worker();
+        assertThat(send("GET", other, null, 200).get("originalStatus").asText())
+                .isEqualTo("IN_CASE");
+        assertThat(send("GET", f.path() + "/cases", null, 200).size()).isZero();
+    }
+
     record Field(
             String farm,
             String owner,
