@@ -48,30 +48,12 @@ public class ReportFiles {
                             .contentType("text/csv")
                             .stream(new ByteArrayInputStream(bytes), bytes.length, -1)
                             .build());
-            org.springframework.transaction.support.TransactionSynchronizationManager
-                    .registerSynchronization(
-                            new org.springframework.transaction.support
-                                    .TransactionSynchronization() {
-                                @Override
-                                public void afterCompletion(int status) {
-                                    if (status == STATUS_ROLLED_BACK)
-                                        try {
-                                            client.removeObject(
-                                                    RemoveObjectArgs.builder()
-                                                            .bucket(bucket)
-                                                            .object("exports/" + id)
-                                                            .build());
-                                        } catch (Exception ignored) {
-                                            /* Expired jobs are collected by cleanup. */
-                                        }
-                                }
-                            });
         } catch (Exception e) {
             throw new ApiError(503, "EXPORT_STORAGE_UNAVAILABLE");
         }
     }
 
-    byte[] read(UUID id) {
+    public byte[] read(UUID id) {
         try (var stream =
                 client.getObject(
                         GetObjectArgs.builder().bucket(bucket).object("exports/" + id).build())) {
@@ -92,12 +74,16 @@ where p.id=x.permission_id and p.revoked_at is null and g.revoked_at is null and
 """);
         db.update(
                 "update report_export set filters='{}' where state in ('EXPIRED','CANCELLED') and"
-                    + " filters<>'{}'::jsonb");
+                        + " filters<>'{}'::jsonb");
         if (client == null) return;
         for (UUID id :
                 db.queryForList(
-                        "select id from report_export where state in ('EXPIRED','CANCELLED') and"
-                                + " cleaned_at is null order by expires_at limit 100",
+                        """
+                        select o.id from export_object o join report_export x on x.id=o.export_id
+                        where (o.published and x.state in ('EXPIRED','CANCELLED'))
+                        or (not o.published and o.created_at<clock_timestamp()-interval '20 minutes')
+                        order by o.created_at limit 100
+                        """,
                         UUID.class)) {
             try {
                 client.removeObject(
@@ -105,7 +91,11 @@ where p.id=x.permission_id and p.revoked_at is null and g.revoked_at is null and
             } catch (Exception e) {
                 continue;
             }
-            db.update("update report_export set cleaned_at=clock_timestamp() where id=?", id);
+            db.update("delete from export_object where id=?", id);
         }
+        db.update(
+                "update report_export x set cleaned_at=clock_timestamp() where state in"
+                    + " ('CANCELLED','EXPIRED') and cleaned_at is null and not exists(select from"
+                    + " export_object where export_id=x.id)");
     }
 }

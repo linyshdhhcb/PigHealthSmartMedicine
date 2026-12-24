@@ -2114,17 +2114,39 @@ class FarmAccessTest {
         send("GET", url, null, 404);
         db.update("update farm set status='ACTIVE' where id=?::uuid", f.farm());
         send("POST", url + "/" + frozen + "/generate", Map.of(), 404);
+        String grantForTest = grant;
+        String concurrent = url + "/" + post(url, params).asText();
+        post(concurrent + "/generate", Map.of());
+        org.mockito.Mockito.doAnswer(
+                        invocation -> {
+                            var result = invocation.callRealMethod();
+                            db.update(
+                                    "update report_permission set revoked_at=clock_timestamp()"
+                                            + " where grant_id=?::uuid and revoked_at is null",
+                                    grantForTest);
+                            return result;
+                        })
+                .when(reportFiles)
+                .read(org.mockito.ArgumentMatchers.any(UUID.class));
+        send("GET", concurrent + "/content", null, 403);
         reportFiles.cleanup();
         assertThat(
                         db.queryForObject(
+                                "select count(*) from export_object where export_id=?::uuid",
+                                Integer.class,
+                                concurrent.substring(concurrent.lastIndexOf('/') + 1)))
+                .isZero();
+        assertThat(
+                        db.queryForObject(
                                 "select cleaned_at is not null and filters='{}'::jsonb from"
-                                    + " report_export where id=?::uuid",
+                                        + " report_export where id=?::uuid",
                                 Boolean.class,
                                 frozen))
                 .isTrue();
     }
 
-    @Autowired com.linyi.pighealth.farm.ReportFiles reportFiles;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    com.linyi.pighealth.farm.ReportFiles reportFiles;
 
     String reportCsv(String path) throws Exception {
         var res =

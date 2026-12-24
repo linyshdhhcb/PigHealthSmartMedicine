@@ -16,8 +16,8 @@ import java.util.*;
 
 @RestController
 @RequestMapping("/api/v1")
-@Transactional
 public class ReportExports {
+    private final org.springframework.transaction.support.TransactionTemplate tx;
     private final JdbcTemplate db;
     private final Access access;
     private final ReportFiles files;
@@ -30,7 +30,9 @@ public class ReportExports {
             ReportFiles files,
             DashboardService dashboard,
             ObjectMapper mapper,
-            HistoryService history) {
+            HistoryService history,
+            org.springframework.transaction.PlatformTransactionManager manager) {
+        this.tx = new org.springframework.transaction.support.TransactionTemplate(manager);
         this.history = history;
         this.db = db;
         this.access = access;
@@ -50,6 +52,7 @@ public class ReportExports {
             """;
 
     @GetMapping("/platform/report-permissions")
+    @Transactional
     public Object permissions() {
         access.platform();
         return db.queryForList(
@@ -60,6 +63,7 @@ public class ReportExports {
     }
 
     @PostMapping("/platform/report-permissions")
+    @Transactional
     public UUID permission(@RequestBody Permit in) {
         var u = access.platform();
         return access.command(
@@ -135,6 +139,7 @@ public class ReportExports {
     private static final String FARM = "/farms/{farm}/exports", PLATFORM = "/platform/exports";
 
     @GetMapping({FARM, PLATFORM})
+    @Transactional
     public Object list(@PathVariable(required = false) UUID farm) {
         var u = actor(farm);
         boolean enabled =
@@ -161,6 +166,7 @@ public class ReportExports {
     }
 
     @PostMapping({FARM, PLATFORM})
+    @Transactional
     public UUID submit(@PathVariable(required = false) UUID farm, @RequestBody Request input) {
         var u = actor(farm);
         var permission = allowed(farm, u);
@@ -261,33 +267,82 @@ public class ReportExports {
 
     @PostMapping({FARM + "/{id}/generate", PLATFORM + "/{id}/generate"})
     public UUID generate(@PathVariable(required = false) UUID farm, @PathVariable UUID id) {
-        var u = actor(farm);
-        allowed(farm, u);
-        return access.command(
-                u,
-                farm,
-                id,
-                "生成脱敏导出",
-                () -> {
-                    var input = lock(farm, u, id, "PENDING");
-                    files.put(id, csv(farm, input));
-                    lock(farm, u, id, "PENDING");
-                    db.update(
-                            "update report_export set state='READY',generated_at=clock_timestamp()"
-                                    + " where id=?",
-                            id);
-                    return id;
+        record Attempt(UUID object, byte[] content) {}
+        Attempt attempt =
+                tx.execute(
+                        status -> {
+                            var user = actor(farm);
+                            allowed(farm, user);
+                            if (!db.queryForList(
+                                            "select id from report_export where id=? and actor=?"
+                                                    + " and state='READY'",
+                                            id,
+                                            user.id())
+                                    .isEmpty()) {
+                                lock(farm, user, id, "READY");
+                                access.command(user, farm, id, "生成脱敏导出", () -> id);
+                                return null;
+                            }
+                            var input = lock(farm, user, id, "PENDING");
+                            var object =
+                                    db.queryForObject(
+                                            "insert into export_object(export_id) values(?)"
+                                                    + " returning id",
+                                            UUID.class,
+                                            id);
+                            return new Attempt(object, csv(farm, input));
+                        });
+        if (attempt == null) return id;
+        files.put(attempt.object(), attempt.content());
+        return tx.execute(
+                status -> {
+                    var user = actor(farm);
+                    allowed(farm, user);
+                    return access.command(
+                            user,
+                            farm,
+                            id,
+                            "生成脱敏导出",
+                            () -> {
+                                lock(farm, user, id, "PENDING");
+                                require(
+                                        db.update(
+                                                        "update export_object set published=true"
+                                                                + " where id=? and export_id=?",
+                                                        attempt.object(),
+                                                        id)
+                                                == 1,
+                                        409,
+                                        "EXPORT_UNAVAILABLE");
+                                db.update(
+                                        "update report_export set"
+                                            + " state='READY',generated_at=clock_timestamp() where"
+                                            + " id=?",
+                                        id);
+                                return id;
+                            });
                 });
     }
 
     @GetMapping({FARM + "/{id}/content", PLATFORM + "/{id}/content"})
     public ResponseEntity<byte[]> download(
             @PathVariable(required = false) UUID farm, @PathVariable UUID id) {
-        var u = actor(farm);
-        lock(farm, u, id, "READY");
-        var bytes = files.read(id);
-        lock(farm, u, id, "READY");
-        access.audit(u, farm, "EXPORT_DOWNLOAD", id, "下载脱敏报表");
+        UUID object =
+                tx.execute(
+                        status -> {
+                            lock(farm, actor(farm), id, "READY");
+                            return db.queryForObject(
+                                    "select id from export_object where export_id=? and published",
+                                    UUID.class,
+                                    id);
+                        });
+        var bytes = files.read(object);
+        tx.executeWithoutResult(
+                status -> {
+                    var user = actor(farm);
+                    lock(farm, user, id, "READY");
+                    access.audit(user, farm, "EXPORT_DOWNLOAD", id, "下载脱敏报表");
+                });
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .header("Content-Disposition", "attachment; filename=report-" + id + ".csv")
