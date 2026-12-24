@@ -128,12 +128,19 @@ public class KnowledgeService {
 
     private static final String JOB =
             """
-            select j.id as "jobId",j.revision_id as "revisionId",j.stage,j.state,j.attempt,j.error_code as "errorCode",
-            j.row_version as "rowVersion",j.state='FAILED' and j.error_code in ('STORAGE_OFFLINE','WORKER_LOST','TIMEOUT','PROCESS_FAILED') and not exists(select from index_job later where later.revision_id=j.revision_id and later.attempt>j.attempt) as retryable,
-            j.created_at as "createdAt",j.finished_at as "finishedAt",s.source_key as "sourceKey",r.revision,r.title,
+                       select j.id as "jobId",j.revision_id as "revisionId",j.stage,j.state,j.attempt,j.error_code as "errorCode",
+                       j.row_version as "rowVersion",j.state='FAILED' and j.error_code in ('STORAGE_OFFLINE','WORKER_LOST','TIMEOUT','PROCESS_FAILED') and not exists(select from index_job later where later.revision_id=j.revision_id and later.attempt>j.attempt) as retryable,
+                       j.created_at as "createdAt",j.finished_at as "finishedAt",s.source_key as "sourceKey",r.revision,r.title,
+                       r.row_version as "revisionVersion",s.id as "sourceId",s.visibility_epoch as "sourceVersion",
+            (select p.build_id from active_publication p where p.source_id=s.id) as "activeBuildId",
+            (select b.id from index_build b join document_review d on d.id=b.review_id join review_assignment q on q.id=d.assignment_id
+             where b.revision_id=r.id and q.revoked_at is null and b.status='PASSED' and not exists(select from index_build newer where newer.revision_id=b.revision_id and newer.generation>b.generation) order by b.generation desc limit 1) as "candidateId",
+            exists(select from publication_event pe where pe.revision_id=r.id and pe.action in ('PUBLISH','ROLLBACK')) as historical,
+            (select a.login_norm from review_assignment q join account a on a.id=q.reviewer_id where q.revision_id=r.id and q.revoked_at is null) as reviewer,
+            (select d.reason from document_review d join review_assignment q on q.id=d.assignment_id where q.revision_id=r.id and q.revoked_at is null) as "reviewReason",
             r.status,r.content_digest as digest,r.original_file_id as "fileId",r.extraction_profile as profile,a.login_norm as submitter
-            from index_job j join document_revision r on r.id=j.revision_id join knowledge_source s on s.id=r.source_id
-            join account a on a.id=r.submitted_by where j.farm_id is not distinct from ?::uuid
+                       from index_job j join document_revision r on r.id=j.revision_id join knowledge_source s on s.id=r.source_id
+                       join account a on a.id=r.submitted_by where j.farm_id is not distinct from ?::uuid
             """;
 
     public Object revisions(UUID farm, UUID base) {
@@ -146,7 +153,7 @@ public class KnowledgeService {
                 JOB
                         + """
                         and s.base_id=? and not exists(select from index_job j2 where j2.revision_id=j.revision_id and j2.attempt>j.attempt)
-                        order by r.created_at desc,r.id
+                        order by r.created_at desc,r.revision desc,r.id
                         """,
                 farm,
                 base);

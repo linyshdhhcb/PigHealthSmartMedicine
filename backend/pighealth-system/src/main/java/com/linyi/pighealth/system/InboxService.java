@@ -73,6 +73,12 @@ public class InboxService {
             if (v.farm() != null) args.add(v.user().id());
             if (v.farm() != null)
                 sql.append(
+                        " or (w.kind='DOCUMENT_REVIEW' and w.assignee=? and exists(select from"
+                            + " authorized_review q where q.id=w.source_id and"
+                            + " q.reviewer_id=w.assignee)) ");
+            if (v.farm() != null) args.add(v.user().id());
+            if (v.farm() != null)
+                sql.append(
                         " or (w.kind='CONSULT' and w.assignee=? and exists(select from"
                                 + " active_consultation q where q.id=w.source_id and"
                                 + " q.invited_vet_id=w.assignee)) ");

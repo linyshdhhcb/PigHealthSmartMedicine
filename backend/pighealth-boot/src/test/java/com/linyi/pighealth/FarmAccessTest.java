@@ -109,6 +109,145 @@ class FarmAccessTest {
     }
 
     @Test
+    @EnabledIfEnvironmentVariable(named = "PIGHEALTH_INGEST_TEST", matches = "true")
+    void privatePublication() throws Exception {
+        var f = fieldSetup();
+        var path = f.path();
+        var library =
+                post(
+                                path + "/knowledge-bases",
+                                Map.of("code", "FIELD", "title", "reference", "audience", "VET"))
+                        .asText();
+        var route = path + "/knowledge-bases/" + library + "/revisions";
+        String previous = null;
+        String source = "";
+        for (int n = 1; n <= 2; n++) {
+            var file =
+                    new org.springframework.mock.web.MockMultipartFile(
+                            "file",
+                            "test.txt",
+                            "text/plain",
+                            ("batch sample token" + n).getBytes());
+            var req =
+                    org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(
+                                    "/api/v1" + path + "/files")
+                            .file(file)
+                            .param("knowledge", "true")
+                            .header("Authorization", "Bearer " + token)
+                            .header("X-Context-Version", epoch)
+                            .header("Idempotency-Key", UUID.randomUUID());
+            var fileId =
+                    json.readTree(
+                                    mvc.perform(req)
+                                            .andReturn()
+                                            .getResponse()
+                                            .getContentAsByteArray())
+                            .get("id")
+                            .asText();
+            var job =
+                    send(
+                            "POST",
+                            route,
+                            Map.of("fileId", fileId, "sourceKey", "guide", "title", "reference"),
+                            202);
+            indexWorker.tick();
+            var current = send("GET", path + "/index-jobs/" + job.get("jobId").asText(), null, 200);
+            String revision = current.get("revisionId").asText();
+            source = path + "/sources/" + current.get("sourceId").asText();
+            String rev = path + "/revisions/" + revision;
+            String reviewer = send("GET", rev + "/reviewers", null, 200).get(0).get("id").asText();
+            var until = java.time.OffsetDateTime.now().plusDays(1).toString();
+            version = current.get("revisionVersion").asInt();
+            var self =
+                    db.queryForObject(
+                            "select id from account where login_norm=?",
+                            UUID.class,
+                            "owner" + suffix);
+            send(
+                    "POST",
+                    rev + "/review-assignments",
+                    Map.of("reviewerId", self, "expiresAt", until),
+                    403);
+            var q =
+                    post(
+                                    rev + "/review-assignments",
+                                    Map.of("reviewerId", reviewer, "expiresAt", until))
+                            .asText();
+            String assignment = "/review-assignments/" + q;
+            token = f.worker();
+            send("GET", assignment + "/materials", null, 404);
+            token = f.vet();
+            assertThat(send("GET", path + "/work-items", null, 200).toString())
+                    .contains("DOCUMENT_REVIEW");
+            var read = send("GET", assignment + "/materials", null, 200);
+            version = 1;
+            var decision =
+                    new HashMap<String, Object>(
+                            Map.of(
+                                    "decision",
+                                    "APPROVE",
+                                    "reason",
+                                    "checked",
+                                    "reportDigest",
+                                    "wrong",
+                                    "manifestDigest",
+                                    read.get("manifestDigest").asText()));
+            send("POST", assignment + "/decisions", decision, 409);
+            decision.put("reportDigest", read.get("reportDigest").asText());
+            post(assignment + "/decisions", decision);
+            send("GET", assignment + "/materials", null, 404);
+            token = f.owner();
+            current = send("GET",path+"/index-jobs/"+job.get("jobId").asText(),null,200);
+            version = current.get("revisionVersion").asInt();
+            var tests = path + "/retrieval-tests";
+            var failure =
+                    post(
+                            tests,
+                            Map.of(
+                                    "revisionId",
+                                    revision,
+                                    "query",
+                                    "notPresent",
+                                    "expectedOrdinal",
+                                    0));
+            assertThat(failure.get("passed").asBoolean()).isFalse();
+            if (n == 2) assertThat(post(tests, Map.of("query", "token1")).size()).isOne();
+            var passed =
+                    post(
+                            tests,
+                            Map.of(
+                                    "revisionId",
+                                    revision,
+                                    "query",
+                                    "token" + n,
+                                    "expectedOrdinal",
+                                    0));
+            assertThat(passed.get("passed").asBoolean()).isTrue();
+            var change =
+                    new HashMap<String, Object>(
+                            Map.of(
+                                    "revisionId",
+                                    revision,
+                                    "reason",
+                                    "approved",
+                                    "buildId",
+                                    passed.get("buildId").asText()));
+            if (previous != null) change.put("expectedActiveBuildId", previous);
+            version = current.get("sourceVersion").asInt();
+            send("POST", source + "/publish", change, 202);
+            send("POST", source + "/publish", change, 412);
+            previous = passed.get("buildId").asText();
+            assertThat(post(tests, Map.of("query", "token" + n)).size()).isOne();
+            if (n == 2) {
+                version++;
+                change.put("expectedActiveBuildId", previous);
+                send("POST", source + "/withdraw", change, 202);
+                assertThat(post(tests, Map.of("query", "token2")).size()).isZero();
+            }
+        }
+    }
+
+    @Test
     void normalRecordAndStockRecheck() throws Exception {
         var f = fieldSetup();
         String path = f.path();

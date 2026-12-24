@@ -98,6 +98,12 @@ public class Access {
         return u;
     }
 
+    public User current() {
+        User user = user();
+        context(user);
+        return user;
+    }
+
     private void context(User u) {
         require(
                 Long.toString(u.contextVersion()).equals(request.getHeader("X-Context-Version")),
