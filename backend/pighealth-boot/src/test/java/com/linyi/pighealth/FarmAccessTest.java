@@ -141,7 +141,7 @@ class FarmAccessTest {
         assertThat(
                         db.queryForObject(
                                 "select count(*) from notification where work_id=? and"
-                                    + " event='OVERDUE'",
+                                        + " event='OVERDUE'",
                                 Integer.class,
                                 UUID.fromString(id)))
                 .isEqualTo(2);
@@ -149,6 +149,32 @@ class FarmAccessTest {
         version = 2;
         post(item + "/complete", Map.of("reason", "done"));
         assertThat(send("GET", item, null, 200).get("status").asText()).isEqualTo("DONE");
+        token = owner;
+        version = 1;
+        var second = post(path + "/work-items", input).asText();
+        post(path + "/members/" + staff + "/suspend", Map.of("reason", "test"));
+        var pending = send("GET", path + "/work-items/" + second, null, 200);
+        assertThat(pending.get("status").asText()).isEqualTo("UNASSIGNED");
+        assertThat(pending.get("login").isNull()).isTrue();
+        var page = send("GET", path + "/work-items?limit=1", null, 200);
+        assertThat(page.get("hasMore").asBoolean()).isTrue();
+        var following =
+                send(
+                        "GET",
+                        path + "/work-items?cursor=" + page.get("nextCursor").asText(),
+                        null,
+                        200);
+        assertThat(following.at("/items/0/id")).isNotEqualTo(page.at("/items/0/id"));
+        version = 2;
+        post(path + "/work-items/" + second + "/cancel", Map.of("reason", "token hidden"));
+        assertThat(
+                        db.queryForObject(
+                                "select reason from audit_event where subject=? and action like"
+                                    + " '%/cancel'",
+                                String.class, UUID.fromString(second)))
+                .isEqualTo("[已隐藏]");
+        token = worker;
+        send("GET", path + "/work-items/" + second, null, 404);
     }
 
     @Test

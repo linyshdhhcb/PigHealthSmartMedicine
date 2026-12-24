@@ -155,7 +155,7 @@ public class Access {
                 farm,
                 action,
                 subject,
-                reason,
+                HistoryService.safeReason(reason),
                 request.getAttribute("requestId"));
     }
 

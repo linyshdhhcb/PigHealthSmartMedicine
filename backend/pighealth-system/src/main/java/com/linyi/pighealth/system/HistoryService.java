@@ -27,6 +27,7 @@ public class HistoryService {
             OffsetDateTime from,
             OffsetDateTime to,
             UUID requestId,
+            UUID id,
             UUID cursor,
             Integer limit) {}
 
@@ -48,6 +49,10 @@ public class HistoryService {
                         """);
         List<Object> args = new ArrayList<>();
         args.add(farm);
+        if (filter.id() != null) {
+            sql.append(" and e.id=?");
+            args.add(filter.id());
+        }
         if (filter.actor() != null) {
             sql.append(" and a.login_norm=?");
             args.add(filter.actor());
@@ -83,14 +88,17 @@ public class HistoryService {
         args.add(limit + 1);
         var rows = db.queryForList(sql.toString(), args.toArray());
         for (var row : rows) {
-            Object reason = row.get("reason");
-            if (reason != null
-                    && reason.toString()
-                            .matches(
-                                    "(?is).*(password|token|secret|bearer|密码|口令|邀请码|验证码|[A-Za-z0-9_-]{32,}).*"))
-                row.put("reason", "[已隐藏]");
+            row.put("reason", safeReason((String) row.get("reason")));
         }
         return page(rows, limit);
+    }
+
+    static String safeReason(String reason) {
+        if (reason != null
+                && reason.matches(
+                        "(?is).*(password|token|secret|bearer|密码|口令|邀请码|验证码|[A-Za-z0-9_-]{32,}).*"))
+            return "[已隐藏]";
+        return reason;
     }
 
     static Object page(List<Map<String, Object>> rows, int limit) {
