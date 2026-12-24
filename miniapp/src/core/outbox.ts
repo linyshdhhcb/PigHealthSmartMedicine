@@ -41,7 +41,7 @@ function allowed(r: Draft) {
     )
   return (
     r.kind === 'command' &&
-    /^\/(incidents\/[a-f0-9-]{36}\/supplements|cases\/[a-f0-9-]{36}\/notes|care-tasks\/[a-f0-9-]{36}\/(executions|block|late-feedback))$/.test(
+    /^\/(prescriptions\/[a-f0-9-]{36}\/(execute|block)|incidents\/[a-f0-9-]{36}\/supplements|cases\/[a-f0-9-]{36}\/notes|care-tasks\/[a-f0-9-]{36}\/(executions|block|late-feedback))$/.test(
       r.path,
     )
   )

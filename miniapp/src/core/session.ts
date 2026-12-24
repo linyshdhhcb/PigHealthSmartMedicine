@@ -195,6 +195,7 @@ export function destination(kind: string, id: string) {
     CASE: 'clinical/index?mode=cases',
     CONSULT: 'clinical/index?mode=cases',
     EXECUTION: 'clinical/index?mode=care',
+    RX_EXECUTION: 'prescriptions/index?mode=execute',
   }
   return Object.prototype.hasOwnProperty.call(target, kind) ? '/pages/' + target[kind] + '&id=' + id : ''
 }

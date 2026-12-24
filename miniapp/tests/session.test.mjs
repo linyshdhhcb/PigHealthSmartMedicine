@@ -154,3 +154,23 @@ test('照片请求携带当前场次，切场后拒绝展示迟到的图片', as
   await assert.rejects(result, /SCOPE_CHANGED/)
   assert.equal(shown, false)
 })
+test('用药补传重新验证执行资格与药品状态，不下发失效版本', async () => {
+  const id = '11111111-1111-4111-8111-111111111111'
+  const d = {
+    ...draft(),
+    kind: 'command',
+    version: 3,
+    path: '/prescriptions/' + id + '/execute',
+    payload: { reason: 'synthetic', targetChecked: true, restrictionsChecked: true },
+  }
+  assert.equal(s.destination('RX_EXECUTION', id), '/pages/prescriptions/index?mode=execute&id=' + id)
+  assert.equal(s.destination('RX_REVIEW', id), '')
+  s.box.save(d)
+  route = (path, req) => {
+    assert.equal(req.method, 'GET')
+    assert.equal(path, '/farms/F/prescriptions/' + id)
+    return ok({ worker: true, status: 'ACTIVE', rowVersion: 3, blocked: 'MEDICINE_CHANGED' })
+  }
+  await assert.rejects(f.transmit(d), /RX_INVALID/)
+  assert.equal(s.box.list(f.owner())[0].state, 'conflict')
+})

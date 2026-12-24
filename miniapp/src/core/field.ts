@@ -73,6 +73,12 @@ export async function transmit(draft: Draft) {
           kind === 'inspection-tasks'
             ? (await field<Row[]>('/inspection-tasks')).find((t) => t.id === id)
             : await field<Row>('/' + kind + '/' + id)
+        if (kind === 'prescriptions' && item) {
+          const rx = item as Row & { blocked?: string; worker: boolean }
+          if (!rx.worker) throw new RequestError(403, 'ACTION_FORBIDDEN')
+          if (rx.status !== 'ACTIVE' || (rx.blocked && d.path.endsWith('/execute')))
+            throw new RequestError(412, 'RX_INVALID')
+        }
         if (!item || item.rowVersion !== d.version) throw new RequestError(412, 'CHANGED')
       }
     },
