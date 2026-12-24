@@ -50,6 +50,38 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Target' }
         default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prevention-plans/{id}/handover:
+    post:
+      summary: 管理者交接失去责任兽医的已确认防疫计划
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [memberId, reason, versions]
+              properties:
+                memberId: { $ref: '#/components/schemas/UUID' }
+                reason: { type: string, minLength: 1, maxLength: 240 }
+                versions:
+                  type: object
+                  description: 所有未关闭且未取消的目标 UUID 到 rowVersion 的映射
+                  additionalProperties: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: 已交接的计划编号
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        '409': { description: 无符合条件的交接关系 }
+        '412': { description: 计划或未结目标集合及版本已变化 }
+        default: { description: 请求或权限校验失败 }
   /farms/{farm}/prevention-plans/{id}/confirm:
     post:
       summary: 兽医确认整批计划
@@ -239,6 +271,14 @@ components:
       properties:
         id: { $ref: '#/components/schemas/UUID' }
         planId: { $ref: '#/components/schemas/UUID' }
+        successors:
+          type: array
+          description: 仅失权目标的管理者详情包含可交接成员
+          items:
+            type: object
+            properties:
+              memberId: { $ref: '#/components/schemas/UUID' }
+              login: { type: string }
         planVersion: { type: integer, format: int64 }
         rowVersion: { type: integer, format: int64 }
         revision: { type: integer }
