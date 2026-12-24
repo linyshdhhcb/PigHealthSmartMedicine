@@ -43,6 +43,15 @@ V52 起，管理者先在本场核实受邀人的任职、责任范围及有效�
 
 状态变更及存栏命令携带 UUID 格式的 `Idempotency-Key`。有 rowVersion 的既有对象变更带 `If-Match: "1"` 等版本头。余额版本冲突返回 412，应刷新后重新确认。场内写入通过场行锁串行化，转出、转入、明细、回执在一个事务内完成。禁止负存栏、停用有存栏的栏位、停用有可用栏位的舍和归档非空批次。
 
+## 历史更正核查
+
+Web 场管理者在盘点更正遇到 STOCK_HISTORY_CONFLICT 后，勾选「已有后续记录，申请历史核查」，再次确认头数和原因。提交与结案均要求幂等键及版本头。
+
+- `POST F/stock-events/{id}/reviews` 使用原事件版本，提交 count 与 reason。仅允许尚未归档、有效变动非零且存在历史冲突的原流水。一个事件只允许一份待核查申请，重复新建返回 REVIEW_PENDING。申请保存初始快照，创建场管理队列待办 STOCK_REVIEW 和消息，未结案时阻止相关批次归档。
+- `GET F/stock-reviews` 按待核查优先、申请时间倒序返回。initial、snapshot 是 JSON 字符串，分别表示申请时和当前（已结案时为结案时）各端的存栏、版本、相关任务或流水的类别、编号与状态。核查范围覆盖关联位置，列表不代表这些记录均因本次差异受影响。
+- `POST F/stock-reviews/{id}/resolve` 使用申请的 rowVersion，提交 status、reason 和列表原样返回的 snapshot。VERIFIED 表示已核实差异，DISMISSED 表示驳回。现场快照或申请版本变化返回 412，须刷新重核。结案记录责任人和意见，同时完成待办。核查允许当前场管理者本人完成，未引入独立审批角色。
+- 两种结论都不自动调整存栏或耳标。实际变化需按当前栏位版本另行登记，保留后续事实。
+
 ## 批次归档
 
 场管理者在「猪群批次」选择归档。先用 `GET F/batches/{id}/blockers` 查看未结清事项。返回数组，每项含 kind、id、login、queue，个人和队列字段可为空。STOCK 使用栏位编号，PLAN、TASK、INCIDENT、CASE、RX、PREVENTION 分别返回巡检计划、巡检任务、异常、病例、处方和防疫计划的编号。清单不包含诊疗正文。核查期间可手动刷新。
@@ -80,5 +89,5 @@ V52 起，管理者先在本场核实受邀人的任职、责任范围及有效�
 ## 实现边界
 
 - 账号与会话由 [system](../../backend/pighealth-system/src/main/java/com/linyi/pighealth/system) 基于 PostgreSQL 校验，密码使用 BCrypt，随机凭据仅存摘要。登录限流按实例和请求来源计数。生产部署还需配置 HTTPS、可信代理与统一限流，分离迁移和应用数据库账号。
-- [farm](../../backend/pighealth-farm/src/main/java/com/linyi/pighealth/farm) 当前按场读取再裁剪目录，列表返回数组或目录对象。完整游标分页、数据库行级策略、群体历史位置区间及存在后续业务事实时的迟到更正审批尚未接入。签发一次性凭据的接口不重放明文，丢失后应重新签发。
+- [farm](../../backend/pighealth-farm/src/main/java/com/linyi/pighealth/farm) 当前按场读取再裁剪目录，列表返回数组或目录对象。完整游标分页、数据库行级策略、群体历史位置区间及独立的跨人更正审批尚未接入。签发一次性凭据的接口不重放明文，丢失后应重新签发。
 - [巡检与异常](field.md)使用 INSPECTION、INCIDENT 和 INFO 来源待办，点击详情回到业务页面，禁止通过普通日常任务接口直接办结。站内通知、外部提醒、管理者任职核验和[微信绑定](wechat.md)已接入。演示路由不连接真实业务数据。

@@ -4,6 +4,8 @@
 
 ## 当前基线
 
+F07 V61 [历史更正核查](../api/workspace.md)接入管理待办、消息、归档检查与审计。现场状态变化要求刷新，核实或驳回均不修改库存。专项通过，全量基线仍为 V60。
+
 F07 [批次归档](../api/workspace.md)增加场内在办事项核查，结清后结束已暂停的巡检计划。已验证同一场长双会话并发更正。
 
 F07 V59–V60 [盘点更正](../api/workspace.md)支持差额分录、整笔冲销、耳标归位及历史冲突检查。后端五项专项、Web 构建和窄屏模拟检查通过。
@@ -84,7 +86,7 @@ F11 [跨舍会诊授权](../api/cases.md) 补充验证通过。两端共用授�
 
 [V2 产品需求](../product/PRD.md) 已形成首版文档。一个账号可加入多个猪场，按场分配多个角色及责任区。平台管理员默认无权查看场内业务正文。授权必须同时满足同一条授权的动作与数据范围。具体用例见 [角色矩阵](../product/user-roles.md)。
 
-技术设计已覆盖 [系统边界](../architecture/system-design.md)、[数据库设计](../database/database-design.md)、[接口契约](../api/api-design.md) 和 [RAG 架构](../architecture/rag-design.md)。设计阶段用合成 TXT 核对了 JDocIndex 0.1.1 分块字段，在隔离 PostgreSQL 17 实例的最小测试表上验证了四个索引示例和唯一性冲突。迁移已覆盖到 V60，多端联调和检索质量评估待完成。
+技术设计已覆盖 [系统边界](../architecture/system-design.md)、[数据库设计](../database/database-design.md)、[接口契约](../api/api-design.md) 和 [RAG 架构](../architecture/rag-design.md)。设计阶段用合成 TXT 核对了 JDocIndex 0.1.1 分块字段，在隔离 PostgreSQL 17 实例的最小测试表上验证了四个索引示例和唯一性冲突。迁移已覆盖到 V61，多端联调和检索质量评估待完成。
 
 混合检索对照与知识授权审计已通过本地模型桩验收，下一步复核角色矩阵、模型停用和异常降级。F20 已接入消息跳转和图片回查，仍需真实设备联测。
 
