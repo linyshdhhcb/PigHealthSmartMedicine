@@ -44,6 +44,7 @@ const messages: Record<string, string> = {
   PENDING_FEEDBACK: '该版本已有本机反馈，请在工作页草稿中核对回执，勿重复执行',
   DECISION_UNCERTAIN: '操作结果待确认，请到草稿核对回执，勿重复提交',
   RECEIPT_PENDING: '暂未查到回执，请稍后再查并核对最新业务状态。本次未重新提交',
+  VET_VERIFICATION_REQUIRED: '请联系本场管理者核验兽医任职后重新邀请',
   INVALID_RECEIPT: '未收到有效业务编号，请联网核对回执',
   ALREADY_RECEIVED: '原记录已送达，请核对回执，无需补录',
   KEY_REUSED: '编号已用于其他内容，请核对原记录后另建修订',

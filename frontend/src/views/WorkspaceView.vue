@@ -145,8 +145,8 @@ const fields: Record<string, string[]> = {
   batches: ['code', 'openedAt', 'archived'],
   balances: ['code', 'pen', 'count'],
   'stock-events': ['happenedAt', 'type', 'code', 'pen', 'delta', 'balance', 'earTags', 'reason'],
-  members: ['login', 'scopes', 'validTo', 'status'],
-  invitations: ['login', 'expiresAt'],
+  members: ['login', 'scopes', 'vetStatus', 'validTo', 'status'],
+  invitations: ['login', 'vetStatus', 'expiresAt'],
   sessions: ['channel', 'deviceKey', 'expiresAt'],
 }
 const title: Record<string, string> = {
@@ -175,6 +175,7 @@ const title: Record<string, string> = {
   deviceKey: '设备',
   expiresAt: '到期时间',
   scopes: '角色与范围',
+  vetStatus: '兽医任职',
   validTo: '授权截止',
 }
 const names: Record<string, string> = {
@@ -509,9 +510,13 @@ function act(label: string, row?: Row) {
             >
               <template #default="{ row }"
                 ><ElTag
-                  v-if="col === 'status' || typeof row[col] === 'boolean'"
+                  v-if="
+                    col === 'status' || (col === 'vetStatus' && row[col]) || typeof row[col] === 'boolean'
+                  "
                   :type="
-                    row[col] === false || ['REMOVED', 'SUSPENDED', 'FROZEN'].includes(row[col])
+                    row[col] === false ||
+                    (col === 'vetStatus' && row[col] !== '已核验') ||
+                    ['REMOVED', 'SUSPENDED', 'FROZEN'].includes(row[col])
                       ? 'info'
                       : 'success'
                   "

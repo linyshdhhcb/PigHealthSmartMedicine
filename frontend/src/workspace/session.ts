@@ -21,6 +21,8 @@ export interface Row {
   version: number
   archived: boolean
   roles: string
+  grantDetails?: string
+  validTo?: string
 }
 interface Identity {
   user: {
@@ -34,6 +36,7 @@ interface Identity {
   bindings: { role: string }[]
 }
 const messages: Record<string, string> = {
+  VET_VERIFICATION_REQUIRED: '兽医任职尚未核验，请联系本场管理者核验后重新授权或邀请',
   INVALID_DOCUMENT: '请选择有效的 UTF-8 文本、Markdown 或 PDF 文件',
   DOCUMENT_SIZE: '文档应非空且不超过 8 MB',
   INVALID_FILENAME: '请使用不含路径的文件名',

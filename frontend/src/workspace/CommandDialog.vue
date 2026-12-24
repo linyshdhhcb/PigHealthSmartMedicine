@@ -2,6 +2,7 @@
 import { ref, computed, reactive, watch } from 'vue'
 import {
   ElDialog,
+  ElCheckbox,
   ElForm,
   ElFormItem,
   ElInput,
@@ -30,6 +31,7 @@ const fresh = () => ({
   houseId: '',
   reason: '',
   invitationToken: '',
+  vetVerified: false,
   validTo: null as Date | null,
   bindings: [{ role: 'WORKER', area: '' }],
   type: '入栏',
@@ -50,6 +52,14 @@ watch(
   () => (data.animalIds = []),
 )
 const granting = computed(() => ['邀请成员', '调整授权', '重新授权'].includes(label.value))
+const needsVerification = computed(() => granting.value && data.bindings.some((b) => b.role === 'VET'))
+watch(
+  () => [data.targetIdentity, data.validTo, JSON.stringify(data.bindings)],
+  () => {
+    data.vetVerified = false
+  },
+  { flush: 'sync' },
+)
 const site = computed(() => ['登记猪场', '新建场舍', '新建栏位', '新建批次'].includes(label.value))
 const reasonOnly = computed(
   () =>
@@ -75,6 +85,14 @@ let key = crypto.randomUUID()
 function open(action: string, record?: Row) {
   Object.assign(data, fresh())
   key = crypto.randomUUID()
+  if (action === '调整授权' && record?.grantDetails) {
+    const current: { role: string; houseId?: string; penId?: string }[] = JSON.parse(record.grantDetails)
+    data.bindings = current.map((b) => ({
+      role: b.role,
+      area: b.houseId ? 'h' + b.houseId : b.penId ? 'p' + b.penId : '',
+    }))
+    data.validTo = record.validTo ? new Date(record.validTo) : null
+  }
   row.value = record
   label.value = action
   secret.value = ''
@@ -93,6 +111,7 @@ function position(p: 'source' | 'target') {
 }
 function save(decline = false) {
   s.run(async () => {
+    if (needsVerification.value && !data.vetVerified) throw new Error('请先核验兽医任职信息')
     const action = label.value
     const suffix: Record<string, string> = {
       重发邀请: 'invitation',
@@ -145,6 +164,7 @@ function save(decline = false) {
       body = {
         targetIdentity: data.targetIdentity,
         validTo: data.validTo,
+        vetVerified: needsVerification.value && data.vetVerified,
         bindings: data.bindings.map((b) => ({
           role: b.role,
           houseId: b.area.startsWith('h') ? b.area.slice(1) : null,
@@ -283,6 +303,12 @@ function closed() {
         <ElFormItem label="授权截止时间（可选）"
           ><ElDatePicker type="datetime" v-model="data.validTo"
         /></ElFormItem>
+        <ElFormItem v-if="needsVerification" label="兽医任职核验">
+          <ElCheckbox v-model="data.vetVerified"
+            >已核实 {{ row?.login || data.targetIdentity || '受邀人' }} 在本场的兽医任职信息</ElCheckbox
+          >
+          <p>请核对责任区与有效期。系统将记录核验人和核验时间。</p>
+        </ElFormItem>
       </template>
       <template v-if="label === '存栏变动'">
         <ElFormItem label="变动类型"
@@ -337,13 +363,24 @@ function closed() {
         secret ? '已保存并关闭' : '取消'
       }}</ElButton>
       <ElButton v-if="label === '处理邀请'" :disabled="s.busy" @click="save(true)">拒绝</ElButton>
-      <ElButton v-if="!secret" type="primary" :loading="s.busy" @click="save()">{{
-        label === '处理邀请' ? '接受邀请' : '确认'
-      }}</ElButton>
+      <ElButton
+        v-if="!secret"
+        :disabled="needsVerification && !data.vetVerified"
+        type="primary"
+        :loading="s.busy"
+        @click="save()"
+        >{{ label === '处理邀请' ? '接受邀请' : '确认' }}</ElButton
+      >
     </template>
   </ElDialog>
 </template>
 <style scoped>
+.el-checkbox {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .pair {
   display: flex;
   gap: 8px;
