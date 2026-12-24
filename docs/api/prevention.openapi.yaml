@@ -1,0 +1,254 @@
+openapi: 3.0.3
+info: { title: 牧知防疫计划与执行, version: 2.0.0 }
+servers: [{ url: /api/v1 }]
+security:
+  - Bearer: []
+paths:
+  /farms/{farm}/prevention-plans:
+    post:
+      summary: 按批次创建多栏计划
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Plan' }
+      responses:
+        '200':
+          description: 按批次创建多栏计划
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prevention-targets:
+    get:
+      summary: 列出本人可见的目标
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 列出本人可见的目标
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Target' } }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prevention-targets/{id}:
+    get:
+      summary: 核对当前目标、历次调整与实际反馈
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 核对当前目标、历次调整与实际反馈
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Target' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prevention-plans/{id}/confirm:
+    post:
+      summary: 兽医确认整批计划
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 兽医确认整批计划
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prevention-plans/{id}/discard:
+    post:
+      summary: 取消未确认草稿
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 取消未确认草稿
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prevention-targets/{id}/assign:
+    post:
+      summary: 管理者派发单栏任务
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Action' }
+      responses:
+        '200':
+          description: 管理者派发单栏任务
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prevention-targets/{id}/feedback:
+    post:
+      summary: 反馈完成量和未完成原因
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Action' }
+      responses:
+        '200':
+          description: 反馈完成量和未完成原因
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prevention-targets/{id}/reschedule:
+    post:
+      summary: 兽医调整剩余任务
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Action' }
+      responses:
+        '200':
+          description: 兽医调整剩余任务
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prevention-targets/{id}/review:
+    post:
+      summary: 兽医复查完成量
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Action' }
+      responses:
+        '200':
+          description: 兽医复查完成量
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prevention-targets/{id}/cancel:
+    post:
+      summary: 兽医核实后取消剩余任务
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Action' }
+      responses:
+        '200':
+          description: 兽医核实后取消剩余任务
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+components:
+  securitySchemes:
+    Bearer: { type: http, scheme: bearer }
+  parameters:
+    Context: { name: X-Context-Version, required: true, in: header, schema: { type: integer } }
+    Farm: { name: farm, required: true, in: path, schema: { type: string, format: uuid } }
+    Id: { name: id, required: true, in: path, schema: { type: string, format: uuid } }
+    Key: { name: Idempotency-Key, required: true, in: header, schema: { type: string, format: uuid } }
+    Version: { name: If-Match, required: true, in: header, schema: { type: string } }
+  schemas:
+    UUID: { type: string, format: uuid }
+    Object: { type: object, additionalProperties: true }
+    Plan:
+      type: object
+      required: [code, title, batchId, reviewRequired, windowStart, windowEnd, medicated, targets]
+      properties:
+        code: { type: string, maxLength: 32, pattern: '^[a-zA-Z0-9_-]+$' }
+        title: { type: string, maxLength: 100 }
+        batchId: { $ref: '#/components/schemas/UUID' }
+        reviewRequired: { type: string, maxLength: 500 }
+        windowStart: { type: string, format: date-time }
+        windowEnd: { type: string, format: date-time }
+        medicated: { type: boolean }
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            required: [penId, locationVersion, count]
+            properties:
+              penId: { $ref: '#/components/schemas/UUID' }
+              locationVersion: { type: integer, format: int64 }
+              count: { type: integer, minimum: 1 }
+              prescriptionId: { type: string, format: uuid, nullable: true }
+    Action:
+      type: object
+      properties:
+        memberId: { type: string, format: uuid, description: 派发时必填 }
+        completed: { type: integer, minimum: 0, description: 本次完成量，未执行填零 }
+        occurredAt: { type: string, format: date-time }
+        reason: { type: string, maxLength: 500 }
+        penId: { type: string, format: uuid }
+        locationVersion: { type: integer, format: int64 }
+        prescriptionId: { type: string, format: uuid, nullable: true }
+        windowStart: { type: string, format: date-time }
+        windowEnd: { type: string, format: date-time }
+    Target:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        planId: { $ref: '#/components/schemas/UUID' }
+        planVersion: { type: integer, format: int64 }
+        rowVersion: { type: integer, format: int64 }
+        revision: { type: integer }
+        status: { type: string, enum: [DRAFT, READY, ASSIGNED, HOLD, REVIEW, CLOSED, CANCELLED] }
+        title: { type: string }
+        targetCount: { type: integer }
+        completed: { type: integer }
+        vet: { type: boolean }
+        manager: { type: boolean }
+        worker: { type: boolean }
+        blocked: { type: string, nullable: true }
+        history: { type: array, items: { $ref: '#/components/schemas/Object' } }
+        workers: { type: array, items: { $ref: '#/components/schemas/Object' } }
