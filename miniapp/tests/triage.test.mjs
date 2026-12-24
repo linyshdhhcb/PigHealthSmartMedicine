@@ -4,7 +4,7 @@ import { setImmediate as flush } from 'node:timers/promises'
 import { compilePage } from './page-fixture.mjs'
 class RequestError extends Error {}
 const { page, hooks, mock } = await compilePage('work', {
-  '../../core/field': { draftList: () => [] },
+  '../../core/field': { draftList: () => [], onlineDecision: (_, path) => mock.request(path) },
   '../../core/outbox': { RequestError },
 })
 test('stale claim closes the detail and reloads the queue exactly once', async (t) => {
@@ -31,4 +31,40 @@ test('stale claim closes the detail and reloads the queue exactly once', async (
   hooks.hide()
   await flush()
   assert.deepEqual(calls, ['/incidents/old/claim', '/incidents'])
+})
+test('lost response opens receipt list without retaining a stale decision', async (t) => {
+  const state = page.setup({}, { expose() {} })
+  globalThis.uni = { showModal: async () => ({ confirm: true }) }
+  t.after(() => {
+    delete globalThis.uni
+  })
+  mock.request = async () => {
+    throw new RequestError('DECISION_UNCERTAIN')
+  }
+  state.detail.value = { id: 'old', rowVersion: 2 }
+  state.desc.value = 'review'
+  state.act('open-case', '新建病例')
+  await flush()
+  assert.equal(state.mode.value, 3)
+  assert.equal(state.detail.value, undefined)
+  assert.match(state.error.value, /DECISION_UNCERTAIN/)
+})
+test('hide while waiting removes stale controls even if response arrives after return', async (t) => {
+  const state = page.setup({}, { expose() {} })
+  globalThis.uni = { showModal: async () => ({ confirm: true }) }
+  t.after(() => {
+    delete globalThis.uni
+  })
+  const pending = Promise.withResolvers()
+  mock.request = () => pending.promise
+  state.detail.value = { id: 'old', rowVersion: 2 }
+  state.act('claim', '确认接诊')
+  await flush()
+  hooks.hide()
+  hooks.show()
+  pending.reject(new RequestError('DECISION_UNCERTAIN'))
+  await flush()
+  assert.equal(state.mode.value, 3)
+  assert.equal(state.detail.value, undefined)
+  assert.equal(state.busy.value, false)
 })

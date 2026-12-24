@@ -159,14 +159,14 @@ try {
   s.box.discard(edited)
   phase = 'clinical handoff'
   const { manager, vet, vetId, workerId } = fixture.web
-  async function web(token, path, body, version = 1) {
+  async function web(token, path, body, version = 1, key = randomUUID()) {
     const response = await fetch(origin + '/api/v1/farms/' + fixture.farm + path, {
       method: body ? 'POST' : 'GET',
       headers: {
         Authorization: 'Bearer ' + token,
         'X-Context-Version': '2',
         'Content-Type': 'application/json',
-        'Idempotency-Key': randomUUID(),
+        'Idempotency-Key': key,
         'If-Match': '"' + version + '"',
       },
       body: body ? JSON.stringify(body) : undefined,
@@ -185,8 +185,38 @@ try {
     { memberId: vetId, reason: 'dispatch' },
     await incidentVersion(),
   )
-  await web(vet, incident + '/claim', {}, await incidentVersion())
-  await web(vet, incident + '/open-case', { reason: 'review' }, await incidentVersion())
+  phase = 'triage receipt recovery'
+  const vetScope = { account: vetId, farm: fixture.farm }
+  for (const action of ['claim', 'open-case']) {
+    let posts = 0
+    const relay = async (path, method, body, version, key) => {
+      const result = await web(vet, path, body, version, key)
+      if (method === 'POST') {
+        posts++
+        assert.equal(result, id)
+        throw Error('response dropped')
+      }
+      return result
+    }
+    const version = await incidentVersion()
+    await assert.rejects(
+      s.box.online(vetScope, incident + '/' + action, version, { reason: 'review' }, relay, () => true),
+      /DECISION_UNCERTAIN/,
+    )
+    const [pending] = s.box.list(vetScope)
+    assert.equal(pending.kind, 'receipt')
+    assert.equal(s.box.list(f.owner()).length, 0)
+    const seen = await s.box.submit(
+      vetScope,
+      pending.key,
+      relay,
+      async () => assert.fail(),
+      () => true,
+    )
+    assert.equal(seen.id, id)
+    assert.equal(posts, 1)
+    assert.equal(s.box.list(vetScope).length, 0)
+  }
   const casePath = '/cases/' + (await web(vet, '/casebook'))[0].id
   const read = () => web(vet, casePath)
   const record = await read()

@@ -21,12 +21,17 @@ import {
   owner,
   positions,
   transmit,
+  onlineDecision,
   draftList,
   previewDraft,
   convertToLate,
 } from '../../core/field'
 type Summary = ReturnType<typeof draftList>[number]
 const categories: Record<string, string> = {
+  claim: '接诊',
+  'open-case': '新建病例',
+  'request-info': '退回补充',
+  start: '开始巡检',
   incidents: '异常记录',
   'inspection-tasks': '巡检记录',
   cases: '病例记录',
@@ -202,6 +207,7 @@ function open(row: Row) {
     detail.value = mode.value === 0 ? await field<Row>('/incidents/' + row.id) : row
   })
 }
+let deciding = false
 function act(action: string, title: string) {
   run(async () => {
     const r = detail.value!
@@ -218,15 +224,21 @@ function act(action: string, title: string) {
     )
       return
     if (!active.value || generation !== viewGeneration || detail.value !== r) return
+    deciding = true
     try {
-      await field(
+      await onlineDecision(
+        context,
         (mode.value ? '/inspection-tasks/' : '/incidents/') + r.id + '/' + action,
-        'POST',
-        { reason },
         r.rowVersion,
+        reason,
       )
     } catch (e) {
       if (!active.value || generation !== viewGeneration) return
+      if (e instanceof RequestError && ['DECISION_UNCERTAIN', 'PENDING_FEEDBACK'].includes(e.message)) {
+        await list(3)
+        error.value = describe(e)
+        return
+      }
       if (action !== 'claim' || !(e instanceof RequestError) || ![404, 412].includes(e.status)) throw e
       detail.value = undefined
       rows.value = []
@@ -242,6 +254,8 @@ function act(action: string, title: string) {
       }
       if (active.value && generation === viewGeneration) error.value = message
       return
+    } finally {
+      deciding = false
     }
     if (active.value && generation === viewGeneration) await list(mode.value)
   })
@@ -372,6 +386,12 @@ onLoad((q) =>
 )
 onHide(() => {
   viewGeneration++
+  if (deciding) {
+    detail.value = undefined
+    rows.value = []
+    desc.value = ''
+    mode.value = 3
+  }
   preview.value = undefined
   resume = true
 })
@@ -507,12 +527,19 @@ onShow(() => {
           >
           <view v-for="d in drafts" :key="d.key" class="card">
             <view
-              >{{ d.lateKey ? '历史补录' : categories[d.category] || '现场记录' }} ·
-              {{ state[d.state] }}</view
+              >{{
+                d.decision
+                  ? categories[d.decision]
+                  : d.lateKey
+                    ? '历史补录'
+                    : categories[d.category] || '现场记录'
+              }}
+              · {{ state[d.state] }}</view
             >
             <view class="muted">{{ new Date(d.saved).toLocaleString() }}</view>
             <view class="muted" selectable>{{ d.lateKey || d.key }}</view>
-            <template v-if="preview && preview.key === d.key">
+            <view v-if="d.decision" class="muted">仅查询结果，不会重新提交操作。</view>
+            <template v-else-if="preview && preview.key === d.key">
               <view>{{ preview.title }}</view>
               <view v-if="preview.readOnly" class="warning">原任务已变化，不能作为当前执行提交。</view>
               <view v-for="(line, i) in previewLines" :key="i">{{ line }}</view>
@@ -523,7 +550,7 @@ onShow(() => {
             </template>
             <button v-else :disabled="busy" @tap="inspectDraft(d)">核验并查看</button>
             <button v-if="d.state !== 'reused'" :disabled="busy" type="primary" @tap="run(() => send(d))">
-              {{ d.state === 'draft' ? '提交' : '核对回执并尝试补传' }}
+              {{ d.decision ? '核对回执' : d.state === 'draft' ? '提交' : '核对回执并尝试补传' }}
             </button>
             <button :disabled="busy" @tap="remove(d)">移除本地记录</button>
           </view>

@@ -9,7 +9,7 @@ export type Draft = Owner & {
   position?: { batchId: string; penId: string; version: number }
   version?: number
   payload: Record<string, unknown>
-  kind: 'health' | 'command'
+  kind: 'health' | 'command' | 'receipt'
   saved: number
   state: 'draft' | 'sending' | 'uncertain' | 'conflict' | 'reused'
 }
@@ -45,6 +45,7 @@ export function requireIdentifier(result: unknown, directCommand = false) {
 }
 // These commands return the existing resource ID. Other commands may create a new record.
 function exclusiveTarget(r: Draft) {
+  if (r.kind === 'receipt') return /^\/(incidents|inspection-tasks)\/([^/]+)\//.exec(r.path)
   return /^\/(prescriptions|prevention-targets)\/([^/]+)\//.exec(r.path)
 }
 function verifyResult(r: Draft, result: unknown, directCommand = false) {
@@ -59,6 +60,15 @@ function allowed(r: Draft) {
     (!r.path.endsWith('/late-feedback') || !/^[a-f0-9-]{36}$/.test(r.lateKey) || r.lateKey === r.key)
   )
     return false
+  if (r.kind === 'receipt')
+    return (
+      r.state === 'uncertain' &&
+      Number.isSafeInteger(r.version) &&
+      !!r.version &&
+      /^\/(incidents\/[a-f0-9-]{36}\/(claim|open-case|request-info)|inspection-tasks\/[a-f0-9-]{36}\/start)$/.test(
+        r.path,
+      )
+    )
   if (r.kind === 'health')
     return (
       r.payload.clientEventId === r.key &&
@@ -119,7 +129,12 @@ export function outbox(store: Store, now = Date.now) {
     const target = exclusiveTarget(r)
     if (
       target &&
-      list(r).some((other) => other.version === r.version && other.path.startsWith(target[0]))
+      list(r).some(
+        (other) =>
+          other.version === r.version &&
+          (other.kind === 'receipt') === (r.kind === 'receipt') &&
+          other.path.startsWith(target[0]),
+      )
     )
       throw new RequestError(409, 'PENDING_FEEDBACK')
     const existing = store.get(key)
@@ -154,6 +169,49 @@ export function outbox(store: Store, now = Date.now) {
   function discard(r: Pick<Draft, 'account' | 'farm' | 'key' | 'lateKey'>) {
     const key = address(r) + r.key
     if (!locks.has(key) && list(r).find((x) => x.key === r.key)?.lateKey === r.lateKey) store.remove(key)
+  }
+  // Persist only correlation data before the online decision leaves the device.
+  async function online(
+    owner: Owner,
+    path: string,
+    version: number,
+    body: unknown,
+    send: Send,
+    active: () => boolean,
+  ) {
+    if (!active()) throw new RequestError(403, 'SCOPE_CHANGED')
+    const key = uuid()
+    const r: Draft = {
+      ...owner,
+      key,
+      path,
+      version,
+      kind: 'receipt',
+      state: 'uncertain',
+      saved: now(),
+      payload: {},
+      title: '',
+    }
+    save(r)
+    const slot = address(owner) + key
+    locks.add(slot)
+    try {
+      const result = await send(path, 'POST', body, version, key)
+      verifyResult(r, result, true)
+      store.remove(slot)
+    } catch (e) {
+      if (
+        e instanceof RequestError &&
+        !['FAILED', 'SCOPE_CHANGED'].includes(e.message) &&
+        [400, 401, 403, 404, 409, 412, 422, 428].includes(e.status)
+      ) {
+        store.remove(slot)
+        throw e
+      }
+      throw new RequestError(502, 'DECISION_UNCERTAIN')
+    } finally {
+      locks.delete(slot)
+    }
   }
   async function submit(
     owner: Owner,
@@ -191,6 +249,7 @@ export function outbox(store: Store, now = Date.now) {
         } catch (e) {
           if (!(e instanceof RequestError && e.status === 404)) throw e
           if (e.message !== 'NOT_FOUND') throw new RequestError(502, 'INVALID_RECEIPT')
+          if (r.kind === 'receipt') throw new RequestError(502, 'RECEIPT_PENDING')
         }
       }
       check()
@@ -209,6 +268,7 @@ export function outbox(store: Store, now = Date.now) {
     } catch (e) {
       if (active() && store.get(addressKey)) {
         if (e instanceof RequestError && [401, 403, 404].includes(e.status)) store.remove(addressKey)
+        else if (r.kind === 'receipt') throw e
         else if (e instanceof RequestError && e.status === 409 && e.message === 'KEY_REUSED')
           mark('reused')
         else if (e instanceof RequestError && [409, 412, 422].includes(e.status)) mark('conflict')
@@ -219,5 +279,5 @@ export function outbox(store: Store, now = Date.now) {
       locks.delete(addressKey)
     }
   }
-  return { list, save, discard, clear, submit, prepareLate }
+  return { list, save, online, discard, clear, submit, prepareLate }
 }

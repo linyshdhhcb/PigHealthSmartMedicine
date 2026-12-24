@@ -252,3 +252,94 @@ test('查回执时网关返回普通 404，保留待确认记录且不重发', a
   assert.equal(writes, 0)
   assert.equal(box.list(owner)[0].state, 'uncertain')
 })
+const incidentId = '00000000-0000-4000-8000-000000000015'
+for (const action of ['claim', 'request-info', 'open-case', 'start'])
+  test(action + ' 断线只查回执，未收到时不重放', async () => {
+    const { box, draft } = setup()
+    box.discard(draft)
+    const path = (action === 'start' ? '/inspection-tasks/' : '/incidents/') + incidentId + '/' + action
+    let key
+    const active = () => true
+    const post = () =>
+      box.online(
+        owner,
+        path,
+        3,
+        { reason: 'private' },
+        async (p, method, body, v, k) => {
+          assert.equal(p, path)
+          assert.equal(method, 'POST')
+          assert.equal(v, 3)
+          key = k
+          throw Error('connection lost')
+        },
+        active,
+      )
+    await assert.rejects(post(), /DECISION_UNCERTAIN/)
+    const [pending] = box.list(owner)
+    assert.equal(pending.key, key)
+    assert.equal(JSON.stringify(pending).includes('private'), false)
+    await assert.rejects(post(), /PENDING_FEEDBACK/)
+    const recover = (fn) =>
+      box.submit(
+        owner,
+        key,
+        async (p, method) => {
+          assert.equal(p, '/command-receipts/' + key)
+          assert.equal(method, 'GET')
+          return fn()
+        },
+        async () => assert.fail('must not resubmit'),
+        active,
+      )
+    await assert.rejects(
+      recover(() => {
+        throw new RequestError(404, 'NOT_FOUND')
+      }),
+      /RECEIPT_PENDING/,
+    )
+    await assert.rejects(
+      recover(() => ({ id: incidentId.replace(/5$/, '6') })),
+      /INVALID_RECEIPT/,
+    )
+    assert.deepEqual(box.list(owner), [pending])
+    await recover(() => ({ id: incidentId }))
+    assert.deepEqual(box.list(owner), [])
+  })
+test('明确拒绝与成功回包都清除临时编号，切场前拒绝发起', async () => {
+  const { box, draft } = setup()
+  box.discard(draft)
+  const send = (f, active = true) =>
+    box.online(owner, '/incidents/' + incidentId + '/claim', 1, {}, f, () => active)
+  await assert.rejects(
+    send(() => assert.fail(), false),
+    /SCOPE_CHANGED/,
+  )
+  await assert.rejects(
+    send(async () => {
+      throw new RequestError(412, 'TRIAGE_CLAIMED')
+    }),
+    /TRIAGE_CLAIMED/,
+  )
+  assert.deepEqual(box.list(owner), [])
+  await send(async () => incidentId)
+  assert.deepEqual(box.list(owner), [])
+})
+test('无业务码的网关拒绝保留核对编号', async () => {
+  const { box, draft } = setup()
+  box.discard(draft)
+  await assert.rejects(
+    box.online(
+      owner,
+      '/incidents/' + incidentId + '/claim',
+      1,
+      {},
+      async () => {
+        throw new RequestError(404, 'FAILED')
+      },
+      () => true,
+    ),
+    /DECISION_UNCERTAIN/,
+  )
+  assert.equal(box.list(owner)[0].state, 'uncertain')
+})

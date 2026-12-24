@@ -171,14 +171,19 @@ function guard(d: Handle) {
     throw new RequestError(409, 'CHANGED')
   return () => scope.value === context
 }
+export function onlineDecision(context: string, path: string, version: number, reason: string) {
+  const identity = owner(context)
+  return box.online(identity, path, version, { reason }, field, () => scope.value === context)
+}
 export function draftList() {
-  return box.list(owner()).map(({ account, farm, key, saved, state, path, lateKey }) => ({
+  return box.list(owner()).map(({ account, farm, key, saved, state, path, lateKey, kind }) => ({
     account,
     farm,
     key,
     saved,
     state,
     ...(lateKey ? { lateKey } : {}),
+    ...(kind === 'receipt' ? { decision: path.split('/')[3] } : {}),
     category: path.split('/')[1],
   }))
 }
@@ -186,6 +191,7 @@ export async function previewDraft(handle: Handle) {
   const current = guard(handle)
   const d = box.list(owner()).find((x) => x.key === handle.key)
   if (!d) throw new RequestError(404, 'DRAFT_EXPIRED')
+  if (d.kind === 'receipt') throw new RequestError(400, 'INVALID_DRAFT')
   const check = await validate(d, current, true)
   if (
     !current() ||
