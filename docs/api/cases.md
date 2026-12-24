@@ -13,6 +13,14 @@
 
 路径前缀为 /api/v1/farms/{farm}。GET /casebook 返回本人负责和受邀的病例，GET /cases 仍仅用于接诊关联。GET /cases/{id} 包含 sources、files、notes、consultations、plans 及责任兽医可用的 people。所有写操作携带幂等键、上下文版本和 If-Match。病例动作使用病例版本，方案动作使用方案版本并传 caseVersion。成功返回资源 UUID，刷新详情再继续。
 
+### 会诊授权核对
+
+受邀人进入病例时，Web 与小程序核对列表和详情中的邀请编号，再调用 `GET /cases/{id}/consultations/{invitation}/access`。只有对应猪场、病例和邀请的受邀兽医能读取 `consultationId` 与 `remainingMs`。越权、过期、撤销和错配均返回 404。再次邀请不会恢复旧链接。核对结果不能替代详情、附件和写操作自己的服务端授权。
+
+[两端共用的检查逻辑](../../shared/consultation.ts) 每 15 秒重新核对一次，按服务端剩余时长和请求耗时安排清屏。检查失败时清空受邀内容。检查一直未返回时，最多保留到上次核对发起后 30 秒或授权截止时间，以较早者为准。受邀页面进入后台即收起正文，未保存的会诊意见会清空。小程序受邀照片只在页内展示，预览本地意见也要核验。服务端撤销后立即拒绝新请求，已经显示的页面在下次检查时更新，客户端定时器受设备调度影响。
+
+### 病例操作
+
 | POST 动作 | 参数 |
 | --- | --- |
 | cases/{id}/consultations | memberId、body、expiresAt |
