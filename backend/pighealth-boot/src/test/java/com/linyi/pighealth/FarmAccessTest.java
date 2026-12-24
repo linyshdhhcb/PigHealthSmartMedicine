@@ -418,6 +418,56 @@ class FarmAccessTest {
                 post(next + "/withdraw", decision);
                 continue;
             }
+            var clockTime = java.time.OffsetDateTime.now();
+            token = f.vet();
+            String plan =
+                    post(
+                                    f.path() + "/prevention-plans",
+                                    Map.of(
+                                            "batchId",
+                                            f.batch(),
+                                            "title",
+                                            "linked",
+                                            "code",
+                                            "LINK",
+                                            "medicated",
+                                            true,
+                                            "reviewRequired",
+                                            "check",
+                                            "windowStart",
+                                            clockTime.minusMinutes(1).toString(),
+                                            "windowEnd",
+                                            clockTime.plusHours(1).toString(),
+                                            "targets",
+                                            List.of(
+                                                    Map.of(
+                                                            "penId",
+                                                            f.pen(),
+                                                            "locationVersion",
+                                                            1,
+                                                            "count",
+                                                            1,
+                                                            "prescriptionId",
+                                                            next.substring(base.length())))))
+                            .asText();
+            version = 1;
+            post(f.path() + "/prevention-plans/" + plan + "/confirm", Map.of());
+            token = f.owner();
+            version = 2;
+            String target =
+                    f.path()
+                            + "/prevention-targets/"
+                            + send("GET", f.path() + "/prevention-targets", null, 200)
+                                    .at("/0/id")
+                                    .asText();
+            post(target + "/assign", Map.of("memberId", f.workerId()));
+            token = f.worker();
+            version = 3;
+            send(
+                    "POST",
+                    target + "/feedback",
+                    Map.of("completed", 1, "occurredAt", java.time.OffsetDateTime.now().toString()),
+                    409);
             send("POST", next + "/execute", decision, 422);
             post(
                     next + "/execute",
@@ -428,6 +478,13 @@ class FarmAccessTest {
                             true,
                             "restrictionsChecked",
                             true,
+                            "occurredAt",
+                            java.time.OffsetDateTime.now().toString()));
+            post(
+                    target + "/feedback",
+                    Map.of(
+                            "completed",
+                            1,
                             "occurredAt",
                             java.time.OffsetDateTime.now().toString()));
             version = 4;
@@ -959,6 +1016,134 @@ class FarmAccessTest {
         send("POST", path + "/assign", assign, 409);
         token = f.vet();
         return path;
+    }
+
+    @Autowired com.linyi.pighealth.clinical.PreventionService prevention;
+
+    @Test
+    void preventionLifecycle() throws Exception {
+        var f = fieldSetup();
+        var plans = f.path() + "/prevention-plans";
+        var tasks = f.path() + "/prevention-targets";
+        var now = java.time.OffsetDateTime.now();
+        var target = Map.of("penId", f.pen(), "locationVersion", 1, "count", 12);
+        var input = new HashMap<String, Object>();
+        input.put("title", "training");
+        input.put("batchId", f.batch());
+        input.put("code", "P01");
+        input.put("windowStart", now.minusHours(1).toString());
+        input.put("windowEnd", now.plusHours(4).toString());
+        input.put("reviewRequired", "verify totals");
+        input.put("targets", List.of(target));
+        token = f.owner();
+        send("POST", plans, input, 403);
+        token = f.vet();
+        input.put("medicated", true);
+        send("POST", plans, input, 422);
+        input.put("medicated", false);
+        var plan = plans + "/" + post(plans, input).asText();
+        send("POST", plans, input, 409);
+        token = f.owner();
+        version = 1;
+        assertThat(send("GET", tasks, null, 200).size()).isZero();
+        send("POST", plan + "/confirm", Map.of(), 404);
+        token = f.vet();
+        post(plan + "/confirm", Map.of());
+        var task = tasks + "/" + send("GET", tasks, null, 200).at("/0/id").asText();
+        var assign = Map.of("memberId", f.workerId());
+        version = 2;
+        send("POST", task + "/assign", assign, 403);
+        token = f.owner();
+        post(task + "/assign", assign);
+        token = f.worker();
+        version = 3;
+        send(
+                "POST",
+                task + "/feedback",
+                Map.of("completed", 12, "occurredAt", now.toString()),
+                422);
+        now = java.time.OffsetDateTime.now();
+        var partial = Map.of("completed", 5, "occurredAt", now.toString(), "reason", "deferred");
+        send("POST", task + "/feedback", Map.of("completed", 5, "occurredAt", now.toString()), 422);
+        post(task + "/feedback", partial);
+        send("POST", task + "/feedback", partial, 412);
+        token = f.vet();
+        version = 4;
+        var adjust =
+                Map.of(
+                        "penId",
+                        f.pen(),
+                        "locationVersion",
+                        1,
+                        "windowStart",
+                        now.minusMinutes(30).toString(),
+                        "windowEnd",
+                        now.plusHours(5).toString(),
+                        "reason",
+                        "recheck");
+        post(task + "/reschedule", adjust);
+        token = f.owner();
+        version = 5;
+        post(task + "/assign", assign);
+        version = 1;
+        String second =
+                post(
+                                f.path() + "/pens",
+                                Map.of("code", "P2", "name", "other", "houseId", f.house()))
+                        .asText();
+        post(
+                f.path() + "/stock-events",
+                Map.of(
+                        "source",
+                        Map.of("batchId", f.batch(), "penId", f.pen(), "version", 1),
+                        "target",
+                        Map.of("batchId", f.batch(), "penId", second, "version", 0),
+                        "count",
+                        7,
+                        "reason",
+                        "transfer"));
+        token = f.worker();
+        version = 6;
+        send("POST", task + "/feedback", partial, 409);
+        prevention.tick();
+        prevention.tick();
+        token = f.vet();
+        version = 7;
+        assertThat(send("GET", task, null, 200).get("reason").asText()).isEqualTo("MOVED");
+        send("POST", task + "/reschedule", adjust, 409);
+        var moved = new HashMap<String, Object>(adjust);
+        moved.put("penId", second);
+        post(task + "/reschedule", moved);
+        token = f.owner();
+        version = 8;
+        post(task + "/assign", assign);
+        token = f.worker();
+        version = 9;
+        now = java.time.OffsetDateTime.now();
+        send("POST", task + "/feedback", Map.of("completed", 8, "occurredAt", now.toString()), 422);
+        post(task + "/feedback", Map.of("completed", 7, "occurredAt", now.toString()));
+        token = f.vet();
+        version = 10;
+        post(task + "/review", Map.of("reason", "verified"));
+        var result = send("GET", task, null, 200);
+        assertThat(result.get("status").asText()).isEqualTo("CLOSED");
+        assertThat(result.get("completed").asInt()).isEqualTo(12);
+        assertThat(result.at("/history/2/remaining").asInt()).isEqualTo(7);
+        assertThat(result.at("/history/0/completed").asInt()).isEqualTo(5);
+        input.put("code", "P02");
+        input.put("targets", List.of(Map.of("penId", f.pen(), "locationVersion", 2, "count", 4)));
+        var overdue = post(plans, input).asText();
+        version = 1;
+        post(plans + "/" + overdue + "/confirm", Map.of());
+        db.update(
+                "update prevention_target set window_end=now()-interval '1 minute' where plan_id=?",
+                UUID.fromString(overdue));
+        prevention.tick();
+        prevention.tick();
+        var hold = send("GET", tasks, null, 200).get(0);
+        assertThat(hold.get("reason").asText()).isEqualTo("MISSED");
+        version = 3;
+        post(tasks + "/" + hold.get("id").asText() + "/cancel", Map.of("reason", "missed window"));
     }
 
     @Test
