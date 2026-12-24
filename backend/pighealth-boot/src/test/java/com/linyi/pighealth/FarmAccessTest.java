@@ -1147,6 +1147,101 @@ class FarmAccessTest {
     }
 
     @Test
+    void preventionIndependentTargets() throws Exception {
+        var f = fieldSetup();
+        var plans = f.path() + "/prevention-plans";
+        var tasks = f.path() + "/prevention-targets";
+        token = f.owner();
+        version = 1;
+        String second =
+                post(
+                                f.path() + "/pens",
+                                Map.of("code", "P2", "name", "other", "houseId", f.house()))
+                        .asText();
+        post(
+                f.path() + "/stock-events",
+                Map.of(
+                        "source",
+                        Map.of("batchId", f.batch(), "penId", f.pen(), "version", 1),
+                        "target",
+                        Map.of("batchId", f.batch(), "penId", second, "version", 0),
+                        "count",
+                        7,
+                        "reason",
+                        "transfer"));
+        token = f.vet();
+        var a = Map.of("penId", f.pen(), "locationVersion", 2, "count", 8);
+        var b = Map.of("penId", second, "locationVersion", 1, "count", 7);
+        var now = java.time.OffsetDateTime.now();
+        var data = new HashMap<String, Object>();
+        data.put("code", "A");
+        data.put("title", "check");
+        data.put("batchId", f.batch());
+        data.put("reviewRequired", "counts");
+        data.put("windowStart", now.minusHours(1).toString());
+        data.put("windowEnd", now.plusHours(1).toString());
+        data.put("targets", List.of(a, a));
+        send("POST", plans, data, 422);
+        data.put("targets", List.of(a, b));
+        String id = post(plans, data).asText();
+        data.put("code", "B");
+        send("POST", plans, data, 409);
+        post(plans + "/" + id + "/confirm", Map.of());
+        token = f.owner();
+        version = 2;
+        var rows = send("GET", tasks, null, 200);
+        assertThat(rows.size()).isEqualTo(2);
+        var first = tasks + "/" + rows.at("/0/id").asText();
+        var other = tasks + "/" + rows.at("/1/id").asText();
+        for (var uri : List.of(first, other))
+            post(uri + "/assign", Map.of("memberId", f.workerId()));
+        token = f.worker();
+        version = 3;
+        post(
+                first + "/feedback",
+                Map.of(
+                        "completed",
+                        0,
+                        "occurredAt",
+                        java.time.OffsetDateTime.now().toString(),
+                        "reason",
+                        "not available"));
+        db.update("update account set enabled=false where login_norm=?", "staff" + suffix);
+        db.update("update account set enabled=true where login_norm=?", "staff" + suffix);
+        send(
+                "POST",
+                other + "/feedback",
+                Map.of(
+                        "completed",
+                        1,
+                        "occurredAt",
+                        java.time.OffsetDateTime.now().toString(),
+                        "reason",
+                        "retry"),
+                412);
+        token = f.vet();
+        var check = send("GET", other, null, 200);
+        assertThat(check.get("reason").asText()).isEqualTo("REASSIGN");
+        assertThat(check.get("status").asText()).isEqualTo("HOLD");
+        assertThat(send("GET", first, null, 200).at("/history/0/completed").asInt(-1)).isZero();
+        version = 4;
+        post(first + "/cancel", Map.of("reason", "verified not done"));
+        assertThat(
+                        db.queryForObject(
+                                "select status from prevention_plan where id=?",
+                                String.class,
+                                UUID.fromString(id)))
+                .isEqualTo("CONFIRMED");
+        post(other + "/cancel", Map.of("reason", "access revoked"));
+        assertThat(
+                        db.queryForObject(
+                                "select status from prevention_plan where id=?",
+                                String.class,
+                                UUID.fromString(id)))
+                .isEqualTo("CLOSED");
+    }
+
+    @Test
     void triageAndReview() throws Exception {
         var f = fieldSetup();
         String path = claim(f);

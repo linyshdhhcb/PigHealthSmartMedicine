@@ -225,8 +225,8 @@ public class PreventionService {
                             409,
                             "PREVENTION_CONFLICT");
                     Set<UUID> pens = new HashSet<>();
-                    UUID id = null;
                     for (var t : p.targets()) {
+                        require(t != null && pens.add(t.penId()), 422, "INVALID_TARGET");
                         validate(
                                 farm,
                                 user.id(),
@@ -237,21 +237,21 @@ public class PreventionService {
                                 p.windowEnd(),
                                 title,
                                 null);
-                        require(pens.add(t.penId()), 422, "INVALID_TARGET");
-                        if (id == null)
-                            id =
-                                    db.queryForObject(
-                                            """
-                                            insert into prevention_plan(farm_id,batch_id,code,title,review_required,owner_vet_id,medicated) values(?,?,?,?,?,?,?) returning id
-                                            """,
-                                            UUID.class,
-                                            farm,
-                                            p.batchId(),
-                                            code(p.code()),
-                                            title,
-                                            field(p.reviewRequired(), 500),
-                                            user.id(),
-                                            p.medicated());
+                    }
+                    UUID id =
+                            db.queryForObject(
+                                    """
+                                    insert into prevention_plan(farm_id,batch_id,code,title,review_required,owner_vet_id,medicated) values(?,?,?,?,?,?,?) returning id
+                                    """,
+                                    UUID.class,
+                                    farm,
+                                    p.batchId(),
+                                    code(p.code()),
+                                    title,
+                                    field(p.reviewRequired(), 500),
+                                    user.id(),
+                                    p.medicated());
+                    for (var t : p.targets()) {
                         db.update(
                                 """
                                 insert into prevention_target(farm_id,plan_id,pen_id,location_version,target_count,window_start,window_end,prescription_id)
