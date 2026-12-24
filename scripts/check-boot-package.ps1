@@ -1,8 +1,9 @@
 #requires -Version 7.2
 # Compare only classpath migrations and build metadata. Never extract application credentials.
+param([ValidateSet('target','target/qa-verify')][string]$OutputRoot = 'target')
 $ErrorActionPreference = 'Stop'
 $boot = Join-Path $PSScriptRoot '../backend/pighealth-boot'
-$jars = @(Get-ChildItem -LiteralPath "$boot/target" -File -Filter 'pighealth-boot-*.jar')
+$jars = @(Get-ChildItem -LiteralPath "$boot/$OutputRoot" -File -Filter 'pighealth-boot-*.jar')
 if ($jars.Count -ne 1) { throw '需要且仅需要一个 pighealth-boot 可执行包。' }
 
 $jar = [IO.Compression.ZipFile]::OpenRead($jars[0].FullName)

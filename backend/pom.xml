@@ -27,6 +27,12 @@
   </modules>
   <profiles>
     <profile>
+      <id>qa-verify</id>
+      <build>
+        <directory>${project.basedir}/target/qa-verify</directory>
+      </build>
+    </profile>
+    <profile>
       <id>qa-it</id>
       <build>
         <directory>${project.basedir}/target/qa-it</directory>
