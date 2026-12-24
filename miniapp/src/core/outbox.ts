@@ -41,6 +41,15 @@ export function requireIdentifier(result: unknown, directCommand = false) {
     throw new RequestError(502, 'INVALID_RECEIPT')
   return id
 }
+// These commands return the existing resource ID. Other commands may create a new record.
+function exclusiveTarget(r: Draft) {
+  return /^\/(prescriptions|prevention-targets)\/([^/]+)\//.exec(r.path)
+}
+function verifyResult(r: Draft, result: unknown, directCommand = false) {
+  const id = requireIdentifier(result, directCommand)
+  const target = exclusiveTarget(r)
+  if (target && id !== target[2]) throw new RequestError(502, 'INVALID_RECEIPT')
+}
 function allowed(r: Draft) {
   if (!/^[a-zA-Z0-9-]+$/.test(r.key)) return false
   if (
@@ -105,6 +114,12 @@ export function outbox(store: Store, now = Date.now) {
     if (!allowed(r)) throw new RequestError(400, 'INVALID_DRAFT')
     const key = address(r) + r.key
     if (locks.has(key)) throw new RequestError(409, 'IN_PROGRESS')
+    const target = exclusiveTarget(r)
+    if (
+      target &&
+      list(r).some((other) => other.version === r.version && other.path.startsWith(target[0]))
+    )
+      throw new RequestError(409, 'PENDING_FEEDBACK')
     const existing = store.get(key)
     if (existing && JSON.parse(existing).state !== 'draft') throw new RequestError(409, 'FROZEN')
     store.set(key, JSON.stringify(r))
@@ -168,7 +183,7 @@ export function outbox(store: Store, now = Date.now) {
             'GET',
           )
           check()
-          requireIdentifier(seen)
+          verifyResult(r, seen)
           store.remove(addressKey)
           return seen
         } catch (e) {
@@ -185,7 +200,7 @@ export function outbox(store: Store, now = Date.now) {
       mark('sending')
       const result = await send(r.path, 'POST', r.payload, r.version, submissionKey)
       check()
-      requireIdentifier(result, r.kind === 'command')
+      verifyResult(r, result, r.kind === 'command')
       store.remove(addressKey)
       return result
     } catch (e) {

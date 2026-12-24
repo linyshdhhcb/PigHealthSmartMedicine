@@ -40,6 +40,7 @@ const messages: Record<string, string> = {
   SCOPE_CHANGED: '账号或猪场已切换，请刷新',
   MOVED: '存栏或栏位已变化，请核对原任务',
   CHANGED: '任务已变化，请核对最新记录',
+  PENDING_FEEDBACK: '该版本已有本机反馈，请在工作页草稿中核对回执，勿重复执行',
   INVALID_RECEIPT: '未收到有效业务编号，请联网核对回执',
   ALREADY_RECEIVED: '原记录已送达，请核对回执，无需补录',
   KEY_REUSED: '编号已用于其他内容，请核对原记录后另建修订',

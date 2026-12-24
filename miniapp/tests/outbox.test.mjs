@@ -188,3 +188,49 @@ test('编号与正文冲突后不使用其他提交的回执', async () => {
   )
   assert.equal(box.list(owner).length, 1)
 })
+for (const resource of ['prescriptions', 'prevention-targets']) {
+  test(resource + ' 同版本仅一份本机反馈，响应和回执必须匹配原业务编号', async () => {
+    const { box, draft, submit } = setup()
+    box.discard(draft)
+    const id = '11111111-1111-4111-8111-111111111111'
+    const other = '22222222-2222-4222-8222-222222222222'
+    const path = '/' + resource + '/' + id + '/'
+    const action = resource === 'prescriptions' ? 'execute' : 'feedback'
+    const entry = {
+      ...draft,
+      kind: 'command',
+      path: path + action,
+      version: 3,
+      payload: { reason: 'test' },
+    }
+    box.save(entry)
+    assert.throws(() => box.save({ ...entry, key: 'second' }), /PENDING_FEEDBACK/)
+    if (action === 'execute')
+      assert.throws(() => box.save({ ...entry, key: 'block', path: path + 'block' }), /PENDING_FEEDBACK/)
+    await assert.rejects(
+      submit(async () => other),
+      /INVALID_RECEIPT/,
+    )
+    assert.equal(box.list(owner)[0].state, 'uncertain')
+    await assert.rejects(
+      submit(async (_, method) => {
+        assert.equal(method, 'GET')
+        return { id: other }
+      }),
+      /INVALID_RECEIPT/,
+    )
+    assert.equal(box.list(owner).length, 1)
+    box.save({ ...entry, version: 4, key: 'next' })
+    box.save({ ...entry, farm: 'other' })
+    await submit(async (url, method) => {
+      assert.equal(method, 'GET')
+      assert.equal(url, '/command-receipts/key')
+      return { id }
+    })
+    assert.deepEqual(
+      box.list(owner).map((x) => x.key),
+      ['next'],
+    )
+    assert.equal(box.list({ ...owner, farm: 'other' }).length, 1)
+  })
+}
