@@ -42,7 +42,7 @@ erDiagram
 | F membership | account_id, status, joined_at?, ended_at?, grant_epoch | U(account_id)。退场保留主记录，重新加入创建新的授权记录，不能复活旧授权 |
 | F role_grant | membership_id, role_id, scope_kind, valid_from, valid_to?, revoked_at?, granted_by | 一条授予绑定一个角色及一种范围。已有有效授权变更时终止旧记录，不覆盖历史 |
 | F grant_area | grant_id, house_id, pen_id? | 舍级覆盖下属栏。栏级外键同时含 house_id。U NULLS NOT DISTINCT(grant_id,house_id,pen_id) |
-| F vet_assignment | membership_id, verified_by, verified_at, valid_to?, revoked_at? | 兽医任职生效凭据。过期拒绝签发并生成交接待办 |
+| F vet_assignment | grant_id, farm_id, membership_id, house_id?, pen_id?, verified_by, verified_at, valid_to?, revoked_at? | [V52](../../backend/pighealth-boot/src/main/resources/db/migration/V52__vet_verification.sql) 视图复用角色授权的授予人、范围和有效期，任职核验时间来自邀请或本次授权。eligible_role_grant 排除无核验记录的兽医授权，调用方继续检查时效、账号与成员状态。过期拒绝签发，失去合资格负责人的在办任务按交接规则处理 |
 | F invitation / invitation_role | target_identity_digest, token_digest, purpose, status, expires_at, accepted_by?, accepted_at? / invitation_id, role_id, scope_kind | 令牌摘要全局唯一。邀请区域明细 invitation_area 绑定 invitation_role 和舍栏，接受时重新核验 |
 | F handover | from_member_id?, to_member_id?, kind, status, nominated_by, confirmed_by?, effective_at? | 管理者任命、交接与紧急替代。首任无前任。关联事项由 handover_item 逐条登记前后责任人 |
 | G account_challenge | account_id, purpose, secret_digest, expires_at, consumed_at? | 绑定、激活或找回密码的一次性凭据，原子消费，不保存明文 |

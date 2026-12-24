@@ -11,6 +11,14 @@
 5. 「管理交接」由管理者发起，接任人在自己的交接列表接受，平台复核后才生效。管理者账号被停用时场冻结，平台可指定已激活的接任人，经接受和确认后手动恢复。当前流程交接管理权限，不搬移未来巡检和诊疗任务。
 6. 平台对已激活的账号授予或撤销平台管理权，禁止自行撤权。权限变更撤销目标账号原设备会话。平台身份不自带任何猪场权限。
 
+## 兽医任职核验
+
+V52 起，管理者先在本场核实受邀人的任职、责任范围及有效期，再在「邀请成员」「调整授权」或「重新授权」中勾选确认。更换账号、调整角色、区域或期限都需要重新确认。此操作记录管理者的核验声明，不接入外部资质数据库，不上传证件。仅在其他猪场任职不产生本场权限。
+
+- POST 邀请及 PUT 授权只要 bindings 中有 VET，就必须提交顶层布尔值 `vetVerified: true`。未确认返回 422 `VET_VERIFICATION_REQUIRED`。不得自邀或修改自己的授权。服务器按当前管理者、数据库时间记录核验，接受人不能代填。审计动作 `VET_VERIFIED_INVITE` 关联邀请，`VET_VERIFIED_GRANT` 关联成员。
+- GET 成员和待接受邀请新增 vetStatus，成员还返回 grantDetails（当前未撤销授权的 JSON 数组字符串）。调整授权时回填原有舍栏、角色和截止时间，确认后整组替换。任职过期后仍要重新授权。
+- 升级前先盘点在办病例、会诊和复核任务。没有核验记录的旧兽医授权显示「待核验」，原范围仍可查看，专业权限暂停。管理者在「成员与分工」逐人核对并调整授权。同账号的养殖人员和管理者授权仍按原有范围生效。管理者本人需要新增或恢复兽医身份时须先交接管理权限，由另一位管理者独立核验。旧的待接受兽医邀请显示「须重邀」，撤销后重新核验并发出邀请。值班队列和已分派任务需核对交接情况。
+
 ## 接口速查
 
 前缀 `/api/v1`，P 代表 `/platform`，F 代表 `/farms/{farmId}`。除登录与验证码设置密码外，以下请求均需 Bearer。登录返回 accessToken、sessionId、expiresAt。会话有效期 8 小时，Web 仅在内存保存令牌。平台与场内请求携带 `X-Context-Version`。每次切换后使用最新值，访问其他场时服务端返回 404。
@@ -23,7 +31,7 @@
 | GET/POST P/accounts、POST P/accounts/{id}/challenge、/enable、/disable | 创建传 login，其他操作传 reason。挑战码在 challenge 字段 |
 | POST P/admin-grants、P/admin-grants/{grantId}/revoke | 授予传 targetAccountId，两者均传 reason 及目标账号版本 |
 | GET/POST P/farms、POST P/farms/{id}/invitation、/freeze、/restore | 登记传 code、name、timezone、targetIdentity。重邀传 targetIdentity。冻结恢复传 reason |
-| GET/POST F/invitations、POST F/invitations/{id}/revoke | 邀请传 targetIdentity、bindings 和可选 validTo。签发结果 challenge 为邀请码 |
+| GET/POST F/invitations、POST F/invitations/{id}/revoke | 邀请传 targetIdentity、bindings 和可选 validTo。涉及兽医须传 vetVerified。签发结果 challenge 为邀请码 |
 | POST /invitations/accept、/invitations/decline | invitationToken，核对目标本人、时效和场状态 |
 | GET F/members、PUT F/members/{id}/grants、POST F/members/{id}/suspend、/remove | bindings 数组每项含 role（WORKER 或 VET），houseId 和 penId 最多一个非空。暂停与移除需原因 |
 | POST F/handovers、P/farms/{id}/handovers | 普通交接与紧急接任传 targetIdentity、reason |
@@ -57,4 +65,4 @@
 
 - 账号与会话由 [system](../../backend/pighealth-system/src/main/java/com/linyi/pighealth/system) 基于 PostgreSQL 校验，密码使用 BCrypt，随机凭据仅存摘要。登录限流按实例和请求来源计数。生产部署还需配置 HTTPS、可信代理与统一限流，分离迁移和应用数据库账号。
 - [farm](../../backend/pighealth-farm/src/main/java/com/linyi/pighealth/farm) 当前按场读取再裁剪目录，列表返回数组或目录对象。完整游标分页、数据库行级策略、历史位置区间、冲销和迟到更正流程尚未接入。签发一次性凭据的接口不重放明文，丢失后应重新签发。
-- [巡检与异常](field.md)使用 INSPECTION、INCIDENT 和 INFO 来源待办，点击详情回到业务页面，禁止通过普通日常任务接口直接办结。当前使用站内通知。外部推送、送达历史、专业资质核验和微信绑定尚未接入。演示路由不连接真实业务数据。
+- [巡检与异常](field.md)使用 INSPECTION、INCIDENT 和 INFO 来源待办，点击详情回到业务页面，禁止通过普通日常任务接口直接办结。站内通知、外部提醒、管理者任职核验和[微信绑定](wechat.md)已接入。演示路由不连接真实业务数据。
