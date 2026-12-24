@@ -4,6 +4,8 @@
 
 V2 产品规划见 [需求说明](docs/product/PRD.md)、[角色权限](docs/product/user-roles.md)、[业务流程](docs/product/business-flows.md)、[功能清单](docs/product/feature-list.md) 和 [菜单结构](docs/product/menu-structure.md)。
 
+V2 技术设计见 [系统架构](docs/architecture/system-design.md)、[数据库与 ER 图](docs/database/database-design.md)、[HTTP API 与事件流](docs/api/api-design.md) 和 [RAG 架构与评估](docs/architecture/rag-design.md)。这些文档描述目标方案，当前已实现能力见下方工程边界。
+
 接续开发请先读 [Codex 开发指南](AGENTS.md)，再查看 [当前进度与交接](docs/engineering/STATUS.md) 和 [架构决策](docs/engineering/decisions/README.md)。
 
 ## 本地启动
