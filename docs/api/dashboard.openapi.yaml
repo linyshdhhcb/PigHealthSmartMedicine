@@ -1,0 +1,133 @@
+openapi: 3.0.3
+info: { title: 牧知工作台, version: 2.0.0 }
+servers: [{ url: /api/v1 }]
+security:
+  - Bearer: []
+paths:
+  /platform/dashboard:
+    get:
+      summary: 平台概览
+      parameters:
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200':
+          description: 平台概览
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Object' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/dashboard:
+    get:
+      summary: 当前场工作台
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: query, name: from, schema: { type: string, format: date } }
+        - { in: query, name: to, schema: { type: string, format: date } }
+        - { in: query, name: houseId, schema: { type: string, format: uuid } }
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 当前场工作台
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Board' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/reports/inspections:
+    get:
+      summary: 巡检到期明细
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - $ref: '#/components/parameters/Context'
+        - { in: query, name: from, schema: { type: string, format: date } }
+        - { in: query, name: to, schema: { type: string, format: date } }
+        - { in: query, name: houseId, schema: { type: string, format: uuid } }
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 巡检到期明细
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/reports/incidents:
+    get:
+      summary: 未接诊与待补充
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - $ref: '#/components/parameters/Context'
+        - { in: query, name: from, schema: { type: string, format: date } }
+        - { in: query, name: to, schema: { type: string, format: date } }
+        - { in: query, name: houseId, schema: { type: string, format: uuid } }
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 未接诊与待补充
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/reports/acceptance:
+    get:
+      summary: 首次接诊耗时
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - $ref: '#/components/parameters/Context'
+        - { in: query, name: from, schema: { type: string, format: date } }
+        - { in: query, name: to, schema: { type: string, format: date } }
+        - { in: query, name: houseId, schema: { type: string, format: uuid } }
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 首次接诊耗时
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/reports/reviews:
+    get:
+      summary: 待复查病例
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - $ref: '#/components/parameters/Context'
+        - { in: query, name: from, schema: { type: string, format: date } }
+        - { in: query, name: to, schema: { type: string, format: date } }
+        - { in: query, name: houseId, schema: { type: string, format: uuid } }
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 待复查病例
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        default: { description: 请求或权限校验失败 }
+components:
+  securitySchemes:
+    Bearer: { type: http, scheme: bearer }
+  parameters:
+    Context: { name: X-Context-Version, required: true, in: header, schema: { type: integer } }
+    Farm: { name: farm, required: true, in: path, schema: { type: string, format: uuid } }
+    Id: { name: id, required: true, in: path, schema: { type: string, format: uuid } }
+    Key: { name: Idempotency-Key, required: true, in: header, schema: { type: string, format: uuid } }
+    Version: { name: If-Match, required: true, in: header, schema: { type: string } }
+  schemas:
+    UUID: { type: string, format: uuid }
+    Object: { type: object, additionalProperties: true }
+    Board:
+      type: object
+      properties:
+        timezone: { type: string }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        asOf: { type: string, format: date-time }
+        inspections: { $ref: '#/components/schemas/Object' }
+        incidents: { $ref: '#/components/schemas/Object' }
+        acceptance: { $ref: '#/components/schemas/Object' }
+        reviews: { $ref: '#/components/schemas/Object' }
+        details: { type: object, additionalProperties: { type: string } }
+        tasks: { $ref: '#/components/schemas/Object' }
+    Report:
+      type: object
+      properties:
+        total: { type: integer }
+        items: { type: array, items: { $ref: '#/components/schemas/Object' } }
+        asOf: { type: string, format: date-time }

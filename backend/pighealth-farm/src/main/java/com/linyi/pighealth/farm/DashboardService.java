@@ -51,7 +51,7 @@ public class DashboardService {
                 "farms",
                 db.queryForList(
                         "select status,count(*) as total from farm group by status order by"
-                            + " status"),
+                                + " status"),
                 "jobs",
                 db.queryForList(
                         """
@@ -173,6 +173,17 @@ public class DashboardService {
                             sql + " order by " + order + ",id limit 20 offset :offset", args));
             return response;
         }
+        var links = new LinkedHashMap<String, String>();
+        String query =
+                "?from="
+                        + from
+                        + "&to="
+                        + to
+                        + (filter.houseId() == null ? "" : "&houseId=" + filter.houseId());
+        for (String name : List.of("inspections", "incidents", "acceptance", "reviews")) {
+            links.put(name, "/api/v1/farms/" + farm + "/reports/" + name + query);
+        }
+        response.put("details", links);
         response.put("houses", houses);
         response.put("tasks", tasks(farm));
         response.put(
