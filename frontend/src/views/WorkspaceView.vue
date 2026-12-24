@@ -18,6 +18,7 @@ import {
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import LoginPanel from '../workspace/LoginPanel.vue'
 import CenterPanel from '../workspace/CenterPanel.vue'
+import AssistantPanel from '../workspace/AssistantPanel.vue'
 import CatalogPanel from '../workspace/CatalogPanel.vue'
 import ReviewPanel from '../workspace/ReviewPanel.vue'
 import ModelPanel from '../workspace/ModelPanel.vue'
@@ -64,6 +65,7 @@ const labels: Record<string, string> = {
   casebook: '病例与会诊',
   care: '处置任务',
   catalogReviews: '目录复核',
+  assistant: '智能问答',
   catalog: '疾病与兽药',
   reviews: '专业复核',
   library: '知识库',
@@ -98,6 +100,7 @@ const menu = computed(() => [
   ...(s.farm ? ['inspection', 'incidents', 'care'] : []),
   ...(s.farm && s.me?.bindings.some((b) => b.role === 'VET') ? ['triage', 'casebook'] : []),
   ...(s.platform ? ['farms', 'accounts'] : s.farm ? ['houses', 'pens', 'batches', 'balances'] : []),
+  ...(s.farm ? ['assistant'] : []),
   ...(s.farm || s.platform ? ['catalog'] : []),
   ...(s.manager ? ['stock-events', 'members', 'invitations'] : []),
   ...(s.manager || s.platform ? ['library', 'models', 'audit-events'] : []),
@@ -240,7 +243,7 @@ async function load(first = false) {
     fieldPage.value ||
     page.value === 'casebook' ||
     page.value === 'care' ||
-    ['catalogReviews', 'catalog', 'reviews', 'library', 'models'].includes(page.value)
+    ['assistant', 'catalogReviews', 'catalog', 'reviews', 'library', 'models'].includes(page.value)
   ) {
     revision.value++
     return
@@ -349,8 +352,9 @@ function act(label: string, row?: Row) {
               : '暂无可用猪场，请使用管理者提供的邀请码加入。'
           "
         />
+        <AssistantPanel v-if="page === 'assistant' && s.farm" :key="s.base + revision" />
         <CatalogPanel
-          v-if="page === 'catalog' || page === 'catalogReviews'"
+          v-else-if="page === 'catalog' || page === 'catalogReviews'"
           :review="page === 'catalogReviews'"
           :key="s.base + revision"
           :target="target"

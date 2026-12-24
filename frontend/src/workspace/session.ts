@@ -64,6 +64,9 @@ const messages: Record<string, string> = {
   INELIGIBLE_MEMBER: '成员没有该栏位的有效角色，请重新选择',
   EVIDENCE_REQUIRED: '请至少选择一条已发布的公开依据',
   EVIDENCE_CHANGED: '依据已变更，请重新选择当前已发布的分块',
+  ANSWER_IN_PROGRESS: '当前会话已有回答正在生成',
+  MODEL_SCOPE: '该模型未获准处理当前范围的数据',
+  ACCESS_CHANGED: '权限已变化，请刷新后重试',
   SELF_REVIEW: '复核人须与提交人和指派人不同',
   REVIEW_CHANGED: '材料已变化，请重新核对后提交',
   INVALID_ORDINAL: '请核对分块序号',
@@ -153,6 +156,49 @@ export const useSession = defineStore('workspace', () => {
     }
     return data
   }
+  async function events(
+    path: string,
+    signal: AbortSignal,
+    handle: (event: string, data: { text?: string }) => void,
+  ) {
+    const response = await fetch('/api/v1' + path, {
+      signal,
+      cache: 'no-store',
+      headers: {
+        Authorization: 'Bearer ' + token,
+        'X-Context-Version': String(me.value?.user.contextVersion),
+        Accept: 'text/event-stream',
+      },
+    })
+    if (response.status === 401) clear()
+    if (!response.ok || !response.body) throw new Error('事件流连接失败')
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+    let buffer = ''
+    try {
+      while (!signal.aborted) {
+        const part = await reader.read()
+        if (part.done) break
+        buffer = (buffer + part.value).replaceAll('\\r\\n', '\\n')
+        let split
+        while ((split = buffer.indexOf('\\n\\n')) >= 0) {
+          const block = buffer.slice(0, split)
+          buffer = buffer.slice(split + 2)
+          const lines = block.split('\\n')
+          const event = lines
+            .find((l) => l.startsWith('event:'))
+            ?.slice(6)
+            .trim()
+          const raw = lines
+            .filter((l) => l.startsWith('data:'))
+            .map((l) => l.slice(5))
+            .join('\\n')
+          if (event && raw && !signal.aborted) handle(event, JSON.parse(raw))
+        }
+      }
+    } finally {
+      await reader.cancel()
+    }
+  }
   async function run(work: () => Promise<void>) {
     if (busy.value) return
     busy.value = true
@@ -198,6 +244,7 @@ export const useSession = defineStore('workspace', () => {
     manager,
     base,
     api,
+    events,
     run,
     refresh,
     login,
