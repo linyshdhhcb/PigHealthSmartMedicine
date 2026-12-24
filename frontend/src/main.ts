@@ -8,7 +8,8 @@ import './style.css'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: '/prototype/manager' },
+    { path: '/', component: () => import('./views/WorkspaceView.vue') },
+    { path: '/prototype', redirect: '/prototype/manager' },
     { path: '/health', component: () => import('./views/HomeView.vue') },
     { path: '/icons', component: () => import('./views/IconGallery.vue') },
     {

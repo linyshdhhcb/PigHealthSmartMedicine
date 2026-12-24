@@ -1,0 +1,292 @@
+<script setup lang="ts">
+import { ref, computed, reactive } from 'vue'
+import {
+  ElDialog,
+  ElForm,
+  ElFormItem,
+  ElInput,
+  ElSelect,
+  ElOption,
+  ElButton,
+  ElAlert,
+  ElInputNumber,
+  ElDatePicker,
+  ElMessage,
+} from 'element-plus'
+import { useSession, type Row } from './session'
+const props = defineProps<{ page: string; directory: Record<string, Row[]> }>()
+const emit = defineEmits<{ saved: [] }>()
+const s = useSession()
+const visible = ref(false),
+  label = ref(''),
+  secret = ref(''),
+  row = ref<Row>()
+const fresh = () => ({
+  login: '',
+  targetIdentity: '',
+  code: '',
+  name: '',
+  timezone: 'Asia/Shanghai',
+  houseId: '',
+  reason: '',
+  invitationToken: '',
+  validTo: null as Date | null,
+  bindings: [{ role: 'WORKER', area: '' }],
+  type: '入栏',
+  count: 1,
+  source: { batchId: '', penId: '' },
+  target: { batchId: '', penId: '' },
+})
+const data = reactive(fresh())
+const granting = computed(() => ['邀请成员', '调整授权', '重新授权'].includes(label.value))
+const site = computed(() => ['登记猪场', '新建场舍', '新建栏位', '新建批次'].includes(label.value))
+const reasonOnly = computed(
+  () =>
+    !granting.value &&
+    !site.value &&
+    !['创建账号', '重发邀请', '处理邀请', '撤销', '存栏变动'].includes(label.value),
+)
+const parts = computed(() =>
+  (['source', 'target'] as const).filter((p) =>
+    p === 'source' ? data.type !== '入栏' : data.type !== '出栏',
+  ),
+)
+let key = crypto.randomUUID()
+function open(action: string, record?: Row) {
+  Object.assign(data, fresh())
+  key = crypto.randomUUID()
+  row.value = record
+  label.value = action
+  secret.value = ''
+  visible.value = true
+  s.error = ''
+}
+defineExpose({ open })
+function position(p: 'source' | 'target') {
+  if (!parts.value.includes(p)) return null
+  const loc = data[p]
+  if (!loc.batchId || !loc.penId) throw new Error('请选择批次和栏位')
+  const current = props.directory.balances?.find(
+    (b) => b.batchId === loc.batchId && b.penId === loc.penId,
+  )
+  return { ...loc, version: current?.version ?? 0 }
+}
+function save(decline = false) {
+  s.run(async () => {
+    const action = label.value
+    const suffix: Record<string, string> = {
+      重发邀请: 'invitation',
+      重发验证码: 'challenge',
+      停用: 'disable',
+      启用: 'enable',
+      冻结: 'freeze',
+      恢复: 'restore',
+      归档: 'archive',
+      撤销: 'revoke',
+      暂停: 'suspend',
+      退场: 'remove',
+      调整授权: 'grants',
+      重新授权: 'grants',
+    }
+    let path = s.base + '/' + props.page + (row.value ? '/' + row.value.id + '/' + suffix[action] : '')
+    let method = 'POST'
+    let body: unknown = { reason: data.reason }
+    if (action === '处理邀请') {
+      path = '/invitations/' + (decline ? 'decline' : 'accept')
+      body = { invitationToken: data.invitationToken }
+    } else if (action === '创建账号') body = { login: data.login }
+    else if (action === '重发邀请') body = { targetIdentity: data.targetIdentity }
+    else if (site.value)
+      body = {
+        code: data.code,
+        name: data.name,
+        houseId: data.houseId || null,
+        timezone: data.timezone,
+        targetIdentity: data.targetIdentity,
+      }
+    else if (granting.value) {
+      if (row.value) method = 'PUT'
+      else path = s.base + '/invitations'
+      body = {
+        targetIdentity: data.targetIdentity,
+        validTo: data.validTo,
+        bindings: data.bindings.map((b) => ({
+          role: b.role,
+          houseId: b.area.startsWith('h') ? b.area.slice(1) : null,
+          penId: b.area.startsWith('p') ? b.area.slice(1) : null,
+        })),
+      }
+    } else if (action === '存栏变动') {
+      path = s.base + '/stock-events'
+      body = {
+        source: position('source'),
+        target: position('target'),
+        count: data.count,
+        reason: data.reason,
+      }
+    }
+    const result = await s.api<{ challenge?: string }>(path, method, body, row.value?.rowVersion, key)
+    secret.value = result?.challenge ?? ''
+    if (!secret.value) visible.value = false
+    ElMessage.success('操作成功')
+    setTimeout(() => emit('saved'), 0)
+  })
+}
+function closed() {
+  secret.value = ''
+  data.invitationToken = ''
+}
+</script>
+<template>
+  <ElDialog
+    v-model="visible"
+    :title="label"
+    width="min(92vw,540px)"
+    :close-on-click-modal="false"
+    :show-close="!s.busy"
+    :close-on-press-escape="!s.busy"
+    @closed="closed"
+  >
+    <template v-if="secret">
+      <ElAlert
+        type="success"
+        :closable="false"
+        :title="
+          ['创建账号', '重发验证码'].includes(label)
+            ? '一次性验证码 · 30 分钟内有效'
+            : '入场邀请码 · 48 小时内有效'
+        "
+      />
+      <p>仅展示一次。请核对目标身份，通过安全渠道交给本人。</p>
+      <ElInput
+        readonly
+        aria-label="一次性凭据"
+        :model-value="secret"
+        @focus="($event.target as HTMLInputElement).select()"
+      />
+    </template>
+    <ElForm v-else label-position="top" @submit.prevent="save()">
+      <ElFormItem v-if="label === '创建账号'" label="登录账号"
+        ><ElInput v-model.trim="data.login" placeholder="英文、数字或 . _ @ + -"
+      /></ElFormItem>
+      <ElFormItem v-if="label === '处理邀请'" label="入场邀请码"
+        ><ElInput v-model.trim="data.invitationToken" type="password" autocomplete="off"
+      /></ElFormItem>
+      <template v-if="site">
+        <ElFormItem label="编码"
+          ><ElInput v-model.trim="data.code" maxlength="32" placeholder="英文、数字、下划线或短横线"
+        /></ElFormItem>
+        <ElFormItem v-if="label !== '新建批次'" label="名称"
+          ><ElInput v-model.trim="data.name" maxlength="80"
+        /></ElFormItem>
+        <ElFormItem v-if="label === '登记猪场'" label="时区"
+          ><ElInput v-model.trim="data.timezone"
+        /></ElFormItem>
+        <ElFormItem v-if="label === '新建栏位'" label="所属舍"
+          ><ElSelect v-model="data.houseId"
+            ><ElOption
+              v-for="h in directory.houses?.filter((x) => x.enabled)"
+              :key="h.id"
+              :label="h.code + ' · ' + h.name"
+              :value="h.id" /></ElSelect
+        ></ElFormItem>
+      </template>
+      <ElFormItem
+        v-if="['登记猪场', '重发邀请', '邀请成员'].includes(label)"
+        :label="label === '邀请成员' ? '受邀人账号' : '首任管理者账号'"
+        ><ElInput v-model.trim="data.targetIdentity" placeholder="请输入已登记账号"
+      /></ElFormItem>
+      <template v-if="granting">
+        <ElAlert
+          type="info"
+          :closable="false"
+          title="本次提交将完整设置角色与责任区。未分区的角色无区域访问权。"
+        />
+        <div class="pair" v-for="(b, i) in data.bindings" :key="i">
+          <ElSelect v-model="b.role" aria-label="角色"
+            ><ElOption label="养殖人员" value="WORKER" /><ElOption label="兽医" value="VET"
+          /></ElSelect>
+          <ElSelect v-model="b.area" aria-label="责任区" placeholder="未分区" clearable>
+            <ElOption
+              v-for="h in directory.houses?.filter((x) => x.enabled)"
+              :key="h.id"
+              :label="'舍 · ' + h.name + ' ' + h.code"
+              :value="'h' + h.id"
+            />
+            <ElOption
+              v-for="p in directory.pens?.filter((x) => x.enabled)"
+              :key="p.id"
+              :label="'栏 · ' + p.name + ' ' + p.code"
+              :value="'p' + p.id"
+            /> </ElSelect
+          ><ElButton :disabled="data.bindings.length === 1" @click="data.bindings.splice(i, 1)"
+            >移除</ElButton
+          >
+        </div>
+        <ElButton link type="primary" @click="data.bindings.push({ role: 'WORKER', area: '' })"
+          >添加授权</ElButton
+        >
+        <ElFormItem label="授权截止时间（可选）"
+          ><ElDatePicker type="datetime" v-model="data.validTo"
+        /></ElFormItem>
+      </template>
+      <template v-if="label === '存栏变动'">
+        <ElFormItem label="变动类型"
+          ><ElSelect v-model="data.type"
+            ><ElOption v-for="v in ['入栏', '出栏', '转栏 / 拆并批次']" :key="v" :value="v" /></ElSelect
+        ></ElFormItem>
+        <template v-for="p in parts" :key="p"
+          ><p>{{ p === 'source' ? '来源' : '目标' }}</p>
+          <div class="pair">
+            <ElSelect v-model="data[p].batchId" aria-label="批次" placeholder="选择批次"
+              ><ElOption
+                v-for="b in directory.batches?.filter((x) => !x.archived)"
+                :key="b.id"
+                :value="b.id"
+                :label="b.code"
+            /></ElSelect>
+            <ElSelect v-model="data[p].penId" aria-label="栏位" placeholder="选择栏位"
+              ><ElOption
+                v-for="b in directory.pens?.filter((x) => x.enabled)"
+                :key="b.id"
+                :value="b.id"
+                :label="b.name + ' · ' + b.code"
+            /></ElSelect>
+          </div>
+        </template>
+        <ElFormItem label="头数"
+          ><ElInputNumber v-model="data.count" :min="1" :precision="0"
+        /></ElFormItem>
+      </template>
+      <ElFormItem v-if="reasonOnly || label === '存栏变动'" label="操作原因"
+        ><ElInput v-model.trim="data.reason" maxlength="240" type="textarea"
+      /></ElFormItem>
+      <ElAlert
+        v-if="label === '撤销'"
+        type="warning"
+        title="撤销后，原邀请码将立即失效。"
+        :closable="false"
+      />
+      <ElAlert v-if="s.error" type="error" :title="s.error" :closable="false" />
+    </ElForm>
+    <template #footer>
+      <ElButton :disabled="s.busy" @click="visible = false">{{
+        secret ? '已保存并关闭' : '取消'
+      }}</ElButton>
+      <ElButton v-if="label === '处理邀请'" :disabled="s.busy" @click="save(true)">拒绝</ElButton>
+      <ElButton v-if="!secret" type="primary" :loading="s.busy" @click="save()">{{
+        label === '处理邀请' ? '接受邀请' : '确认'
+      }}</ElButton>
+    </template>
+  </ElDialog>
+</template>
+<style scoped>
+.pair {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+p {
+  margin: 12px 0;
+}
+</style>

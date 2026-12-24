@@ -1,0 +1,377 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import {
+  ElConfigProvider,
+  ElSelect,
+  ElOption,
+  ElButton,
+  ElMenu,
+  ElMenuItem,
+  ElCard,
+  ElAlert,
+  ElTable,
+  ElTableColumn,
+  ElEmpty,
+  ElTag,
+  ElMessage,
+} from 'element-plus'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
+import LoginPanel from '../workspace/LoginPanel.vue'
+import CommandDialog from '../workspace/CommandDialog.vue'
+import { useSession, type Row } from '../workspace/session'
+const s = useSession()
+const page = ref('sessions')
+const directory = ref<Record<string, Row[]>>({})
+const records = ref<Row[]>([])
+const dialog = ref<InstanceType<typeof CommandDialog>>()
+const labels: Record<string, string> = {
+  accounts: '账号管理',
+  farms: '猪场管理',
+  houses: '场舍',
+  pens: '栏位',
+  batches: '猪群批次',
+  balances: '分栏存栏',
+  'stock-events': '存栏流水',
+  members: '成员与分工',
+  invitations: '待接受邀请',
+  'audit-events': '操作审计',
+  sessions: '登录设备',
+}
+const icons: Record<string, string> = {
+  accounts: 'permission',
+  farms: 'farm',
+  houses: 'farm',
+  pens: 'inspection',
+  batches: 'herd',
+  balances: 'herd',
+  'stock-events': 'transfer',
+  members: 'members',
+  invitations: 'inbox',
+  'audit-events': 'audit',
+  sessions: 'profile',
+}
+const menu = computed(() => [
+  ...(s.platform ? ['farms', 'accounts'] : s.farm ? ['houses', 'pens', 'batches', 'balances'] : []),
+  ...(s.manager ? ['stock-events', 'members', 'invitations'] : []),
+  ...(s.manager || s.platform ? ['audit-events'] : []),
+  'sessions',
+])
+const fields: Record<string, string[]> = {
+  accounts: ['login', 'activated', 'enabled'],
+  farms: ['code', 'name', 'timezone', 'status'],
+  houses: ['code', 'name', 'enabled'],
+  pens: ['code', 'house', 'name', 'enabled'],
+  batches: ['code', 'openedAt', 'archived'],
+  balances: ['code', 'pen', 'count'],
+  'stock-events': ['happenedAt', 'type', 'code', 'pen', 'delta', 'balance', 'reason'],
+  members: ['login', 'scopes', 'validTo', 'status'],
+  invitations: ['login', 'expiresAt'],
+  'audit-events': ['happenedAt', 'login', 'action', 'subject', 'reason'],
+  sessions: ['deviceKey', 'expiresAt'],
+}
+const title: Record<string, string> = {
+  code: '编码',
+  name: '名称',
+  timezone: '时区',
+  status: '状态',
+  login: '账号',
+  activated: '已激活',
+  enabled: '已启用',
+  house: '所属舍',
+  openedAt: '建档时间',
+  archived: '已归档',
+  pen: '栏位',
+  count: '存栏（头）',
+  happenedAt: '操作时间',
+  type: '类型',
+  delta: '变动',
+  balance: '结余',
+  reason: '原因',
+  action: '动作',
+  subject: '关联编号',
+  deviceKey: '设备',
+  expiresAt: '到期时间',
+  scopes: '角色与范围',
+  validTo: '授权截止',
+}
+const names: Record<string, string> = {
+  PREPARING: '筹备中',
+  ACTIVE: '正常',
+  FROZEN: '冻结',
+  REMOVED: '已退场',
+  SUSPENDED: '已暂停',
+  IN: '入栏',
+  OUT: '出栏',
+  TRANSFER: '转栏',
+  REGROUP: '拆并批次',
+}
+function display(value: unknown, col: string) {
+  if (typeof value === 'boolean') return value ? '是' : '否'
+  if (value == null) return '—'
+  if (/(At|To)$/.test(col)) return new Date(String(value)).toLocaleString('zh-CN', { hour12: false })
+  return (
+    names[String(value)] ??
+    String(value)
+      .replaceAll('FARM_MANAGER', '管理者')
+      .replaceAll('WORKER', '养殖人员')
+      .replaceAll('VET', '兽医')
+  )
+}
+const create = computed(
+  () =>
+    (
+      ({
+        farms: '登记猪场',
+        accounts: '创建账号',
+        houses: '新建场舍',
+        pens: '新建栏位',
+        batches: '新建批次',
+        members: '邀请成员',
+        invitations: '邀请成员',
+        balances: '存栏变动',
+        'stock-events': '存栏变动',
+      }) as Record<string, string>
+    )[page.value],
+)
+function actions(r: Row) {
+  switch (page.value) {
+    case 'accounts':
+      return r.admin ? [] : r.enabled ? ['重发验证码', '停用'] : ['启用']
+    case 'farms':
+      return [r.status === 'PREPARING' ? '重发邀请' : r.status === 'ACTIVE' ? '冻结' : '恢复']
+    case 'houses':
+    case 'pens':
+      return [r.enabled ? '停用' : '启用']
+    case 'members':
+      return r.roles?.includes('FARM_MANAGER') || r.status === 'REMOVED'
+        ? []
+        : r.status === 'ACTIVE'
+          ? ['调整授权', '暂停', '退场']
+          : ['重新授权', '退场']
+    case 'batches':
+      return r.archived ? [] : ['归档']
+    case 'invitations':
+      return ['撤销']
+    case 'sessions':
+      return [r.id === s.me?.user.sessionId ? '退出登录' : '移除设备']
+    default:
+      return []
+  }
+}
+const canAct = computed(
+  () =>
+    page.value === 'sessions' ||
+    ((s.manager || s.platform) && !['audit-events', 'stock-events', 'balances'].includes(page.value)),
+)
+function clear() {
+  records.value = []
+  directory.value = {}
+}
+async function load(first = false) {
+  clear()
+  if (first || !menu.value.includes(page.value)) page.value = menu.value[0]!
+  if (s.farm) directory.value = await s.api('/farms/' + s.farm.id + '/directory')
+  records.value =
+    directory.value[page.value] ??
+    (await s.api((page.value === 'sessions' ? '/me' : s.base) + '/' + page.value))
+}
+function refresh(first = false) {
+  s.run(async () => {
+    clear()
+    await s.refresh()
+    await load(first)
+  })
+}
+watch(
+  () => s.me?.user.sessionId,
+  (id) => {
+    clear()
+    if (id) setTimeout(() => refresh(true), 0)
+  },
+)
+function change(space: string) {
+  s.run(async () => {
+    clear()
+    await s.select(space || null)
+    await load(true)
+  })
+}
+function navigate(key: string) {
+  if (!s.busy)
+    s.run(async () => {
+      page.value = key
+      await load()
+    })
+}
+function act(label: string, row?: Row) {
+  if (label === '退出登录' || label === '移除设备') {
+    s.run(async () => {
+      await s.api('/me/sessions/' + row!.id, 'DELETE')
+      if (label === '退出登录') s.clear()
+      else await load()
+    })
+  } else dialog.value?.open(label, row)
+}
+</script>
+<template>
+  <ElConfigProvider :locale="zhCn">
+    <LoginPanel v-if="!s.me" />
+    <main v-else class="live">
+      <header>
+        <strong><img src="/brand/pig.jpg" alt="" width="38" />牧知 <small>MuZhi</small></strong>
+        <ElSelect
+          style="width: 200px"
+          aria-label="切换空间"
+          :model-value="s.farm?.id ?? 'personal'"
+          :disabled="s.busy"
+          @change="(v: string) => change(v === 'personal' ? '' : v)"
+        >
+          <ElOption value="personal" :label="s.me.user.admin ? '平台管理' : '个人空间'" />
+          <ElOption v-for="f in s.me.spaces" :key="f.id" :value="f.id" :label="f.name + ' · ' + f.code" />
+        </ElSelect>
+        <ElButton plain type="primary" :disabled="s.busy" @click="act('处理邀请')">处理邀请</ElButton>
+        <span>{{ s.me.user.login }}</span
+        ><ElButton link :disabled="s.busy" @click="act('退出登录', { id: s.me.user.sessionId } as Row)"
+          >退出登录</ElButton
+        >
+      </header>
+      <section>
+        <ElMenu mode="horizontal" :default-active="page" @select="navigate"
+          ><ElMenuItem v-for="key in menu" :key="key" :index="key" :disabled="s.busy">{{
+            labels[key]
+          }}</ElMenuItem></ElMenu
+        >
+        <ElAlert v-if="s.error" :title="s.error" type="error" :closable="false" />
+        <ElAlert
+          v-if="!s.farm && !s.platform"
+          type="info"
+          :closable="false"
+          :title="
+            s.me.spaces.length
+              ? '请从顶部选择猪场进入工作区'
+              : '暂无可用猪场，请使用管理者提供的邀请码加入。'
+          "
+        />
+        <ElCard shadow="never">
+          <div class="heading">
+            <img :src="'/icons/' + icons[page] + '.svg'" alt="" width="48" />
+            <h1>{{ labels[page] }}</h1>
+            <ElButton :loading="s.busy" @click="refresh()">刷新</ElButton>
+            <ElButton
+              v-if="create && (s.manager || s.platform)"
+              type="primary"
+              :disabled="s.busy"
+              @click="act(create)"
+              >{{ create }}</ElButton
+            >
+          </div>
+          <ElTable :data="records" stripe :key="page">
+            <ElTableColumn
+              v-for="col in fields[page]"
+              :key="col"
+              :label="title[col]"
+              :min-width="
+                ['scopes', 'action', 'subject'].includes(col) ? 230 : /At|To/.test(col) ? 175 : 110
+              "
+            >
+              <template #default="{ row }"
+                ><ElTag
+                  v-if="col === 'status' || typeof row[col] === 'boolean'"
+                  :type="
+                    row[col] === false || ['REMOVED', 'SUSPENDED', 'FROZEN'].includes(row[col])
+                      ? 'info'
+                      : 'success'
+                  "
+                  >{{ display(row[col], col) }}</ElTag
+                ><template v-else>{{ display(row[col], col) }}</template></template
+              >
+            </ElTableColumn>
+            <ElTableColumn v-if="canAct" label="操作" width="190" fixed="right"
+              ><template #default="{ row }">
+                <ElButton
+                  v-for="label in actions(row as Row)"
+                  :key="label"
+                  link
+                  type="primary"
+                  :disabled="s.busy"
+                  @click="act(label, row as Row)"
+                  >{{ label }}</ElButton
+                >
+              </template></ElTableColumn
+            >
+            <template #empty
+              ><ElEmpty
+                :image-size="76"
+                :description="s.busy ? '正在加载' : s.error ? '数据未加载，请刷新' : '暂无记录'"
+            /></template>
+          </ElTable>
+        </ElCard>
+      </section>
+      <CommandDialog ref="dialog" :page="page" :directory="directory" @saved="refresh()" />
+    </main>
+  </ElConfigProvider>
+</template>
+<style scoped>
+.live {
+  min-height: 100dvh;
+  background: #f4f7f8;
+  font-size: 14px;
+}
+header,
+.heading,
+strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+header {
+  background: white;
+  padding: 14px 4vw;
+  border-bottom: 1px solid #e6ebed;
+}
+strong {
+  font-size: 22px;
+  margin-right: 3vw;
+}
+small {
+  font-size: 13px;
+  color: #007c60;
+}
+header span,
+h1 {
+  margin-right: auto;
+}
+header span {
+  margin-left: auto;
+  margin-right: 0;
+}
+section {
+  width: min(1400px, 94%);
+  margin: 20px auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+h1 {
+  font-size: 20px;
+  font-weight: 600;
+}
+.heading {
+  margin-bottom: 18px;
+}
+@media (max-width: 650px) {
+  header {
+    gap: 8px;
+  }
+  strong {
+    font-size: 18px;
+  }
+  .heading {
+    gap: 5px;
+  }
+  h1 {
+    font-size: 17px;
+  }
+}
+</style>
