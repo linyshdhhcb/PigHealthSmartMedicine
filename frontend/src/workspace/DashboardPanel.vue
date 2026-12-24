@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FailurePanel from './FailurePanel.vue'
 import ReportExport from './ReportExport.vue'
 import { defineAsyncComponent, computed, onMounted, ref } from 'vue'
 import {
@@ -319,7 +320,7 @@ onMounted(load)
           <ElOption v-for="h in board?.houses" :key="h.id" :label="h.name + ' · ' + h.code" :value="h.id"
         /></ElSelect>
       </template>
-      <ReportExport v-if="platform" permissions />
+      <template v-if="platform"><FailurePanel /><ReportExport permissions /></template>
       <ElButton v-else-if="s.manager" :disabled="busy" @click="trends = !trends">{{
         trends ? '收起趋势' : '每日趋势'
       }}</ElButton>

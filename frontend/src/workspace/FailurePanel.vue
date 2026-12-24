@@ -1,0 +1,176 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import {
+  ElButton,
+  ElInput,
+  ElDrawer,
+  ElRadioGroup,
+  ElRadioButton,
+  ElEmpty,
+  ElTag,
+  ElAlert,
+  ElMessage,
+  ElPopconfirm,
+} from 'element-plus'
+import { useSession } from './session'
+import { err, time } from './field'
+type Failure = {
+  id: string
+  attempt: number
+  errorCode: string
+  rowVersion?: number
+  scope?: 'PUBLIC' | 'PRIVATE'
+  retryable: boolean
+  failedAt?: string
+}
+const s = useSession()
+const open = ref(false),
+  busy = ref(false),
+  error = ref(''),
+  kind = ref('DOCUMENT'),
+  trace = ref(''),
+  page = ref(1),
+  more = ref(false),
+  items = ref<Failure[]>([])
+const reasons: Record<string, string> = {
+  WORKER_LOST: '处理进程中断',
+  TIMEOUT: '任务超时',
+  PROCESS_FAILED: '处理失败',
+  INVALID_ARTIFACT: '产物校验失败',
+  DIGEST_MISMATCH: '文件摘要不一致',
+  STORAGE_OFFLINE: '存储不可用',
+  NETWORK: '网络异常',
+  TEMPORARY: '网关繁忙',
+  REJECTED: '网关拒绝',
+  LEASE_LIMIT: '投递超时',
+  INTERRUPTED: '投递中断',
+  OTHER: '其他错误',
+}
+async function load(n = 1, retry?: Failure) {
+  if (busy.value) return
+  open.value = true
+  error.value = ''
+  busy.value = true
+  try {
+    const q = new URLSearchParams({ kind: kind.value, page: String(n) })
+    if (trace.value) {
+      if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(trace.value)) {
+        error.value = '请输入完整的任务编号'
+        items.value = []
+        more.value = false
+        return
+      }
+      q.set('id', trace.value)
+    }
+    if (retry) {
+      const document = kind.value === 'DOCUMENT'
+      await s.api(
+        '/platform/' + (document ? 'index-jobs' : 'failures') + '/' + retry.id + '/retry',
+        'POST',
+        {},
+        retry.rowVersion,
+      )
+      ElMessage.success('已提交重试')
+    }
+    const result = await s.api<{ items: Failure[]; hasMore: boolean }>('/platform/failures?' + q)
+    page.value = n
+    more.value = result.hasMore
+    items.value = result.items
+  } catch (e) {
+    items.value = []
+    more.value = false
+    error.value = err(e)
+  } finally {
+    busy.value = false
+  }
+}
+function change() {
+  trace.value = ''
+  load()
+}
+</script>
+<template>
+  <ElButton @click="load()">失败任务</ElButton>
+  <ElDrawer v-model="open" title="失败任务" append-to-body size="min(580px,100%)" destroy-on-close>
+    <section class="ops">
+      <ElRadioGroup v-model="kind" :disabled="busy" @change="change"
+        ><ElRadioButton value="DOCUMENT">知识入库</ElRadioButton
+        ><ElRadioButton value="REMINDER">外部提醒</ElRadioButton></ElRadioGroup
+      >
+      <p>
+        {{
+          kind === 'DOCUMENT'
+            ? '仅列出最新尝试失败的任务。私有资料由所属猪场处理。'
+            : '重试前再次检查接收授权和待办状态，退订后停止投递。'
+        }}
+      </p>
+      <div class="controls">
+        <ElInput
+          v-model.trim="trace"
+          clearable
+          :disabled="busy"
+          placeholder="完整任务编号"
+          aria-label="完整任务编号"
+          @keyup.enter="load()"
+          @clear="load()"
+        /><ElButton type="primary" :loading="busy" @click="load()">查询</ElButton>
+      </div>
+      <ElAlert v-if="error" type="error" :title="error" :closable="false" />
+      <ElEmpty v-else-if="!busy && !items.length" description="没有匹配的失败任务" />
+      <article v-for="item in items" :key="item.id">
+        <div class="controls">
+          <ElTag type="danger">{{ reasons[item.errorCode] }}</ElTag
+          ><strong>{{
+            item.scope === 'PRIVATE' ? '私有库' : item.scope === 'PUBLIC' ? '公共库' : '外部提醒'
+          }}</strong>
+          <ElPopconfirm
+            v-if="item.retryable"
+            title="确认重新提交此任务？"
+            confirm-button-text="确定重试"
+            cancel-button-text="取消"
+            @confirm="load(1, item)"
+            ><template #reference
+              ><ElButton :disabled="busy" link type="primary">重试</ElButton></template
+            ></ElPopconfirm
+          >
+        </div>
+        <p>
+          {{ item.failedAt ? time(item.failedAt) : '未记录时间' }} · 第 {{ item.attempt }} 次 ·
+          {{ item.errorCode }}
+        </p>
+        <code>{{ item.id }}</code>
+      </article>
+      <footer v-if="page > 1 || more">
+        <ElButton :disabled="busy || page === 1" @click="load(page - 1)">上一页</ElButton> 第
+        {{ page }} 页 <ElButton :disabled="busy || !more" @click="load(page + 1)">下一页</ElButton>
+      </footer>
+    </section>
+  </ElDrawer>
+</template>
+<style scoped>
+.ops {
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+article,
+footer {
+  padding: 18px 0;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+p {
+  color: var(--el-text-color-regular);
+}
+article p {
+  margin: 5px 0;
+}
+code {
+  font-size: 13px;
+}
+</style>
