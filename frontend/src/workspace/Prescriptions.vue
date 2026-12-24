@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { type CasePosition, positionLabel } from './casePosition'
 import { computed, onMounted, ref } from 'vue'
 import {
   ElButton,
@@ -29,6 +30,7 @@ type Case = {
   roundId: string
   people: Member[]
   notes: { id: string; body: string; kind: string; roundId: string }[]
+  positions: CasePosition[]
   sources: {
     id: string
     house: string
@@ -54,6 +56,7 @@ type Rx = {
   house: string
   pen: string
   batch: string
+  locationVersion: number
   reviewerName: string
   assignee: string
   validUntil: string
@@ -116,6 +119,7 @@ const rows = ref<Rx[]>([]),
   occurred = ref<Date>()
 const fresh = () => ({
   incidentId: '',
+  targetPenId: '',
   workerMemberId: '',
   confirmationId: '',
   basis: '',
@@ -124,7 +128,14 @@ const fresh = () => ({
   lines: [{ medicineRevisionId: '', requirements: '' }],
 })
 const form = ref(fresh())
-const source = computed(() => draft.value?.sources.find((x) => x.id === form.value.incidentId))
+const positions = computed(
+  () => draft.value?.positions.filter((p) => p.incidentId === form.value.incidentId) ?? [],
+)
+const source = computed(() => positions.value.find((p) => p.penId === form.value.targetPenId))
+function resetTarget() {
+  form.value.targetPenId = ''
+  form.value.workerMemberId = ''
+}
 const workers = computed(() =>
   draft.value?.people.filter((x) => x.role === 'WORKER' && x.penId === source.value?.penId),
 )
@@ -230,7 +241,9 @@ function act(action: string) {
     if (action === 'execute' && (!checked.value || !limits.value)) throw Error('请先核对执行对象和限制项')
     if (
       !(await ElMessageBox.confirm(
-        d.caseNo + ' · V' + d.revision + ' · ' + d.pen + ' · ' + d.batch,
+        [d.caseNo, 'V' + d.revision, d.house, d.pen, d.batch, '存栏版本 ' + d.locationVersion].join(
+          ' · ',
+        ),
         actions[action]!,
         { confirmButtonText: actions[action], cancelButtonText: '取消' },
       ).then(
@@ -303,43 +316,69 @@ onMounted(() => run(() => load(props.target)))
     >
       <ElForm v-if="draft" label-position="top">
         <ElAlert
+          class="mb-4"
           v-if="!notes?.length"
           type="warning"
           title="请先在本轮病例中完成专业确认。"
           :closable="false"
         />
-        <ElFormItem label="本轮专业确认"
+        <ElFormItem required label="本轮专业确认"
           ><ElSelect v-model="form.confirmationId"
             ><ElOption v-for="n in notes" :key="n.id" :value="n.id" :label="n.body" /></ElSelect
         ></ElFormItem>
-        <ElFormItem label="目标舍栏与批次"
-          ><ElSelect v-model="form.incidentId" @change="form.workerMemberId = ''"
+        <ElFormItem required label="来源异常"
+          ><ElSelect v-model="form.incidentId" @change="resetTarget"
             ><ElOption
               v-for="p in draft.sources"
               :key="p.id"
               :value="p.id"
-              :disabled="!p.stock"
-              :label="[p.house, p.pen, p.batch, p.stock + ' 头'].join(' · ')" /></ElSelect
+              :label="[p.house, p.pen, p.batch, p.id.slice(0, 8)].join(' · ')" /></ElSelect
         ></ElFormItem>
-        <ElFormItem label="指定执行人"
-          ><ElSelect v-model="form.workerMemberId"
+        <ElFormItem required label="当前执行位置">
+          <ElSelect
+            v-model="form.targetPenId"
+            :disabled="!form.incidentId"
+            placeholder="核对实际栏位和批次"
+            no-data-text="暂无可用位置"
+            @change="form.workerMemberId = ''"
+          >
+            <ElOption v-for="p in positions" :key="p.penId" :value="p.penId" :label="positionLabel(p)" />
+          </ElSelect>
+        </ElFormItem>
+        <ElAlert
+          class="mb-4"
+          v-if="form.incidentId && !positions.length"
+          type="warning"
+          :closable="false"
+          title="没有可执行的在栏位置，请核对转栏流水和负责范围。"
+        />
+        <ElAlert
+          class="mb-4"
+          v-else-if="positions.some((p) => !p.original)"
+          type="warning"
+          :closable="false"
+          title="该批次有转栏记录，请核实实际执行对象。原处方不会随转栏迁移。"
+        />
+        <ElFormItem required label="指定执行人"
+          ><ElSelect :disabled="!source" v-model="form.workerMemberId" no-data-text="当前栏位无可用执行人"
             ><ElOption
               v-for="p in workers"
               :key="p.memberId"
               :value="p.memberId"
               :label="p.login" /></ElSelect
         ></ElFormItem>
-        <ElFormItem label="开具依据"
+        <ElFormItem required label="开具依据"
           ><ElInput v-model.trim="form.basis" type="textarea" maxlength="1000"
         /></ElFormItem>
         <ElAlert
+          class="mb-4"
           v-if="!medicines.length"
           title="暂无依据有效的已发布药品资料"
           type="warning"
           :closable="false"
         />
-        <ElCard v-for="(item, i) in form.lines" :key="i" shadow="never">
-          <ElFormItem label="药品资料版本"
+        <ElCard class="mb-4" v-for="(item, i) in form.lines" :key="i" shadow="never">
+          <ElFormItem required label="药品资料版本"
             ><ElSelect v-model="item.medicineRevisionId" filterable
               ><ElOption
                 v-for="m in medicines"
@@ -347,7 +386,7 @@ onMounted(() => run(() => load(props.target)))
                 :label="m.title + ' · V' + m.revision"
                 :value="m.id" /></ElSelect
           ></ElFormItem>
-          <ElFormItem label="执行要求"
+          <ElFormItem required label="执行要求"
             ><ElInput v-model.trim="item.requirements" type="textarea" maxlength="1000"
           /></ElFormItem>
           <ElButton v-if="form.lines.length > 1" link type="danger" @click="form.lines.splice(i, 1)"
@@ -355,14 +394,15 @@ onMounted(() => run(() => load(props.target)))
           >
         </ElCard>
         <ElButton
+          class="mb-4"
           :disabled="form.lines.length >= 20"
           @click="form.lines.push({ medicineRevisionId: '', requirements: '' })"
           >添加药品</ElButton
         >
-        <ElFormItem label="限制项及解除条件"
+        <ElFormItem required label="限制项及解除条件"
           ><ElInput v-model.trim="form.restrictions" type="textarea" maxlength="1000"
         /></ElFormItem>
-        <ElFormItem label="有效期至"
+        <ElFormItem required label="有效期至"
           ><ElDatePicker v-model="form.validUntil" type="datetime"
         /></ElFormItem>
         <ElButton type="primary" :loading="busy" @click="save">保存草稿</ElButton>
@@ -384,7 +424,10 @@ onMounted(() => run(() => load(props.target)))
           >
         </div>
         <h2>{{ detail.house }} · {{ detail.pen }} · {{ detail.batch }}</h2>
-        <p>执行人 {{ detail.assignee }} · 有效期至 {{ time(detail.validUntil) }}</p>
+        <p>
+          存栏版本 {{ detail.locationVersion }} · 执行人 {{ detail.assignee }} · 有效期至
+          {{ time(detail.validUntil) }}
+        </p>
         <ElAlert
           v-if="
             ['ACTIVE', 'PENDING', 'DRAFT', 'PAUSED'].includes(detail.status) &&

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { type CasePosition, positionLabel } from './casePosition'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   ElAlert,
@@ -54,16 +55,7 @@ type Plan = {
 type Detail = Summary & {
   animals?: { id: string; earTag: string; incidentId: string }[]
   files: { id: string; incidentId: string }[]
-  positions?: {
-    incidentId: string
-    penId: string
-    stock: number
-    house: string
-    pen: string
-    batch: string
-    original: boolean
-    locationVersion: number
-  }[]
+  positions?: CasePosition[]
   sources: {
     id: string
     recordId: string
@@ -667,14 +659,7 @@ async function submit() {
             placeholder="核对批次和栏位后选择"
             no-data-text="暂无有权处置的在栏位置"
           >
-            <ElOption
-              v-for="v in positions"
-              :key="v.penId"
-              :value="v.penId"
-              :label="
-                [v.original ? '原栏' : '转入栏', v.house, v.pen, v.batch, v.stock + ' 头'].join(' · ')
-              "
-            />
+            <ElOption v-for="v in positions" :key="v.penId" :value="v.penId" :label="positionLabel(v)" />
           </ElSelect>
         </ElFormItem>
         <ElAlert
