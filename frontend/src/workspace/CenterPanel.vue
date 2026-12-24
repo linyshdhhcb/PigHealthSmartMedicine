@@ -247,6 +247,82 @@ async function inspect(row: Entry) {
     if (current === generation) loading.value = false
   }
 }
+const auditEntities: Record<string, string> = {
+  role_grant: '成员授权',
+  clinical_case: '病例',
+  case_handover: '病例交接',
+  case_incident: '关联异常',
+  case_round: '病例轮次',
+  case_note: '专业记录',
+  consultation: '会诊',
+  case_follow_up: '病例复查',
+  care_plan: '处置方案',
+  plan_step: '处置步骤',
+  execution_task: '执行任务',
+  prescription: '处方',
+  prescription_event: '用药记录',
+  prescription_review: '处方复核',
+  prevention_plan: '防疫计划',
+  prevention_target: '防疫目标',
+  prevention_handover: '防疫交接',
+  prevention_revision: '防疫版本',
+  prevention_assignment: '防疫派发',
+  prevention_execution: '防疫执行',
+  work_item: '待办',
+}
+const auditFields: Record<string, string> = {
+  id: '记录编号',
+  status: '状态',
+  row_version: '数据版本',
+  role: '角色',
+  membership_id: '成员编号',
+  previous_vet: '原责任兽医',
+  next_vet: '接任兽医',
+  manager: '交接管理者',
+  changed_at: '交接时间',
+  owner_vet_id: '责任兽医',
+  case_id: '病例编号',
+  current_round_id: '当前轮次编号',
+  round_id: '轮次编号',
+  plan_id: '计划编号',
+  plan_version: '计划版本',
+  target_id: '目标编号',
+  revision: '业务版本',
+  ordinal: '步骤序号',
+  assignee_id: '执行人',
+  worker_id: '执行人',
+  assignee: '负责人',
+  author_id: '记录人',
+  reviewer_id: '复核人',
+  actor: '操作人',
+  dispatcher: '派发人',
+  granted_by: '授权人',
+  vet_verified_at: '任职核验时间',
+  granted_at: '授权时间',
+  signed_by: '签发人',
+  signed_at: '签发时间',
+  assigned_at: '派发时间',
+  invited_vet_id: '受邀兽医',
+  pen_id: '栏位编号',
+  target_pen_id: '目标栏位',
+  batch_id: '批次编号',
+  prescription_id: '处方编号',
+  decision: '决定',
+  action: '动作',
+  kind: '类型',
+  target_count: '目标头数',
+  completed: '完成头数',
+  remaining: '剩余头数',
+  window_start: '开始时间',
+  window_end: '结束时间',
+  occurred_at: '发生时间',
+  due_at: '截止时间',
+  incident_id: '异常编号',
+  location_version: '存栏版本',
+  round_no: '轮次',
+  source_id: '来源编号',
+  priority: '优先级',
+}
 const changes = computed(() => (detail.value?.changes ? JSON.parse(detail.value.changes) : []))
 const command = ref(''),
   formOpen = ref(false),
@@ -494,7 +570,7 @@ async function submit() {
     destroy-on-close
   >
     <template v-if="detail">
-      <ElDescriptions :column="1" border>
+      <ElDescriptions :column="1" border class="event-detail">
         <template v-if="audit">
           <ElDescriptionsItem label="操作账号">{{ detail.login }}</ElDescriptionsItem>
           <ElDescriptionsItem label="动作">{{ detail.action }}</ElDescriptionsItem>
@@ -524,13 +600,13 @@ async function submit() {
       </ElDescriptions>
       <template v-if="audit">
         <article v-for="(change, i) in changes" :key="i">
-          <h3>{{ change.entity }}</h3>
+          <h3>{{ auditEntities[change.entity] ?? change.entity }}</h3>
           <ElTable
             :data="
               Array.from(
                 new Set([...Object.keys(change.before ?? {}), ...Object.keys(change.after ?? {})]),
               ).map((k) => ({
-                field: k,
+                field: auditFields[k] ?? k,
                 before: change.before?.[k] ?? '—',
                 after: change.after?.[k] ?? '—',
               }))
@@ -684,6 +760,14 @@ async function submit() {
   </ElDialog>
 </template>
 <style scoped>
+.event-detail :deep(.el-descriptions__content),
+article :deep(.cell) {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.event-detail :deep(.el-descriptions__label) {
+  width: 88px;
+}
 .tools,
 .pages {
   display: flex;
