@@ -42,7 +42,7 @@ npm --prefix frontend run dev
 
 平台管理员和猪场管理者可进入[知识库](docs/api/knowledge.md)登记资料并核对质量报告。文档解析使用内嵌 JDocIndex，原件和产物使用 MinIO，处理成功后等待专业复核。
 
-微信小程序使用独立的 uni-app 工程。构建后将 `miniapp/dist/build/mp-weixin` 导入微信开发者工具。正式发布前需配置自己的微信 AppID。
+微信小程序使用独立的 uni-app 工程。构建后将 `miniapp/dist/build/mp-weixin` 导入微信开发者工具。项目微信 AppID 为 `wx54acde2424a69af2`。服务端设置同值的 `PIGHEALTH_WECHAT_APP_ID`，通过私有环境注入 `PIGHEALTH_WECHAT_SECRET`。在 `miniapp/.env.local` 配置 `VITE_API_ORIGIN` 为已登记的 HTTPS 服务源地址，不含 `/api/v1`。
 
 ```powershell
 npm --prefix miniapp ci

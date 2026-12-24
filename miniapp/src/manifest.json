@@ -4,5 +4,5 @@
   "versionName": "2.0.0",
   "versionCode": "200",
   "vueVersion": "3",
-  "mp-weixin": { "appid": "", "usingComponents": true }
+  "mp-weixin": { "appid": "wx54acde2424a69af2", "usingComponents": true }
 }
