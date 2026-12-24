@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, reactive } from 'vue'
+import { ref, computed, reactive, watch } from 'vue'
 import {
   ElDialog,
   ElForm,
@@ -33,11 +33,22 @@ const fresh = () => ({
   validTo: null as Date | null,
   bindings: [{ role: 'WORKER', area: '' }],
   type: '入栏',
+  animalIds: [] as string[],
   count: 1,
   source: { batchId: '', penId: '' },
   target: { batchId: '', penId: '' },
 })
 const data = reactive(fresh())
+const animals = computed(
+  () =>
+    props.directory.animals?.filter(
+      (x) => x.status === 'ACTIVE' && x.penId === data.source.penId && x.batchId === data.source.batchId,
+    ) ?? [],
+)
+watch(
+  () => [data.type, data.source.batchId, data.source.penId],
+  () => (data.animalIds = []),
+)
 const granting = computed(() => ['邀请成员', '调整授权', '重新授权'].includes(label.value))
 const site = computed(() => ['登记猪场', '新建场舍', '新建栏位', '新建批次'].includes(label.value))
 const reasonOnly = computed(
@@ -144,6 +155,7 @@ function save(decline = false) {
       path = s.base + '/stock-events'
       body = {
         source: position('source'),
+        animalIds: data.animalIds,
         target: position('target'),
         count: data.count,
         reason: data.reason,
@@ -296,6 +308,15 @@ function closed() {
             /></ElSelect>
           </div>
         </template>
+        <ElFormItem v-if="data.type !== '入栏' && animals.length" label="本次移动的耳标（计入下方总头数）"
+          ><ElSelect
+            v-model="data.animalIds"
+            multiple
+            filterable
+            clearable
+            placeholder="仅选择随本次流水移动的个体"
+            ><ElOption v-for="a in animals" :key="a.id" :value="a.id" :label="a.earTag" /></ElSelect
+        ></ElFormItem>
         <ElFormItem label="头数"
           ><ElInputNumber v-model="data.count" :min="1" :precision="0"
         /></ElFormItem>

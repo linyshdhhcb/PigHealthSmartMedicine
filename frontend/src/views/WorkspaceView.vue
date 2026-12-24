@@ -25,6 +25,7 @@ import CatalogPanel from '../workspace/CatalogPanel.vue'
 import ReviewPanel from '../workspace/ReviewPanel.vue'
 import ModelPanel from '../workspace/ModelPanel.vue'
 import LibraryPanel from '../workspace/LibraryPanel.vue'
+import Animals from '../workspace/Animals.vue'
 import Prevention from '../workspace/Prevention.vue'
 import Prescriptions from '../workspace/Prescriptions.vue'
 import CareTasks from '../workspace/CareTasks.vue'
@@ -76,6 +77,7 @@ const labels: Record<string, string> = {
   triage: '接诊队列',
   casebook: '病例与会诊',
   care: '处置任务',
+  animals: '个体档案',
   prevention: '防疫计划',
   prescriptions: '处方与用药',
   catalogReviews: '目录复核',
@@ -98,6 +100,7 @@ const labels: Record<string, string> = {
   sessions: '登录设备',
 }
 const icons: Record<string, string> = {
+  animals: 'animal',
   prevention: 'prevention',
   prescriptions: 'prescription',
   handovers: 'review',
@@ -117,7 +120,11 @@ const menu = computed(() => [
   ...(s.farm && s.me?.bindings.some((b) => ['WORKER', 'VET'].includes(b.role)) ? ['prescriptions'] : []),
   ...(s.farm ? ['inspection', 'incidents', 'care', 'prevention'] : []),
   ...(s.farm && s.me?.bindings.some((b) => b.role === 'VET') ? ['triage', 'casebook'] : []),
-  ...(s.platform ? ['farms', 'accounts'] : s.farm ? ['houses', 'pens', 'batches', 'balances'] : []),
+  ...(s.platform
+    ? ['farms', 'accounts']
+    : s.farm
+      ? ['houses', 'pens', 'batches', 'balances', 'animals']
+      : []),
   ...(s.farm ? ['assistant'] : []),
   ...(s.farm || s.platform ? ['catalog'] : []),
   ...(s.manager ? ['stock-events', 'members', 'invitations'] : []),
@@ -136,7 +143,7 @@ const fields: Record<string, string[]> = {
   pens: ['code', 'house', 'name', 'enabled'],
   batches: ['code', 'openedAt', 'archived'],
   balances: ['code', 'pen', 'count'],
-  'stock-events': ['happenedAt', 'type', 'code', 'pen', 'delta', 'balance', 'reason'],
+  'stock-events': ['happenedAt', 'type', 'code', 'pen', 'delta', 'balance', 'earTags', 'reason'],
   members: ['login', 'scopes', 'validTo', 'status'],
   invitations: ['login', 'expiresAt'],
   sessions: ['channel', 'deviceKey', 'expiresAt'],
@@ -159,6 +166,7 @@ const title: Record<string, string> = {
   type: '类型',
   delta: '变动',
   balance: '结余',
+  earTags: '涉及耳标',
   reason: '原因',
   action: '动作',
   subject: '关联编号',
@@ -265,6 +273,7 @@ async function load(first = false) {
     center.value ||
     fieldPage.value ||
     page.value === 'casebook' ||
+    page.value === 'animals' ||
     page.value === 'prevention' ||
     page.value === 'prescriptions' ||
     page.value === 'care' ||
@@ -275,6 +284,8 @@ async function load(first = false) {
   }
   if (s.farm) directory.value = await s.api('/farms/' + s.farm.id + '/directory')
   if (page.value === 'sessions') bindings.value = await s.api('/me/wechat-bindings')
+  if (s.manager && ['balances', 'stock-events'].includes(page.value))
+    directory.value.animals = await s.api(s.base + '/animals')
   records.value =
     directory.value[page.value] ??
     (await s.api(
@@ -404,6 +415,12 @@ function act(label: string, row?: Row) {
         <LibraryPanel
           v-else-if="page === 'library' && (s.manager || s.platform)"
           :key="s.base + revision"
+        />
+        <Animals
+          v-else-if="page === 'animals' && s.farm"
+          :key="s.farm.id + revision"
+          :target="target"
+          @open="navigate"
         />
         <Prevention
           v-else-if="page === 'prevention' && s.farm"

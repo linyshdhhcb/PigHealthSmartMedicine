@@ -46,6 +46,7 @@ type Plan = {
   signedAt: string
 }
 type Detail = Summary & {
+  animals?: { id: string; earTag: string; incidentId: string }[]
   files: { id: string; incidentId: string }[]
   sources: {
     id: string
@@ -331,6 +332,14 @@ async function submit() {
               {{ v.stock ? '当前 ' + v.stock + ' 头' : '原位置已无存栏' }}
             </p>
             <p>{{ v.description }}</p>
+            <ElButton
+              v-for="a in detail.animals?.filter((x) => x.incidentId === v.id)"
+              :key="a.id"
+              link
+              type="primary"
+              @click="emit('open', 'animals', a.id)"
+              >耳标 {{ a.earTag }}</ElButton
+            >
             <p v-if="v.recordId">
               巡检观察 {{ v.observedCount }} 头 · {{ v.inspectionNotes || '无备注' }}
               {{ v.corrections ? ' · 更正 ' + v.corrections : '' }}

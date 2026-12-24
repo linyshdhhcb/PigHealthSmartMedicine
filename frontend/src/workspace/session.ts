@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 
 export interface Row {
+  earTag?: string
   grantId: string
   activated: boolean
   recipient: boolean
@@ -70,6 +71,12 @@ const messages: Record<string, string> = {
   ANSWER_IN_PROGRESS: '当前会话已有回答正在生成',
   MODEL_SCOPE: '该模型未获准处理当前范围的数据',
   ACCESS_CHANGED: '权限已变化，请刷新后重试',
+  TAG_CAPACITY: '存栏版本已变化或已全部登记，请刷新核对',
+  TAG_EXISTS: '本场已有此耳标，请核对历史档案',
+  INVALID_ANIMALS: '请选择来源栏位的耳标，数量不能超过变动总数',
+  ANIMAL_MOVED: '耳标已离开来源栏位，请刷新核对',
+  TAGGED_REMAIN: '变动后存栏不足，请选择本次转移或出栏的耳标',
+  ANIMAL_LINKED: '该耳标已关联此异常',
   INVALID_WINDOW: '请核对执行时间窗和截止时间',
   INVALID_TARGET: '请检查栏位、完成头数和关联处方',
   PREVENTION_CONFLICT: '计划编号、时间窗或任务状态冲突，请刷新并核对',
