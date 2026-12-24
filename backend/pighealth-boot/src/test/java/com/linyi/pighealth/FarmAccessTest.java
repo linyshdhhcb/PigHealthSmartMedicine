@@ -862,10 +862,18 @@ class FarmAccessTest {
     void businessAdoption() throws Exception {
         var f = fieldSetup();
         sign("admin");
+        assertThat(send("GET", "/platform/dashboard", null, 200).has("jobs")).isTrue();
         var chat = liveProfile("CHAT", f.farm());
         var wrong = liveProfile("CHAT");
         epoch = 2;
         var incident = claim(f);
+        assertThat(send("GET", f.path() + "/dashboard", null, 200).at("/acceptance/total").asInt())
+                .isOne();
+        assertThat(
+                        send("GET", f.path() + "/reports/acceptance", null, 200)
+                                .at("/items/0/seconds")
+                                .isNumber())
+                .isTrue();
         String conv = f.path() + "/conversations";
         token = f.owner();
         var stats =
@@ -1043,6 +1051,20 @@ class FarmAccessTest {
         token = f.vet();
         var finished = send("GET", path, null, 200);
         assertThat(finished.get("phase").asText()).isEqualTo("REVIEW");
+        assertThat(send("GET", f.path() + "/dashboard", null, 200).at("/reviews/total").asInt())
+                .isOne();
+        assertThat(send("GET", f.path() + "/reports/reviews", null, 200).at("/items/0/id").asText())
+                .isEqualTo(entry.get("id").asText());
+        token = f.owner();
+        assertThat(
+                        send("GET", f.path() + "/reports/reviews", null, 200)
+                                .at("/items/0/readable")
+                                .asBoolean())
+                .isFalse();
+        token = f.worker();
+        assertThat(send("GET", f.path() + "/reports/reviews", null, 200).get("total").asInt())
+                .isZero();
+        token = f.vet();
         version = finished.get("rowVersion").asInt();
         var close = Map.of("summary", "visible summary", "conclusion", "private details");
         send("POST", path + "/close", close, 409);
@@ -1324,6 +1346,32 @@ class FarmAccessTest {
         var result = post(task + "/submit", body);
         assertThat(post(task + "/submit", body)).isEqualTo(result);
         assertThat(result.get("incidentIds").size()).isOne();
+        var empty = send("GET", path + "/dashboard", null, 200);
+        assertThat(empty.at("/inspections/total").asInt()).isZero();
+        assertThat(empty.at("/acceptance/median").isNull()).isTrue();
+        assertThat(empty.at("/incidents/total").asInt()).isOne();
+        assertThat(send("GET", path + "/reports/incidents", null, 200).at("/items/0/id").asText())
+                .isEqualTo(result.at("/incidentIds/0").asText());
+        send("GET", path + "/dashboard?houseId=" + UUID.randomUUID(), null, 404);
+        send("GET", path + "/dashboard?from=2025-01-02&to=2025-01-01", null, 422);
+        db.update(
+                "update work_item set due_at=closed_at where kind='INSPECTION' and"
+                    + " source_id=?::uuid",
+                tasks.get(0).get("id").asText());
+        assertThat(
+                        send("GET", path + "/dashboard?houseId=" + f.house(), null, 200)
+                                .at("/inspections/timely")
+                                .asInt())
+                .isOne();
+        assertThat(
+                        send("GET", path + "/reports/inspections", null, 200)
+                                .at("/items/0/timely")
+                                .asBoolean())
+                .isTrue();
+        token = f.vet();
+        assertThat(send("GET", path + "/reports/inspections", null, 200).get("total").asInt())
+                .isZero();
+        token = f.worker();
         var record = result.get("id").asText();
         var incident = result.at("/incidentIds/0").asText();
         assertThat(send("GET", path + "/incidents/" + incident, null, 200).get("status").asText())
