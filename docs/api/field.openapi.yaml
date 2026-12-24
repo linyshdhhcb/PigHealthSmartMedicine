@@ -1,0 +1,456 @@
+openapi: 3.0.3
+info: { title: 牧知巡检与异常上报, version: 2.0.0 }
+servers: [{ url: /api/v1 }]
+security:
+  - Bearer: []
+paths:
+  /farms/{farm}/inspection-plans:
+    get:
+      summary: 巡检计划
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200': { $ref: '#/components/responses/List' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: 创建计划
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Plan' }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/inspection-plans/{id}/pause:
+    post:
+      summary: 暂停计划
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reason' }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/inspection-plans/{id}/resume:
+    post:
+      summary: 恢复计划
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reason' }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/inspection-tasks:
+    get:
+      summary: 任务列表
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200': { $ref: '#/components/responses/List' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/inspection-tasks/{id}/start:
+    post:
+      summary: 开始执行
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Start' }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/inspection-tasks/{id}/cancel:
+    post:
+      summary: 撤销未执行任务
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reason' }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/inspection-tasks/{id}/reassign:
+    post:
+      summary: 派给合资格养殖人员
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Assignment' }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/inspection-tasks/{id}/submit:
+    post:
+      summary: 联合提交巡检与异常
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Inspection' }
+      responses:
+        '200': { $ref: '#/components/responses/Submission' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/inspection-records:
+    get:
+      summary: 查看原记录及更正
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200': { $ref: '#/components/responses/List' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/inspection-records/{id}/corrections:
+    post:
+      summary: 追加更正
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Correction' }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/incidents:
+    get:
+      summary: 异常列表
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200': { $ref: '#/components/responses/List' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: 临时上报
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Report' }
+      responses:
+        '201': { $ref: '#/components/responses/Incident' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/incidents/{id}:
+    get:
+      summary: 异常详情
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { $ref: '#/components/responses/Incident' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/incidents/{id}/assign:
+    post:
+      summary: 分派给兽医
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Assignment' }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/incidents/{id}/supplements:
+    post:
+      summary: 补充材料
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Supplement' }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/vet-shifts:
+    get:
+      summary: 值班列表
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200': { $ref: '#/components/responses/List' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: 安排值班
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Shift' }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/vet-shifts/{id}/cancel:
+    post:
+      summary: 取消值班
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reason' }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/files:
+    post:
+      summary: 上传图片
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/File' }
+      responses:
+        '200': { $ref: '#/components/responses/Metadata' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/files/{id}/content:
+    get:
+      summary: 读取已绑定图片
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { $ref: '#/components/responses/Image' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/submissions/{id}:
+    get:
+      summary: 按本人提交标识回查
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { $ref: '#/components/responses/Metadata' }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    Bearer: { type: http, scheme: bearer }
+  parameters:
+    Farm: { name: farm, in: path, required: true, schema: { type: string, format: uuid } }
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    Key: { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+    Version: { name: If-Match, in: header, required: true, schema: { type: string, example: '"1"' } }
+    Context: { name: X-Context-Version, in: header, required: true, schema: { type: integer } }
+  schemas:
+    Id: { type: string, format: uuid }
+    Start: { type: object }
+    Reason:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 240 }
+    Assignment:
+      allOf:
+        - $ref: '#/components/schemas/Reason'
+        - type: object
+          required: [memberId]
+          properties:
+            memberId: { $ref: '#/components/schemas/Id' }
+    Correction:
+      allOf:
+        - $ref: '#/components/schemas/Reason'
+        - type: object
+          required: [changes]
+          properties:
+            changes: { type: string, maxLength: 1000 }
+    Plan:
+      type: object
+      required: [name, batchId, penId, memberId, checklist, cadenceDays, deadlineMinutes]
+      properties:
+        name: { type: string, maxLength: 60 }
+        batchId: { $ref: '#/components/schemas/Id' }
+        penId: { $ref: '#/components/schemas/Id' }
+        memberId: { $ref: '#/components/schemas/Id' }
+        firstAt: { type: string, format: date-time, nullable: true }
+        cadenceDays: { type: integer, minimum: 0, maximum: 365 }
+        deadlineMinutes: { type: integer, minimum: 1, maximum: 10080 }
+        checklist:
+          type: array
+          uniqueItems: true
+          minItems: 1
+          maxItems: 30
+          items: { type: string, maxLength: 80 }
+    Shift:
+      type: object
+      required: [memberId, startsAt, endsAt]
+      properties:
+        memberId: { $ref: '#/components/schemas/Id' }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+    Supplement:
+      type: object
+      required: [description]
+      properties:
+        description: { type: string, maxLength: 2000 }
+        attachmentPending: { type: boolean }
+        attachmentIds:
+          type: array
+          maxItems: 6
+          items: { $ref: '#/components/schemas/Id' }
+    Report:
+      allOf:
+        - $ref: '#/components/schemas/Supplement'
+        - type: object
+          required: [batchId, penId, houseId, occurredAt, countUnknown, priority]
+          properties:
+            clientEventId: { $ref: '#/components/schemas/Id' }
+            batchId: { $ref: '#/components/schemas/Id' }
+            penId: { $ref: '#/components/schemas/Id' }
+            houseId: { $ref: '#/components/schemas/Id' }
+            occurredAt: { type: string, format: date-time }
+            countUnknown: { type: boolean }
+            affectedCount: { type: integer, minimum: 1, nullable: true }
+            discrepancy: { type: string, maxLength: 240 }
+            priority: { type: string, enum: [HIGH, NORMAL] }
+    Inspection:
+      type: object
+      required: [observedAt, observedCount, outcome, answers]
+      properties:
+        clientEventId: { $ref: '#/components/schemas/Id' }
+        observedAt: { type: string, format: date-time }
+        observedCount: { type: integer, minimum: 1 }
+        outcome: { type: string, enum: [NORMAL, ABNORMAL] }
+        answers: { type: array, items: { type: string, enum: [NORMAL, ABNORMAL] } }
+        notes: { type: string, maxLength: 1000 }
+        incidents:
+          type: array
+          maxItems: 10
+          items: { $ref: '#/components/schemas/Report' }
+    File:
+      type: object
+      required: [file]
+      properties:
+        file: { type: string, format: binary }
+  responses:
+    Id:
+      description: 资源编号
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Id' }
+    List:
+      description: 本人或授权范围内的列表
+      content:
+        application/json:
+          schema: { type: array, items: { type: object } }
+    Submission:
+      description: 巡检记录及关联异常编号
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              id: { $ref: '#/components/schemas/Id' }
+              incidentIds: { type: array, items: { $ref: '#/components/schemas/Id' } }
+    Incident:
+      description: 异常状态及授权摘要
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              id: { $ref: '#/components/schemas/Id' }
+              status: { type: string, enum: [WAITING, UNASSIGNED] }
+              workId: { $ref: '#/components/schemas/Id' }
+              rowVersion: { type: integer }
+    Metadata:
+      description: 资源编号或文件摘要
+      content:
+        application/json:
+          schema: { type: object, properties: { id: { $ref: '#/components/schemas/Id' } } }
+    Image:
+      description: 当前有权读取的图片
+      content:
+        image/jpeg:
+          schema: { type: string, format: binary }
+        image/png:
+          schema: { type: string, format: binary }
+    Error:
+      description: 业务请求失败
+      content:
+        application/problem+json:
+          schema: { type: object }
+          example: { status: 422, code: INCIDENT_REQUIRED, requestId: 00000000-0000-0000-0000-000000000001 }
