@@ -1,0 +1,174 @@
+package com.linyi.pighealth.health;
+
+import static com.linyi.pighealth.system.ApiError.*;
+
+import com.linyi.pighealth.system.*;
+import com.linyi.pighealth.system.Access.Scope;
+
+import io.minio.*;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.*;
+import java.security.*;
+import java.util.*;
+
+import javax.imageio.ImageIO;
+
+@Service
+@Transactional
+public class EvidenceStore {
+    private final FieldStore store;
+    private final MinioClient client;
+    private final String bucket;
+
+    EvidenceStore(
+            FieldStore store,
+            @Value("${MINIO_ENDPOINT:http://127.0.0.1:19000}") String endpoint,
+            @Value("${MINIO_USER:pighealth}") String user,
+            @Value("${MINIO_PASSWORD:}") String password,
+            @Value("${MINIO_BUCKET:muzhi-health}") String bucket) {
+        this.store = store;
+        this.bucket = bucket;
+        client =
+                password.isBlank()
+                        ? null
+                        : MinioClient.builder()
+                                .endpoint(endpoint)
+                                .credentials(user, password)
+                                .build();
+    }
+
+    private String key(UUID farm, UUID file) {
+        return "incidents/" + farm + "/" + file;
+    }
+
+    private String media(byte[] bytes) {
+        try (var stream = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+            var readers = ImageIO.getImageReaders(stream);
+            require(readers.hasNext(), 415, "MEDIA_UNSUPPORTED");
+            var reader = readers.next();
+            try {
+                String format = reader.getFormatName().toLowerCase(Locale.ROOT);
+                require(format.equals("png") || format.equals("jpeg"), 415, "MEDIA_UNSUPPORTED");
+                reader.setInput(stream);
+                require(
+                        (long) reader.getWidth(0) * reader.getHeight(0) <= 16000000,
+                        413,
+                        "FILE_TOO_LARGE");
+                reader.read(0);
+                return "image/" + format;
+            } finally {
+                reader.dispose();
+            }
+        } catch (ApiError e) {
+            throw e;
+        } catch (IOException | RuntimeException e) {
+            throw new ApiError(415, "MEDIA_UNSUPPORTED");
+        }
+    }
+
+    public Object upload(UUID farm, MultipartFile upload)
+            throws IOException, NoSuchAlgorithmException {
+        Scope s = store.access.farm(farm, false);
+        require(client != null, 503, "STORAGE_OFFLINE");
+        require(upload.getSize() > 0 && upload.getSize() <= 8388608, 413, "FILE_TOO_LARGE");
+        byte[] bytes = upload.getBytes();
+        String type = media(bytes);
+        String digest =
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        UUID id =
+                store.access.command(
+                        s.user(),
+                        farm,
+                        digest,
+                        null,
+                        () -> {
+                            UUID file = UUID.randomUUID();
+                            store.db.update(
+                                    """
+                                    insert into health_file(id,farm_id,owner_id,digest,size_bytes,media_type) values(?,?,?,?,?,?)
+                                    """,
+                                    file,
+                                    farm,
+                                    s.user().id(),
+                                    digest,
+                                    bytes.length,
+                                    type);
+                            try {
+                                if (!client.bucketExists(
+                                        BucketExistsArgs.builder().bucket(bucket).build())) {
+                                    try {
+                                        client.makeBucket(
+                                                MakeBucketArgs.builder().bucket(bucket).build());
+                                    } catch (io.minio.errors.ErrorResponseException ex) {
+                                        if (!"BucketAlreadyOwnedByYou"
+                                                .equals(ex.errorResponse().code())) throw ex;
+                                    }
+                                }
+                                client.putObject(
+                                        PutObjectArgs.builder()
+                                                .bucket(bucket)
+                                                .object(key(farm, file))
+                                                .stream(
+                                                        new ByteArrayInputStream(bytes),
+                                                        bytes.length,
+                                                        -1)
+                                                .contentType(type)
+                                                .build());
+                            } catch (Exception ex) {
+                                throw new ApiError(503, "STORAGE_OFFLINE");
+                            }
+                            return file;
+                        });
+        return Map.of("id", id, "digest", digest, "state", "UPLOADED", "sizeBytes", bytes.length);
+    }
+
+    void bind(Scope s, UUID incident, UUID supplement, List<UUID> files) {
+        if (files == null) return;
+        require(files.size() <= 6, 422, "TOO_MANY_FILES");
+        for (UUID id : files)
+            require(
+                    store.db.update(
+                                    """
+                                    update health_file set incident_id=?,supplement_id=? where id=? and farm_id=? and owner_id=? and incident_id is null
+                                    """,
+                                    incident,
+                                    supplement,
+                                    id,
+                                    s.farmId(),
+                                    s.user().id())
+                            == 1,
+                    404,
+                    "NOT_FOUND");
+    }
+
+    public ResponseEntity<byte[]> content(UUID farm, UUID id) {
+        var s = store.access.farm(farm, false);
+        var row =
+                store.one(
+                        """
+                        select f.media_type,i.id as incident_id from health_file f join incident i on f.incident_id=i.id
+                        where f.farm_id=? and f.id=?
+                        """,
+                        farm,
+                        id);
+        IncidentService.visible(store, s, (UUID) row.get("incident_id"), true);
+        require(client != null, 503, "STORAGE_OFFLINE");
+        try (var stream =
+                client.getObject(
+                        GetObjectArgs.builder().bucket(bucket).object(key(farm, id)).build())) {
+            store.access.audit(s.user(), farm, "READ_INCIDENT_FILE", id, null);
+            return ResponseEntity.ok()
+                    .header("X-Content-Type-Options", "nosniff")
+                    .contentType(MediaType.parseMediaType((String) row.get("media_type")))
+                    .body(stream.readAllBytes());
+        } catch (Exception e) {
+            throw new ApiError(503, "STORAGE_OFFLINE");
+        }
+    }
+}

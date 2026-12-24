@@ -19,6 +19,8 @@ try {
     $password = Get-Content -LiteralPath deploy/.env | Where-Object { $_ -match '^DB_PASSWORD=.' }
     if (@($password).Count -ne 1) { throw 'Expected one DB_PASSWORD in deploy/.env' }
     $previousPassword = $env:DB_PASSWORD
+    $previousStorage = $env:MINIO_PASSWORD
+    $env:MINIO_PASSWORD = ((Get-Content -LiteralPath deploy/.env | Select-String '^MINIO_PASSWORD=') -split '=', 2)[1]
     $env:DB_PASSWORD = ($password -split '=', 2)[1]
     try {
         if (Get-Command docker-compose -ErrorAction SilentlyContinue) {
@@ -37,6 +39,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Application exited with an error' }
     } finally {
         $env:DB_PASSWORD = $previousPassword
+        $env:MINIO_PASSWORD = $previousStorage
     }
 } finally {
     Pop-Location

@@ -35,7 +35,7 @@ class FieldStore {
         return (UUID)
                 one(
                                 "select account_id from duty_candidate where farm_id=? and"
-                                    + " member_id=? and pen_id=? and role=?",
+                                        + " member_id=? and pen_id=? and role=?",
                                 farm,
                                 member,
                                 pen,
@@ -118,7 +118,7 @@ class FieldStore {
                     UUID id = create.get();
                     db.update(
                             "insert into health_submission"
-                                + " values(?,?,?,encode(sha256(convert_to(?,'UTF8')),'hex'),?)",
+                                    + " values(?,?,?,encode(sha256(convert_to(?,'UTF8')),'hex'),?)",
                             s.farmId(),
                             s.user().id(),
                             clientId,

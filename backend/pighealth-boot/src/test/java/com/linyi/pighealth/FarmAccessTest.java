@@ -22,6 +22,208 @@ import java.util.*;
 @EnabledIfEnvironmentVariable(named = "PIGHEALTH_DB_TEST", matches = "true")
 @Transactional
 class FarmAccessTest {
+    @Autowired com.linyi.pighealth.health.InspectionDispatch dispatch;
+
+    record Field(
+            String farm,
+            String owner,
+            String worker,
+            String vet,
+            String house,
+            String pen,
+            String batch,
+            String workerId,
+            String vetId) {
+        String path() {
+            return "/farms/" + farm;
+        }
+
+        Map<String, Object> report() {
+            return new HashMap<>(
+                    Map.of(
+                            "clientEventId",
+                            UUID.randomUUID(),
+                            "batchId",
+                            batch,
+                            "houseId",
+                            house,
+                            "penId",
+                            pen,
+                            "occurredAt",
+                            java.time.OffsetDateTime.now().toString(),
+                            "description",
+                            "test",
+                            "priority",
+                            "HIGH",
+                            "countUnknown",
+                            true));
+        }
+    }
+
+    Field fieldSetup() throws Exception {
+        setup();
+        sign("admin");
+        var invite = register("F");
+        String owner = sign("owner");
+        accept(invite);
+        String farm = invite.get("id").asText(), path = "/farms/" + farm;
+        select(farm);
+        String house = post(path + "/houses", Map.of("code", "H", "name", "house")).asText();
+        String pen =
+                post(path + "/pens", Map.of("code", "P", "name", "pen", "houseId", house)).asText();
+        String batch = post(path + "/batches", Map.of("code", "B")).asText();
+        post(
+                path + "/stock-events",
+                Map.of(
+                        "target",
+                        Map.of("batchId", batch, "penId", pen, "version", 0),
+                        "count",
+                        20,
+                        "reason",
+                        "in"));
+        var tokens = new HashMap<String, String>();
+        for (String name : List.of("staff", "admin")) {
+            var personal =
+                    post(
+                            path + "/invitations",
+                            Map.of(
+                                    "targetIdentity",
+                                    name + suffix,
+                                    "bindings",
+                                    List.of(
+                                            Map.of(
+                                                    "role",
+                                                    name.equals("staff") ? "WORKER" : "VET",
+                                                    "houseId",
+                                                    house))));
+            tokens.put(name, sign(name));
+            accept(personal);
+            select(farm);
+            token = owner;
+        }
+        var people = send("GET", path + "/duty-candidates", null, 200);
+        return new Field(
+                farm,
+                owner,
+                tokens.get("staff"),
+                tokens.get("admin"),
+                house,
+                pen,
+                batch,
+                people.get(1).get("memberId").asText(),
+                people.get(0).get("memberId").asText());
+    }
+
+    @Test
+    void inspectionAndIncidentsShareOneSubmission() throws Exception {
+        var f = fieldSetup();
+        String path = f.path();
+        String plan =
+                post(
+                                path + "/inspection-plans",
+                                Map.of(
+                                        "name",
+                                        "daily",
+                                        "cadenceDays",
+                                        1,
+                                        "deadlineMinutes",
+                                        30,
+                                        "memberId",
+                                        f.workerId(),
+                                        "batchId",
+                                        f.batch(),
+                                        "penId",
+                                        f.pen(),
+                                        "checklist",
+                                        List.of("check")))
+                        .asText();
+        dispatch.tick();
+        dispatch.tick();
+        post(path + "/inspection-plans/" + plan + "/pause", Map.of("reason", "pause"));
+        var tasks = send("GET", path + "/inspection-tasks", null, 200);
+        assertThat(tasks.size()).isOne();
+        String task = path + "/inspection-tasks/" + tasks.get(0).get("id").asText();
+        token = f.vet();
+        send("POST", task + "/start", Map.of(), 404);
+        token = f.worker();
+        post(task + "/start", Map.of());
+        version = 2;
+        var body = new HashMap<String, Object>();
+        body.put("clientEventId", UUID.randomUUID());
+        body.put("observedAt", java.time.OffsetDateTime.now().toString());
+        body.put("observedCount", 10);
+        body.put("answers", List.of("ABNORMAL"));
+        body.put("outcome", "ABNORMAL");
+        send("POST", task + "/submit", body, 422);
+        body.put("incidents", List.of(f.report()));
+        var result = post(task + "/submit", body);
+        assertThat(post(task + "/submit", body)).isEqualTo(result);
+        assertThat(result.get("incidentIds").size()).isOne();
+        var record = result.get("id").asText();
+        var incident = result.at("/incidentIds/0").asText();
+        assertThat(send("GET", path + "/incidents/" + incident, null, 200).get("status").asText())
+                .isEqualTo("UNASSIGNED");
+        version = 1;
+        post(
+                path + "/inspection-records/" + record + "/corrections",
+                Map.of("reason", "note", "changes", "extra"));
+        assertThat(send("GET", path + "/inspection-records", null, 200).toString())
+                .contains("extra", "ABNORMAL");
+        token = f.owner();
+        assertThat(
+                        send("GET", path + "/incidents/" + incident, null, 200)
+                                .get("description")
+                                .isNull())
+                .isTrue();
+        post(
+                path + "/incidents/" + incident + "/assign",
+                Map.of("memberId", f.vetId(), "reason", "cover"));
+        token = f.vet();
+        assertThat(
+                        send("GET", path + "/incidents/" + incident, null, 200)
+                                .get("description")
+                                .asText())
+                .isEqualTo("test");
+    }
+
+    @Test
+    void temporaryReportsRouteToActiveShiftAndRespectCounts() throws Exception {
+        var f = fieldSetup();
+        String path = f.path();
+        var now = java.time.OffsetDateTime.now();
+        post(
+                path + "/vet-shifts",
+                Map.of(
+                        "memberId",
+                        f.vetId(),
+                        "startsAt",
+                        now.minusHours(1).toString(),
+                        "endsAt",
+                        now.plusHours(1).toString()));
+        token = f.worker();
+        var report = f.report();
+        report.put("affectedCount", 0);
+        send("POST", path + "/incidents", report, 422);
+        report.put("countUnknown", false);
+        report.put("affectedCount", 21);
+        send("POST", path + "/incidents", report, 422);
+        report.put("discrepancy", "check");
+        var item = send("POST", path + "/incidents", report, 201);
+        assertThat(item.get("status").asText()).isEqualTo("WAITING");
+        String id = item.get("id").asText();
+        assertThat(send("POST", path + "/incidents", report, 201).get("id").asText()).isEqualTo(id);
+        report.put("description", "changed");
+        send("POST", path + "/incidents", report, 409);
+        post(path + "/incidents/" + id + "/supplements", Map.of("description", "further"));
+        token = f.vet();
+        assertThat(send("GET", path + "/work-items", null, 200).toString()).contains(id);
+        assertThat(send("GET", path + "/incidents/" + id, null, 200).toString())
+                .contains("further");
+        token = f.owner();
+        assertThat(send("GET", path + "/notifications", null, 200).toString())
+                .contains("URGENT", id);
+    }
+
     @Autowired com.linyi.pighealth.system.InboxClock clock;
 
     @Test
@@ -170,7 +372,7 @@ class FarmAccessTest {
         assertThat(
                         db.queryForObject(
                                 "select reason from audit_event where subject=? and action like"
-                                    + " '%/cancel'",
+                                        + " '%/cancel'",
                                 String.class, UUID.fromString(second)))
                 .isEqualTo("[已隐藏]");
         token = worker;
@@ -246,6 +448,17 @@ class FarmAccessTest {
     JsonNode send(String method, String path, Object body, int expected) throws Exception {
         var req =
                 request(HttpMethod.valueOf(method), "/api/v1" + path)
+                        .with(
+                                r -> {
+                                    // Separate simulated clients per scenario without relaxing
+                                    // production limits.
+                                    r.setRemoteAddr(
+                                            "2001:db8::"
+                                                    + suffix.substring(0, 4)
+                                                    + ":"
+                                                    + suffix.substring(4));
+                                    return r;
+                                })
                         .header("Authorization", "Bearer " + token)
                         .header("X-Context-Version", epoch)
                         .header("If-Match", "\"" + version + "\"")

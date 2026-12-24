@@ -1,6 +1,10 @@
 server:
   port: ${SERVER_PORT:18080}
 spring:
+  servlet:
+    multipart:
+      max-file-size: 8MB
+      max-request-size: 9MB
   application:
     name: pighealth
   datasource:

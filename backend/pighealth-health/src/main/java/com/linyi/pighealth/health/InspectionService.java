@@ -188,7 +188,7 @@ public class InspectionService {
                         require(!next.equals(t.get("assignee")), 409, "SAME_MEMBER");
                         store.db.update(
                                 "update inspection_task set status='PENDING',location_version=?"
-                                    + " where id=?",
+                                        + " where id=?",
                                 pos.get("location_version"),
                                 id);
                         store.db.update(
