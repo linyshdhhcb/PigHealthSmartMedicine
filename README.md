@@ -2,6 +2,8 @@
 
 生猪健康管理智慧医药系统。当前分支为独立工程基线，旧版保留在 `master`。
 
+接续开发请先读 [Codex 开发指南](AGENTS.md)，再查看 [当前进度与交接](docs/engineering/STATUS.md) 和 [架构决策](docs/engineering/decisions/README.md)。
+
 ## 本地启动
 
 使用 JDK 25、Maven 3.9、Node.js 24、npm 和 Docker Compose V2。在仓库根目录打开 PowerShell，确认 `JAVA_HOME` 指向 JDK 25。

@@ -1,0 +1,20 @@
+# 后端开发
+
+适用于 backend 全部 Maven 子模块。以下命令从仓库根目录执行。
+
+## 模块与依赖
+
+- 使用 `mvn -v` 核对 Maven 实际运行于 JDK 25。沿用 `com.linyi.pighealth` 包前缀、构造器注入和 Spring Boot 3.5。
+- boot 负责启动、配置与集成测试。common 仅放跨领域通用代码。system 负责身份与权限，farm 负责猪场与猪群，health 负责巡检异常，clinical 负责接诊病例，medicine 负责疾病兽药。
+- knowledge 负责 JDocIndex 内嵌处理与知识生命周期，ai 负责在线编排。保持 ai 到 knowledge 的单向依赖。跨业务模块调用公开服务，避免直接读取其他模块的 Mapper。
+- 添加业务接口时区分输入输出与持久化实体。写操作在服务层定义事务边界。授权覆盖按 ID 查询、列表、导出与写入路径。
+
+## 数据与知识处理
+
+- 新增迁移放在 [Flyway 目录](pighealth-boot/src/main/resources/db/migration)，检查已有最大版本号后递增。保留已经应用的历史脚本。涉及存量数据时检查升级路径与回退方案。
+- 使用 [DocumentProcessingService](pighealth-knowledge/src/main/java/com/linyi/pighealth/knowledge/DocumentProcessingService.java) 和专用执行器。保留有界队列、同目录单写入者约束。不要将请求参数直接当作本地文件路径。
+- 解析、审核、发布分开验证。测试使用临时目录和合成文档。修改检索时覆盖无命中、未发布、越权、版本变更与引用回查。详见 [决策 0001](../docs/engineering/decisions/0001-embedded-index.md)。
+
+## 验证
+
+执行 `mvn -f backend/pom.xml clean verify`。默认 EmbeddedIndexTest 会实际处理文本。默认跳过 DatabaseSmokeTest。涉及迁移、数据源或启动链路时按 [README](../README.md) 启动本地依赖并启用数据库测试，检查测试报告中的跳过数量。新增业务行为要补充针对性的成功与失败用例，健康检查仅覆盖启动与基础连通性。
