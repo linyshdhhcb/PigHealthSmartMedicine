@@ -87,6 +87,17 @@ public class FollowUpService {
                         return next;
                     }
                     require(!"CLOSED".equals(k.get("phase")), 409, "CASE_CLOSED");
+                    if (action.equals("close"))
+                        require(
+                                Boolean.TRUE.equals(
+                                        db.queryForObject(
+                                                "select not exists(select from prescription where"
+                                                    + " case_id=? and status in"
+                                                    + " ('DRAFT','PENDING','ACTIVE','PAUSED','EXECUTED'))",
+                                                Boolean.class,
+                                                id)),
+                                409,
+                                "RX_OPEN");
                     require(
                             db.queryForObject(
                                     """

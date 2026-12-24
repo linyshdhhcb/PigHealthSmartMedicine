@@ -297,6 +297,130 @@ class FarmAccessTest {
         publication(true);
     }
 
+    private String prescriptionLifecycle(Field f, String path, String medicine) throws Exception {
+        token = f.vet();
+        var c = send("GET", path, null, 200);
+        version = c.get("rowVersion").asInt();
+        var confirmation =
+                post(
+                                path + "/notes",
+                                Map.of("kind", "CONFIRMATION", "body", "synthetic confirmation"))
+                        .asText();
+        var source = c.at("/sources/0");
+        var input =
+                Map.of(
+                        "incidentId",
+                        source.get("id").asText(),
+                        "confirmationId",
+                        confirmation,
+                        "locationVersion",
+                        source.get("locationVersion").asLong(),
+                        "workerMemberId",
+                        f.workerId(),
+                        "basis",
+                        "synthetic",
+                        "restrictions",
+                        "review required",
+                        "validUntil",
+                        java.time.OffsetDateTime.now().plusHours(2).toString(),
+                        "lines",
+                        List.of(
+                                Map.of(
+                                        "medicineRevisionId",
+                                        medicine,
+                                        "requirements",
+                                        "training only")));
+        String base = f.path() + "/prescriptions/";
+        version++;
+        String first = base + post(path + "/prescriptions", input).asText();
+        version = 1;
+        send("POST", first + "/submit", Map.of("reviewerMemberId", f.vetId()), 403);
+        post(first + "/submit", Map.of());
+        version = 2;
+        assertThat(send("GET", first, null, 200).get("blocked").asText())
+                .isEqualTo("REVIEWER_REQUIRED");
+        token = f.owner();
+        send("GET", first, null, 404);
+        db.update(
+                "insert into account(login_norm,password_hash,admin) select ?,password_hash,false"
+                        + " from account where login_norm=?",
+                "peer" + suffix,
+                "staff" + suffix);
+        version = 1;
+        var invite =
+                post(
+                        f.path() + "/invitations",
+                        Map.of(
+                                "targetIdentity",
+                                "peer" + suffix,
+                                "bindings",
+                                List.of(Map.of("role", "VET", "houseId", f.house()))));
+        String peer = sign("peer");
+        accept(invite);
+        select(f.farm());
+        token = f.vet();
+        version = 2;
+        var assign =
+                Map.of(
+                        "reviewerMemberId",
+                        send("GET", first, null, 200).at("/candidates/0/memberId").asText());
+        post(first + "/assign-reviewer", assign);
+        version = 3;
+        var decision = Map.of("reason", "independent review");
+        send("POST", first + "/approve", decision, 403);
+        token = f.owner();
+        send("POST", first + "/approve", decision, 403);
+        token = peer;
+        post(first + "/return", decision);
+        send("POST", first + "/approve", decision, 412);
+        for (int i = 0; i < 3; i++) {
+            token = f.vet();
+            version = send("GET", path, null, 200).get("rowVersion").asInt();
+            String next = base + post(path + "/prescriptions", input).asText();
+            version = 1;
+            post(next + "/submit", assign);
+            token = f.worker();
+            send("GET", next, null, 404);
+            token = peer;
+            version = 2;
+            post(next + "/approve", decision);
+            send("POST", next + "/approve", decision, 412);
+            token = f.worker();
+            version = 3;
+            assertThat(send("GET", next, null, 200).get("lines").asText())
+                    .contains("training only");
+            if (i == 2) return next;
+            if (i == 1) {
+                db.update("update account set enabled=false where login_norm=?", "staff" + suffix);
+                db.update("update account set enabled=true where login_norm=?", "staff" + suffix);
+                token = f.vet();
+                assertThat(send("GET", next, null, 200).get("status").asText()).isEqualTo("PAUSED");
+                version = 4;
+                post(next + "/withdraw", decision);
+                continue;
+            }
+            send("POST", next + "/execute", decision, 422);
+            post(
+                    next + "/execute",
+                    Map.of(
+                            "reason",
+                            "synthetic execution",
+                            "targetChecked",
+                            true,
+                            "restrictionsChecked",
+                            true,
+                            "occurredAt",
+                            java.time.OffsetDateTime.now().toString()));
+            version = 4;
+            send("POST", next + "/release", decision, 403);
+            token = f.vet();
+            post(next + "/release", Map.of("reason", "restrictions verified"));
+            assertThat(send("GET", next, null, 200).get("events").asText())
+                    .contains("EXECUTE", "RELEASE");
+        }
+        throw new AssertionError();
+    }
+
     private String liveProfile(String purpose) throws Exception {
         return liveProfile(purpose, null);
     }
@@ -625,6 +749,19 @@ class FarmAccessTest {
                 send("GET", f.path() + "/medicines/" + id, null, 404);
                 token = editor;
                 epoch = 1;
+                input.put("kind", "MEDICINE");
+                input.put("code", "MED" + suffix);
+                var med = post("/platform/catalog-entries", input).asText();
+                token = f.vet();
+                epoch = 2;
+                version = 1;
+                post("/catalog-reviews/" + med + "/decisions", approval);
+                token = editor;
+                epoch = 1;
+                version = 2;
+                post(
+                        "/platform/catalog-revisions/" + med + "/publish",
+                        Map.of("reason", "approved"));
                 String clinical = liveProfile("CHAT", f.farm());
                 epoch = 2;
                 var reported = claim(f);
@@ -653,6 +790,7 @@ class FarmAccessTest {
                                 "reviewed evidence",
                                 "confirmed",
                                 true));
+                String rx = prescriptionLifecycle(f, casePath, med);
                 token = editor;
                 epoch = 1;
                 version = current.get("sourceVersion").asInt() + 1;
@@ -661,8 +799,36 @@ class FarmAccessTest {
                 token = f.worker();
                 epoch = 2;
                 token = f.vet();
-                assertThat(send("GET", casePath, null, 200).at("/notes/0/needsReview").asBoolean())
-                        .isTrue();
+                assertThat(send("GET", casePath, null, 200).get("notes").toString())
+                        .contains("\"needsReview\":true");
+                token = f.worker();
+                version = 3;
+                var stopped = send("GET", rx, null, 200);
+                assertThat(stopped.get("blocked").asText()).isEqualTo("MEDICINE_CHANGED");
+                assertThat(stopped.get("lines").isNull()).isTrue();
+                send(
+                        "POST",
+                        rx + "/execute",
+                        Map.of(
+                                "reason",
+                                "after withdrawal",
+                                "targetChecked",
+                                true,
+                                "restrictionsChecked",
+                                true,
+                                "occurredAt",
+                                java.time.OffsetDateTime.now().toString()),
+                        409);
+                db.queryForObject("select pause_invalid_rx()", Integer.class);
+                db.queryForObject("select pause_invalid_rx()", Integer.class);
+                assertThat(send("GET", rx, null, 200).get("status").asText()).isEqualTo("PAUSED");
+                assertThat(
+                                db.queryForObject(
+                                        "select count(*) from audit_event where subject=? and"
+                                            + " action='RX_PAUSED'",
+                                        Integer.class,
+                                        java.util.UUID.fromString(stopped.get("id").asText())))
+                        .isOne();
                 assertThat(
                                 db.queryForObject(
                                         "select count(*) from notification where recipient=(select"
