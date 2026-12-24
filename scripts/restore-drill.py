@@ -77,7 +77,7 @@ def check_objects(client, container, target):
         from health_file union all
         select json_build_array('document',coalesce(farm_id::text,'public')||'/original/'||id,digest,size_bytes)
         from knowledge_file union all
-        select json_build_array('export','exports/'||id,null,null) from export_object where published
+        select json_build_array('export','exports/'||id,digest,size_bytes) from export_object where published
     """)
     counts = {"photo": 0, "document": 0, "export": 0, "sourceVersioned": 0, "rolledBack": 0}
     written = []
@@ -96,14 +96,14 @@ def check_objects(client, container, target):
             source = (os.getenv("KNOWLEDGE_BUCKET", "muzhi-knowledge")
                       if kind == "document" else os.environ["MINIO_BUCKET"])
             meta = client.head_object(Bucket=source, Key=key)
+            require(meta["ContentLength"] == size, "源对象长度与数据库不符")
             version = meta.get("VersionId")
             selector = {"VersionId": version} if version else {"IfMatch": meta["ETag"]}
             obj = client.get_object(Bucket=source, Key=key, **selector)
             with closing(obj["Body"]) as stream:
                 content = stream.read()
-            if kind != "export":
-                require(len(content) == size and hashlib.sha256(content).hexdigest() == digest,
-                        "源附件长度或摘要不符")
+            require(len(content) == size and hashlib.sha256(content).hexdigest() == digest,
+                    "源对象长度或摘要不符")
             pinned = put(key, content, obj["ContentType"])
             if counts[kind] == 0:
                 # Simulate an accidental overwrite only inside the temporary bucket.

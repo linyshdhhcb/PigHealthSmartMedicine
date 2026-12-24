@@ -52,7 +52,7 @@ mvn -f backend/pom.xml clean verify
 mvn -f backend/pom.xml -Pqa-it clean test "-Dtest=ConcurrentClaimIT,CrossFarmIT,MobileReplayIT,StorageRestoreIT" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-V49 常规回归通过 36 项，另在 V49 临时库执行三项 IT 通过，随后单跑更新的 CrossFarmIT 与新增 StorageRestoreIT 通过，均无跳过。小程序 42 项通过，构建产物核对 7 页。核对 pighealth-boot 的 Surefire 报告是否实际执行，不能只看 Maven 退出状态。
+V50 常规回归通过 36 项，在 V50 临时库执行四项 IT 通过，均无跳过。小程序 42 项通过，构建产物核对 7 页。核对 pighealth-boot 的 Surefire 报告是否实际执行，不能只看 Maven 退出状态。
 
 ## 本地完整验收脚本
 
@@ -74,7 +74,7 @@ python scripts/restore-drill.py --container pighealth-v2-postgres-1 --database m
 ```
 
 - 仅从指定联测库读取。使用源容器内的 pg_dump，备份暂存在内存。相同镜像启动无网络临时 PostgreSQL，数据目录为 512 MiB tmpfs。单事务还原后对照 public 下每张表的行数及排序后的行摘要，最后复查源库未发生数据变化。
-- 依据还原库读取照片、公共与私有知识原件、已发布导出对象。优先使用源对象版本号，未启用版本控制时按 ETag 条件读取当前对象。照片与知识原件另核验库内长度和 SHA-256。导出对象没有库内摘要，仅对照复制前后字节和媒体类型。
+- 依据还原库读取照片、公共与私有知识原件、已发布导出对象。优先使用源对象版本号，未启用版本控制时按 ETag 条件读取当前对象。V50 起三类对象均核验库内长度和 SHA-256，再对照复制前后字节和媒体类型。
 - 临时桶中开启版本控制，每类首个对象模拟一次误覆盖，按首次写入版本号取回并重新写入。脚本退出时按本次写入的版本号清理临时对象，删除临时桶并停止自建容器。源桶版本策略保持不变。
-- V49 实测 88 张表、24 张现场照片、2 份知识原件、1 个导出文件，临时桶按版本恢复 3 类样本。CrossFarmIT 还验证等长篡改、截短、追加均返回 409，还原后重新下载与原件一致。
+- V50 实测 88 张表、26 张现场照片、4 份知识原件、1 个导出文件，临时桶按版本恢复 3 类样本。CrossFarmIT 与 reportExports 分别验证照片和 CSV 在等长篡改、截短、追加均返回 409，还原后重新下载与原件一致。
 - 源测试桶未启用版本控制。此演练未证明能从已损坏源桶还原旧副本，也未覆盖生产备份保留期、角色与授权恢复、异地灾备或密钥轮换。生产须另行保存一致时间点的数据库与对象版本清单、角色授权和密钥引用。
