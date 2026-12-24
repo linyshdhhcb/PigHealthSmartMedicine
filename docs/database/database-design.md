@@ -95,12 +95,14 @@ erDiagram
 | clinical_case / case_incident | case_no, owner_vet_id, status, current_round_id? / case_id, incident_id, linked_at, ended_at? | U(case_no)。每条异常只有一个未结束归属。重开沿用病例号 |
 | case_round / case_note | case_id, round_no, opened_at, closed_at?, conclusion? / round_id, kind, author_id, body, supersedes_id? | U(case_id,round_no)。至多一个开放轮次。意见、确认、更正分开 |
 | consultation | case_id, invited_vet_id, purpose, expires_at, revoked_at? | 限定病例，不能解锁其他批次、关联会话和签发动作 |
-| care_plan | case_id, round_id, revision, status, signed_by?, signed_at?, change_reason?, follow_up_due_at? | U(case_id,revision)。每病例最多一个现行版，暂停仍占现行位置 |
+| care_plan | case_id, round_id, revision, incident_id, target_pen_id?, target_snapshot?, location_version, status, signed_by?, signed_at?, change_reason?, follow_up_due_at? | U(case_id,revision)。每病例最多一个现行版，暂停仍占现行位置 |
 | care_task | plan_id, line_no, batch_id, pen_id, location_version, assignee_id?, due_at, status, requirements, block_reason? | U(plan_id,line_no)。生成任务锁定对象位置版本。接收人为空时必须有派发队列 |
 | execution_record | task_id, request_id, occurred_at, actor_id, result, completed_items, quantity?, unit?, verification_status | U(request_id)。旧版补传标为待核实，不累计当前已执行量 |
 | follow_up | round_id, plan_id, reviewer_id, decision, findings, next_due_at? | 区分移动端反馈、继续跟进和正式结案。只有责任兽医能关闭轮次 |
 | prescription / prescription_line / prescription_review（P1） | case_id, revision, author_id, status, valid_until / prescription_id, medicine_revision_id, requirements / prescription_id, reviewer_id, decision, reason | 每版独立记录。审核人不得与提交人同账号。受审版本锁定，专属任务引用已通过版本 |
 | prevention_plan / prevention_target（P1） | revision, owner_vet_id, window_start, window_end, status / plan_id, batch_id, pen_id, target_count, assignee_id | 同版同对象唯一。prevention_execution 保存实际结果与漏执行原因，涉及用药时引用已通过的处方 |
+
+V44 的 plan_positions 从来源异常的批次、栏位和发生时间出发，沿同一转栏事件的负向和正向 stock_entry 按时间递增查找候选位置。仅返回责任兽医有权查看且仍有存栏的结果。care_plan 以场号和栏位复合外键绑定目标，触发器禁止覆盖位置、来源及版本。care_task_scope、位置变更暂停和执行派发均使用方案目标。历史数据无单独目标时使用事件原栏。
 
 同场之外还要保证同一父链。例子为 care_plan 的 (farm_id,case_id,round_id) 引用 case_round 的 (farm_id,case_id,id)。current_round_id 等回指先空后填，同事务完成，使用复合外键防止串案。判重时锁同场关联链，统一指向最终原件，发生并发变化时重新读取。多舍病例以授权覆盖全部关联对象为接手前提，否则拆分办理。
 

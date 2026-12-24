@@ -627,7 +627,8 @@ paths:
               required: [incidentId, locationVersion, body, feedbackRequired, dueAt, followUpDueAt]
               properties:
                 incidentId: { $ref: '#/components/schemas/Id' }
-                locationVersion: { type: integer }
+                targetPenId: { type: string, format: uuid, description: 选定位置的栏位编号，省略时只尝试上报原栏 }
+                locationVersion: { type: integer, description: 选定栏位对应批次的当前存栏版本 }
                 body: { type: string }
                 feedbackRequired: { type: string }
                 dueAt: { type: string, format: date-time }
@@ -1032,6 +1033,33 @@ components:
         - $ref: '#/components/schemas/CaseSummary'
         - type: object
           properties:
+            positions:
+              description: 仅责任兽医可见，按来源异常过滤后供人工核对
+              type: array
+              items:
+                type: object
+                required: [incidentId, penId, locationVersion, original, stock, batch, house, pen]
+                properties:
+                  incidentId: { $ref: '#/components/schemas/Id' }
+                  penId: { $ref: '#/components/schemas/Id' }
+                  original: { type: boolean }
+                  locationVersion: { type: integer, format: int64 }
+                  stock: { type: integer, minimum: 1 }
+                  batch: { type: string }
+                  house: { type: string }
+                  pen: { type: string }
+            plans:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { $ref: '#/components/schemas/Id' }
+                  incidentId: { $ref: '#/components/schemas/Id' }
+                  revision: { type: integer }
+                  targetPenId: { $ref: '#/components/schemas/Id' }
+                  targetPen: { type: string }
+                  targetHouse: { type: string }
+                  locationVersion: { type: integer, format: int64 }
             tasks:
               description: 仅责任兽医可见，按方案版本降序及任务序号升序排列
               type: array

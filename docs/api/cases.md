@@ -33,3 +33,10 @@ V41 保留已有方案和执行编号，原任务为序号 1。POST /cases/{id}/
 读取病例时 plans 下的 additionalTasks 返回 ordinal、content、feedbackRequired、dueAt 和拟定时的 worker。实际执行人应以 tasks 的 worker 为准。执行端以任务 UUID 办理，使用版本与 ordinal 区分同一方案中的工作。不同执行人仅能读取自己获派的任务。
 
 签发时一次创建全部任务和待办。完成一项不会提前结束方案。全部完成或逐项终止后才进入复查。位置变更一次暂停全部未完项，病例和方案各递增一次版本。暂停后恢复只重新派发暂停项，已完成项保持原状。
+## 转栏后调整处置对象
+
+[窄屏位置选择](../design/previews/transferred-plan.png)
+
+V44 将来源异常与方案执行位置分别记录。责任兽医查看病例时按 incidentId 筛选 positions，可见原栏和从异常发生时间起通过同场、同批次转栏流水到达的在栏位置。支持连续转栏。单独入栏、跨批次重组和授权范围外的位置不作为转入候选。转栏流水只能说明存在关联，分栏、混栏后仍需现场核实具体对象。处方和防疫计划保留各自的核验流程。
+
+拟定时发送 targetPenId 和该栏位的 locationVersion。未传 targetPenId 仅尝试原栏。多个候选或只有转入栏时要求手动选择，切换位置清空各步骤执行人。草稿与签发分别核验目标位置和人员权限。换版后按新栏生成执行待办，原版执行记录、附件与补录仍归原位置。方案返回 targetHouse、targetPen、targetPenId 和 locationVersion，历史版本使用签发前保存的位置，升级前未保存单独位置的版本回读原异常快照。
