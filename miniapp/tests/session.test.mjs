@@ -306,3 +306,97 @@ test('上传返回无效编号或登录页时不允许挂接附件', async () =>
     await assert.rejects(s.upload(), /未收到有效附件编号/)
   }
 })
+function oldExecution() {
+  const d = {
+    ...note(),
+    path: '/care-tasks/11111111-1111-4111-8111-111111111111/executions',
+    payload: {
+      completedItems: 'observed',
+      result: 'record',
+      actualTarget: 'A',
+      occurredAt: '2026-01-01T00:00:00Z',
+      attachmentIds: ['fixture'],
+      complete: true,
+    },
+  }
+  s.box.save(d)
+  const task = {
+    worker: true,
+    rowVersion: 5,
+    validPosition: true,
+    planStatus: 'SUPERSEDED',
+    status: 'PAUSED',
+  }
+  const responses = { receipt: { statusCode: 404, data: { code: 'NOT_FOUND' } }, task }
+  route = (path, req) => {
+    assert.equal(req.method, 'GET')
+    if (path.endsWith('/command-receipts/k')) return responses.receipt
+    return ok(task)
+  }
+  return { d, responses }
+}
+test('补录仅在原回执明确不存在时允许，查询异常不覆盖原草稿', async () => {
+  const { d, responses } = oldExecution()
+  const preview = await f.previewDraft(d)
+  for (const [receipt, error] of [
+    [ok({ id: '11111111-1111-4111-8111-111111111111' }), /ALREADY_RECEIVED/],
+    [ok({}), /INVALID_RECEIPT/],
+    [{ statusCode: 404, data: {} }, /FAILED/],
+    [{ statusCode: 503, data: {} }, /FAILED/],
+  ]) {
+    responses.receipt = receipt
+    await assert.rejects(
+      f.convertToLate(preview, () => true),
+      error,
+    )
+    assert.deepEqual(s.box.list(f.owner()), [d])
+  }
+})
+test('补录前复核执行人、页面和任务版本，重复确认仅生成一份新编号草稿', async () => {
+  const { d, responses } = oldExecution()
+  const preview = await f.previewDraft(d)
+  await assert.rejects(
+    f.convertToLate(preview, () => false),
+    /CHANGED/,
+  )
+  responses.task.worker = false
+  await assert.rejects(
+    f.convertToLate(preview, () => true),
+    /ACTION_FORBIDDEN/,
+  )
+  responses.task.worker = true
+  responses.task.rowVersion++
+  await assert.rejects(
+    f.convertToLate(preview, () => true),
+    /CHANGED/,
+  )
+  responses.task.rowVersion--
+  const converted = await f.convertToLate(preview, () => true)
+  await assert.rejects(
+    f.convertToLate(preview, () => true),
+    /CHANGED/,
+  )
+  await assert.rejects(f.transmit(d), /CHANGED/)
+  s.box.discard(d)
+  assert.deepEqual(s.box.list(f.owner()), [converted])
+  assert.equal(converted.saved, d.saved)
+  assert.notEqual(converted.lateKey, d.key)
+  assert.equal(converted.version, 5)
+  assert.deepEqual(converted.payload, { ...d.payload, complete: false })
+  const key = converted.lateKey
+  route = (path, req) => {
+    if (req.method === 'GET') return ok(responses.task)
+    assert.equal(req.header['Idempotency-Key'], key)
+    assert.equal(req.header['If-Match'], '"5"')
+    assert.equal(path, '/farms/F' + d.path.replace('executions', 'late-feedback'))
+    throw Error('offline')
+  }
+  await assert.rejects(f.transmit(converted), /offline/)
+  route = (path, req) => {
+    assert.equal(req.method, 'GET')
+    assert.equal(path, '/farms/F/command-receipts/' + key)
+    return ok({ id: '11111111-1111-4111-8111-111111111111' })
+  }
+  await f.transmit(f.draftList()[0])
+  assert.equal(data.size, 0)
+})

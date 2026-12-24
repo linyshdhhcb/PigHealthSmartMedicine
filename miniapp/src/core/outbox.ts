@@ -1,6 +1,7 @@
 export type Owner = { account: string; farm: string }
 export type Draft = Owner & {
   key: string
+  lateKey?: string
   title: string
   path: string
   position?: { batchId: string; penId: string; version: number }
@@ -40,6 +41,11 @@ export function requireIdentifier(result: unknown, directCommand = false) {
 }
 function allowed(r: Draft) {
   if (!/^[a-zA-Z0-9-]+$/.test(r.key)) return false
+  if (
+    r.lateKey !== undefined &&
+    (!r.path.endsWith('/late-feedback') || !/^[a-f0-9-]{36}$/.test(r.lateKey) || r.lateKey === r.key)
+  )
+    return false
   if (r.kind === 'health')
     return (
       r.payload.clientEventId === r.key &&
@@ -101,9 +107,34 @@ export function outbox(store: Store, now = Date.now) {
     if (existing && JSON.parse(existing).state !== 'draft') throw new RequestError(409, 'FROZEN')
     store.set(key, JSON.stringify(r))
   }
-  function discard(r: Owner & { key: string }) {
+  // Keep one storage slot across conversion, but never reuse the original submission key.
+  function prepareLate(original: Draft, version: number) {
+    const slot = address(original) + original.key
+    const latest = list(original).find((d) => d.key === original.key)
+    if (
+      locks.has(slot) ||
+      !latest ||
+      latest.state === 'reused' ||
+      latest.state === 'sending' ||
+      !latest.path.endsWith('/executions') ||
+      JSON.stringify(latest) !== JSON.stringify(original)
+    )
+      throw new RequestError(409, 'CHANGED')
+    const next: Draft = {
+      ...latest,
+      lateKey: uuid(),
+      version,
+      state: 'draft',
+      path: latest.path.replace(/executions$/, 'late-feedback'),
+      title: '历史补录 · ' + latest.title,
+      payload: { ...latest.payload, complete: false },
+    }
+    store.set(slot, JSON.stringify(next))
+    return next
+  }
+  function discard(r: Pick<Draft, 'account' | 'farm' | 'key' | 'lateKey'>) {
     const key = address(r) + r.key
-    if (!locks.has(key)) store.remove(key)
+    if (!locks.has(key) && list(r).find((x) => x.key === r.key)?.lateKey === r.lateKey) store.remove(key)
   }
   async function submit(
     owner: Owner,
@@ -117,6 +148,7 @@ export function outbox(store: Store, now = Date.now) {
     if (!r || !active()) throw new RequestError(403, 'SCOPE_CHANGED')
     if (locks.has(addressKey)) throw new RequestError(409, 'IN_PROGRESS')
     if (r.state === 'reused') throw new RequestError(409, 'KEY_REUSED')
+    const submissionKey = r.lateKey ?? id
     locks.add(addressKey)
     const check = () => {
       if (!active() || !store.get(addressKey)) throw new RequestError(403, 'SCOPE_CHANGED')
@@ -130,7 +162,7 @@ export function outbox(store: Store, now = Date.now) {
       if (r.state !== 'draft') {
         try {
           const seen = await send(
-            (r.kind === 'health' ? '/submissions/' : '/command-receipts/') + id,
+            (r.kind === 'health' ? '/submissions/' : '/command-receipts/') + submissionKey,
             'GET',
           )
           check()
@@ -149,7 +181,7 @@ export function outbox(store: Store, now = Date.now) {
         throw new RequestError(410, 'DRAFT_EXPIRED')
       }
       mark('sending')
-      const result = await send(r.path, 'POST', r.payload, r.version, r.key)
+      const result = await send(r.path, 'POST', r.payload, r.version, submissionKey)
       check()
       requireIdentifier(result, r.kind === 'command')
       store.remove(addressKey)
@@ -167,5 +199,5 @@ export function outbox(store: Store, now = Date.now) {
       locks.delete(addressKey)
     }
   }
-  return { list, save, discard, clear, submit }
+  return { list, save, discard, clear, submit, prepareLate }
 }

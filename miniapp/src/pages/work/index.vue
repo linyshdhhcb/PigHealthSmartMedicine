@@ -23,6 +23,7 @@ import {
   transmit,
   draftList,
   previewDraft,
+  convertToLate,
 } from '../../core/field'
 type Summary = ReturnType<typeof draftList>[number]
 const categories: Record<string, string> = {
@@ -73,6 +74,23 @@ function inspectDraft(d: Summary) {
     const expected = viewGeneration
     const result = await previewDraft(d)
     if (expected === viewGeneration && active.value) preview.value = result
+  })
+}
+function prepareLate() {
+  const record = preview.value
+  if (!record) return
+  const generation = viewGeneration
+  const visible = () => active.value && viewGeneration === generation
+  run(async () => {
+    const decision = await uni.showModal({
+      title: '转为历史补录草稿',
+      content:
+        '确认这些操作已实际发生？将保留原时间、内容和附件，用新编号替换本机草稿。提交后由兽医核实，不改变新版任务进度。',
+      confirmText: '转为补录',
+    })
+    if (!decision.confirm || !visible()) return
+    await convertToLate(record, visible)
+    uni.showToast({ title: '已转为草稿，尚未提交', icon: 'none' })
   })
 }
 const modes = ['异常', '巡检', '批次', '草稿']
@@ -468,15 +486,19 @@ onShow(() => {
             小时。联网核验权限和版本后可查看内容。待确认会先查回执，冲突请核对原记录后重新填写。</view
           >
           <view v-for="d in drafts" :key="d.key" class="card">
-            <view>{{ categories[d.category] || '现场记录' }} · {{ state[d.state] }}</view>
+            <view
+              >{{ d.lateKey ? '历史补录' : categories[d.category] || '现场记录' }} ·
+              {{ state[d.state] }}</view
+            >
             <view class="muted">{{ new Date(d.saved).toLocaleString() }}</view>
-            <view class="muted" selectable>{{ d.key }}</view>
+            <view class="muted" selectable>{{ d.lateKey || d.key }}</view>
             <template v-if="preview && preview.key === d.key">
               <view>{{ preview.title }}</view>
-              <view v-if="preview.readOnly" class="warning"
-                >原任务已变化，仅供核对。请从任务详情补录既往事实。</view
-              >
+              <view v-if="preview.readOnly" class="warning">原任务已变化，不能作为当前执行提交。</view>
               <view v-for="(line, i) in previewLines" :key="i">{{ line }}</view>
+              <button v-if="preview.lateVersion !== undefined" :disabled="busy" @tap="prepareLate">
+                转为历史补录草稿
+              </button>
               <button @tap="preview = undefined">收起内容</button>
             </template>
             <button v-else :disabled="busy" @tap="inspectDraft(d)">核验并查看</button>

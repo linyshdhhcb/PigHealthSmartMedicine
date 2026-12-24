@@ -1,5 +1,5 @@
 import { field, box, me, farm, refresh, scope, worker, vet } from './session'
-import { RequestError, type Draft } from './outbox'
+import { RequestError, requireIdentifier, type Draft } from './outbox'
 export type Position = {
   batchId: string
   houseId: string
@@ -53,7 +53,11 @@ export async function positions() {
     })
 }
 
-async function validate(d: Draft, current: () => boolean, review = false): Promise<boolean> {
+async function validate(
+  d: Draft,
+  current: () => boolean,
+  review = false,
+): Promise<{ readOnly: boolean; lateVersion?: number }> {
   await refresh()
   if (!current()) throw new RequestError(403, 'SCOPE_CHANGED')
   if (d.kind === 'health' && !worker.value) throw new RequestError(403, 'ACTION_FORBIDDEN')
@@ -91,7 +95,14 @@ async function validate(d: Draft, current: () => boolean, review = false): Promi
       // The original worker can check a superseded execution before explicitly recording late feedback.
       const live =
         t.validPosition && t.planStatus === 'ACTIVE' && !['CANCELLED', 'DONE'].includes(t.status)
-      if (review && (!live || item.rowVersion !== d.version)) return true
+      if (review && (!live || item.rowVersion !== d.version)) {
+        const eligible =
+          t.planStatus === 'SUPERSEDED' &&
+          d.path.endsWith('/executions') &&
+          d.state !== 'reused' &&
+          d.state !== 'sending'
+        return { readOnly: true, lateVersion: eligible ? t.rowVersion : undefined }
+      }
       if (
         live === d.path.endsWith('/late-feedback') ||
         (live && t.status !== 'STARTED' && !(t.status === 'PENDING' && d.path.endsWith('/block')))
@@ -133,22 +144,25 @@ async function validate(d: Draft, current: () => boolean, review = false): Promi
     }
     if (item.rowVersion !== d.version) throw new RequestError(412, 'CHANGED')
   }
-  return false
+  return { readOnly: false }
 }
-type Handle = Pick<Draft, 'account' | 'farm' | 'key'>
+type Handle = Pick<Draft, 'account' | 'farm' | 'key' | 'lateKey'>
 function guard(d: Handle) {
   const context = scope.value
   const o = owner(context)
   if (d.account !== o.account || d.farm !== o.farm) throw new RequestError(403, 'SCOPE_CHANGED')
+  if (box.list(o).find((x) => x.key === d.key)?.lateKey !== d.lateKey)
+    throw new RequestError(409, 'CHANGED')
   return () => scope.value === context
 }
 export function draftList() {
-  return box.list(owner()).map(({ account, farm, key, saved, state, path }) => ({
+  return box.list(owner()).map(({ account, farm, key, saved, state, path, lateKey }) => ({
     account,
     farm,
     key,
     saved,
     state,
+    ...(lateKey ? { lateKey } : {}),
     category: path.split('/')[1],
   }))
 }
@@ -156,10 +170,33 @@ export async function previewDraft(handle: Handle) {
   const current = guard(handle)
   const d = box.list(owner()).find((x) => x.key === handle.key)
   if (!d) throw new RequestError(404, 'DRAFT_EXPIRED')
-  const readOnly = await validate(d, current, true)
-  if (!current() || !box.list(owner()).some((x) => x.key === d.key && x.saved === d.saved))
+  const check = await validate(d, current, true)
+  if (
+    !current() ||
+    !box.list(owner()).some((x) => x.key === d.key && x.saved === d.saved && x.lateKey === d.lateKey)
+  )
     throw new RequestError(403, 'SCOPE_CHANGED')
-  return { ...d, readOnly }
+  return { ...d, ...check }
+}
+export async function convertToLate(
+  preview: Awaited<ReturnType<typeof previewDraft>>,
+  visible: () => boolean,
+) {
+  const current = guard(preview)
+  const { readOnly, lateVersion, ...original } = preview
+  if (!readOnly || lateVersion === undefined || !visible()) throw new RequestError(409, 'CHANGED')
+  const check = await validate(original, current, true)
+  if (check.lateVersion !== lateVersion || !current() || !visible())
+    throw new RequestError(409, 'CHANGED')
+  try {
+    const receipt = await field('/command-receipts/' + original.key)
+    requireIdentifier(receipt)
+    throw new RequestError(409, 'ALREADY_RECEIVED')
+  } catch (e) {
+    if (!(e instanceof RequestError && e.status === 404 && e.message === 'NOT_FOUND')) throw e
+  }
+  if (!current() || !visible()) throw new RequestError(403, 'SCOPE_CHANGED')
+  return box.prepareLate(original, lateVersion)
 }
 export async function transmit(draft: Handle) {
   const current = guard(draft)
