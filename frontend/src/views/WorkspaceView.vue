@@ -25,6 +25,7 @@ import CatalogPanel from '../workspace/CatalogPanel.vue'
 import ReviewPanel from '../workspace/ReviewPanel.vue'
 import ModelPanel from '../workspace/ModelPanel.vue'
 import LibraryPanel from '../workspace/LibraryPanel.vue'
+import Prevention from '../workspace/Prevention.vue'
 import Prescriptions from '../workspace/Prescriptions.vue'
 import CareTasks from '../workspace/CareTasks.vue'
 import CasePanel from '../workspace/CasePanel.vue'
@@ -75,6 +76,7 @@ const labels: Record<string, string> = {
   triage: '接诊队列',
   casebook: '病例与会诊',
   care: '处置任务',
+  prevention: '防疫计划',
   prescriptions: '处方与用药',
   catalogReviews: '目录复核',
   assistant: '智能问答',
@@ -96,6 +98,7 @@ const labels: Record<string, string> = {
   sessions: '登录设备',
 }
 const icons: Record<string, string> = {
+  prevention: 'prevention',
   prescriptions: 'prescription',
   handovers: 'review',
   accounts: 'permission',
@@ -112,7 +115,7 @@ const icons: Record<string, string> = {
 const menu = computed(() => [
   ...(s.farm || s.platform ? ['dashboard'] : []),
   ...(s.farm && s.me?.bindings.some((b) => ['WORKER', 'VET'].includes(b.role)) ? ['prescriptions'] : []),
-  ...(s.farm ? ['inspection', 'incidents', 'care'] : []),
+  ...(s.farm ? ['inspection', 'incidents', 'care', 'prevention'] : []),
   ...(s.farm && s.me?.bindings.some((b) => b.role === 'VET') ? ['triage', 'casebook'] : []),
   ...(s.platform ? ['farms', 'accounts'] : s.farm ? ['houses', 'pens', 'batches', 'balances'] : []),
   ...(s.farm ? ['assistant'] : []),
@@ -262,6 +265,7 @@ async function load(first = false) {
     center.value ||
     fieldPage.value ||
     page.value === 'casebook' ||
+    page.value === 'prevention' ||
     page.value === 'prescriptions' ||
     page.value === 'care' ||
     ['assistant', 'catalogReviews', 'catalog', 'reviews', 'library', 'models'].includes(page.value)
@@ -400,6 +404,13 @@ function act(label: string, row?: Row) {
         <LibraryPanel
           v-else-if="page === 'library' && (s.manager || s.platform)"
           :key="s.base + revision"
+        />
+        <Prevention
+          v-else-if="page === 'prevention' && s.farm"
+          :key="s.farm.id + revision"
+          :target="target"
+          @changed="updateBadge"
+          @open="navigate"
         />
         <Prescriptions
           v-else-if="page === 'prescriptions' && s.farm"
