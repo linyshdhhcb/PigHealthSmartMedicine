@@ -1,5 +1,13 @@
 # Web 开发
 
+## 组件使用
+
+- **统一使用 Element Plus，禁止自定义基础 UI 组件。** 按钮、表单、输入框、选择器、表格、分页、菜单、弹窗、抽屉和消息提示等均使用官方组件或服务。禁止用原生标签、Tailwind CSS 或其他组件库重做这些控件。
+- 业务页面可组合官方组件，通过公开的属性、事件、插槽和主题变量满足需求。页面布局、间距和响应式适配可使用 Tailwind CSS。不要覆盖组件内部结构或重写默认交互。
+- 开发前先核对当前安装版本支持的组件和用法。若官方组件组合仍无法满足需求，先说明缺口，待用户确认后再采用自定义方案。
+
+## 工程与验证
+
 - 使用 Vue 3、TypeScript 严格模式、Vue Router、Pinia、Element Plus 和 Tailwind CSS。入口见 [main.ts](src/main.ts)，主题见 [style.css](src/style.css)。沿用单一 Web 工程，按业务组织页面，共享状态才进入 Pinia。
 - 修改 UI 前检查 [依赖](package.json)、已有组件与样式，遵循根目录图标规则。已安装 `@hugeicons/vue` 和 `@hugeicons/core-free-icons`，优先按需导入。不要引入旧版后台的图标包。
 - 业务请求使用相对路径 `/api`，本地代理见 [Vite 配置](vite.config.ts)。区分请求中、空数据、权限不足与网络失败。避免重复提交。菜单可见性与接口授权分别验证。
