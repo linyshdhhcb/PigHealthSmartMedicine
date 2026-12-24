@@ -1,0 +1,6 @@
+{
+  "pages": [
+    { "path": "pages/index/index", "style": { "navigationBarTitleText": "牧知" } }
+  ],
+  "globalStyle": { "navigationBarBackgroundColor": "#f5f9f7" }
+}

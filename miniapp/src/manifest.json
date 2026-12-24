@@ -1,0 +1,8 @@
+{
+  "name": "牧知",
+  "appid": "",
+  "versionName": "2.0.0",
+  "versionCode": "200",
+  "vueVersion": "3",
+  "mp-weixin": { "appid": "", "usingComponents": true }
+}
