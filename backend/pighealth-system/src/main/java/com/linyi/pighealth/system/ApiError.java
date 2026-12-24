@@ -18,6 +18,19 @@ public class ApiError extends RuntimeException {
         this.code = code;
     }
 
+    public static final class ClaimConflict extends ApiError {
+        private final String vet;
+
+        public ClaimConflict(String vet) {
+            super(412, "TRIAGE_CLAIMED");
+            this.vet = vet;
+        }
+
+        String vet() {
+            return vet;
+        }
+    }
+
     public static void require(boolean ok, int status, String code) {
         if (!ok) throw new ApiError(status, code);
     }
@@ -61,6 +74,8 @@ class ApiErrors {
         audit.record(request, error.status, error.code);
         var body = ProblemDetail.forStatus(error.status);
         body.setProperty("code", error.code);
+        if (error instanceof ApiError.ClaimConflict conflict)
+            body.setProperty("vet", conflict.vet());
         body.setProperty("requestId", request.getAttribute("requestId"));
         return ResponseEntity.status(error.status)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)

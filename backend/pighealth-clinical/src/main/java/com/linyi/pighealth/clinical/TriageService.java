@@ -54,12 +54,18 @@ public class TriageService {
                 body,
                 null,
                 () -> {
+                    // Read the joined views in a fresh statement after waiting for the winner.
+                    lookup(
+                            "select id from work_item where farm_id=? and source_id=? and"
+                                + " kind='INCIDENT' for update",
+                            farm,
+                            id);
                     var t =
                             db
                                     .queryForList(
                                             """
-                                            select t.* from triage_source t join work_item w on w.id=t.work_id
-                                            where t.farm_id=? and t.id=? for update of w
+                                            select t.* from triage_source t
+                                            where t.farm_id=? and t.id=?
                                             """,
                                             farm,
                                             id)
@@ -67,6 +73,28 @@ public class TriageService {
                                     .findFirst()
                                     .orElseThrow(() -> new ApiError(404, "NOT_FOUND"));
                     UUID reporter = (UUID) t.get("reporter"), pen = (UUID) t.get("pen_id");
+                    if (action.equals("claim")
+                            && t.get("assignee") != null
+                            && !actor.equals(t.get("assignee"))) {
+                        var winner =
+                                db.queryForList(
+                                        """
+                                        select a.login_norm from triage_conflict c
+                                        join on_call v on v.account_id=c.candidate and v.farm_id=? and v.pen_id=?
+                                        join account a on a.id=?
+                                        where c.work_id=? and c.candidate=? and c.previous_version=?
+                                        """,
+                                        String.class,
+                                        farm,
+                                        pen,
+                                        t.get("assignee"),
+                                        t.get("work_id"),
+                                        actor,
+                                        (long) t.get("row_version") - 1);
+                        if (!winner.isEmpty()
+                                && access.version() == (long) t.get("row_version") - 1)
+                            throw new ApiError.ClaimConflict(winner.getFirst());
+                    }
                     if (action.equals("request-review")) {
                         require(actor.equals(reporter), 404, "NOT_FOUND");
                         if (!s.manager())

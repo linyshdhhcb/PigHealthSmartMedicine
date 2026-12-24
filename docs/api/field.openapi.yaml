@@ -248,6 +248,16 @@ paths:
               type: object
       responses:
         '200': { $ref: '#/components/responses/Id' }
+        '412':
+          description: 版本失效。仅上一版本共享队列中仍在岗的候选兽医可收到当前负责人。
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                required: [code]
+                properties:
+                  code: { type: string, enum: [VERSION_MISMATCH, TRIAGE_CLAIMED] }
+                  vet: { type: string, description: 仅 TRIAGE_CLAIMED 返回 }
         default: { $ref: '#/components/responses/Error' }
   /farms/{farm}/incidents/{id}/transfer:
     post:

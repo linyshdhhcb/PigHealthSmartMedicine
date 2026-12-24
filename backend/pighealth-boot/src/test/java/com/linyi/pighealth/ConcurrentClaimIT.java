@@ -27,7 +27,8 @@ class ConcurrentClaimIT {
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper mapper;
 
-    private int claim(String token, String path, CyclicBarrier start) throws Exception {
+    private org.springframework.mock.web.MockHttpServletResponse claim(
+            String token, String path, CyclicBarrier start) throws Exception {
         start.await(10, TimeUnit.SECONDS);
         return mvc.perform(
                         post("/api/v1" + path + "/claim")
@@ -38,8 +39,7 @@ class ConcurrentClaimIT {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{}"))
                 .andReturn()
-                .getResponse()
-                .getStatus();
+                .getResponse();
     }
 
     @Test
@@ -53,7 +53,7 @@ class ConcurrentClaimIT {
         var f = c.fieldSetup();
         db.update(
                 "insert into account(login_norm,password_hash,admin) select ?,password_hash,false"
-                    + " from account where login_norm=?",
+                        + " from account where login_norm=?",
                 "expert" + c.suffix,
                 "staff" + c.suffix);
         var invite =
@@ -72,7 +72,7 @@ class ConcurrentClaimIT {
         var second =
                 db.queryForObject(
                         "select m.id from membership m join account a on a.id=m.account_id where"
-                            + " a.login_norm=? and m.farm_id=?::uuid",
+                                + " a.login_norm=? and m.farm_id=?::uuid",
                         UUID.class,
                         "expert" + c.suffix,
                         f.farm());
@@ -107,22 +107,37 @@ class ConcurrentClaimIT {
             var a = pool.submit(() -> claim(f.vet(), path, start));
             var b = pool.submit(() -> claim(expert, path, start));
             var results = List.of(a.get(20, TimeUnit.SECONDS), b.get(20, TimeUnit.SECONDS));
-            assertThat(results)
-                    .containsOnlyOnce(200)
-                    .allMatch(code -> Set.of(200, 404, 409, 412).contains(code));
-            String winner = (results.getFirst() == 200 ? "admin" : "expert") + c.suffix;
+            assertThat(results).extracting(r -> r.getStatus()).containsExactlyInAnyOrder(200, 412);
+            boolean first = results.getFirst().getStatus() == 200;
+            String winner = (first ? "admin" : "expert") + c.suffix;
+            var conflict = mapper.readTree(results.get(first ? 1 : 0).getContentAsByteArray());
+            assertThat(conflict.path("code").asText()).isEqualTo("TRIAGE_CLAIMED");
+            assertThat(conflict.path("vet").asText()).isEqualTo(winner);
+            c.token = first ? expert : f.vet();
+            c.send("GET", path, null, 404);
+            c.version = 2;
+            assertThat(c.send("POST", path + "/claim", Map.of(), 404).has("vet")).isFalse();
+            c.version = 1;
+            db.update(
+                    "update vet_shift set status='CANCELLED',row_version=row_version+1 where"
+                        + " farm_id=?::uuid and member_id=?::uuid",
+                    f.farm(),
+                    first ? second : UUID.fromString(f.vetId()));
+            assertThat(c.send("POST", path + "/claim", Map.of(), 404).has("vet")).isFalse();
+            c.token = f.worker();
+            assertThat(c.send("POST", path + "/claim", Map.of(), 404).has("vet")).isFalse();
             assertThat(
                             db.queryForList(
                                     "select a.login_norm from incident_event e join account a on"
-                                        + " a.id=e.actor_id where e.action='CLAIM' and"
-                                        + " e.incident_id=?::uuid",
+                                            + " a.id=e.actor_id where e.action='CLAIM' and"
+                                            + " e.incident_id=?::uuid",
                                     String.class,
                                     id))
                     .containsExactly(winner);
             assertThat(
                             db.queryForObject(
                                     "select count(*) from audit_event where action=? and"
-                                        + " outcome='SUCCESS'",
+                                            + " outcome='SUCCESS'",
                                     Integer.class,
                                     "POST /api/v1" + path + "/claim"))
                     .isOne();
