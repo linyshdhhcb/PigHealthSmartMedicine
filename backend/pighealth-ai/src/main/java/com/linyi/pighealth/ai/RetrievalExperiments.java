@@ -27,7 +27,7 @@ public class RetrievalExperiments {
         }
     }
 
-    record Run(UUID profileId, List<Label> labels, boolean synthetic) {}
+    record Run(UUID profileId, UUID rerankProfileId, List<Label> labels, boolean synthetic) {}
 
     record Sample(int question, String method, int rank, UUID chunkId, Boolean supported) {}
 
@@ -191,6 +191,21 @@ order by p.source_id,c.ordinal
                 (System.nanoTime() - start) / 1000);
     }
 
+    private void checkBuilds(UUID farm, UUID[] builds) {
+        manager(farm, true);
+        require(
+                db.queryForObject(
+                                "select count(*) from published_knowledge where farm_id"
+                                        + " is not distinct from ?::uuid and"
+                                        + " build_id=any(?::uuid[])",
+                                Integer.class,
+                                farm,
+                                builds)
+                        == builds.length,
+                409,
+                "EVIDENCE_CHANGED");
+    }
+
     @PostMapping
     @Transactional
     public UUID run(@PathVariable(required = false) UUID farm, @RequestBody Run input) {
@@ -209,6 +224,8 @@ order by p.source_id,c.ordinal
                 input,
                 "合成问题检索评估",
                 () -> {
+                    if (input.rerankProfileId != null)
+                        models.validateSelection(input.rerankProfileId, "RERANK", farm, false);
                     var chunks =
                             db.query(
 """
@@ -283,20 +300,39 @@ where p.farm_id is not distinct from ?::uuid and b.embedding_profile_id=? order 
                                         KnowledgeSearch.compare(chunks, lexical, nearest),
                                         l.expected(),
                                         start);
-                        rows.add(
-                                Map.of(
-                                        "query",
-                                        query,
-                                        "expected",
-                                        l.chunkId,
-                                        "expectedIds",
-                                        l.expected(),
-                                        "BM25",
-                                        bm,
-                                        "VECTOR",
-                                        dense,
-                                        "RRF",
-                                        hybrid));
+                        var row =
+                                new LinkedHashMap<String, Object>(
+                                        Map.of(
+                                                "query",
+                                                query,
+                                                "expected",
+                                                l.chunkId,
+                                                "expectedIds",
+                                                l.expected(),
+                                                "BM25",
+                                                bm,
+                                                "VECTOR",
+                                                dense,
+                                                "RRF",
+                                                hybrid));
+                        if (input.rerankProfileId != null) {
+                            checkBuilds(farm, builds);
+                            start = System.nanoTime();
+                            var pool = KnowledgeSearch.pool(chunks, lexical, nearest);
+                            var order =
+                                    models.rerank(
+                                            input.rerankProfileId,
+                                            farm,
+                                            false,
+                                            query,
+                                            pool.stream().map(Hit::body).toList());
+                            var ranked =
+                                    order.stream().map(item -> pool.get(item.index())).toList();
+                            row.put(
+                                    "RERANK",
+                                    metric(KnowledgeSearch.diversify(ranked), l.expected(), start));
+                        }
+                        rows.add(row);
                     }
                     manager(farm, true);
                     var profile =
@@ -305,6 +341,14 @@ where p.farm_id is not distinct from ?::uuid and b.embedding_profile_id=? order 
                                         + " \"modelRevision\",dimensions from model_profile where"
                                         + " id=?",
                                     input.profileId);
+                    var reranker =
+                            input.rerankProfileId == null
+                                    ? Map.of()
+                                    : db.queryForMap(
+                                            "select id,code,revision,model_revision as"
+                                                + " \"modelRevision\" from model_profile where"
+                                                + " id=?",
+                                            input.rerankProfileId);
                     String payload;
                     try {
                         payload =
@@ -312,29 +356,24 @@ where p.farm_id is not distinct from ?::uuid and b.embedding_profile_id=? order 
                                         Map.of(
                                                 "profile",
                                                 profile,
+                                                "reranker",
+                                                reranker,
                                                 "builds",
                                                 builds,
                                                 "questions",
                                                 rows,
                                                 "settings",
                                                 "BM25 / cosine top20 · RRF k=60 1:1 · pool12 · top5"
-                                                        + " · source≤2 · no rerank",
+                                                        + " · source≤2 · "
+                                                        + (reranker.isEmpty()
+                                                                ? "no rerank"
+                                                                : "RRF + rerank"),
                                                 "version",
-                                                "F24-v1"));
+                                                "F24-v2"));
                     } catch (Exception e) {
                         throw new IllegalStateException(e);
                     }
-                    require(
-                            db.queryForObject(
-                                            "select count(*) from published_knowledge where farm_id"
-                                                    + " is not distinct from ?::uuid and"
-                                                    + " build_id=any(?::uuid[])",
-                                            Integer.class,
-                                            farm,
-                                            builds)
-                                    == builds.length,
-                            409,
-                            "EVIDENCE_CHANGED");
+                    checkBuilds(farm, builds);
                     return db.queryForObject(
                             "insert into"
                                 + " retrieval_experiment(farm_id,actor,profile_id,build_ids,report)"

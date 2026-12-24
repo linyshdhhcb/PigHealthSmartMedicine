@@ -1375,6 +1375,34 @@ class FarmAccessTest {
                                                     List.of(invalid)))),
                             400);
                 }
+                var comparison =
+                        Map.of(
+                                "synthetic",
+                                true,
+                                "profileId",
+                                embed,
+                                "rerankProfileId",
+                                rank,
+                                "labels",
+                                List.of(Map.of("query", "token1", "chunkId", chunk)));
+                var four = url + "/" + post(url, comparison).asText();
+                var report = send("GET", four, null, 200).path("report");
+                assertThat(report.at("/reranker/id").asText()).isEqualTo(rank);
+                assertThat(report.at("/questions/0/RERANK/rank").asInt()).isOne();
+                var rating =
+                        Map.of(
+                                "question",
+                                0,
+                                "method",
+                                "RERANK",
+                                "rank",
+                                1,
+                                "chunkId",
+                                chunk,
+                                "supported",
+                                true);
+                post(four + "/samples", rating);
+                send("POST", four + "/samples", rating, 409);
                 var run =
                         post(
                                         url,
@@ -1394,6 +1422,7 @@ class FarmAccessTest {
                                 .asText();
                 var detail = url + "/" + run;
                 experiment = detail;
+                send("POST", detail + "/samples", rating, 400);
                 var questions = send("GET", detail, null, 200).path("report").path("questions");
                 assertThat(questions.size()).isEqualTo(2);
                 for (var method : List.of("BM25", "VECTOR", "RRF"))

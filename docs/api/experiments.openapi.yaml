@@ -172,6 +172,10 @@ components:
       required: [profileId, synthetic, labels]
       properties:
         profileId: { $ref: '#/components/schemas/UUID' }
+        rerankProfileId:
+          type: string
+          format: uuid
+          description: 可选同域重排配置，提供后增加 RERANK 对照
         synthetic: { type: boolean, enum: [true] }
         labels:
           type: array
@@ -194,7 +198,7 @@ components:
       required: [question, method, rank, chunkId, supported]
       properties:
         question: { type: integer, minimum: 0 }
-        method: { enum: [BM25, VECTOR, RRF] }
+        method: { enum: [BM25, VECTOR, RRF, RERANK] }
         rank: { type: integer, minimum: 1, maximum: 5 }
         chunkId: { $ref: '#/components/schemas/UUID' }
         supported: { type: boolean }

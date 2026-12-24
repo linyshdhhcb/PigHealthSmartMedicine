@@ -161,7 +161,7 @@ public class KnowledgeSearch {
             scores.merge(order.get(i), 1.0 / (61 + i), Double::sum);
     }
 
-    private static List<Hit> diversify(List<Hit> ranked) {
+    static List<Hit> diversify(List<Hit> ranked) {
         var counts = new HashMap<UUID, Integer>();
         var out = new ArrayList<Hit>();
         for (var h : ranked) {
@@ -191,7 +191,7 @@ public class KnowledgeSearch {
                         .toList();
     }
 
-    private static List<Hit> pool(List<Chunk> chunks, List<UUID> lexical, List<UUID> vector) {
+    static List<Hit> pool(List<Chunk> chunks, List<UUID> lexical, List<UUID> vector) {
         var scores = new HashMap<UUID, Double>();
         fuse(scores, lexical);
         fuse(scores, vector);
