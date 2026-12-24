@@ -44,6 +44,53 @@ public class InboxService {
 
     // Every read including deep links and badges re-evaluates the current grant.
     private String visible(Viewer v, boolean notifications, List<Object> args) {
+        return visible(v.user().id(), v.farm(), v.space(), v.manager(), notifications, args);
+    }
+
+    boolean canRemind(UUID actor, UUID notification) {
+        var rows =
+                db.queryForList(
+                        """
+                        select w.space,w.farm_id,coalesce(bool_or(g.role='FARM_MANAGER'),false) as manager
+                        from notification n join work_item w on w.id=n.work_id join account a on a.id=n.recipient
+                        left join farm f on f.id=w.farm_id and f.status='ACTIVE'
+                        left join membership m on m.farm_id=f.id and m.account_id=a.id and m.status='ACTIVE'
+                        left join role_grant g on g.membership_id=m.id and g.revoked_at is null and (g.valid_to is null or g.valid_to>clock_timestamp())
+                        where a.id=? and a.enabled and n.id=? and n.read_at is null
+                        and (w.space='PERSONAL' or (w.space='PLATFORM' and a.admin) or (w.space='FARM' and g.id is not null))
+                        group by w.space,w.farm_id
+                        """,
+                        actor,
+                        notification);
+        if (rows.isEmpty()) return false;
+        var row = rows.getFirst();
+        var args = new ArrayList<Object>();
+        String scope =
+                visible(
+                        actor,
+                        (UUID) row.get("farm_id"),
+                        (String) row.get("space"),
+                        (boolean) row.get("manager"),
+                        true,
+                        args);
+        args.add(notification);
+        return Boolean.TRUE.equals(
+                db.queryForObject(
+                        "select exists(select 1"
+                                + scope
+                                + " and n.id=? and n.read_at is null and w.current_status in"
+                                + " ('OPEN','UNASSIGNED'))",
+                        Boolean.class,
+                        args.toArray()));
+    }
+
+    private String visible(
+            UUID actor,
+            UUID farm,
+            String space,
+            boolean manager,
+            boolean notifications,
+            List<Object> args) {
         StringBuilder sql =
                 new StringBuilder(
                         " from work_state w left join account a on w.assignee=a.id left join pen p"
@@ -52,37 +99,37 @@ public class InboxService {
             sql.append(
                     "join notification n on n.work_id=w.id and n.recipient=? and"
                             + " n.round_no=w.round_no ");
-            args.add(v.user().id());
+            args.add(actor);
         }
         sql.append("where w.space=? and w.farm_id is not distinct from ?::uuid ");
-        args.add(v.space());
-        args.add(v.farm());
-        if (!v.manager() && !v.space().equals("PLATFORM")) {
+        args.add(space);
+        args.add(farm);
+        if (!manager && !space.equals("PLATFORM")) {
             sql.append("and (");
             sql.append(
                     "(w.assignee=? or (w.queue='VET' and exists(select from on_call v where"
                             + " v.farm_id=w.farm_id and v.pen_id=w.pen_id and v.account_id=?))) ");
-            args.add(v.user().id());
-            args.add(v.user().id());
-            if (v.farm() != null)
+            args.add(actor);
+            args.add(actor);
+            if (farm != null)
                 sql.append(
                         """
                         and exists(select from duty_candidate c where c.farm_id=w.farm_id and c.pen_id=w.pen_id
                           and c.role=w.role and c.account_id=?)
                         """);
-            if (v.farm() != null) args.add(v.user().id());
-            if (v.farm() != null)
+            if (farm != null) args.add(actor);
+            if (farm != null)
                 sql.append(
                         " or (w.kind='DOCUMENT_REVIEW' and w.assignee=? and exists(select from"
-                            + " authorized_review q where q.id=w.source_id and"
-                            + " q.reviewer_id=w.assignee)) ");
-            if (v.farm() != null) args.add(v.user().id());
-            if (v.farm() != null)
+                                + " authorized_review q where q.id=w.source_id and"
+                                + " q.reviewer_id=w.assignee)) ");
+            if (farm != null) args.add(actor);
+            if (farm != null)
                 sql.append(
                         " or (w.kind='CONSULT' and w.assignee=? and exists(select from"
                                 + " active_consultation q where q.id=w.source_id and"
                                 + " q.invited_vet_id=w.assignee)) ");
-            if (v.farm() != null) args.add(v.user().id());
+            if (farm != null) args.add(actor);
             if (notifications)
                 sql.append(
                         """
