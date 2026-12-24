@@ -3752,6 +3752,168 @@ class FarmAccessTest {
     }
 
     @Test
+    void professionalScopeDoesNotExpandWithManagement() throws Exception {
+        var f = fieldSetup();
+        for (String name : List.of("approver", "lead", "second")) {
+            db.update(
+                    "insert into account(login_norm,password_hash,admin) select ?,password_hash,?"
+                        + " from account where login_norm=?",
+                    name + suffix,
+                    name.equals("approver"),
+                    "staff" + suffix);
+        }
+        String platform = sign("approver");
+        var inviteB =
+                post(
+                        "/platform/farms",
+                        Map.of(
+                                "code",
+                                "B" + suffix,
+                                "name",
+                                "B",
+                                "timezone",
+                                "Asia/Shanghai",
+                                "targetIdentity",
+                                "second" + suffix));
+        String farmB = inviteB.get("id").asText(), baseB = "/farms/" + farmB;
+        sign("second");
+        accept(inviteB);
+        select(farmB);
+        String hb = post(baseB + "/houses", Map.of("code", "H", "name", "other farm")).asText();
+        post(baseB + "/pens", Map.of("houseId", hb, "code", "P", "name", "other pen"));
+        var otherGrant =
+                post(
+                        baseB + "/invitations",
+                        Map.of(
+                                "targetIdentity",
+                                "owner" + suffix,
+                                "bindings",
+                                List.of(Map.of("role", "VET", "houseId", hb))));
+        token = f.owner();
+        accept(otherGrant);
+        String path = f.path();
+        String h2 = post(path + "/houses", Map.of("code", "H2", "name", "second")).asText();
+        String p2 =
+                post(path + "/pens", Map.of("code", "P2", "name", "second", "houseId", h2))
+                        .asText();
+        post(
+                path + "/stock-events",
+                Map.of(
+                        "target",
+                        Map.of("batchId", f.batch(), "penId", p2, "version", 0),
+                        "count",
+                        4,
+                        "reason",
+                        "in"));
+        var invite =
+                post(
+                        path + "/invitations",
+                        Map.of(
+                                "targetIdentity",
+                                "lead" + suffix,
+                                "bindings",
+                                List.of(Map.of("role", "VET", "houseId", h2))));
+        String lead = sign("lead");
+        accept(invite);
+        select(f.farm());
+        var leadId =
+                db.queryForObject(
+                        "select member_id from duty_candidate where farm_id=?::uuid and"
+                            + " pen_id=?::uuid and role='VET'",
+                        UUID.class,
+                        f.farm(),
+                        p2);
+        var incident = claim(f);
+        post(incident + "/open-case", Map.of("reason", "check"));
+        String first =
+                path + "/cases/" + send("GET", path + "/casebook", null, 200).at("/0/id").asText();
+        String plan = prepareScopedPlan(path, first);
+        token = f.owner();
+        assertNoProfessionalAccess(incident, first, plan);
+        select(farmB);
+        assertThat(send("GET", baseB + "/directory", null, 200).toString()).contains(hb);
+        send("POST", plan + "/sign", Map.of("caseVersion", 3), 404);
+        select(f.farm());
+        var transfer =
+                post(
+                                path + "/handovers",
+                                Map.of("targetIdentity", "lead" + suffix, "reason", "shift"))
+                        .asText();
+        token = lead;
+        epoch = 2;
+        post("/me/handovers/" + transfer + "/accept", Map.of());
+        token = platform;
+        epoch = 1;
+        version = 2;
+        post("/platform/handovers/" + transfer + "/confirm", Map.of());
+        token = lead;
+        epoch = 2;
+        assertThat(send("GET", path + "/dashboard", null, 200).get("houses").size()).isEqualTo(2);
+        assertNoProfessionalAccess(incident, first, plan);
+        var report = f.report();
+        report.put("houseId", h2);
+        report.put("penId", p2);
+        String local =
+                path
+                        + "/incidents/"
+                        + send("POST", path + "/incidents", report, 201).get("id").asText();
+        send("POST", local + "/assign", Map.of("memberId", f.vetId(), "reason", "outside"), 404);
+        post(local + "/assign", Map.of("memberId", leadId, "reason", "local"));
+        version = 2;
+        post(local + "/claim", Map.of());
+        version = 3;
+        post(local + "/open-case", Map.of("reason", "local"));
+        var book = send("GET", path + "/casebook", null, 200);
+        assertThat(book.size()).isOne();
+        String second = path + "/cases/" + book.at("/0/id").asText();
+        String localPlan = prepareScopedPlan(path, second);
+        post(localPlan + "/sign", Map.of("caseVersion", 3));
+        assertThat(send("GET", second, null, 200).at("/plans/0/status").asText())
+                .isEqualTo("ACTIVE");
+        token = f.vet();
+        assertThat(send("GET", first, null, 200).at("/plans/0/status").asText()).isEqualTo("DRAFT");
+        post(plan + "/sign", Map.of("caseVersion", 3));
+    }
+
+    private String prepareScopedPlan(String farm, String path) throws Exception {
+        version = 1;
+        var source = send("GET", path, null, 200).at("/sources/0");
+        post(path + "/notes", Map.of("kind", "CONFIRMATION", "body", "checked"));
+        version = 2;
+        var now = java.time.OffsetDateTime.now();
+        var draft =
+                post(
+                        path + "/plans",
+                        Map.of(
+                                "incidentId",
+                                source.get("id").asText(),
+                                "locationVersion",
+                                source.get("locationVersion").asLong(),
+                                "body",
+                                "observe",
+                                "feedbackRequired",
+                                "record",
+                                "dueAt",
+                                now.plusHours(1).toString(),
+                                "followUpDueAt",
+                                now.plusHours(3).toString()));
+        version = 1;
+        return farm + "/plans/" + draft.asText();
+    }
+
+    private void assertNoProfessionalAccess(String incident, String clinical, String plan)
+            throws Exception {
+        var summary = send("GET", incident, null, 200);
+        assertThat(summary.get("canTriage").asBoolean()).isFalse();
+        assertThat(summary.get("description").isNull()).isTrue();
+        send("GET", clinical, null, 404);
+        version = 3;
+        send("POST", clinical + "/notes", Map.of("kind", "CONFIRMATION", "body", "invalid"), 404);
+        version = 1;
+        send("POST", plan + "/sign", Map.of("caseVersion", 3), 404);
+    }
+
+    @Test
     void handoverNeedsAcceptanceAndIndependentReview() throws Exception {
         setup();
         String admin = sign("admin");
