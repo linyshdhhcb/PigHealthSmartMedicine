@@ -1,0 +1,281 @@
+openapi: 3.0.3
+info: { title: 牧知处方与用药复核, version: 2.0.0 }
+servers: [{ url: /api/v1 }]
+security:
+  - Bearer: []
+paths:
+  /farms/{farm}/prescriptions:
+    get:
+      summary: 列出本人可见的处方版本
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 列出本人可见的处方版本
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Prescription' } }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prescriptions/{id}:
+    get:
+      summary: 查看处方及可用复核人
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 查看处方及可用复核人
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Prescription' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/cases/{id}/prescriptions:
+    post:
+      summary: 从本轮最新专业确认起草处方
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Draft' }
+      responses:
+        '200':
+          description: 从本轮最新专业确认起草处方
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prescriptions/{id}/submit:
+    post:
+      summary: 提交待复核
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Action' }
+      responses:
+        '200':
+          description: 提交待复核
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prescriptions/{id}/assign-reviewer:
+    post:
+      summary: 指定另一名兽医
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Action' }
+      responses:
+        '200':
+          description: 指定另一名兽医
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prescriptions/{id}/approve:
+    post:
+      summary: 独立复核通过并派发
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Action' }
+      responses:
+        '200':
+          description: 独立复核通过并派发
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prescriptions/{id}/return:
+    post:
+      summary: 退回并锁定版本
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Action' }
+      responses:
+        '200':
+          description: 退回并锁定版本
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prescriptions/{id}/withdraw:
+    post:
+      summary: 撤回并取消未执行任务
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Action' }
+      responses:
+        '200':
+          description: 撤回并取消未执行任务
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prescriptions/{id}/execute:
+    post:
+      summary: 核对对象与限制并记录实际执行
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Action' }
+      responses:
+        '200':
+          description: 核对对象与限制并记录实际执行
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prescriptions/{id}/block:
+    post:
+      summary: 记录受阻并暂停
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Action' }
+      responses:
+        '200':
+          description: 记录受阻并暂停
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prescriptions/{id}/release:
+    post:
+      summary: 记录限制解除依据
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Action' }
+      responses:
+        '200':
+          description: 记录限制解除依据
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+components:
+  securitySchemes:
+    Bearer: { type: http, scheme: bearer }
+  parameters:
+    Context: { name: X-Context-Version, required: true, in: header, schema: { type: integer } }
+    Farm: { name: farm, required: true, in: path, schema: { type: string, format: uuid } }
+    Id: { name: id, required: true, in: path, schema: { type: string, format: uuid } }
+    Key: { name: Idempotency-Key, required: true, in: header, schema: { type: string, format: uuid } }
+    Version: { name: If-Match, required: true, in: header, schema: { type: string } }
+  schemas:
+    UUID: { type: string, format: uuid }
+    Object: { type: object, additionalProperties: true }
+    Draft:
+      type: object
+      required: [incidentId, confirmationId, workerMemberId, locationVersion, basis, restrictions, validUntil, lines]
+      properties:
+        incidentId: { $ref: '#/components/schemas/UUID' }
+        confirmationId: { $ref: '#/components/schemas/UUID' }
+        workerMemberId: { $ref: '#/components/schemas/UUID' }
+        locationVersion: { type: integer, format: int64 }
+        basis: { type: string, maxLength: 1000 }
+        restrictions: { type: string, maxLength: 1000 }
+        validUntil: { type: string, format: date-time }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            required: [medicineRevisionId, requirements]
+            properties:
+              medicineRevisionId: { $ref: '#/components/schemas/UUID' }
+              requirements: { type: string, maxLength: 1000 }
+    Action:
+      type: object
+      properties:
+        reviewerMemberId: { type: string, format: uuid, nullable: true }
+        reason: { type: string, description: 复核退回撤回最多500字，执行受阻解除最多1000字 }
+        occurredAt: { type: string, format: date-time, nullable: true }
+        targetChecked: { type: boolean }
+        restrictionsChecked: { type: boolean }
+    Prescription:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        caseId: { $ref: '#/components/schemas/UUID' }
+        caseNo: { type: string }
+        revision: { type: integer }
+        rowVersion: { type: integer, format: int64 }
+        status: { type: string, enum: [DRAFT, PENDING, RETURNED, WITHDRAWN, ACTIVE, PAUSED, EXECUTED, RELEASED] }
+        author: { type: boolean }
+        reviewer: { type: boolean }
+        worker: { type: boolean }
+        validUntil: { type: string, format: date-time }
+        blocked: { type: string, nullable: true }
+        restrictions: { type: string }
+        lines: { type: string, nullable: true, description: 按权限及有效性裁剪的 JSON 数组文本 }
+        events: { type: string, nullable: true, description: 按时间排列的执行和限制记录 JSON 数组文本 }
+        candidates: { type: array, items: { $ref: '#/components/schemas/Object' } }
