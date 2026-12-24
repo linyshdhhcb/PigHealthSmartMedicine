@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>转栏调群</title>
+  <defs>
+    <radialGradient id="transfer-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#174A61" stop-opacity="0.33"/>
+      <stop offset="50%" stop-color="#174A61" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#174A61" stop-opacity="0.00"/>
+    </radialGradient>
+    <linearGradient id="transfer-out" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#8EDBFF"/>
+      <stop offset="50%" stop-color="#3986F6"/>
+      <stop offset="100%" stop-color="#2152BD"/>
+    </linearGradient>
+    <linearGradient id="transfer-outSide" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#4989F9"/>
+      <stop offset="50%" stop-color="#2358BE"/>
+      <stop offset="100%" stop-color="#173E94"/>
+    </linearGradient>
+    <linearGradient id="transfer-back" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#78F3D2"/>
+      <stop offset="50%" stop-color="#00B589"/>
+      <stop offset="100%" stop-color="#007C60"/>
+    </linearGradient>
+    <linearGradient id="transfer-backSide" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#10CFAA"/>
+      <stop offset="50%" stop-color="#00876A"/>
+      <stop offset="100%" stop-color="#005754"/>
+    </linearGradient>
+    <linearGradient id="transfer-shine" x1="30%" y1="0%" x2="42%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.33"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.00"/>
+    </linearGradient>
+  </defs>
+  <g id="transfer-contact">
+    <ellipse cx="49" cy="85" rx="36" ry="6.5" fill="url(#transfer-shadow)"/>
+  </g>
+  <g id="transfer-outward">
+    <path d="M14 40Q14 24 32 24H56V17C56 11 62 9 66 13L85 30Q91 35 85 40L67 55C63 59 57 57 57 52V50H35Q26 50 22 53L20 57Q14 61 14 53Z" fill="url(#transfer-outSide)"/>
+    <path d="M12 39Q12 23 30 22H54V15C54 9 60 7 64 11L82 27Q88 32 82 37L64 52C60 56 54 54 54 49V46H32Q23 46 19 50L17 54Q12 58 12 50Z" fill="url(#transfer-out)"/>
+    <path d="M13 40Q13 24 30 23H55V15C55 10 60 8 64 12L79 26Q27 27 13 43Z" fill="url(#transfer-shine)"/>
+    <path d="M18 33Q21 26 31 26H48M58 19V15Q58 12 61 14L67 19" stroke="#FFF" opacity=".8" stroke-width="3"/>
+  </g>
+  <g id="transfer-return">
+    <path d="M84 57Q84 74 66 74H43V80C43 86 37 88 33 84L15 69Q9 64 15 59L32 42C36 38 43 40 43 45V52H64Q74 54 78 46L80 41Q84 38 84 44Z" fill="url(#transfer-backSide)"/>
+    <path d="M81 54Q81 70 63 70H40V76C40 82 34 84 30 80L12 65Q6 60 12 55L30 40C34 36 40 38 40 43V49H61Q71 50 75 42L77 39Q81 36 81 42Z" fill="url(#transfer-back)"/>
+    <path d="M11 61Q10 58 14 55L31 41C35 37 39 40 39 44V51H61Q76 51 80 41Q78 57 52 57L25 59Q15 59 11 61Z" fill="url(#transfer-shine)"/>
+    <path d="M16 56 32 43Q36 40 36 45M46 54H60M66 53 69 52" stroke="#FFF" opacity=".82" stroke-width="3"/>
+  </g>
+</svg>

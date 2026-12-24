@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>药品库存</title>
+  <defs>
+    <radialGradient id="inventory-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#174A61" stop-opacity="0.33"/>
+      <stop offset="50%" stop-color="#174A61" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#174A61" stop-opacity="0.00"/>
+    </radialGradient>
+    <linearGradient id="inventory-case" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#8EDBFF"/>
+      <stop offset="50%" stop-color="#3986F6"/>
+      <stop offset="100%" stop-color="#2152BD"/>
+    </linearGradient>
+    <linearGradient id="inventory-lip" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#4989F9"/>
+      <stop offset="50%" stop-color="#2358BE"/>
+      <stop offset="100%" stop-color="#173E94"/>
+    </linearGradient>
+    <linearGradient id="inventory-bottle" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFE688"/>
+      <stop offset="50%" stop-color="#FFA32D"/>
+      <stop offset="100%" stop-color="#DB6219"/>
+    </linearGradient>
+    <linearGradient id="inventory-vial" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="50%" stop-color="#F3FBFF"/>
+      <stop offset="100%" stop-color="#D6E7F6"/>
+    </linearGradient>
+    <linearGradient id="inventory-top" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#78F3D2"/>
+      <stop offset="50%" stop-color="#00B589"/>
+      <stop offset="100%" stop-color="#007C60"/>
+    </linearGradient>
+    <linearGradient id="inventory-neck" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#10CFAA"/>
+      <stop offset="50%" stop-color="#00876A"/>
+      <stop offset="100%" stop-color="#005754"/>
+    </linearGradient>
+    <linearGradient id="inventory-cap" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFAD9B"/>
+      <stop offset="50%" stop-color="#FF605D"/>
+      <stop offset="100%" stop-color="#C73656"/>
+    </linearGradient>
+    <linearGradient id="inventory-capEdge" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FA6266"/>
+      <stop offset="50%" stop-color="#C53656"/>
+      <stop offset="100%" stop-color="#932442"/>
+    </linearGradient>
+    <linearGradient id="inventory-shine" x1="45%" y1="0%" x2="59%" y2="87%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.33"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.00"/>
+    </linearGradient>
+  </defs>
+  <g id="inventory-contact">
+    <ellipse cx="49" cy="85" rx="42" ry="6.5" fill="url(#inventory-shadow)"/>
+  </g>
+  <g id="inventory-boxBack">
+    <rect x="11" y="32" width="74" height="23" rx="11" fill="url(#inventory-lip)"/>
+    <path d="M14 41Q14 36 21 36H76Q82 36 82 41" stroke="#69BEFF" stroke-width="4"/>
+  </g>
+  <g id="inventory-largeBottle">
+    <rect x="18" y="20" width="26" height="12" rx="4" fill="#CC671B"/>
+    <path d="M19 27H42Q49 30 49 37V57H13V38Q13 30 19 27Z" fill="url(#inventory-bottle)"/>
+    <path d="M18 41V37Q18 33 23 31" stroke="#FFF1C7" stroke-width="3.6"/>
+    <rect x="15" y="12" width="32" height="15" rx="5" fill="url(#inventory-neck)"/>
+    <rect x="14" y="10" width="31" height="14" rx="5" fill="url(#inventory-top)"/>
+    <ellipse cx="29.5" cy="13" rx="14.5" ry="4" fill="#7CF5D6"/>
+    <path d="M19 14 23 12.5H30" stroke="#EEFFF7" stroke-width="2.4"/>
+    <path d="M20 19V21M27 20V22M34 20V22M40 19V21" stroke="#007E67" stroke-width="3" opacity=".7"/>
+  </g>
+  <g id="inventory-smallBottle">
+    <g transform="rotate(12 66 40)">
+      <rect x="55" y="27" width="22" height="12" rx="4" fill="#BCD5EC"/>
+      <path d="M57 33H74Q80 36 80 41V57H51V41Q51 36 57 33Z" fill="url(#inventory-vial)"/>
+      <rect x="52" y="20" width="27" height="13" rx="4" fill="url(#inventory-capEdge)"/>
+      <rect x="51" y="18" width="26" height="12" rx="4" fill="url(#inventory-cap)"/>
+      <ellipse cx="64" cy="20" rx="12" ry="3.3" fill="#FFA390"/>
+      <path d="M56 21Q58 19 63 19" stroke="#FFE7DE" stroke-width="2.4"/>
+    </g>
+  </g>
+  <g id="inventory-bin">
+    <path d="M11 49H86L83 76Q82 85 72 85H25Q15 85 14 76Z" fill="url(#inventory-lip)"/>
+    <path d="M11 48H82L79 74Q78 81 69 81H24Q15 81 14 74Z" fill="url(#inventory-case)"/>
+    <path d="M13 51H77Q28 55 16 72Z" fill="url(#inventory-shine)"/>
+    <rect x="10" y="45" width="78" height="11" rx="5.5" fill="url(#inventory-lip)"/>
+    <rect x="8" y="42" width="78" height="11" rx="5.5" fill="url(#inventory-case)"/>
+    <path d="M13 47Q13 45 18 45H40M46 45H49" stroke="white" stroke-width="2.9" opacity=".86"/>
+  </g>
+  <g id="inventory-medicalCross">
+    <path d="M49 59V76M40.5 67.5H57.5" stroke="#16439C" stroke-width="9"/>
+    <path d="M47 57V74M38.5 65.5H55.5" stroke="white" stroke-width="8.5"/>
+  </g>
+</svg>

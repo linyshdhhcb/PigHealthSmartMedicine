@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <title>病例管理</title>
+  <defs>
+    <radialGradient id="case-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#143A60" stop-opacity=".25"/>
+      <stop offset="50%" stop-color="#143A60" stop-opacity=".11"/>
+      <stop offset="100%" stop-color="#143A60" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="case-blue" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#B5EFFF"/>
+      <stop offset="33%" stop-color="#70C8FF"/>
+      <stop offset="67%" stop-color="#3986F6"/>
+      <stop offset="100%" stop-color="#2152BD"/>
+    </linearGradient>
+    <linearGradient id="case-navy" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#519FFF"/>
+      <stop offset="50%" stop-color="#245BC9"/>
+      <stop offset="100%" stop-color="#183E97"/>
+    </linearGradient>
+    <linearGradient id="case-steel" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#D4F2FF"/>
+      <stop offset="50%" stop-color="#9FC6E6"/>
+      <stop offset="100%" stop-color="#6591C9"/>
+    </linearGradient>
+    <linearGradient id="case-ivory" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="33%" stop-color="#FFFFFF"/>
+      <stop offset="67%" stop-color="#E9F5FF"/>
+      <stop offset="100%" stop-color="#D6E7F6"/>
+    </linearGradient>
+    <linearGradient id="case-front" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#9EEAFF"/>
+      <stop offset="33%" stop-color="#58B5FF"/>
+      <stop offset="67%" stop-color="#3986F6"/>
+      <stop offset="100%" stop-color="#2566EE"/>
+    </linearGradient>
+    <linearGradient id="case-shine" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="49" cy="85" rx="39" ry="7" fill="url(#case-shadow)"/>
+  <g id="case-folder-back">
+    <path d="M10 27c0-7 5-12 12-12h15c8 0 9 9 16 9h21c7 0 11 5 11 12v34Q85 82 73 82H24Q12 82 12 70Z" fill="url(#case-navy)"/>
+    <path d="M8 24c0-7 5-12 12-12h15c8 0 9 9 16 9h20c7 0 11 5 11 12v33Q82 78 70 78H22Q10 78 10 66Z" fill="url(#case-blue)"/>
+    <path d="M11 26q0-11 10-11h11" fill="none" stroke="#FFF" stroke-opacity=".82" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+  <g id="case-records">
+    <rect x="17" y="27" width="59" height="42" rx="6" fill="url(#case-steel)" transform="rotate(-5 46 48)"/>
+    <rect x="16" y="24" width="59" height="42" rx="6" fill="url(#case-ivory)" transform="rotate(-5 46 45)"/>
+    <rect x="20" y="29" width="59" height="42" rx="6" fill="url(#case-steel)"/>
+    <rect x="20" y="31" width="59" height="42" rx="6" fill="url(#case-ivory)"/>
+  </g>
+  <g id="case-folder-front">
+    <path d="M13 47c-1-7 3-11 10-11h55c7 0 11 5 10 12l-3 24c-1 7-6 11-13 11H29c-8 0-12-4-13-11Z" fill="url(#case-navy)"/>
+    <path d="M10 45c-1-7 3-11 10-11h55c7 0 11 5 10 12l-3 22c-1 7-6 11-13 11H26c-8 0-12-4-13-11Z" fill="url(#case-front)"/>
+    <path d="M11 45q-1-10 10-10h54q10 0 9 10Q58 44 15 65Z" fill="url(#case-shine)" opacity=".36"/>
+    <path d="M13 46q-1-9 8-9h28M14 52l.5 4" fill="none" stroke="#FFF" stroke-linecap="round" stroke-opacity=".85" stroke-width="2.5"/>
+  </g>
+  <g id="case-clinical-cross" stroke-linecap="round">
+    <path d="M39 59h20M49 49v20" stroke="#1244B6" stroke-opacity=".42" stroke-width="11"/>
+    <path d="M38 58h20M48 48v20" stroke="#ABCDEF" stroke-width="10"/>
+    <path d="M37 56h20M47 46v20" stroke="url(#case-ivory)" stroke-width="10"/>
+  </g>
+</svg>

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" stroke-linecap="round" stroke-linejoin="round">
+  <title>文档入库</title>
+  <defs>
+    <radialGradient id="document-shadow">
+      <stop stop-color="#15395B" stop-opacity=".27"/>
+      <stop offset="100%" stop-color="#15395B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="document-blueEdge" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#539FFF"/>
+      <stop offset="50%" stop-color="#2152BD"/>
+      <stop offset="100%" stop-color="#173E9D"/>
+    </linearGradient>
+    <linearGradient id="document-blue" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#8EDBFF"/>
+      <stop offset="33%" stop-color="#54B6FF"/>
+      <stop offset="67%" stop-color="#3986F6"/>
+      <stop offset="100%" stop-color="#225ED6"/>
+    </linearGradient>
+    <linearGradient id="document-gloss" x1="0" y1="0" x2=".1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity=".8"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity=".31"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="document-pearl" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="33%" stop-color="#F4FAFF"/>
+      <stop offset="67%" stop-color="#D6E7F6"/>
+      <stop offset="100%" stop-color="#ACCBED"/>
+    </linearGradient>
+    <linearGradient id="document-mintEdge" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#10B98F"/>
+      <stop offset="50%" stop-color="#007C60"/>
+      <stop offset="100%" stop-color="#005F5B"/>
+    </linearGradient>
+    <linearGradient id="document-mint" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#78F3D2"/>
+      <stop offset="33%" stop-color="#18D7AA"/>
+      <stop offset="67%" stop-color="#00B589"/>
+      <stop offset="100%" stop-color="#008C70"/>
+    </linearGradient>
+  </defs>
+  <ellipse fill="url(#document-shadow)" cx="49" cy="84.5" rx="39" ry="7.5"/>
+  <g id="document-sheet">
+    <path fill="url(#document-blueEdge)" d="M30 11H56Q61 11 66 16L76 26Q80 30 80 36V72Q80 84 68 84H30Q18 84 18 72V23Q18 11 30 11Z"/>
+    <path fill="url(#document-blue)" d="M28 8H54Q59 8 64 13L74 23Q78 27 78 33V69Q78 81 66 81H28Q16 81 16 69V20Q16 8 28 8Z"/>
+    <path fill="url(#document-gloss)" d="M17 44V21Q17 9 29 9H54L73 27Q38 24 17 44Z" opacity="0.7"/>
+    <path fill="none" stroke="#fff" stroke-width="2.5" d="M19 25v-4q0-10 10-10h19" opacity="0.9"/>
+    <circle fill="#fff" cx="19" cy="31" r="1.4" opacity="0.86"/>
+    <path fill="url(#document-blueEdge)" d="M55 12 78 32H65Q55 32 55 22Z" opacity="0.7"/>
+    <path fill="url(#document-pearl)" d="M54 8Q59 8 64 13L74 23Q77 26 77 29H64Q54 29 54 19Z"/>
+    <path fill="none" stroke="#fff" stroke-width="2" d="M57 12v6q0 8 7 8" opacity="0.78"/>
+    <rect fill="#fff" x="27" y="19" width="18" height="4" rx="2" opacity="0.83"/>
+    <rect fill="#fff" x="27" y="27" width="12" height="4" rx="2" opacity="0.69"/>
+  </g>
+  <g id="document-upload-arrow">
+    <path fill="url(#document-blueEdge)" d="M44 66V51l-5 5q-3 3-6 0t0-6l12-12q4-4 8 0l12 12q3 3 0 6t-6 0l-5-5v15Z"/>
+    <path fill="url(#document-pearl)" d="M42 64V49l-5 5q-3 3-6 0t0-6l12-12q4-4 8 0l12 12q3 3 0 6t-6 0l-5-5v15Z"/>
+    <path fill="none" stroke="#fff" stroke-width="2" d="M33 49 45 37q2-2 4 0" opacity="0.78"/>
+  </g>
+  <g id="document-tray">
+    <path fill="url(#document-mintEdge)" d="M12 65a5 5 0 0 1 10 0v4q0 4 5 4h45q4 0 4-4v-4a5 5 0 0 1 10 0v5q0 15-15 15H27Q12 85 12 70Z"/>
+    <path fill="url(#document-mint)" d="M10 62a5 5 0 0 1 10 0v4q0 4 5 4h45q4 0 4-4v-4a5 5 0 0 1 10 0v5q0 15-15 15H25Q10 82 10 67Z"/>
+    <path fill="none" stroke="#fff" stroke-width="2" d="M13 68v-5q0-3 3-3M25 73h38M77 64v-2q0-2 2-2" opacity="0.78"/>
+  </g>
+</svg>

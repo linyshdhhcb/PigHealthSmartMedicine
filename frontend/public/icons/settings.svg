@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" stroke-linecap="round" stroke-linejoin="round">
+  <title>系统设置</title>
+  <defs>
+    <radialGradient id="settings-shadow">
+      <stop stop-color="#15395B" stop-opacity=".27"/>
+      <stop offset="100%" stop-color="#15395B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="settings-blueEdge" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#539FFF"/>
+      <stop offset="50%" stop-color="#2152BD"/>
+      <stop offset="100%" stop-color="#173E9D"/>
+    </linearGradient>
+    <linearGradient id="settings-blue" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#8EDBFF"/>
+      <stop offset="33%" stop-color="#54B6FF"/>
+      <stop offset="67%" stop-color="#3986F6"/>
+      <stop offset="100%" stop-color="#225ED6"/>
+    </linearGradient>
+    <linearGradient id="settings-gloss" x1="0" y1="0" x2=".1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity=".8"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity=".31"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="settings-pearl" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="33%" stop-color="#F4FAFF"/>
+      <stop offset="67%" stop-color="#D6E7F6"/>
+      <stop offset="100%" stop-color="#ACCBED"/>
+    </linearGradient>
+  </defs>
+  <ellipse fill="url(#settings-shadow)" cx="49" cy="84.5" rx="39" ry="7.5"/>
+  <g id="settings-sidewall" transform="translate(49 49)">
+    <path fill="url(#settings-blueEdge)" d="M-11.48-27.72Q-8.6 -28.9 -8 -31.2L-7.2 -34.6Q-6.7 -38 -3 -38L3 -38Q6.7 -38 7.2 -34.6L8 -31.2Q8.6 -28.9 11.48 -27.72Q14.35 -26.52 16.4 -27.72L19.37 -29.56Q22.13 -31.61 24.75 -28.99L28.99 -24.75Q31.61 -22.13 29.56 -19.37L27.72 -16.4Q26.52 -14.35 27.72 -11.48Q28.9 -8.6 31.2 -8L34.6 -7.2Q38 -6.7 38 -3L38 3Q38 6.7 34.6 7.2L31.2 8Q28.9 8.6 27.72 11.48Q26.52 14.35 27.72 16.4L29.56 19.37Q31.61 22.13 28.99 24.75L24.75 28.99Q22.13 31.61 19.37 29.56L16.4 27.72Q14.35 26.52 11.48 27.72Q8.6 28.9 8 31.2L7.2 34.6Q6.7 38 3 38L-3 38Q-6.7 38 -7.2 34.6L-8 31.2Q-8.6 28.9 -11.48 27.72Q-14.35 26.52 -16.4 27.72L-19.37 29.56Q-22.13 31.61 -24.75 28.99L-28.99 24.75Q-31.61 22.13 -29.56 19.37L-27.72 16.4Q-26.52 14.35 -27.72 11.48Q-28.9 8.6 -31.2 8L-34.6 7.2Q-38 6.7 -38 3L-38 -3Q-38 -6.7 -34.6 -7.2L-31.2 -8Q-28.9 -8.6 -27.72 -11.48Q-26.52 -14.35 -27.72 -16.4L-29.56 -19.37Q-31.61 -22.13 -28.99 -24.75L-24.75 -28.99Q-22.13 -31.61 -19.37 -29.56L-16.4 -27.72Q-14.35 -26.52 -11.48 -27.72ZM-12.5 0a12.5 12.5 0 1 0 25 0a12.5 12.5 0 1 0 -25 0Z" fill-rule="evenodd"/>
+  </g>
+  <g id="settings-wheel" transform="translate(46 45)">
+    <path fill="url(#settings-blue)" d="M-11.48-27.72Q-8.6 -28.9 -8 -31.2L-7.2 -34.6Q-6.7 -38 -3 -38L3 -38Q6.7 -38 7.2 -34.6L8 -31.2Q8.6 -28.9 11.48 -27.72Q14.35 -26.52 16.4 -27.72L19.37 -29.56Q22.13 -31.61 24.75 -28.99L28.99 -24.75Q31.61 -22.13 29.56 -19.37L27.72 -16.4Q26.52 -14.35 27.72 -11.48Q28.9 -8.6 31.2 -8L34.6 -7.2Q38 -6.7 38 -3L38 3Q38 6.7 34.6 7.2L31.2 8Q28.9 8.6 27.72 11.48Q26.52 14.35 27.72 16.4L29.56 19.37Q31.61 22.13 28.99 24.75L24.75 28.99Q22.13 31.61 19.37 29.56L16.4 27.72Q14.35 26.52 11.48 27.72Q8.6 28.9 8 31.2L7.2 34.6Q6.7 38 3 38L-3 38Q-6.7 38 -7.2 34.6L-8 31.2Q-8.6 28.9 -11.48 27.72Q-14.35 26.52 -16.4 27.72L-19.37 29.56Q-22.13 31.61 -24.75 28.99L-28.99 24.75Q-31.61 22.13 -29.56 19.37L-27.72 16.4Q-26.52 14.35 -27.72 11.48Q-28.9 8.6 -31.2 8L-34.6 7.2Q-38 6.7 -38 3L-38 -3Q-38 -6.7 -34.6 -7.2L-31.2 -8Q-28.9 -8.6 -27.72 -11.48Q-26.52 -14.35 -27.72 -16.4L-29.56 -19.37Q-31.61 -22.13 -28.99 -24.75L-24.75 -28.99Q-22.13 -31.61 -19.37 -29.56L-16.4 -27.72Q-14.35 -26.52 -11.48 -27.72ZM-14 0a14 14 0 1 0 28 0a14 14 0 1 0 -28 0Z" fill-rule="evenodd"/>
+    <path fill="url(#settings-gloss)" d="M-27.72-16.4L-29.56-19.37Q-31.61-22.13-28.99-24.75L-24.75-28.99Q-22.13-31.61-19.37-29.56L-16.4-27.72Q-14.35-26.52-11.48-27.72Q-8.6-28.9-8-31.2L-7.2-34.6Q-6.7-38-3-38L3-38Q6.7-38 7.2-34.6L8-31.2Q8.6-28.9 11.48-27.72Q14.35-26.52 16.4-27.72L19.37-29.56Q22.13-31.61 24.75-28.99L28.99-24.75Q31.61-22.13 29.56-19.37Q-6-25-27.72-16.4Z" opacity="0.45"/>
+    <path fill="none" stroke="#fff" stroke-width="2.7" d="M-5-32q0-3 4-3h4M-25-17l6-6q2-2 4 0M-35 2v-4q0-3 3-3l4-1" opacity="0.9"/>
+  </g>
+  <g id="settings-bearing" transform="translate(46 45)">
+    <path fill="url(#settings-blueEdge)" d="M-22 0a22 22 0 1 0 44 0a22 22 0 1 0 -44 0ZM-13 0a13 13 0 1 1 26 0a13 13 0 1 1 -26 0Z" fill-rule="evenodd"/>
+    <path fill="url(#settings-pearl)" d="M-20 0a20 20 0 1 0 40 0a20 20 0 1 0 -40 0ZM-13.5 0a13.5 13.5 0 1 1 27 0a13.5 13.5 0 1 1 -27 0Z" fill-rule="evenodd"/>
+    <path fill="url(#settings-blueEdge)" d="M-14.5 0a14.5 14.5 0 1 0 29 0a14.5 14.5 0 1 0 -29 0ZM-12.6 0a12.6 12.6 0 1 1 25.2 0a12.6 12.6 0 1 1 -25.2 0Z" fill-rule="evenodd"/>
+    <path fill="none" stroke="#fff" stroke-width="2.6" d="M-17-1q1-12 13-16" opacity="0.78"/>
+  </g>
+</svg>

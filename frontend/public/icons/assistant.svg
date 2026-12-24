@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <title>智能问答</title>
+  <defs>
+    <radialGradient id="assistant-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#143A60" stop-opacity=".25"/>
+      <stop offset="50%" stop-color="#143A60" stop-opacity=".11"/>
+      <stop offset="100%" stop-color="#143A60" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="assistant-mint" cx="28%" cy="18%" r="85%">
+      <stop offset="0%" stop-color="#AEFFEB"/>
+      <stop offset="33%" stop-color="#55ECC3"/>
+      <stop offset="67%" stop-color="#00B589"/>
+      <stop offset="100%" stop-color="#00876A"/>
+    </radialGradient>
+    <linearGradient id="assistant-jade" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#00C998"/>
+      <stop offset="50%" stop-color="#007C60"/>
+      <stop offset="100%" stop-color="#005849"/>
+    </linearGradient>
+    <radialGradient id="assistant-lilac" cx="28%" cy="18%" r="85%">
+      <stop offset="0%" stop-color="#E3DCFF"/>
+      <stop offset="33%" stop-color="#C5B2FF"/>
+      <stop offset="67%" stop-color="#9E80FF"/>
+      <stop offset="100%" stop-color="#8661EF"/>
+    </radialGradient>
+    <linearGradient id="assistant-grape" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#AC8CFF"/>
+      <stop offset="50%" stop-color="#7651E6"/>
+      <stop offset="100%" stop-color="#4E309D"/>
+    </linearGradient>
+    <linearGradient id="assistant-ink" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#007C84"/>
+      <stop offset="50%" stop-color="#094565"/>
+      <stop offset="100%" stop-color="#102E56"/>
+    </linearGradient>
+    <linearGradient id="assistant-ivory" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="33%" stop-color="#FFFFFF"/>
+      <stop offset="67%" stop-color="#E9F5FF"/>
+      <stop offset="100%" stop-color="#D6E7F6"/>
+    </linearGradient>
+    <linearGradient id="assistant-shine" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="49" cy="85" rx="39" ry="7" fill="url(#assistant-shadow)"/>
+  <g id="assistant-antenna">
+    <rect x="45" y="14" width="8" height="18" rx="4" fill="url(#assistant-grape)"/>
+    <circle cx="49" cy="15" r="8" fill="url(#assistant-jade)"/>
+    <circle cx="47" cy="13" r="8" fill="url(#assistant-mint)"/>
+    <path d="M43 12q1-3 4-3" stroke="#FFF" stroke-linecap="round" stroke-width="2.4" fill="none"/>
+  </g>
+  <g id="assistant-headset">
+    <rect x="6" y="42" width="17" height="27" rx="8.5" fill="url(#assistant-jade)"/>
+    <rect x="5" y="39" width="16" height="26" rx="8" fill="url(#assistant-mint)"/>
+    <rect x="74" y="42" width="17" height="27" rx="8.5" fill="url(#assistant-jade)"/>
+    <rect x="72" y="39" width="17" height="26" rx="8.5" fill="url(#assistant-mint)"/>
+    <path d="M8 50q0-6 4-7m72 1 2 3" fill="none" stroke="#FFF" stroke-opacity=".82" stroke-width="2.3" stroke-linecap="round"/>
+  </g>
+  <g id="assistant-helmet">
+    <rect x="16" y="28" width="66" height="55" rx="22" fill="url(#assistant-grape)"/>
+    <rect x="13" y="24" width="66" height="55" rx="22" fill="url(#assistant-lilac)"/>
+    <path d="M15 46q0-21 22-21h18q16 0 21 13Q42 38 15 57Z" fill="url(#assistant-shine)" opacity=".58"/>
+    <path d="M18 41q3-13 18-13m7 0h5" fill="none" stroke="#FFF" stroke-opacity=".94" stroke-linecap="round" stroke-width="2.7"/>
+  </g>
+  <g id="assistant-visor">
+    <rect x="20" y="37" width="52" height="35" rx="15" fill="#E0CAFF"/>
+    <rect x="19" y="35" width="52" height="35" rx="15" fill="url(#assistant-grape)"/>
+    <rect x="21" y="38" width="50" height="32" rx="14" fill="url(#assistant-ink)"/>
+    <path d="M24 50q2-10 14-10h19q7 0 10 6-21-1-43 12Z" fill="url(#assistant-shine)" opacity=".23"/>
+    <rect x="30" y="45" width="7" height="12" rx="3.5" fill="#8CFFEF"/>
+    <rect x="54" y="45" width="7" height="12" rx="3.5" fill="#8CFFEF"/>
+    <path d="M40 59q5 6 11 0" stroke="url(#assistant-ivory)" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+    <path d="M28 60h4m27 0h4" stroke="#FFA7CA" stroke-width="3.1" stroke-linecap="round"/>
+  </g>
+</svg>

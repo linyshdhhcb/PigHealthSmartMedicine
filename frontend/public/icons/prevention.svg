@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>防疫计划</title>
+  <defs>
+    <radialGradient id="prevention-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#174A61" stop-opacity="0.33"/>
+      <stop offset="50%" stop-color="#174A61" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#174A61" stop-opacity="0.00"/>
+    </radialGradient>
+    <linearGradient id="prevention-edge" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#4989F9"/>
+      <stop offset="50%" stop-color="#2358BE"/>
+      <stop offset="100%" stop-color="#173E94"/>
+    </linearGradient>
+    <linearGradient id="prevention-page" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="50%" stop-color="#F3FBFF"/>
+      <stop offset="100%" stop-color="#D6E7F6"/>
+    </linearGradient>
+    <linearGradient id="prevention-top" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#8EDBFF"/>
+      <stop offset="50%" stop-color="#3986F6"/>
+      <stop offset="100%" stop-color="#2152BD"/>
+    </linearGradient>
+    <linearGradient id="prevention-seal" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#10CFAA"/>
+      <stop offset="50%" stop-color="#00876A"/>
+      <stop offset="100%" stop-color="#005754"/>
+    </linearGradient>
+    <radialGradient id="prevention-shield" cx="26%" cy="18%" r="86%">
+      <stop offset="0%" stop-color="#94FFD9"/>
+      <stop offset="47%" stop-color="#0ECE9C"/>
+      <stop offset="80%" stop-color="#009779"/>
+      <stop offset="100%" stop-color="#02725A"/>
+    </radialGradient>
+    <linearGradient id="prevention-silver" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#D6F3FF"/>
+      <stop offset="50%" stop-color="#99BEE5"/>
+      <stop offset="100%" stop-color="#698DC2"/>
+    </linearGradient>
+    <linearGradient id="prevention-shine" x1="28%" y1="0%" x2="50%" y2="86%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.33"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.00"/>
+    </linearGradient>
+  </defs>
+  <g id="prevention-contact">
+    <ellipse cx="49" cy="85" rx="41" ry="6.5" fill="url(#prevention-shadow)"/>
+  </g>
+  <g id="prevention-calendar">
+    <rect x="14" y="19" width="68" height="61" rx="13" fill="url(#prevention-edge)"/>
+    <rect x="11" y="16" width="68" height="60" rx="13" fill="url(#prevention-silver)"/>
+    <rect x="11" y="16" width="66" height="57" rx="13" fill="url(#prevention-page)"/>
+    <path d="M11 38V29Q11 15 25 15H64Q78 15 78 29V38Z" fill="url(#prevention-top)"/>
+    <path d="M14 30Q14 19 24 19M38 19H51" stroke="#DDFBFF" stroke-width="3.4"/>
+    <path d="M11 37H78" stroke="#2753B7" stroke-width="2.6"/>
+    <path d="M31 14V26M60 14V26" stroke="#143E96" stroke-width="12"/>
+    <path d="M30 12V24M59 12V24" stroke="#BEDFFF" stroke-width="9.8"/>
+    <path d="M29 11V20M58 11V20" stroke="#FFF" stroke-width="3.7"/>
+    <rect x="20" y="44" width="9" height="8" rx="2.6" fill="#79AAED"/>
+    <rect x="34" y="44" width="9" height="8" rx="2.6" fill="#79AAED"/>
+    <rect x="20" y="58" width="9" height="8" rx="2.6" fill="#79AAED"/>
+    <rect x="34" y="58" width="9" height="8" rx="2.6" fill="#79AAED"/>
+  </g>
+  <g id="prevention-badge">
+    <path d="M43 51Q43 47 47 46L63 40Q65 39 68 40L84 46Q88 47 88 51C88 70 82 80 67 87Q65 88 63 87C49 80 43 70 43 51Z" fill="url(#prevention-seal)"/>
+    <path d="M40 48Q40 44 44 43L60 37Q62 36 65 37L81 43Q85 44 85 48C85 67 79 77 64 84Q62 85 60 84C46 77 40 67 40 48Z" fill="url(#prevention-shield)"/>
+    <path d="M41 48Q41 45 44 44L60 38Q62 37 65 38L81 44Q60 45 42 62Z" fill="url(#prevention-shine)"/>
+    <path d="M44 54V48Q44 47 46 46L59 41" stroke="white" stroke-width="2.8" opacity=".84"/>
+    <path d="M64 52V71M54.5 61.5H73.5" stroke="#007665" stroke-width="9"/>
+    <path d="M62 50V69M52.5 59.5H71.5" stroke="white" stroke-width="8.4"/>
+  </g>
+</svg>

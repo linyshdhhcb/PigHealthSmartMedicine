@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <title>处方管理</title>
+  <defs>
+    <radialGradient id="prescription-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#143A60" stop-opacity=".25"/>
+      <stop offset="50%" stop-color="#143A60" stop-opacity=".11"/>
+      <stop offset="100%" stop-color="#143A60" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="prescription-coral" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#FFE3CA"/>
+      <stop offset="33%" stop-color="#FFAD9B"/>
+      <stop offset="67%" stop-color="#FF605D"/>
+      <stop offset="100%" stop-color="#D83B5E"/>
+    </linearGradient>
+    <linearGradient id="prescription-berry" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#FF8471"/>
+      <stop offset="50%" stop-color="#D63E58"/>
+      <stop offset="100%" stop-color="#A72F5F"/>
+    </linearGradient>
+    <linearGradient id="prescription-ivory" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="33%" stop-color="#FFFFFF"/>
+      <stop offset="67%" stop-color="#E9F5FF"/>
+      <stop offset="100%" stop-color="#D6E7F6"/>
+    </linearGradient>
+    <linearGradient id="prescription-steel" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#D4F2FF"/>
+      <stop offset="50%" stop-color="#9FC6E6"/>
+      <stop offset="100%" stop-color="#6591C9"/>
+    </linearGradient>
+    <linearGradient id="prescription-blue" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#B5EFFF"/>
+      <stop offset="33%" stop-color="#70C8FF"/>
+      <stop offset="67%" stop-color="#3986F6"/>
+      <stop offset="100%" stop-color="#2152BD"/>
+    </linearGradient>
+    <linearGradient id="prescription-navy" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#519FFF"/>
+      <stop offset="50%" stop-color="#245BC9"/>
+      <stop offset="100%" stop-color="#183E97"/>
+    </linearGradient>
+    <linearGradient id="prescription-amber" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#FFF6B9"/>
+      <stop offset="33%" stop-color="#FFE688"/>
+      <stop offset="67%" stop-color="#FFA32D"/>
+      <stop offset="100%" stop-color="#EF781E"/>
+    </linearGradient>
+    <linearGradient id="prescription-honey" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#FFBE4A"/>
+      <stop offset="50%" stop-color="#DB6219"/>
+      <stop offset="100%" stop-color="#B9431C"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="49" cy="85" rx="39" ry="7" fill="url(#prescription-shadow)"/>
+  <g id="prescription-clipboard">
+    <rect x="15" y="18" width="59" height="67" rx="12" fill="url(#prescription-berry)"/>
+    <rect x="12" y="14" width="59" height="67" rx="12" fill="url(#prescription-coral)"/>
+    <path d="M15 33v-6q0-10 10-10" fill="none" stroke="#FFF" stroke-opacity=".82" stroke-linecap="round" stroke-width="2.3"/>
+    <rect x="21" y="23" width="45" height="53" rx="6" fill="#BD3351" opacity=".65"/>
+    <rect x="19" y="21" width="45" height="53" rx="6" fill="url(#prescription-ivory)"/>
+    <g stroke-linecap="round">
+      <path d="M29 38h12m-6-6v12" stroke="#FF605D" stroke-width="5.5"/>
+      <path d="M29 53h23M29 62h16" stroke="url(#prescription-steel)" stroke-width="4.5"/>
+    </g>
+  </g>
+  <g id="prescription-clip">
+    <path d="M31 27q-3 0-3-3v-4q0-5 6-5h2a7 7 0 0 1 14 0h2q6 0 6 5v4q0 3-3 3Z" fill="url(#prescription-honey)"/>
+    <path d="M29 24q-3 0-3-3v-4q0-5 6-5h2a7 7 0 0 1 14 0h2q6 0 6 5v4q0 3-3 3Z" fill="url(#prescription-amber)"/>
+    <circle cx="41" cy="12" r="3" fill="#DB6219"/>
+    <path d="M29 19q0-4 4-4h2m1-4 2-2" fill="none" stroke="#FFF" stroke-linecap="round" stroke-width="2"/>
+  </g>
+  <g id="prescription-capsule" transform="rotate(39 68 64)">
+    <rect x="60" y="43" width="21" height="45" rx="10.5" fill="url(#prescription-navy)"/>
+    <rect x="57" y="42" width="21" height="45" rx="10.5" fill="url(#prescription-blue)"/>
+    <path d="M57 65V52.5a10.5 10.5 0 0 1 21 0V65Q68 70 57 65" fill="#225DCA"/>
+    <path d="M57 63V52.5a10.5 10.5 0 0 1 21 0V63Q68 68 57 63" fill="url(#prescription-ivory)" stroke="#BED9F6" stroke-width="1.3"/>
+    <path d="M61 57v-3q0-6 5-7m-5 23v5" fill="none" stroke="#FFF" stroke-opacity=".88" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>

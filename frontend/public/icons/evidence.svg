@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <title>引用溯源</title>
+  <defs>
+    <radialGradient id="evidence-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#143A60" stop-opacity=".25"/>
+      <stop offset="50%" stop-color="#143A60" stop-opacity=".11"/>
+      <stop offset="100%" stop-color="#143A60" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="evidence-lilac" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#E3DCFF"/>
+      <stop offset="33%" stop-color="#C5B2FF"/>
+      <stop offset="67%" stop-color="#9E80FF"/>
+      <stop offset="100%" stop-color="#8661EF"/>
+    </linearGradient>
+    <linearGradient id="evidence-grape" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#AC8CFF"/>
+      <stop offset="50%" stop-color="#7651E6"/>
+      <stop offset="100%" stop-color="#4E309D"/>
+    </linearGradient>
+    <linearGradient id="evidence-ivory" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="33%" stop-color="#FFFFFF"/>
+      <stop offset="67%" stop-color="#E9F5FF"/>
+      <stop offset="100%" stop-color="#D6E7F6"/>
+    </linearGradient>
+    <linearGradient id="evidence-steel" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#D4F2FF"/>
+      <stop offset="50%" stop-color="#9FC6E6"/>
+      <stop offset="100%" stop-color="#6591C9"/>
+    </linearGradient>
+    <linearGradient id="evidence-amber" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#FFF6B9"/>
+      <stop offset="33%" stop-color="#FFE688"/>
+      <stop offset="67%" stop-color="#FFA32D"/>
+      <stop offset="100%" stop-color="#EF781E"/>
+    </linearGradient>
+    <linearGradient id="evidence-honey" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#FFBE4A"/>
+      <stop offset="50%" stop-color="#DB6219"/>
+      <stop offset="100%" stop-color="#B9431C"/>
+    </linearGradient>
+    <linearGradient id="evidence-mint" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#AEFFEB"/>
+      <stop offset="33%" stop-color="#55ECC3"/>
+      <stop offset="67%" stop-color="#00B589"/>
+      <stop offset="100%" stop-color="#00876A"/>
+    </linearGradient>
+    <linearGradient id="evidence-jade" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#00C998"/>
+      <stop offset="50%" stop-color="#007C60"/>
+      <stop offset="100%" stop-color="#005849"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="49" cy="85" rx="39" ry="7" fill="url(#evidence-shadow)"/>
+  <g id="evidence-source-book">
+    <rect x="14" y="15" width="61" height="68" rx="12" fill="url(#evidence-grape)"/>
+    <rect x="10" y="11" width="61" height="68" rx="12" fill="url(#evidence-lilac)"/>
+    <path d="M65 57v18H22c-12 0-12-18 0-18Z" fill="url(#evidence-steel)"/>
+    <path d="M65 57v15H22c-11 0-11-15 0-15Z" fill="url(#evidence-ivory)"/>
+    <path d="M21 66h35" stroke="#A4C6E6" stroke-width="2" stroke-linecap="round"/>
+    <path d="M10 65V23q0-12 12-12h41q8 0 8 8v37q0 5-6 5H22q-9 0-12 4" fill="url(#evidence-grape)"/>
+    <path d="M10 64V22q0-12 12-12h39q8 0 8 8v35q0 5-6 5H22q-9 0-12 6" fill="url(#evidence-lilac)"/>
+    <path d="M24 11v46" stroke="#693BC1" stroke-opacity=".43" stroke-width="2.5"/>
+    <path d="M14 28v-5q0-10 10-10h12m-22 22v5" stroke="#FFF" stroke-opacity=".84" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+  </g>
+  <g id="evidence-bookmark">
+    <path d="M42 11h17v24q0 3-3 2l-6-4-6 4q-2 1-2-2Z" fill="url(#evidence-honey)"/>
+    <path d="M39 10h17v23q0 3-3 1l-6-4-6 4q-2 1-2-2Z" fill="url(#evidence-amber)"/>
+    <path d="M42 13v10" stroke="#FFF" stroke-linecap="round" stroke-opacity=".8" stroke-width="2.2"/>
+  </g>
+  <g id="evidence-source-link" fill="none" stroke-linecap="round" transform="translate(62 60) rotate(43) scale(.9) translate(-66 -64)">
+    <g stroke="url(#evidence-jade)" stroke-width="8">
+      <path d="M79 59q2-3 2-8a12 12 0 0 0-24 0q0 5 2 8"/>
+      <path d="M59 70q-2 3-2 8a12 12 0 0 0 24 0q0-5-2-8"/>
+      <path d="M69 54v21" stroke="#007C60"/>
+    </g>
+    <g stroke="url(#evidence-mint)" stroke-width="7">
+      <path d="M76 59q2-3 2-8a12 12 0 0 0-24 0q0 5 2 8"/>
+      <path d="M56 70q-2 3-2 8a12 12 0 0 0 24 0q0-5-2-8"/>
+      <path d="M66 54v21" stroke="#25D7AC"/>
+    </g>
+    <path d="M53 51q0-10 9-12m-9 39q0-5 2-8m10-15v10" stroke="#DDFFF9" stroke-width="2"/>
+  </g>
+</svg>

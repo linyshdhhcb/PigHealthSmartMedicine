@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" stroke-linecap="round" stroke-linejoin="round">
+  <title>角色权限</title>
+  <defs>
+    <radialGradient id="permission-shadow">
+      <stop stop-color="#15395B" stop-opacity=".27"/>
+      <stop offset="100%" stop-color="#15395B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="permission-mintEdge" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#10B98F"/>
+      <stop offset="50%" stop-color="#007C60"/>
+      <stop offset="100%" stop-color="#005F5B"/>
+    </linearGradient>
+    <linearGradient id="permission-mint" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#78F3D2"/>
+      <stop offset="33%" stop-color="#18D7AA"/>
+      <stop offset="67%" stop-color="#00B589"/>
+      <stop offset="100%" stop-color="#008C70"/>
+    </linearGradient>
+    <linearGradient id="permission-mintTop" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0%" stop-color="#CCFFF4"/>
+      <stop offset="50%" stop-color="#65EACC"/>
+      <stop offset="100%" stop-color="#19CFA2"/>
+    </linearGradient>
+    <linearGradient id="permission-gloss" x1="0" y1="0" x2=".1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity=".8"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity=".31"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="permission-amberEdge" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#FFB041"/>
+      <stop offset="50%" stop-color="#F27818"/>
+      <stop offset="100%" stop-color="#CA4B16"/>
+    </linearGradient>
+    <linearGradient id="permission-amber" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#FFE688"/>
+      <stop offset="33%" stop-color="#FFC447"/>
+      <stop offset="67%" stop-color="#FFA32D"/>
+      <stop offset="100%" stop-color="#F67D17"/>
+    </linearGradient>
+  </defs>
+  <ellipse fill="url(#permission-shadow)" cx="49" cy="84.5" rx="40" ry="7.5"/>
+  <g id="permission-shield">
+    <path fill="url(#permission-mintEdge)" d="M12 28Q12 20 21 19Q35 17 44 11Q49 8 55 11Q68 19 78 20Q85 21 85 30V42Q85 67 57 84Q51 88 45 85Q12 68 12 41Z"/>
+    <path fill="url(#permission-mint)" d="M10 26Q10 18 19 17Q31 15 42 9Q47 6 53 9Q64 16 75 17Q82 18 82 26V39Q82 65 52 81Q47 84 41 81Q10 65 10 39Z"/>
+    <path fill="url(#permission-mintTop)" d="M11 25Q11 19 19 18Q31 16 42 10Q47 7 53 10Q64 17 75 18Q81 19 81 25Q61 24 47 15Q30 24 11 25Z"/>
+    <path fill="none" stroke="#fff" stroke-width="2.7" d="M13 33v-7q0-5 7-6q12-2 20-6" opacity="0.78"/>
+    <path fill="url(#permission-mintEdge)" d="M46 18Q59 25 73 26V39Q73 60 47 74Q19 60 19 39V26Q35 24 46 18Z"/>
+    <path fill="url(#permission-mint)" d="M46 21Q59 28 73 29V39Q73 60 47 74Q19 60 19 39V29Q35 27 46 21Z"/>
+    <path fill="#006D63" d="M46 21Q59 28 73 29V39Q73 60 47 74Z" opacity="0.32"/>
+    <path fill="url(#permission-gloss)" d="M15 27Q31 25 46 16Q59 24 78 26V31Q38 31 18 52Q14 45 15 27Z" opacity="0.4"/>
+  </g>
+  <g id="permission-key">
+    <path fill="url(#permission-amberEdge)" d="M37 32a16 16 0 1 0 7 30l10 10 6-1 1 6 7 1 1 6 9 1 6-6-1-6-30-29Q51 32 37 32Zm-2 10a5 5 0 1 1 0 10 5 5 0 1 1 0-10Z" fill-rule="evenodd"/>
+    <path fill="url(#permission-amber)" d="M36 29a16 16 0 1 0 7 30l10 10 6-1 1 6 7 1 1 6 9 1 6-6-1-5-30-29Q50 29 36 29Zm-2 10a5 5 0 1 1 0 10 5 5 0 1 1 0-10Z" fill-rule="evenodd"/>
+    <path fill="none" stroke="#fff" stroke-width="2.6" d="M24 44q1-11 13-12" opacity="0.78"/>
+    <path fill="none" stroke="#fff" stroke-width="2" d="m53 48 24 24" opacity="0.8"/>
+  </g>
+</svg>

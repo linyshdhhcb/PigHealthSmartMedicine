@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <title>会诊协作</title>
+  <defs>
+    <radialGradient id="consultation-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#143A60" stop-opacity=".25"/>
+      <stop offset="50%" stop-color="#143A60" stop-opacity=".11"/>
+      <stop offset="100%" stop-color="#143A60" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="consultation-mint" cx="28%" cy="18%" r="85%">
+      <stop offset="0%" stop-color="#AEFFEB"/>
+      <stop offset="33%" stop-color="#55ECC3"/>
+      <stop offset="67%" stop-color="#00B589"/>
+      <stop offset="100%" stop-color="#00876A"/>
+    </radialGradient>
+    <linearGradient id="consultation-jade" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#00C998"/>
+      <stop offset="50%" stop-color="#007C60"/>
+      <stop offset="100%" stop-color="#005849"/>
+    </linearGradient>
+    <radialGradient id="consultation-blue" cx="28%" cy="18%" r="85%">
+      <stop offset="0%" stop-color="#B5EFFF"/>
+      <stop offset="33%" stop-color="#70C8FF"/>
+      <stop offset="67%" stop-color="#3986F6"/>
+      <stop offset="100%" stop-color="#2152BD"/>
+    </radialGradient>
+    <linearGradient id="consultation-navy" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#519FFF"/>
+      <stop offset="50%" stop-color="#245BC9"/>
+      <stop offset="100%" stop-color="#183E97"/>
+    </linearGradient>
+    <linearGradient id="consultation-ivory" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="33%" stop-color="#FFFFFF"/>
+      <stop offset="67%" stop-color="#E9F5FF"/>
+      <stop offset="100%" stop-color="#D6E7F6"/>
+    </linearGradient>
+    <linearGradient id="consultation-shine" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="49" cy="85" rx="39" ry="7" fill="url(#consultation-shadow)"/>
+  <g id="consultation-question">
+    <path d="M10 34c0-13 11-22 26-22h8c16 0 27 10 27 24S60 60 44 60h-7l-13 8c-3 2-6 0-5-4l2-9Q10 48 10 34" fill="url(#consultation-navy)"/>
+    <path d="M7 31C7 18 18 9 33 9h8c16 0 27 10 27 24S57 57 41 57h-7l-13 8c-3 2-6 0-5-4l2-9Q7 45 7 31" fill="url(#consultation-blue)"/>
+    <path d="M8 33Q8 10 35 10q22 0 28 13Q41 21 11 42Z" fill="url(#consultation-shine)" opacity=".36"/>
+    <path d="M13 25q4-11 18-12m7 0h3" fill="none" stroke="#FFF" stroke-width="2.5" stroke-linecap="round" opacity=".88"/>
+    <g fill="#245BC9" opacity=".66">
+      <circle cx="24" cy="33" r="4.8"/><circle cx="38" cy="33" r="4.8"/><circle cx="52" cy="33" r="4.8"/>
+    </g>
+    <g fill="url(#consultation-ivory)">
+      <circle cx="23" cy="31" r="4.5"/><circle cx="37" cy="31" r="4.5"/><circle cx="51" cy="31" r="4.5"/>
+    </g>
+  </g>
+  <g id="consultation-reply">
+    <path d="M60 40c17 0 29 8 29 21q0 11-10 17l1 5c1 4-2 5-5 4l-11-6h-4c-16 0-26-8-26-21s10-20 26-20" fill="url(#consultation-jade)"/>
+    <path d="M57 37c17 0 29 8 29 21q0 11-10 17l1 5c1 4-2 5-5 4l-11-6h-4c-16 0-26-8-26-21s10-20 26-20" fill="url(#consultation-mint)"/>
+    <path d="M36 52q4-12 21-12m6 0 3 .5" stroke="#FFF" stroke-opacity=".87" stroke-width="2.3" fill="none" stroke-linecap="round"/>
+    <g stroke-linecap="round">
+      <path d="M52 60h16M60 52v16" stroke="#00755D" stroke-opacity=".62" stroke-width="9"/>
+      <path d="M50 57h16M58 49v16" stroke="url(#consultation-ivory)" stroke-width="8"/>
+    </g>
+  </g>
+</svg>

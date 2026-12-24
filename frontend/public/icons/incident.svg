@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>异常上报</title>
+  <defs>
+    <radialGradient id="incident-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#174A61" stop-opacity="0.33"/>
+      <stop offset="50%" stop-color="#174A61" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#174A61" stop-opacity="0.00"/>
+    </radialGradient>
+    <linearGradient id="incident-side" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFB935"/>
+      <stop offset="50%" stop-color="#F07924"/>
+      <stop offset="100%" stop-color="#BD411B"/>
+    </linearGradient>
+    <radialGradient id="incident-face" cx="30%" cy="30%" r="80%">
+      <stop offset="0%" stop-color="#FFF5AC"/>
+      <stop offset="33%" stop-color="#FFD155"/>
+      <stop offset="71%" stop-color="#FFA32D"/>
+      <stop offset="100%" stop-color="#F7791D"/>
+    </radialGradient>
+    <linearGradient id="incident-inset" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFE774"/>
+      <stop offset="50%" stop-color="#FFC037"/>
+      <stop offset="100%" stop-color="#FA8B1D"/>
+    </linearGradient>
+    <linearGradient id="incident-shine" x1="20%" y1="8%" x2="46%" y2="88%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.33"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.00"/>
+    </linearGradient>
+    <linearGradient id="incident-mark" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFAD9B"/>
+      <stop offset="50%" stop-color="#FF605D"/>
+      <stop offset="100%" stop-color="#C73656"/>
+    </linearGradient>
+    <linearGradient id="incident-depth" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FA6266"/>
+      <stop offset="50%" stop-color="#C53656"/>
+      <stop offset="100%" stop-color="#932442"/>
+    </linearGradient>
+  </defs>
+  <g id="incident-contact">
+    <ellipse cx="49" cy="85" rx="43" ry="6.5" fill="url(#incident-shadow)"/>
+  </g>
+  <g id="incident-triangle">
+    <path d="M39 21C44 12 55 11 61 22L87 68Q95 84 77 85H24Q8 85 12 70Z" fill="url(#incident-side)"/>
+    <path d="M36 17C41 8 52 7 58 18L84 64Q92 80 74 80H20Q3 80 10 64Z" fill="url(#incident-face)"/>
+    <path d="M37 18Q46 4 56 17L70 42Q39 36 16 55Z" fill="url(#incident-shine)"/>
+    <path d="M24 46 39 19Q45 11 52 17M17 59 20 54" stroke="white" opacity=".8" stroke-width="3.8"/>
+    <path d="M16 69 42 23C45 18 49 18 52 23L78 69Q79 73 73 73H21Q14 73 16 69Z" fill="url(#incident-inset)"/>
+    <path d="M17 68 42 24Q46 17 51 23" stroke="#F8932C" stroke-width="2.3" opacity=".55"/>
+    <path d="M19 73H73Q79 73 79 69" stroke="#FFE589" stroke-width="2.7" opacity=".6"/>
+  </g>
+  <g id="incident-exclamation">
+    <path d="M42 39C41 30 56 30 55 39L53 52C52 58 45 58 44 52Z" fill="url(#incident-depth)"/>
+    <path d="M40 36C39 27 54 27 53 36L51 49C50 55 43 55 42 49Z" fill="url(#incident-mark)"/>
+    <path d="M44 39V36Q44 33 47 33" stroke="#FFE6D7" stroke-width="2.3"/>
+    <circle cx="48" cy="65" r="5.7" fill="url(#incident-depth)"/>
+    <circle cx="46.5" cy="63" r="5.7" fill="url(#incident-mark)"/>
+    <ellipse cx="45" cy="61" rx="2.3" ry="1.5" fill="#FFDFD4"/>
+  </g>
+</svg>

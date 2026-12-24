@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>猪场管理</title>
+  <defs>
+    <radialGradient id="farm-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#174A61" stop-opacity="0.33"/>
+      <stop offset="50%" stop-color="#174A61" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#174A61" stop-opacity="0.00"/>
+    </radialGradient>
+    <linearGradient id="farm-wall" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#78F3D2"/>
+      <stop offset="50%" stop-color="#00B589"/>
+      <stop offset="100%" stop-color="#007C60"/>
+    </linearGradient>
+    <linearGradient id="farm-right" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#10CFAA"/>
+      <stop offset="50%" stop-color="#00876A"/>
+      <stop offset="100%" stop-color="#005754"/>
+    </linearGradient>
+    <linearGradient id="farm-roof" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFAD9B"/>
+      <stop offset="50%" stop-color="#FF605D"/>
+      <stop offset="100%" stop-color="#C73656"/>
+    </linearGradient>
+    <linearGradient id="farm-fascia" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FA6266"/>
+      <stop offset="50%" stop-color="#C53656"/>
+      <stop offset="100%" stop-color="#932442"/>
+    </linearGradient>
+    <linearGradient id="farm-porcelain" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="50%" stop-color="#F3FBFF"/>
+      <stop offset="100%" stop-color="#D6E7F6"/>
+    </linearGradient>
+    <linearGradient id="farm-door" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#01715C"/>
+      <stop offset="50%" stop-color="#009374"/>
+      <stop offset="100%" stop-color="#11C39C"/>
+    </linearGradient>
+    <linearGradient id="farm-window" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#16488F"/>
+      <stop offset="50%" stop-color="#3986F6"/>
+      <stop offset="100%" stop-color="#8EDBFF"/>
+    </linearGradient>
+    <linearGradient id="farm-glaze" x1="0%" y1="0%" x2="30%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.33"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.00"/>
+    </linearGradient>
+  </defs>
+  <g id="farm-contact">
+    <ellipse cx="49" cy="85" rx="42" ry="6.5" fill="url(#farm-shadow)"/>
+  </g>
+  <g id="farm-plinth">
+    <rect x="13" y="72" width="71" height="12" rx="6" fill="url(#farm-right)"/>
+    <rect x="12" y="71" width="69" height="9" rx="4.5" fill="#25D5AA"/>
+  </g>
+  <g id="farm-walls">
+    <path d="M18 46 31 27 50 15 72 29 81 46V74Q81 80 74 80H26Q18 80 18 73Z" fill="url(#farm-right)"/>
+    <path d="M16 47 28 26 46 14 68 28 76 46V74Q76 78 71 78H22Q16 78 16 72Z" fill="url(#farm-wall)"/>
+    <path d="M16 48 27 26 46 15 67 26 76 45V56L61 35 46 27 31 36 18 56 16 56Z" fill="#006459" opacity=".44"/>
+    <path d="M19 56V68M24 51V68M68 51V69M73 56V69" stroke="#D7FFF4" stroke-width="2.5" opacity=".39"/>
+  </g>
+  <g id="farm-loft">
+    <circle cx="47" cy="39" r="9.2" fill="#026D60" opacity=".6"/>
+    <circle cx="46" cy="37" r="8.7" fill="url(#farm-porcelain)"/>
+    <circle cx="46" cy="37" r="5.3" fill="url(#farm-window)"/>
+    <path d="M43 37Q44 34 47 34" stroke="#CEF3FF" stroke-width="1.8"/>
+  </g>
+  <g id="farm-doors">
+    <rect x="28" y="49" width="39" height="32" rx="5.5" fill="#00594E" opacity=".46"/>
+    <rect x="26" y="47" width="39" height="32" rx="5.5" fill="url(#farm-porcelain)"/>
+    <rect x="30" y="51" width="31" height="25" rx="2.5" fill="url(#farm-door)"/>
+    <path d="M45.5 52V75" stroke="#006254" stroke-width="2.6"/>
+    <path d="M32 54 59 74M59 54 32 74" stroke="#005448" stroke-width="4.9" opacity=".56"/>
+    <path d="M32 53 59 73M59 53 32 73" stroke="#F9FEFF" stroke-width="4.1"/>
+  </g>
+  <g id="farm-gambrel">
+    <path d="M10 43 20 25Q22 21 27 19L41 11Q46 8 52 11L70 20Q74 22 76 26L87 43C91 51 81 56 76 50L63 33 46 23 30 33 20 50C15 56 6 51 10 43Z" fill="url(#farm-fascia)"/>
+    <path d="M9 40 19 23Q21 19 26 17L40 9Q46 6 52 9L68 17Q72 19 74 23L84 40C88 47 78 52 74 45L63 28 46 19 29 28 18 46C14 52 5 47 9 40Z" fill="url(#farm-roof)"/>
+    <path d="M10 39 20 23Q22 19 27 17L40 10Q46 7 52 10L67 18 59 20 46 15 25 26 16 39Q11 44 10 39Z" fill="url(#farm-glaze)"/>
+    <path d="M16 34 23 23Q24 21 29 19L41 12M46 11H48" stroke="white" stroke-width="2.7" opacity=".84"/>
+    <path d="M56 13 67 19Q70 21 72 25" stroke="white" stroke-width="2" opacity=".45"/>
+  </g>
+</svg>

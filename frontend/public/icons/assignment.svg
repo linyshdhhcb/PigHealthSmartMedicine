@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>任务执行</title>
+  <defs>
+    <radialGradient id="assignment-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#174A61" stop-opacity="0.33"/>
+      <stop offset="50%" stop-color="#174A61" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#174A61" stop-opacity="0.00"/>
+    </radialGradient>
+    <linearGradient id="assignment-cover" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#D6CBFF"/>
+      <stop offset="50%" stop-color="#9D87FF"/>
+      <stop offset="100%" stop-color="#7451EB"/>
+    </linearGradient>
+    <linearGradient id="assignment-side" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#9B80FF"/>
+      <stop offset="50%" stop-color="#6E51D5"/>
+      <stop offset="100%" stop-color="#4536A5"/>
+    </linearGradient>
+    <linearGradient id="assignment-leaf" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="50%" stop-color="#F3FBFF"/>
+      <stop offset="100%" stop-color="#D6E7F6"/>
+    </linearGradient>
+    <linearGradient id="assignment-point" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFEABC"/>
+      <stop offset="50%" stop-color="#FFC97F"/>
+      <stop offset="100%" stop-color="#D8813E"/>
+    </linearGradient>
+    <linearGradient id="assignment-pencil" x1="0%" y1="35%" x2="100%" y2="65%">
+      <stop offset="0%" stop-color="#FFF195"/>
+      <stop offset="50%" stop-color="#FFB737"/>
+      <stop offset="100%" stop-color="#F07F1F"/>
+    </linearGradient>
+    <linearGradient id="assignment-eraser" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFAD9B"/>
+      <stop offset="50%" stop-color="#FF605D"/>
+      <stop offset="100%" stop-color="#C73656"/>
+    </linearGradient>
+    <linearGradient id="assignment-silver" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#D6F3FF"/>
+      <stop offset="50%" stop-color="#99BEE5"/>
+      <stop offset="100%" stop-color="#698DC2"/>
+    </linearGradient>
+  </defs>
+  <g id="assignment-contact">
+    <ellipse cx="49" cy="85" rx="36" ry="6.5" fill="url(#assignment-shadow)"/>
+  </g>
+  <g id="assignment-book">
+    <rect x="18" y="14" width="59" height="72" rx="12" fill="url(#assignment-side)"/>
+    <rect x="15" y="10" width="59" height="72" rx="12" fill="url(#assignment-cover)"/>
+    <path d="M19 25Q19 14 28 14H51M58 14H61" stroke="white" opacity=".8" stroke-width="3.1"/>
+    <rect x="26" y="20" width="44" height="57" rx="7" fill="#5139A7" opacity=".46"/>
+    <rect x="24" y="18" width="44" height="57" rx="7" fill="url(#assignment-leaf)"/>
+    <path d="M14 29H25M14 47H25M14 65H25" stroke="#6240C0" stroke-width="7.3"/>
+    <path d="M13 27H24M13 45H24M13 63H24" stroke="#D7CFFF" stroke-width="6.2"/>
+    <path d="M13 26H21M13 44H21M13 62H21" stroke="#FFFFFF" stroke-width="2.2"/>
+  </g>
+  <g id="assignment-list">
+    <path d="M33 31 37 35 44 27M33 46 37 50 44 42" stroke="#8262EE" stroke-width="4.6"/>
+    <path d="M51 32H60M51 47H56M35 62H45" stroke="#B6B4E7" stroke-width="4.5"/>
+  </g>
+  <g id="assignment-stylus">
+    <g transform="rotate(35 68 58)">
+      <path d="M60 35Q60 27 68 27H71Q80 27 80 35V74L72 88Q70 91 68 88L60 74Z" fill="#463799" opacity=".32"/>
+      <path d="M58 43H78V73L70 87Q68 90 66 87L58 73Z" fill="#BE5B26"/>
+      <path d="M58 71H78L69 86Q67 88 66 86Z" fill="url(#assignment-point)"/>
+      <path d="M63 80H72L69 86Q67 88 66 86Z" fill="#483977"/>
+      <rect x="58" y="38" width="20" height="34" rx="3" fill="url(#assignment-pencil)"/>
+      <path d="M62 48V68" stroke="#FFF4AD" stroke-width="3.4"/>
+      <rect x="58" y="25" width="20" height="19" rx="7" fill="#BA3856"/>
+      <rect x="58" y="24" width="18" height="17" rx="7" fill="url(#assignment-eraser)"/>
+      <path d="M62 32Q62 28 66 28" stroke="#FFF1EB" stroke-width="2.8"/>
+      <rect x="57" y="37" width="22" height="8" rx="3" fill="url(#assignment-silver)"/>
+      <path d="M60 39H70" stroke="white" stroke-width="2.4"/>
+    </g>
+  </g>
+</svg>

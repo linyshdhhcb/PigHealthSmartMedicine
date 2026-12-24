@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" stroke-linecap="round" stroke-linejoin="round">
+  <title>审计日志</title>
+  <defs>
+    <radialGradient id="audit-shadow">
+      <stop stop-color="#15395B" stop-opacity=".27"/>
+      <stop offset="100%" stop-color="#15395B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="audit-amberEdge" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#FFB041"/>
+      <stop offset="50%" stop-color="#F27818"/>
+      <stop offset="100%" stop-color="#CA4B16"/>
+    </linearGradient>
+    <linearGradient id="audit-amber" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#FFE688"/>
+      <stop offset="33%" stop-color="#FFC447"/>
+      <stop offset="67%" stop-color="#FFA32D"/>
+      <stop offset="100%" stop-color="#F67D17"/>
+    </linearGradient>
+    <linearGradient id="audit-pearl" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="33%" stop-color="#F4FAFF"/>
+      <stop offset="67%" stop-color="#D6E7F6"/>
+      <stop offset="100%" stop-color="#ACCBED"/>
+    </linearGradient>
+    <linearGradient id="audit-mint" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#78F3D2"/>
+      <stop offset="33%" stop-color="#18D7AA"/>
+      <stop offset="67%" stop-color="#00B589"/>
+      <stop offset="100%" stop-color="#008C70"/>
+    </linearGradient>
+    <linearGradient id="audit-blueEdge" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#539FFF"/>
+      <stop offset="50%" stop-color="#2152BD"/>
+      <stop offset="100%" stop-color="#173E9D"/>
+    </linearGradient>
+    <linearGradient id="audit-blue" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#8EDBFF"/>
+      <stop offset="33%" stop-color="#54B6FF"/>
+      <stop offset="67%" stop-color="#3986F6"/>
+      <stop offset="100%" stop-color="#225ED6"/>
+    </linearGradient>
+    <linearGradient id="audit-amberTop" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0%" stop-color="#FFF3BC"/>
+      <stop offset="50%" stop-color="#FFE688"/>
+      <stop offset="100%" stop-color="#FFBF49"/>
+    </linearGradient>
+    <linearGradient id="audit-coral" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#FFBBA6"/>
+      <stop offset="33%" stop-color="#FF8574"/>
+      <stop offset="67%" stop-color="#FF605D"/>
+      <stop offset="100%" stop-color="#E0414F"/>
+    </linearGradient>
+  </defs>
+  <ellipse fill="url(#audit-shadow)" cx="49" cy="84.5" rx="40" ry="7.5"/>
+  <g id="audit-board">
+    <rect fill="url(#audit-amberEdge)" x="13" y="15" width="62" height="69" rx="11"/>
+    <rect fill="url(#audit-amber)" x="10" y="12" width="62" height="69" rx="11"/>
+    <path fill="none" stroke="#fff" stroke-width="2.7" d="M13 34V23q0-8 8-8h9" opacity="0.78"/>
+    <rect fill="url(#audit-amberEdge)" x="17" y="21" width="50" height="54" rx="6" opacity="0.8"/>
+    <rect fill="url(#audit-pearl)" x="17" y="20" width="48" height="53" rx="6"/>
+    <path fill="none" stroke="#fff" stroke-width="2.6" d="M20 42V27q0-4 4-4" opacity="0.78"/>
+    <path fill="none" stroke="url(#audit-mint)" stroke-width="3.8" d="m24 36 3 3 6-7m-9 17 3 3 6-7m-9 17 3 3 6-7"/>
+    <path fill="none" stroke="#6B99C7" stroke-width="4" d="M39 36h17M39 49h12M39 62h9"/>
+  </g>
+  <g id="audit-clip" transform="translate(0 3)">
+    <path fill="url(#audit-amberEdge)" d="M25 18Q25 14 31 14h4a9 9 0 0 1 17 0h4q5 0 5 5v3q0 5-6 5H30q-5 0-5-5Z" opacity="0.7"/>
+    <path fill="url(#audit-blueEdge)" d="M24 16Q24 12 30 12h4a9 9 0 0 1 17 0h4q5 0 5 5v3q0 5-6 5H29q-5 0-5-5Z"/>
+    <path fill="url(#audit-blue)" d="M22 16Q22 12 28 12h4a9 9 0 0 1 18 0h4q5 0 5 5v1q0 5-6 5H27q-5 0-5-5Z"/>
+    <circle fill="#2554B2" cx="41" cy="11" r="3.5"/>
+    <circle fill="url(#audit-amberTop)" cx="41" cy="12" r="2.7"/>
+    <path fill="none" stroke="#fff" stroke-width="2" d="M25 18q0-4 5-4h4q0-6 6-8" opacity="0.78"/>
+  </g>
+  <g id="audit-clock">
+    <circle fill="url(#audit-blueEdge)" cx="67" cy="64" r="22"/>
+    <circle fill="url(#audit-blue)" cx="65" cy="62" r="22"/>
+    <circle fill="url(#audit-blueEdge)" cx="65" cy="62" r="16.9"/>
+    <circle fill="url(#audit-pearl)" cx="65.5" cy="62.8" r="16"/>
+    <path fill="none" stroke="#fff" stroke-width="2.5" d="M46 61q1-14 15-18" opacity="0.78"/>
+    <path fill="none" stroke="#fff" stroke-width="2.1" d="M52 64a13 13 0 0 1 13-14" opacity="0.78"/>
+    <path fill="none" stroke="#284D9E" stroke-width="4.4" d="M65 53v10l7 4"/>
+    <circle fill="url(#audit-coral)" cx="65" cy="63" r="3.2"/>
+  </g>
+</svg>

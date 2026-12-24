@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>个体档案</title>
+  <defs>
+    <radialGradient id="animal-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#174A61" stop-opacity="0.33"/>
+      <stop offset="50%" stop-color="#174A61" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#174A61" stop-opacity="0.00"/>
+    </radialGradient>
+    <linearGradient id="animal-rim" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFB935"/>
+      <stop offset="50%" stop-color="#F07924"/>
+      <stop offset="100%" stop-color="#BD411B"/>
+    </linearGradient>
+    <radialGradient id="animal-face" cx="24%" cy="18%" r="91%">
+      <stop offset="0%" stop-color="#FFF5AD"/>
+      <stop offset="50%" stop-color="#FFD65B"/>
+      <stop offset="80%" stop-color="#FFA02F"/>
+      <stop offset="100%" stop-color="#F67E1D"/>
+    </radialGradient>
+    <linearGradient id="animal-hole" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#C3481A"/>
+      <stop offset="50%" stop-color="#DB6926"/>
+      <stop offset="100%" stop-color="#FFB22B"/>
+    </linearGradient>
+    <linearGradient id="animal-inner" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFF8CA"/>
+      <stop offset="50%" stop-color="#FFF2B1"/>
+      <stop offset="100%" stop-color="#FFC062"/>
+    </linearGradient>
+    <linearGradient id="animal-glaze" x1="40%" y1="0%" x2="48%" y2="90%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.33"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.00"/>
+    </linearGradient>
+    <linearGradient id="animal-snout" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFA62B"/>
+      <stop offset="50%" stop-color="#EB7117"/>
+      <stop offset="100%" stop-color="#CC431A"/>
+    </linearGradient>
+  </defs>
+  <g id="animal-contact">
+    <ellipse cx="49" cy="85" rx="36" ry="6.5" fill="url(#animal-shadow)"/>
+  </g>
+  <g id="animal-tag">
+    <g transform="rotate(12 48 47)">
+      <path d="M20 49Q20 43 26 37L37 27V23Q37 10 51 10 65 10 65 23V27L78 39Q82 43 82 49V72Q82 82 72 82H30Q20 82 20 72ZM45 24A6 6 0 1 0 57 24A6 6 0 1 0 45 24Z" fill="url(#animal-rim)" fill-rule="evenodd"/>
+      <path d="M16 45Q16 39 22 33L33 23V21Q33 7 47 7 61 7 61 21V23L74 35Q78 39 78 45V68Q78 78 68 78H26Q16 78 16 68ZM38 21A9 9 0 1 0 56 21A9 9 0 1 0 38 21Z" fill="url(#animal-face)" fill-rule="evenodd"/>
+      <path d="M38 21A9 9 0 1 0 56 21A9 9 0 1 0 38 21ZM41 21A6 6 0 1 0 53 21A6 6 0 1 0 41 21Z" fill="url(#animal-hole)" fill-rule="evenodd"/>
+      <path d="M18 59V45Q18 39 23 34L33 25Q40 37 58 28L68 33Q33 36 18 59Z" fill="url(#animal-glaze)"/>
+      <path d="M36 20Q37 10 47 10M20 48V44Q20 40 25 36L30 31M20 55V58" stroke="white" opacity=".88" stroke-width="3.2"/>
+      <path d="M24 74H66Q74 74 74 66" stroke="#FFD76C" stroke-width="2.5" opacity=".6"/>
+    </g>
+  </g>
+  <g id="animal-pigSeal">
+    <g transform="rotate(12 48 47)">
+      <path d="M29 52C27 49 25 40 28 40Q36 40 40 44Q49 41 58 44Q63 40 69 40C72 40 71 49 68 52C73 64 64 72 49 72S24 64 29 52Z" fill="#D75F15"/>
+      <path d="M27 49C25 46 23 37 26 37Q34 37 38 41Q47 38 56 41Q61 37 67 37C70 37 69 46 66 49C71 61 62 69 47 69S22 61 27 49Z" fill="url(#animal-inner)"/>
+      <circle cx="36" cy="50" r="2.7" fill="#B45017"/>
+      <circle cx="58" cy="50" r="2.7" fill="#B45017"/>
+      <rect x="36" y="53" width="22" height="12" rx="6" fill="url(#animal-snout)"/>
+      <path d="M43 58V60M51 58V60" stroke="#FFF3B7" stroke-width="3.2"/>
+    </g>
+  </g>
+</svg>

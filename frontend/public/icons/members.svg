@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" stroke-linecap="round" stroke-linejoin="round">
+  <title>成员管理</title>
+  <defs>
+    <radialGradient id="members-shadow">
+      <stop stop-color="#15395B" stop-opacity=".27"/>
+      <stop offset="100%" stop-color="#15395B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="members-lilacEdge" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#A697FF"/>
+      <stop offset="50%" stop-color="#7148D8"/>
+      <stop offset="100%" stop-color="#5028A4"/>
+    </linearGradient>
+    <linearGradient id="members-lilac" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#D7C9FF"/>
+      <stop offset="33%" stop-color="#B498FF"/>
+      <stop offset="67%" stop-color="#906AFF"/>
+      <stop offset="100%" stop-color="#7953E1"/>
+    </linearGradient>
+    <linearGradient id="members-gloss" x1="0" y1="0" x2=".1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity=".8"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity=".31"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="members-lilacBall" cx="32%" cy="21%" r="80%">
+      <stop offset="0%" stop-color="#D7C9FF"/>
+      <stop offset="33%" stop-color="#B498FF"/>
+      <stop offset="67%" stop-color="#906AFF"/>
+      <stop offset="100%" stop-color="#7953E1"/>
+    </radialGradient>
+    <linearGradient id="members-blueEdge" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#539FFF"/>
+      <stop offset="50%" stop-color="#2152BD"/>
+      <stop offset="100%" stop-color="#173E9D"/>
+    </linearGradient>
+    <linearGradient id="members-blue" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#8EDBFF"/>
+      <stop offset="33%" stop-color="#54B6FF"/>
+      <stop offset="67%" stop-color="#3986F6"/>
+      <stop offset="100%" stop-color="#225ED6"/>
+    </linearGradient>
+    <radialGradient id="members-blueBall" cx="32%" cy="21%" r="80%">
+      <stop offset="0%" stop-color="#8EDBFF"/>
+      <stop offset="33%" stop-color="#54B6FF"/>
+      <stop offset="67%" stop-color="#3986F6"/>
+      <stop offset="100%" stop-color="#225ED6"/>
+    </radialGradient>
+  </defs>
+  <ellipse fill="url(#members-shadow)" cx="49" cy="84.5" rx="41" ry="7.5"/>
+  <g id="members-second-member" transform="translate(64 26) scale(0.88)">
+    <path fill="url(#members-lilacEdge)" d="M-23 42C-23 29-12 21 1 21S27 29 27 42Q27 52 16 53Q1 55-14 53Q-23 52-23 42Z"/>
+    <path fill="url(#members-lilac)" d="M-24 41C-24 28-14 20 0 20S24 28 24 41Q24 49 14 50Q0 52-14 50Q-24 49-24 41Z"/>
+    <path fill="url(#members-gloss)" d="M-22 39C-21 27-11 21 0 21S21 27 22 38C7 29-9 32-22 39Z" opacity="0.54"/>
+    <path fill="none" stroke="#fff" stroke-width="2.7" d="M-20 38q1-8 10-12" opacity="0.78"/>
+    <ellipse fill="#fff" cx="-20" cy="43" rx="1.4" ry="1.5" opacity="0.68"/>
+    <circle fill="url(#members-lilacEdge)" cx="2" cy="2" r="18"/>
+    <circle fill="url(#members-lilacBall)" cx="0" cy="0" r="18"/>
+    <ellipse fill="url(#members-gloss)" cx="-3" cy="-8" rx="13.5" ry="8" opacity="0.78" transform="rotate(-17 -3 -8)"/>
+    <path fill="none" stroke="#fff" stroke-width="2.8" d="M-13-6q2-5 8-8" opacity="0.78"/>
+    <circle fill="#fff" cx="0" cy="-14.5" r="1.45" opacity="0.9"/>
+  </g>
+  <g id="members-first-member" transform="translate(32 33) scale(1)">
+    <path fill="url(#members-blueEdge)" d="M-23 42C-23 29-12 21 1 21S27 29 27 42Q27 52 16 53Q1 55-14 53Q-23 52-23 42Z"/>
+    <path fill="url(#members-blue)" d="M-24 41C-24 28-14 20 0 20S24 28 24 41Q24 49 14 50Q0 52-14 50Q-24 49-24 41Z"/>
+    <path fill="url(#members-gloss)" d="M-22 39C-21 27-11 21 0 21S21 27 22 38C7 29-9 32-22 39Z" opacity="0.54"/>
+    <path fill="none" stroke="#fff" stroke-width="2.7" d="M-20 38q1-8 10-12" opacity="0.78"/>
+    <ellipse fill="#fff" cx="-20" cy="43" rx="1.4" ry="1.5" opacity="0.68"/>
+    <circle fill="url(#members-blueEdge)" cx="2" cy="2" r="18"/>
+    <circle fill="url(#members-blueBall)" cx="0" cy="0" r="18"/>
+    <ellipse fill="url(#members-gloss)" cx="-3" cy="-8" rx="13.5" ry="8" opacity="0.78" transform="rotate(-17 -3 -8)"/>
+    <path fill="none" stroke="#fff" stroke-width="2.8" d="M-13-6q2-5 8-8" opacity="0.78"/>
+    <circle fill="#fff" cx="0" cy="-14.5" r="1.45" opacity="0.9"/>
+  </g>
+</svg>

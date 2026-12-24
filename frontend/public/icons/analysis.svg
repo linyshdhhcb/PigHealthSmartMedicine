@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <title>辅助分析</title>
+  <defs>
+    <radialGradient id="analysis-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#143A60" stop-opacity=".25"/>
+      <stop offset="50%" stop-color="#143A60" stop-opacity=".11"/>
+      <stop offset="100%" stop-color="#143A60" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="analysis-lilac" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#E3DCFF"/>
+      <stop offset="33%" stop-color="#C5B2FF"/>
+      <stop offset="67%" stop-color="#9E80FF"/>
+      <stop offset="100%" stop-color="#8661EF"/>
+    </linearGradient>
+    <linearGradient id="analysis-grape" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#AC8CFF"/>
+      <stop offset="50%" stop-color="#7651E6"/>
+      <stop offset="100%" stop-color="#4E309D"/>
+    </linearGradient>
+    <linearGradient id="analysis-mint" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#AEFFEB"/>
+      <stop offset="33%" stop-color="#55ECC3"/>
+      <stop offset="67%" stop-color="#00B589"/>
+      <stop offset="100%" stop-color="#00876A"/>
+    </linearGradient>
+    <linearGradient id="analysis-jade" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#00C998"/>
+      <stop offset="50%" stop-color="#007C60"/>
+      <stop offset="100%" stop-color="#005849"/>
+    </linearGradient>
+    <linearGradient id="analysis-blue" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#B5EFFF"/>
+      <stop offset="33%" stop-color="#70C8FF"/>
+      <stop offset="67%" stop-color="#3986F6"/>
+      <stop offset="100%" stop-color="#2152BD"/>
+    </linearGradient>
+    <linearGradient id="analysis-navy" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#519FFF"/>
+      <stop offset="50%" stop-color="#245BC9"/>
+      <stop offset="100%" stop-color="#183E97"/>
+    </linearGradient>
+    <linearGradient id="analysis-amber" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#FFF6B9"/>
+      <stop offset="33%" stop-color="#FFE688"/>
+      <stop offset="67%" stop-color="#FFA32D"/>
+      <stop offset="100%" stop-color="#EF781E"/>
+    </linearGradient>
+    <linearGradient id="analysis-honey" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#FFBE4A"/>
+      <stop offset="50%" stop-color="#DB6219"/>
+      <stop offset="100%" stop-color="#B9431C"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="49" cy="85" rx="39" ry="7" fill="url(#analysis-shadow)"/>
+  <g id="analysis-columns">
+    <rect x="13" y="51" width="20" height="33" rx="7.5" fill="url(#analysis-navy)"/>
+    <rect x="10" y="47" width="20" height="33" rx="7.5" fill="url(#analysis-blue)"/>
+    <rect x="39" y="40" width="20" height="44" rx="7.5" fill="url(#analysis-grape)"/>
+    <rect x="36" y="36" width="20" height="44" rx="7.5" fill="url(#analysis-lilac)"/>
+    <rect x="65" y="25" width="20" height="59" rx="7.5" fill="url(#analysis-jade)"/>
+    <rect x="62" y="21" width="20" height="59" rx="7.5" fill="url(#analysis-mint)"/>
+    <path d="M14 60v-5q0-4 5-4h2m19-2v-5q0-4 5-4h2m19-6v-5q0-4 5-4h2" fill="none" stroke="#FFF" stroke-linecap="round" stroke-opacity=".91" stroke-width="2.8"/>
+    <path d="M12 56q0-7 7-7h3q6 0 6 7l-16 7Zm26-11q0-7 7-7h3q6 0 6 7l-16 7Zm26-15q0-7 7-7h3q6 0 6 7l-16 7Z" fill="#FFF" opacity=".17"/>
+  </g>
+  <g id="analysis-insight" transform="translate(-4 1)">
+    <path d="M31 11q2-6 5 0c3 9 6 12 14 14q6 2 0 5-11 3-14 14-3 6-6 0-2-11-13-14-6-3 0-5Q28 22 31 11" fill="url(#analysis-honey)"/>
+    <path d="M29 9q2-6 5 0c3 9 6 12 14 14q6 2 0 5-11 3-14 14-3 6-6 0-2-11-13-14-6-3 0-5Q26 20 29 9" fill="url(#analysis-amber)"/>
+    <path d="M21 24q6-2 9-9" stroke="#FFF" stroke-linecap="round" stroke-width="2.6" fill="none" opacity=".93"/>
+    <path d="M52 7q1-3 3 0 1 5 6 6 3 1 0 3-5 1-6 6-2 3-3 0-1-5-6-6-3-2 0-3 5-1 6-6" fill="url(#analysis-lilac)"/>
+  </g>
+</svg>

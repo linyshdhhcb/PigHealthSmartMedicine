@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <title>接诊队列</title>
+  <defs>
+    <radialGradient id="triage-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#143A60" stop-opacity=".25"/>
+      <stop offset="50%" stop-color="#143A60" stop-opacity=".11"/>
+      <stop offset="100%" stop-color="#143A60" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="triage-mint" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#AEFFEB"/>
+      <stop offset="33%" stop-color="#55ECC3"/>
+      <stop offset="67%" stop-color="#00B589"/>
+      <stop offset="100%" stop-color="#00876A"/>
+    </linearGradient>
+    <linearGradient id="triage-jade" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#00C998"/>
+      <stop offset="50%" stop-color="#007C60"/>
+      <stop offset="100%" stop-color="#005849"/>
+    </linearGradient>
+    <linearGradient id="triage-silver" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#72A3C6"/>
+      <stop offset="33%" stop-color="#EFFFFF"/>
+      <stop offset="67%" stop-color="#B4D3EA"/>
+      <stop offset="100%" stop-color="#6591BD"/>
+    </linearGradient>
+    <radialGradient id="triage-blue" cx="28%" cy="18%" r="85%">
+      <stop offset="0%" stop-color="#B5EFFF"/>
+      <stop offset="33%" stop-color="#70C8FF"/>
+      <stop offset="67%" stop-color="#3986F6"/>
+      <stop offset="100%" stop-color="#2152BD"/>
+    </radialGradient>
+    <linearGradient id="triage-navy" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#519FFF"/>
+      <stop offset="50%" stop-color="#245BC9"/>
+      <stop offset="100%" stop-color="#183E97"/>
+    </linearGradient>
+    <linearGradient id="triage-ivory" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="33%" stop-color="#FFFFFF"/>
+      <stop offset="67%" stop-color="#E9F5FF"/>
+      <stop offset="100%" stop-color="#D6E7F6"/>
+    </linearGradient>
+    <radialGradient id="triage-teal" cx="28%" cy="18%" r="85%">
+      <stop offset="0%" stop-color="#AEFFEB"/>
+      <stop offset="33%" stop-color="#55ECC3"/>
+      <stop offset="67%" stop-color="#00B589"/>
+      <stop offset="100%" stop-color="#00876A"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="49" cy="85" rx="33" ry="7" fill="url(#triage-shadow)"/>
+  <g id="triage-tubing" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 51v9c0 28 39 28 39 1V37" stroke="url(#triage-jade)" stroke-width="12"/>
+    <path d="M30 50v9c0 27 39 27 39 1V35" stroke="url(#triage-mint)" stroke-width="10"/>
+    <path d="M27.5 53v6q1 11 9 14M66 55v5q0 4-2 8" stroke="#CFFFF2" stroke-opacity=".75" stroke-width="2.4"/>
+  </g>
+  <g id="triage-headset" fill="none" stroke-linecap="round">
+    <path d="M23 14Q11 14 13 28l2 9c5 20 28 20 32 0l2-9q2-14-10-14" stroke="#5C8CB2" stroke-width="7"/>
+    <path d="M22 12Q10 12 12 26l2 9c5 20 28 20 32 0l2-9q2-14-10-14" stroke="url(#triage-silver)" stroke-width="6"/>
+    <path d="M11 30q-3-14 4-17m26 0q7 3 6 12" stroke="#FFF" stroke-opacity=".87" stroke-width="1.8"/>
+    <path d="M15 34c5 22 28 22 32 0" stroke="url(#triage-jade)" stroke-width="12"/>
+    <path d="M14 32c5 22 28 22 32 0" stroke="url(#triage-mint)" stroke-width="10"/>
+    <path d="M12 31c1 7 5 12 8 13m22-8 1-4" stroke="#D9FFF4" stroke-width="2.3"/>
+  </g>
+  <g id="triage-earpieces">
+    <rect x="16" y="7" width="11" height="15" rx="5" fill="url(#triage-jade)"/>
+    <rect x="34" y="7" width="11" height="15" rx="5" fill="url(#triage-jade)"/>
+    <rect x="15" y="6" width="10" height="14" rx="5" fill="url(#triage-teal)"/>
+    <rect x="33" y="6" width="10" height="14" rx="5" fill="url(#triage-teal)"/>
+    <path d="M18 12q0-3 3-3m15 3q0-3 3-3" fill="none" stroke="#FFF" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <g id="triage-chestpiece">
+    <ellipse cx="72" cy="33" rx="16" ry="17" fill="url(#triage-navy)"/>
+    <circle cx="69" cy="30" r="17" fill="url(#triage-blue)"/>
+    <circle cx="69" cy="30" r="12" fill="#2152BD"/>
+    <circle cx="69" cy="31" r="11" fill="url(#triage-ivory)"/>
+    <circle cx="69" cy="31" r="6" fill="url(#triage-teal)"/>
+    <path d="M56 26q2-8 11-10M66 30l1-1" fill="none" stroke="#FFF" stroke-opacity=".9" stroke-linecap="round" stroke-width="2.4"/>
+  </g>
+</svg>

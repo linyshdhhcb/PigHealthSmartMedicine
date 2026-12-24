@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>健康巡检</title>
+  <defs>
+    <radialGradient id="inspection-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#174A61" stop-opacity="0.33"/>
+      <stop offset="50%" stop-color="#174A61" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#174A61" stop-opacity="0.00"/>
+    </radialGradient>
+    <linearGradient id="inspection-frame" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#78F3D2"/>
+      <stop offset="50%" stop-color="#00B589"/>
+      <stop offset="100%" stop-color="#007C60"/>
+    </linearGradient>
+    <linearGradient id="inspection-bottom" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#10CFAA"/>
+      <stop offset="50%" stop-color="#00876A"/>
+      <stop offset="100%" stop-color="#005754"/>
+    </linearGradient>
+    <linearGradient id="inspection-paper" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="50%" stop-color="#F3FBFF"/>
+      <stop offset="100%" stop-color="#D6E7F6"/>
+    </linearGradient>
+    <linearGradient id="inspection-clip" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFE688"/>
+      <stop offset="50%" stop-color="#FFA32D"/>
+      <stop offset="100%" stop-color="#DB6219"/>
+    </linearGradient>
+    <linearGradient id="inspection-button" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#78F3D2"/>
+      <stop offset="50%" stop-color="#00B589"/>
+      <stop offset="100%" stop-color="#007C60"/>
+    </linearGradient>
+    <linearGradient id="inspection-badge" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#10CFAA"/>
+      <stop offset="50%" stop-color="#00876A"/>
+      <stop offset="100%" stop-color="#005754"/>
+    </linearGradient>
+  </defs>
+  <g id="inspection-contact">
+    <ellipse cx="49" cy="85" rx="36" ry="6.5" fill="url(#inspection-shadow)"/>
+  </g>
+  <g id="inspection-board">
+    <rect x="18" y="18" width="63" height="68" rx="13" fill="url(#inspection-bottom)"/>
+    <rect x="14" y="14" width="64" height="68" rx="13" fill="url(#inspection-frame)"/>
+    <path d="M18 34V27Q18 18 28 18H32M62 18H66Q73 18 74 26" stroke="#E3FFF6" stroke-width="3" opacity=".84"/>
+    <rect x="21" y="25" width="52" height="53" rx="8" fill="#006E5C" opacity=".56"/>
+    <rect x="20" y="22" width="51" height="53" rx="8" fill="url(#inspection-paper)"/>
+    <path d="M24 36V31Q24 26 29 26" stroke="white" stroke-width="3"/>
+  </g>
+  <g id="inspection-clipTop">
+    <rect x="31" y="19" width="32" height="12" rx="5" fill="#8287A7" opacity=".28"/>
+    <path d="M34 29Q29 29 29 23V21Q29 16 34 16H38C38 7 54 7 54 16H58Q63 16 63 21V24Q63 29 58 29Z" fill="#D5681D"/>
+    <path d="M33 26Q28 26 28 21V19Q28 14 33 14H37C37 4 53 4 53 14H57Q62 14 62 19V21Q62 26 57 26Z" fill="url(#inspection-clip)"/>
+    <circle cx="45" cy="14" r="3.1" fill="#B6692C"/>
+    <path d="M32 20Q32 17 35 17H38M41 12Q42 10 45 10" stroke="#FFFCE6" stroke-width="2.8"/>
+  </g>
+  <g id="inspection-notes">
+    <path d="M31 39H59M31 50H45M31 61H39" stroke="#92B6CC" stroke-width="5.6"/>
+    <path d="M31 38H59M31 49H45M31 60H39" stroke="#AACFD9" stroke-width="4.6"/>
+  </g>
+  <g id="inspection-tick">
+    <circle cx="65" cy="66" r="21" fill="#025B57" opacity=".16"/>
+    <circle cx="67" cy="66" r="21" fill="url(#inspection-badge)"/>
+    <circle cx="65" cy="63" r="21" fill="url(#inspection-button)"/>
+    <path d="M49 56Q53 47 63 46" stroke="white" stroke-width="3.1" opacity=".73"/>
+    <path d="M55 65 62 72 76 57" stroke="#00604F" stroke-width="7" opacity=".6"/>
+    <path d="M55 63 62 70 76 55" stroke="white" stroke-width="6.5"/>
+  </g>
+</svg>

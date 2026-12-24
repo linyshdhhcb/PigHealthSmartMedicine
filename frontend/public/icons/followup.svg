@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <title>复查回访</title>
+  <defs>
+    <radialGradient id="followup-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#143A60" stop-opacity=".25"/>
+      <stop offset="50%" stop-color="#143A60" stop-opacity=".11"/>
+      <stop offset="100%" stop-color="#143A60" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="followup-mint" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#AEFFEB"/>
+      <stop offset="33%" stop-color="#55ECC3"/>
+      <stop offset="67%" stop-color="#00B589"/>
+      <stop offset="100%" stop-color="#00876A"/>
+    </linearGradient>
+    <linearGradient id="followup-jade" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#00C998"/>
+      <stop offset="50%" stop-color="#007C60"/>
+      <stop offset="100%" stop-color="#005849"/>
+    </linearGradient>
+    <linearGradient id="followup-steel" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#D4F2FF"/>
+      <stop offset="50%" stop-color="#9FC6E6"/>
+      <stop offset="100%" stop-color="#6591C9"/>
+    </linearGradient>
+    <linearGradient id="followup-ivory" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="33%" stop-color="#FFFFFF"/>
+      <stop offset="67%" stop-color="#E9F5FF"/>
+      <stop offset="100%" stop-color="#D6E7F6"/>
+    </linearGradient>
+    <linearGradient id="followup-amber" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFF6B9"/>
+      <stop offset="33%" stop-color="#FFE688"/>
+      <stop offset="67%" stop-color="#FFA32D"/>
+      <stop offset="100%" stop-color="#EF781E"/>
+    </linearGradient>
+    <linearGradient id="followup-honey" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#FFBE4A"/>
+      <stop offset="50%" stop-color="#DB6219"/>
+      <stop offset="100%" stop-color="#B9431C"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="49" cy="85" rx="39" ry="7" fill="url(#followup-shadow)"/>
+  <g id="followup-calendar">
+    <rect x="13" y="21" width="73" height="63" rx="14" fill="url(#followup-jade)"/>
+    <rect x="11" y="18" width="73" height="63" rx="14" fill="url(#followup-steel)"/>
+    <rect x="9" y="15" width="73" height="63" rx="14" fill="url(#followup-ivory)"/>
+    <path d="M9 29q0-14 14-14h45q14 0 14 14v12H9Z" fill="url(#followup-jade)"/>
+    <path d="M9 29q0-14 14-14h45q14 0 14 14v9H9Z" fill="url(#followup-mint)"/>
+    <path d="M12 32v-4q0-9 10-10m17 0h13" fill="none" stroke="#FFF" stroke-width="2.4" stroke-linecap="round" opacity=".78"/>
+    <path d="M13 43h65" stroke="#B7D8EB" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+  <g id="followup-rings">
+    <g fill="#006756">
+      <ellipse cx="28" cy="26" rx="8" ry="6"/><ellipse cx="63" cy="26" rx="8" ry="6"/>
+    </g>
+    <g fill="url(#followup-honey)">
+      <rect x="23" y="9" width="12" height="21" rx="6"/><rect x="58" y="9" width="12" height="21" rx="6"/>
+    </g>
+    <g fill="url(#followup-amber)">
+      <rect x="21" y="7" width="11" height="21" rx="5.5"/><rect x="56" y="7" width="11" height="21" rx="5.5"/>
+    </g>
+    <path d="M24.5 17v-4l1-2m34 6v-4l1-2" stroke="#FFF" stroke-linecap="round" stroke-width="2.4" fill="none"/>
+  </g>
+  <g id="followup-check" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m33 61 10 10 19-19" stroke="#79ABC9" stroke-opacity=".4" stroke-width="10"/>
+    <path d="m32 59 10 10 19-19" stroke="url(#followup-jade)" stroke-width="9"/>
+    <path d="m31 57 10 10 19-19" stroke="url(#followup-mint)" stroke-width="8"/>
+    <path d="m30 56 8 8m8-5 12-12" stroke="#CCFFF4" stroke-opacity=".9" stroke-width="1.8"/>
+  </g>
+</svg>

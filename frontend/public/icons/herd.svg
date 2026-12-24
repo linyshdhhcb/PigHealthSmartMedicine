@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>猪群档案</title>
+  <defs>
+    <radialGradient id="herd-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#174A61" stop-opacity="0.33"/>
+      <stop offset="50%" stop-color="#174A61" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#174A61" stop-opacity="0.00"/>
+    </radialGradient>
+    <radialGradient id="herd-skin" cx="36%" cy="24%" r="77%">
+      <stop offset="0%" stop-color="#FFDFCE"/>
+      <stop offset="53%" stop-color="#FFA694"/>
+      <stop offset="82%" stop-color="#FF7774"/>
+      <stop offset="100%" stop-color="#E2465A"/>
+    </radialGradient>
+    <linearGradient id="herd-ear" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFAD9B"/>
+      <stop offset="50%" stop-color="#FF605D"/>
+      <stop offset="100%" stop-color="#C73656"/>
+    </linearGradient>
+    <linearGradient id="herd-depth" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FA6266"/>
+      <stop offset="50%" stop-color="#C53656"/>
+      <stop offset="100%" stop-color="#932442"/>
+    </linearGradient>
+    <linearGradient id="herd-inner" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#C23554"/>
+      <stop offset="50%" stop-color="#E7435B"/>
+      <stop offset="100%" stop-color="#FF8781"/>
+    </linearGradient>
+    <radialGradient id="herd-blush" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FF524E" stop-opacity="0.67"/>
+      <stop offset="50%" stop-color="#FF655C" stop-opacity="0.47"/>
+      <stop offset="100%" stop-color="#FF5F59" stop-opacity="0.00"/>
+    </radialGradient>
+    <radialGradient id="herd-nose" cx="38%" cy="22%" r="79%">
+      <stop offset="0%" stop-color="#FFDECD"/>
+      <stop offset="68%" stop-color="#FFA291"/>
+      <stop offset="100%" stop-color="#FF7981"/>
+    </radialGradient>
+    <linearGradient id="herd-eye" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#5F364B"/>
+      <stop offset="50%" stop-color="#42233B"/>
+      <stop offset="100%" stop-color="#241B34"/>
+    </linearGradient>
+    <linearGradient id="herd-tag" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFE688"/>
+      <stop offset="50%" stop-color="#FFA32D"/>
+      <stop offset="100%" stop-color="#DB6219"/>
+    </linearGradient>
+  </defs>
+  <g id="herd-contact">
+    <ellipse cx="49" cy="85" rx="36" ry="6.5" fill="url(#herd-shadow)"/>
+  </g>
+  <g id="herd-ears">
+    <path d="M16 42C8 40 5 18 10 12 16 6 35 14 39 23L30 44Z" fill="url(#herd-depth)"/>
+    <path d="M16 40C9 37 6 16 11 11 16 6 36 14 38 22L31 41Z" fill="url(#herd-ear)"/>
+    <path d="M19 36Q13 28 15 17C18 15 29 20 32 26L26 36Z" fill="url(#herd-inner)"/>
+    <path d="M12 21Q10 9 21 13" stroke="white" stroke-width="2.7" opacity=".8"/>
+    <path d="M58 24C64 13 82 7 86 14 91 21 86 41 80 44L65 41Z" fill="url(#herd-depth)"/>
+    <path d="M57 23C62 12 82 6 86 13 90 21 85 38 79 41L64 39Z" fill="url(#herd-ear)"/>
+    <path d="M64 26C68 21 77 16 81 18Q82 30 77 37L69 36Z" fill="url(#herd-inner)"/>
+    <path d="M68 16Q76 11 81 13" stroke="#FFE0D3" stroke-width="2.8"/>
+  </g>
+  <g id="herd-face">
+    <path d="M12 54C12 35 24 19 49 19S86 36 86 55C86 76 69 85 49 85S12 75 12 54Z" fill="url(#herd-depth)"/>
+    <path d="M10 51C10 31 25 16 47 16S84 32 84 52C84 72 68 81 47 81S10 71 10 51Z" fill="url(#herd-skin)"/>
+    <path d="M19 34C23 27 30 22 39 21" stroke="white" stroke-width="4.7" opacity=".72"/>
+    <ellipse cx="46" cy="20" rx="3.2" ry="1.9" fill="white" opacity=".72"/>
+    <ellipse cx="22" cy="57" rx="11" ry="8.5" fill="url(#herd-blush)"/>
+    <ellipse cx="72" cy="57" rx="11" ry="8.5" fill="url(#herd-blush)"/>
+    <path d="M18 57 20 54M23 57 25 54M69 57 71 54M74 57 76 54" stroke="#FC564D" stroke-width="2.2" opacity=".63"/>
+  </g>
+  <g id="herd-eyes">
+    <ellipse cx="28" cy="44.2" rx="4.3" ry="5.9" fill="url(#herd-eye)"/>
+    <ellipse cx="65" cy="44.2" rx="4.3" ry="5.9" fill="url(#herd-eye)"/>
+    <circle cx="26.8" cy="42.6" r="1.6" fill="white"/>
+    <circle cx="63.8" cy="42.6" r="1.6" fill="white"/>
+  </g>
+  <g id="herd-snout">
+    <ellipse cx="48" cy="63" rx="19" ry="13.5" fill="#BB284B" opacity=".35"/>
+    <rect x="28.5" y="50" width="37" height="25" rx="12.5" fill="url(#herd-depth)"/>
+    <rect x="28" y="47" width="37" height="24" rx="12" fill="url(#herd-nose)"/>
+    <path d="M33 54Q36 49 44 50" stroke="white" stroke-width="2.8" opacity=".78"/>
+    <ellipse cx="39.5" cy="59" rx="3.6" ry="5.3" fill="url(#herd-inner)"/>
+    <ellipse cx="53.5" cy="59" rx="3.6" ry="5.3" fill="url(#herd-inner)"/>
+  </g>
+  <g id="herd-earTag">
+    <path d="M74 32 80 26Q83 24 85 28L89 35 86 45Q85 48 82 47L73 44Q71 43 72 40Z" fill="#AA552D"/>
+    <path d="M73 30 79 25Q82 23 84 27L88 34 85 43Q84 46 81 45L73 42Q71 41 71 39Z" fill="url(#herd-tag)"/>
+    <circle cx="81" cy="31" r="2.6" fill="#B75B22"/>
+    <path d="M74 36 75 32 78 29" stroke="#FFF8DC" stroke-width="2.3"/>
+  </g>
+</svg>

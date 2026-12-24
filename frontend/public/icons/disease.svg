@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <title>疾病查询</title>
+  <defs>
+    <radialGradient id="disease-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#143A60" stop-opacity=".25"/>
+      <stop offset="50%" stop-color="#143A60" stop-opacity=".11"/>
+      <stop offset="100%" stop-color="#143A60" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="disease-blue" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#B5EFFF"/>
+      <stop offset="33%" stop-color="#70C8FF"/>
+      <stop offset="67%" stop-color="#3986F6"/>
+      <stop offset="100%" stop-color="#2152BD"/>
+    </linearGradient>
+    <linearGradient id="disease-navy" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#519FFF"/>
+      <stop offset="50%" stop-color="#245BC9"/>
+      <stop offset="100%" stop-color="#183E97"/>
+    </linearGradient>
+    <linearGradient id="disease-mint" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#AEFFEB"/>
+      <stop offset="33%" stop-color="#55ECC3"/>
+      <stop offset="67%" stop-color="#00B589"/>
+      <stop offset="100%" stop-color="#00876A"/>
+    </linearGradient>
+    <linearGradient id="disease-jade" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#00C998"/>
+      <stop offset="50%" stop-color="#007C60"/>
+      <stop offset="100%" stop-color="#005849"/>
+    </linearGradient>
+    <radialGradient id="disease-aqua" cx="28%" cy="18%" r="85%">
+      <stop offset="0%" stop-color="#EEFFFF"/>
+      <stop offset="50%" stop-color="#9CF6FA"/>
+      <stop offset="100%" stop-color="#5ED7EA"/>
+    </radialGradient>
+    <radialGradient id="disease-coral" cx="28%" cy="18%" r="85%">
+      <stop offset="0%" stop-color="#FFE3CA"/>
+      <stop offset="33%" stop-color="#FFAD9B"/>
+      <stop offset="67%" stop-color="#FF605D"/>
+      <stop offset="100%" stop-color="#D83B5E"/>
+    </radialGradient>
+    <linearGradient id="disease-berry" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#FF8471"/>
+      <stop offset="50%" stop-color="#D63E58"/>
+      <stop offset="100%" stop-color="#A72F5F"/>
+    </linearGradient>
+    <linearGradient id="disease-shine" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="49" cy="85" rx="33" ry="7" fill="url(#disease-shadow)"/>
+  <g id="disease-handle" transform="rotate(-44 69 68)">
+    <rect x="65" y="43" width="13" height="35" rx="6" fill="url(#disease-navy)"/>
+    <rect x="60" y="56" width="21" height="34" rx="9" fill="url(#disease-navy)"/>
+    <rect x="59" y="53" width="20" height="33" rx="9" fill="url(#disease-blue)"/>
+    <path d="M63 65q0-6 5-7m-5 13v4" stroke="#FFF" stroke-width="2.4" stroke-linecap="round" stroke-opacity=".85" fill="none"/>
+  </g>
+  <g id="disease-lens">
+    <circle cx="43" cy="43" r="32" fill="url(#disease-jade)"/>
+    <circle cx="40" cy="39" r="32" fill="url(#disease-mint)"/>
+    <circle cx="40" cy="39" r="25.5" fill="#008B77"/>
+    <circle cx="41" cy="40.5" r="24" fill="url(#disease-aqua)"/>
+    <path d="M11 36Q14 14 35 10m7 0 4 .5" stroke="#FFF" stroke-opacity=".88" stroke-linecap="round" stroke-width="2.5" fill="none"/>
+    <path d="M21 53q15-13 42-18C60 16 34 9 22 26q-10 14-1 27" fill="url(#disease-shine)" opacity=".74"/>
+  </g>
+  <g id="disease-microbe" transform="rotate(16 41 41)">
+    <g stroke="#D44060" stroke-width="5" stroke-linecap="round">
+      <path d="M42 25v33M25 42h34M30 30l24 24M30 54l24-24"/>
+    </g>
+    <g stroke="#FF7166" stroke-width="5" stroke-linecap="round">
+      <path d="M40 23v33M23 40h34M28 28l24 24M28 52l24-24"/>
+    </g>
+    <circle cx="42" cy="42" r="13.5" fill="url(#disease-berry)"/>
+    <circle cx="40" cy="40" r="13.5" fill="url(#disease-coral)"/>
+    <circle cx="35" cy="37" r="3.4" fill="#CE375A"/>
+    <circle cx="44" cy="44" r="4" fill="#CC3657"/>
+    <circle cx="45" cy="34" r="2" fill="#D04762"/>
+    <path d="M30 37q2-6 8-7" fill="none" stroke="#FFF" stroke-opacity=".85" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+</svg>

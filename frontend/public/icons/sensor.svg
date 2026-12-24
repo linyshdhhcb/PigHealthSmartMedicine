@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>环境监测</title>
+  <defs>
+    <radialGradient id="sensor-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#174A61" stop-opacity="0.33"/>
+      <stop offset="50%" stop-color="#174A61" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#174A61" stop-opacity="0.00"/>
+    </radialGradient>
+    <linearGradient id="sensor-wall" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#4989F9"/>
+      <stop offset="50%" stop-color="#2358BE"/>
+      <stop offset="100%" stop-color="#173E94"/>
+    </linearGradient>
+    <linearGradient id="sensor-body" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#8EDBFF"/>
+      <stop offset="50%" stop-color="#3986F6"/>
+      <stop offset="100%" stop-color="#2152BD"/>
+    </linearGradient>
+    <linearGradient id="sensor-glass" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="50%" stop-color="#F3FBFF"/>
+      <stop offset="100%" stop-color="#D6E7F6"/>
+    </linearGradient>
+    <radialGradient id="sensor-bulb" cx="32%" cy="24%" r="75%">
+      <stop offset="0%" stop-color="#FFB59E"/>
+      <stop offset="50%" stop-color="#FF624F"/>
+      <stop offset="100%" stop-color="#E12F51"/>
+    </radialGradient>
+    <radialGradient id="sensor-aqua" cx="24%" cy="30%" r="74%">
+      <stop offset="0%" stop-color="#9DF5FF"/>
+      <stop offset="47%" stop-color="#40C6FF"/>
+      <stop offset="77%" stop-color="#2677F1"/>
+      <stop offset="100%" stop-color="#1752CC"/>
+    </radialGradient>
+    <linearGradient id="sensor-wave" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#78F3D2"/>
+      <stop offset="50%" stop-color="#00B589"/>
+      <stop offset="100%" stop-color="#007C60"/>
+    </linearGradient>
+    <linearGradient id="sensor-waveEdge" x1="25%" y1="0%" x2="67%" y2="100%">
+      <stop offset="0%" stop-color="#10CFAA"/>
+      <stop offset="50%" stop-color="#00876A"/>
+      <stop offset="100%" stop-color="#005754"/>
+    </linearGradient>
+    <linearGradient id="sensor-gloss" x1="0%" y1="0%" x2="35%" y2="95%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.33"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.00"/>
+    </linearGradient>
+  </defs>
+  <g id="sensor-contact">
+    <ellipse cx="49" cy="85" rx="42" ry="6.5" fill="url(#sensor-shadow)"/>
+  </g>
+  <g id="sensor-thermometer">
+    <path d="M20 56V23C20 7 48 7 48 23V56C63 70 52 86 35 86S7 69 20 56Z" fill="url(#sensor-wall)"/>
+    <path d="M17 53V21C17 4 45 4 45 21V53C60 65 50 83 31 83S3 65 17 53Z" fill="url(#sensor-body)"/>
+    <path d="M21 27V21Q21 13 29 12" stroke="#E9FEFF" stroke-width="3.3"/>
+    <path d="M22 55V22C22 11 40 11 40 22V55C53 63 45 78 31 78S10 63 22 55Z" fill="url(#sensor-glass)"/>
+    <path d="M31 33V63" stroke="#BC3C5B" stroke-width="9"/>
+    <path d="M30 32V63" stroke="#FF685B" stroke-width="7"/>
+    <circle cx="31" cy="65" r="10.5" fill="url(#sensor-bulb)"/>
+    <path d="M24 64Q25 60 29 59M29 34V47" stroke="#FFE0D7" stroke-width="2.6"/>
+    <path d="M41 25H36M41 35H38M41 45H36" stroke="#598DD0" stroke-width="3.4"/>
+  </g>
+  <g id="sensor-signal">
+    <path d="M53 23Q67 11 82 23M59 32Q67 25 76 32" stroke="url(#sensor-waveEdge)" stroke-width="7.8"/>
+    <path d="M52 21Q66 9 81 21M58 30Q66 23 75 30" stroke="url(#sensor-wave)" stroke-width="7.6"/>
+    <path d="M53 19Q57 15 63 14" stroke="#E2FFF8" stroke-width="2.1"/>
+  </g>
+  <g id="sensor-humidity">
+    <path d="M65 43Q68 39 72 44C78 52 88 62 88 70C88 80 80 87 68 87S48 80 48 69Q48 62 65 43Z" fill="url(#sensor-wall)"/>
+    <path d="M62 40Q65 36 69 41C75 49 85 59 85 67C85 77 77 84 65 84S45 77 45 66Q45 59 62 40Z" fill="url(#sensor-aqua)"/>
+    <path d="M62 41Q65 37 69 42L77 53Q63 50 47 68Q45 61 62 41Z" fill="url(#sensor-gloss)"/>
+    <path d="M51 65Q51 60 59 51M52 71 54 73" stroke="white" opacity=".82" stroke-width="3.7"/>
+  </g>
+</svg>

@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" stroke-linecap="round" stroke-linejoin="round">
+  <title>检索测试</title>
+  <defs>
+    <radialGradient id="retrieval-shadow">
+      <stop stop-color="#15395B" stop-opacity=".27"/>
+      <stop offset="100%" stop-color="#15395B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="retrieval-blueEdge" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#539FFF"/>
+      <stop offset="50%" stop-color="#2152BD"/>
+      <stop offset="100%" stop-color="#173E9D"/>
+    </linearGradient>
+    <linearGradient id="retrieval-blue" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#8EDBFF"/>
+      <stop offset="33%" stop-color="#54B6FF"/>
+      <stop offset="67%" stop-color="#3986F6"/>
+      <stop offset="100%" stop-color="#225ED6"/>
+    </linearGradient>
+    <linearGradient id="retrieval-pearlEdge" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#C8E9FF"/>
+      <stop offset="50%" stop-color="#8DB9E4"/>
+      <stop offset="100%" stop-color="#5888C7"/>
+    </linearGradient>
+    <linearGradient id="retrieval-pearl" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="33%" stop-color="#F4FAFF"/>
+      <stop offset="67%" stop-color="#D6E7F6"/>
+      <stop offset="100%" stop-color="#ACCBED"/>
+    </linearGradient>
+    <linearGradient id="retrieval-mintEdge" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#10B98F"/>
+      <stop offset="50%" stop-color="#007C60"/>
+      <stop offset="100%" stop-color="#005F5B"/>
+    </linearGradient>
+    <linearGradient id="retrieval-amberEdge" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#FFB041"/>
+      <stop offset="50%" stop-color="#F27818"/>
+      <stop offset="100%" stop-color="#CA4B16"/>
+    </linearGradient>
+    <linearGradient id="retrieval-amber" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#FFE688"/>
+      <stop offset="33%" stop-color="#FFC447"/>
+      <stop offset="67%" stop-color="#FFA32D"/>
+      <stop offset="100%" stop-color="#F67D17"/>
+    </linearGradient>
+    <linearGradient id="retrieval-mint" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#78F3D2"/>
+      <stop offset="33%" stop-color="#18D7AA"/>
+      <stop offset="67%" stop-color="#00B589"/>
+      <stop offset="100%" stop-color="#008C70"/>
+    </linearGradient>
+    <linearGradient id="retrieval-glass" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#F1FFFF"/>
+      <stop offset="33%" stop-color="#BDFBFA"/>
+      <stop offset="67%" stop-color="#76E7EA"/>
+      <stop offset="100%" stop-color="#55BFFD"/>
+    </linearGradient>
+    <linearGradient id="retrieval-gloss" x1="0" y1="0" x2=".1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity=".8"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity=".31"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <ellipse fill="url(#retrieval-shadow)" cx="49" cy="84.5" rx="42" ry="7.5"/>
+  <g id="retrieval-open-book">
+    <path fill="url(#retrieval-blueEdge)" d="M10 30Q10 23 19 23Q37 22 47 28Q61 21 78 23Q85 24 85 32V75Q85 82 78 82Q60 80 51 85Q47 87 42 85Q30 80 17 82Q10 82 10 76Z"/>
+    <path fill="url(#retrieval-blue)" d="M8 29Q8 21 17 21Q32 19 45 25Q59 19 76 21Q83 21 83 29V72Q83 79 76 79Q58 77 49 82Q45 84 40 82Q28 77 15 79Q8 79 8 73Z"/>
+    <path fill="none" stroke="#fff" stroke-width="2" d="M11 38v-9q0-4 4-4" opacity="0.78"/>
+    <path fill="url(#retrieval-pearlEdge)" d="M14 25Q14 20 18 20Q33 18 46 24Q59 18 73 20Q78 20 78 25V70Q78 75 73 75Q58 74 46 79Q31 74 19 75Q14 75 14 70Z"/>
+    <path fill="url(#retrieval-pearl)" d="M14 23Q14 18 18 18Q33 16 46 22V76Q31 70 19 72Q14 72 14 67Z"/>
+    <path fill="url(#retrieval-pearl)" d="M46 22Q59 16 73 18Q78 18 78 23V67Q78 72 73 72Q58 70 46 76Z"/>
+    <path fill="none" stroke="#89AACC" stroke-width="2.1" d="M46 29v45" opacity="0.62"/>
+    <path fill="none" stroke="url(#retrieval-blue)" stroke-width="4" d="M22 31q7-1 14 1M22 41q7-1 14 1M22 51q7-1 11 1" opacity="0.7"/>
+  </g>
+  <g id="retrieval-handle">
+    <path fill="none" stroke="url(#retrieval-mintEdge)" stroke-width="10" d="m69 50 8 12"/>
+    <path fill="none" stroke="url(#retrieval-amberEdge)" stroke-width="14" d="m73 58 9 16"/>
+    <path fill="none" stroke="url(#retrieval-amber)" stroke-width="13" d="m72 57 9 15"/>
+    <path fill="none" stroke="#fff" stroke-width="2.3" d="m70 58 8 12" opacity="0.78"/>
+  </g>
+  <g id="retrieval-lens">
+    <circle fill="url(#retrieval-mintEdge)" cx="58" cy="35" r="25"/>
+    <circle fill="url(#retrieval-mint)" cx="56" cy="32" r="25"/>
+    <circle fill="url(#retrieval-mintEdge)" cx="56" cy="32" r="19"/>
+    <circle fill="url(#retrieval-glass)" cx="57" cy="33" r="17.8"/>
+    <path fill="url(#retrieval-gloss)" d="M41 38a17 17 0 0 1 32-10Q55 27 41 38Z" opacity="0.95"/>
+    <path fill="none" stroke="#fff" stroke-width="2.5" d="M35 29q2-15 19-19" opacity="0.78"/>
+    <circle fill="#fff" cx="59" cy="10.5" r="1.3" opacity="0.86"/>
+    <path fill="none" stroke="#fff" stroke-width="3.6" d="M45 31q2-8 10-10" opacity="0.94"/>
+    <path fill="none" stroke="#fff" stroke-width="2.5" d="M69 38q-2 5-7 7" opacity="0.79"/>
+  </g>
+</svg>

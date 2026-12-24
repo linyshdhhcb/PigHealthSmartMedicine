@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" stroke-linecap="round" stroke-linejoin="round">
+  <title>模型配置</title>
+  <defs>
+    <radialGradient id="model-shadow">
+      <stop stop-color="#15395B" stop-opacity=".27"/>
+      <stop offset="100%" stop-color="#15395B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="model-lilacEdge" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#A697FF"/>
+      <stop offset="50%" stop-color="#7148D8"/>
+      <stop offset="100%" stop-color="#5028A4"/>
+    </linearGradient>
+    <linearGradient id="model-lilac" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#D7C9FF"/>
+      <stop offset="33%" stop-color="#B498FF"/>
+      <stop offset="67%" stop-color="#906AFF"/>
+      <stop offset="100%" stop-color="#7953E1"/>
+    </linearGradient>
+    <linearGradient id="model-gloss" x1="0" y1="0" x2=".1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity=".8"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity=".31"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="model-lilacTop" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0%" stop-color="#F0E6FF"/>
+      <stop offset="50%" stop-color="#D2C2FF"/>
+      <stop offset="100%" stop-color="#A286FF"/>
+    </linearGradient>
+    <radialGradient id="model-coreBall" cx="32%" cy="21%" r="80%">
+      <stop offset="0%" stop-color="#AFA0FF"/>
+      <stop offset="50%" stop-color="#8968F1"/>
+      <stop offset="100%" stop-color="#5A37C8"/>
+    </radialGradient>
+    <linearGradient id="model-pearl" x1=".23" y1="0" x2=".73" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="33%" stop-color="#F4FAFF"/>
+      <stop offset="67%" stop-color="#D6E7F6"/>
+      <stop offset="100%" stop-color="#ACCBED"/>
+    </linearGradient>
+    <linearGradient id="model-amberTop" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0%" stop-color="#FFF3BC"/>
+      <stop offset="50%" stop-color="#FFE688"/>
+      <stop offset="100%" stop-color="#FFBF49"/>
+    </linearGradient>
+  </defs>
+  <ellipse fill="url(#model-shadow)" cx="49" cy="84.5" rx="41" ry="7.5"/>
+  <g id="model-contacts-0" transform="rotate(0 48 48)">
+    <rect fill="url(#model-lilacEdge)" x="24" y="9" width="9" height="17" rx="4.5"/>
+    <rect fill="url(#model-lilac)" x="23" y="8" width="8" height="16" rx="4"/>
+    <path fill="none" stroke="#fff" stroke-width="1.9" d="M25.5 14v-2" opacity="0.84"/>
+    <rect fill="url(#model-lilacEdge)" x="38" y="9" width="9" height="17" rx="4.5"/>
+    <rect fill="url(#model-lilac)" x="37" y="8" width="8" height="16" rx="4"/>
+    <path fill="none" stroke="#fff" stroke-width="1.9" d="M39.5 14v-2" opacity="0.84"/>
+    <rect fill="url(#model-lilacEdge)" x="52" y="9" width="9" height="17" rx="4.5"/>
+    <rect fill="url(#model-lilac)" x="51" y="8" width="8" height="16" rx="4"/>
+    <path fill="none" stroke="#fff" stroke-width="1.9" d="M53.5 14v-2" opacity="0.84"/>
+    <rect fill="url(#model-lilacEdge)" x="66" y="9" width="9" height="17" rx="4.5"/>
+    <rect fill="url(#model-lilac)" x="65" y="8" width="8" height="16" rx="4"/>
+    <path fill="none" stroke="#fff" stroke-width="1.9" d="M67.5 14v-2" opacity="0.84"/>
+  </g>
+  <g id="model-contacts-90" transform="rotate(90 48 48)">
+    <rect fill="url(#model-lilacEdge)" x="24" y="9" width="9" height="17" rx="4.5"/>
+    <rect fill="url(#model-lilac)" x="23" y="8" width="8" height="16" rx="4"/>
+    <path fill="none" stroke="#fff" stroke-width="1.9" d="M25.5 14v-2" opacity="0.84"/>
+    <rect fill="url(#model-lilacEdge)" x="38" y="9" width="9" height="17" rx="4.5"/>
+    <rect fill="url(#model-lilac)" x="37" y="8" width="8" height="16" rx="4"/>
+    <path fill="none" stroke="#fff" stroke-width="1.9" d="M39.5 14v-2" opacity="0.84"/>
+    <rect fill="url(#model-lilacEdge)" x="52" y="9" width="9" height="17" rx="4.5"/>
+    <rect fill="url(#model-lilac)" x="51" y="8" width="8" height="16" rx="4"/>
+    <path fill="none" stroke="#fff" stroke-width="1.9" d="M53.5 14v-2" opacity="0.84"/>
+    <rect fill="url(#model-lilacEdge)" x="66" y="9" width="9" height="17" rx="4.5"/>
+    <rect fill="url(#model-lilac)" x="65" y="8" width="8" height="16" rx="4"/>
+    <path fill="none" stroke="#fff" stroke-width="1.9" d="M67.5 14v-2" opacity="0.84"/>
+  </g>
+  <g id="model-contacts-180" transform="rotate(180 48 48)">
+    <rect fill="url(#model-lilacEdge)" x="24" y="9" width="9" height="17" rx="4.5"/>
+    <rect fill="url(#model-lilac)" x="23" y="8" width="8" height="16" rx="4"/>
+    <path fill="none" stroke="#fff" stroke-width="1.9" d="M25.5 14v-2" opacity="0.84"/>
+    <rect fill="url(#model-lilacEdge)" x="38" y="9" width="9" height="17" rx="4.5"/>
+    <rect fill="url(#model-lilac)" x="37" y="8" width="8" height="16" rx="4"/>
+    <path fill="none" stroke="#fff" stroke-width="1.9" d="M39.5 14v-2" opacity="0.84"/>
+    <rect fill="url(#model-lilacEdge)" x="52" y="9" width="9" height="17" rx="4.5"/>
+    <rect fill="url(#model-lilac)" x="51" y="8" width="8" height="16" rx="4"/>
+    <path fill="none" stroke="#fff" stroke-width="1.9" d="M53.5 14v-2" opacity="0.84"/>
+    <rect fill="url(#model-lilacEdge)" x="66" y="9" width="9" height="17" rx="4.5"/>
+    <rect fill="url(#model-lilac)" x="65" y="8" width="8" height="16" rx="4"/>
+    <path fill="none" stroke="#fff" stroke-width="1.9" d="M67.5 14v-2" opacity="0.84"/>
+  </g>
+  <g id="model-contacts-270" transform="rotate(270 48 48)">
+    <rect fill="url(#model-lilacEdge)" x="24" y="9" width="9" height="17" rx="4.5"/>
+    <rect fill="url(#model-lilac)" x="23" y="8" width="8" height="16" rx="4"/>
+    <path fill="none" stroke="#fff" stroke-width="1.9" d="M25.5 14v-2" opacity="0.84"/>
+    <rect fill="url(#model-lilacEdge)" x="38" y="9" width="9" height="17" rx="4.5"/>
+    <rect fill="url(#model-lilac)" x="37" y="8" width="8" height="16" rx="4"/>
+    <path fill="none" stroke="#fff" stroke-width="1.9" d="M39.5 14v-2" opacity="0.84"/>
+    <rect fill="url(#model-lilacEdge)" x="52" y="9" width="9" height="17" rx="4.5"/>
+    <rect fill="url(#model-lilac)" x="51" y="8" width="8" height="16" rx="4"/>
+    <path fill="none" stroke="#fff" stroke-width="1.9" d="M53.5 14v-2" opacity="0.84"/>
+    <rect fill="url(#model-lilacEdge)" x="66" y="9" width="9" height="17" rx="4.5"/>
+    <rect fill="url(#model-lilac)" x="65" y="8" width="8" height="16" rx="4"/>
+    <path fill="none" stroke="#fff" stroke-width="1.9" d="M67.5 14v-2" opacity="0.84"/>
+  </g>
+  <g id="model-housing">
+    <rect fill="url(#model-lilacEdge)" x="17" y="18" width="65" height="65" rx="15"/>
+    <rect fill="url(#model-lilac)" x="14" y="14" width="65" height="65" rx="15"/>
+    <path fill="url(#model-gloss)" d="M15 48V29Q15 15 29 15H64Q74 15 77 25Q38 25 15 48Z" opacity="0.8"/>
+    <path fill="none" stroke="#fff" stroke-width="2.8" d="M17 35v-6q0-12 13-12h17" opacity="0.78"/>
+    <circle fill="#fff" cx="53" cy="17" r="1.4" opacity="0.82"/>
+    <rect fill="url(#model-lilacEdge)" x="23" y="23" width="47" height="47" rx="11"/>
+    <rect fill="url(#model-lilacTop)" x="24" y="26" width="45" height="45" rx="10"/>
+    <rect fill="url(#model-coreBall)" x="25" y="25" width="43" height="43" rx="10"/>
+    <path fill="none" stroke="#fff" stroke-width="1.5" d="M62 68h-9" opacity="0.46"/>
+  </g>
+  <g id="model-spark">
+    <path fill="url(#model-lilacEdge)" d="M45 37q2-5 4 0 3 10 12 12 5 2 0 4-9 2-12 11-2 5-4 0-2-9-11-11-6-2 0-4 9-2 11-12Z"/>
+    <path fill="url(#model-pearl)" d="M43 34q2-5 4 0 3 10 12 12 5 2 0 4-9 2-12 11-2 5-4 0-2-9-11-11-6-2 0-4 9-2 11-12Z"/>
+    <path fill="#fff" d="M45 34q2 11 14 14H33q10-3 12-14Z"/>
+    <path fill="url(#model-amberTop)" d="M59 27q2 7 8 8-6 2-8 8-1-6-8-8 7-1 8-8Z"/>
+  </g>
+</svg>
