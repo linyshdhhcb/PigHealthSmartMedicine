@@ -3318,6 +3318,72 @@ class FarmAccessTest {
     }
 
     @Test
+    void freezeCancelsDispatchOnlyForAffectedFarm() throws Exception {
+        var f = fieldSetup();
+        token = f.worker();
+        var sub = post("/me/reminders", Map.of()).asText();
+        token = f.owner();
+        post(
+                f.path() + "/work-items",
+                Map.of(
+                        "memberId",
+                        f.workerId(),
+                        "penId",
+                        f.pen(),
+                        "role",
+                        "WORKER",
+                        "priority",
+                        "URGENT",
+                        "title",
+                        "check",
+                        "dueAt",
+                        java.time.OffsetDateTime.now().plusHours(1).toString()));
+        var conv = f.path() + "/conversations";
+        var thread =
+                post(conv, Map.of("title", "reports", "windowDays", 7, "houseId", f.house()))
+                        .asText();
+        var asks = conv + "/" + thread + "/answers";
+        var run = send("POST", asks, Map.of("question", "reports"), 202);
+        var admin = sign("admin");
+        var other = register("Other");
+        var b = other.get("id").asText();
+        token = f.owner();
+        epoch = 2;
+        accept(other);
+        token = admin;
+        epoch = 1;
+        version = 2;
+        post("/platform" + f.path() + "/freeze", Map.of("reason", "pause"));
+        token = f.owner();
+        epoch = 2;
+        send("GET", f.path() + "/directory", null, 404);
+        send("POST", asks, Map.of("question", "blocked"), 404);
+        select(b);
+        send("GET", "/farms/" + b + "/directory", null, 200);
+        token = admin;
+        epoch = 1;
+        version = 3;
+        post("/platform" + f.path() + "/restore", Map.of("reason", "resume"));
+        token = f.owner();
+        epoch = 3;
+        select(f.farm());
+        send("GET", f.path() + "/directory", null, 200);
+        assertThat(
+                        db.queryForObject(
+                                "select status from answer_run where message_id=?::uuid",
+                                String.class,
+                                run.get("messageId").asText()))
+                .isEqualTo("CANCELLED");
+        assertThat(
+                        db.queryForList(
+                                "select state from reminder_delivery where subscription_id=?::uuid",
+                                String.class,
+                                sub))
+                .containsOnly("CANCELLED");
+        send("POST", asks, Map.of("question", "fresh"), 202);
+    }
+
+    @Test
     void externalReminders() throws Exception {
         var f = fieldSetup();
         String api = "/me/reminders";
@@ -4001,7 +4067,7 @@ class FarmAccessTest {
                         Map.of("role", "WORKER", "houseId", f.house()));
         db.update(
                 "insert into account(login_norm,password_hash,admin) select ?,password_hash,false"
-                    + " from account where login_norm=?",
+                        + " from account where login_norm=?",
                 "dual" + suffix,
                 "staff" + suffix);
         String url = f.path() + "/invitations";
@@ -4046,7 +4112,7 @@ class FarmAccessTest {
         assertThat(
                         db.queryForList(
                                 "select role from duty_candidate where farm_id=?::uuid and"
-                                    + " login_norm=?",
+                                        + " login_norm=?",
                                 String.class,
                                 f.farm(),
                                 "dual" + suffix))
