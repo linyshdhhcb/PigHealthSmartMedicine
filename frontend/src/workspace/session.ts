@@ -33,6 +33,12 @@ interface Identity {
   bindings: { role: string }[]
 }
 const messages: Record<string, string> = {
+  INVALID_DOCUMENT: '请选择有效的 UTF-8 文本、Markdown 或 PDF 文件',
+  DOCUMENT_SIZE: '文档应非空且不超过 8 MB',
+  INVALID_FILENAME: '请使用不含路径的文件名',
+  INDEX_BUSY: '入库队列已满，请稍后重试',
+  NOT_RETRYABLE: '当前任务不能重试，请核对原件和最近尝试',
+  DIGEST_MISMATCH: '文件摘要与登记记录不符，请重新核对原件',
   HISTORY_PENDING: '请在对应任务中核实历史补传，再提交复查或结案',
   REVIEW_REQUIRED: '请先完成本轮复查，并确认可以结案',
   WEB_REQUIRED: '请使用 Web 登录后办理',
@@ -121,7 +127,11 @@ export const useSession = defineStore('workspace', () => {
       body: multipart ? body : JSON.stringify(body),
       cache: 'no-store',
     })
-    if (response.ok && response.headers.get('content-type')?.startsWith('image/'))
+    if (
+      response.ok &&
+      (response.headers.get('content-type')?.startsWith('image/') ||
+        response.headers.get('content-type')?.startsWith('application/octet-stream'))
+    )
       return (await response.blob()) as T
     const raw = await response.text()
     const data =

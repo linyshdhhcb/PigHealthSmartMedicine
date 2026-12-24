@@ -18,6 +18,7 @@ import {
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import LoginPanel from '../workspace/LoginPanel.vue'
 import CenterPanel from '../workspace/CenterPanel.vue'
+import LibraryPanel from '../workspace/LibraryPanel.vue'
 import CareTasks from '../workspace/CareTasks.vue'
 import CasePanel from '../workspace/CasePanel.vue'
 import FieldPanel from '../workspace/FieldPanel.vue'
@@ -59,6 +60,7 @@ const labels: Record<string, string> = {
   triage: '接诊队列',
   casebook: '病例与会诊',
   care: '处置任务',
+  library: '知识库',
   handovers: '管理交接',
   accounts: '账号管理',
   farms: '猪场管理',
@@ -90,7 +92,7 @@ const menu = computed(() => [
   ...(s.farm && s.me?.bindings.some((b) => b.role === 'VET') ? ['triage', 'casebook'] : []),
   ...(s.platform ? ['farms', 'accounts'] : s.farm ? ['houses', 'pens', 'batches', 'balances'] : []),
   ...(s.manager ? ['stock-events', 'members', 'invitations'] : []),
-  ...(s.manager || s.platform ? ['audit-events'] : []),
+  ...(s.manager || s.platform ? ['library', 'audit-events'] : []),
   'sessions',
   'handovers',
 ])
@@ -222,7 +224,13 @@ async function load(first = false) {
   clear()
   if (first || (page.value !== 'center' && !menu.value.includes(page.value))) page.value = menu.value[0]!
   await recount()
-  if (center.value || fieldPage.value || page.value === 'casebook' || page.value === 'care') {
+  if (
+    center.value ||
+    fieldPage.value ||
+    page.value === 'casebook' ||
+    page.value === 'care' ||
+    page.value === 'library'
+  ) {
     revision.value++
     return
   }
@@ -330,8 +338,9 @@ function act(label: string, row?: Row) {
               : '暂无可用猪场，请使用管理者提供的邀请码加入。'
           "
         />
+        <LibraryPanel v-if="page === 'library' && (s.manager || s.platform)" :key="s.base + revision" />
         <CareTasks
-          v-if="page === 'care' && s.farm"
+          v-else-if="page === 'care' && s.farm"
           :key="s.farm.id + revision"
           :target="target"
           @changed="updateBadge"
