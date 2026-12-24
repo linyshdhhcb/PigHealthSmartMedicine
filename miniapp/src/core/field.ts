@@ -57,12 +57,13 @@ async function validate(
   d: Draft,
   current: () => boolean,
   review = false,
-): Promise<{ readOnly: boolean; lateVersion?: number }> {
+): Promise<{ readOnly: boolean; lateVersion?: number; consultationId?: string }> {
   await refresh()
   if (!current()) throw new RequestError(403, 'SCOPE_CHANGED')
   if (d.kind === 'health' && !(d.path === '/incidents' ? canReport.value : worker.value))
     throw new RequestError(403, 'ACTION_FORBIDDEN')
   if (d.kind === 'command' && d.version === undefined) throw new RequestError(400, 'INVALID_DRAFT')
+  let consultationId: string | undefined
   const pos = d.position
   if (d.kind === 'health' && (!pos || (d.path !== '/incidents' && d.version === undefined)))
     throw new RequestError(400, 'INVALID_DRAFT')
@@ -85,9 +86,13 @@ async function validate(
       if (item.status !== 'STARTED') throw new RequestError(412, 'CHANGED')
     }
     if (kind === 'cases') {
-      const c = item as Row & { owner: boolean; phase: string }
+      const c = item as Row & { owner: boolean; phase: string; consultationId?: string }
       if (!vet.value || d.payload.kind !== (c.owner ? 'FACT' : 'OPINION'))
         throw new RequestError(403, 'ACTION_FORBIDDEN')
+      if (!c.owner) {
+        if (!c.consultationId) throw new RequestError(403, 'ACTION_FORBIDDEN')
+        consultationId = c.consultationId
+      }
       if (c.phase === 'CLOSED') throw new RequestError(412, 'CHANGED')
     }
     if (kind === 'care-tasks') {
@@ -161,7 +166,7 @@ async function validate(
     }
     if (item.rowVersion !== d.version) throw new RequestError(412, 'CHANGED')
   }
-  return { readOnly: false }
+  return consultationId ? { readOnly: false, consultationId } : { readOnly: false }
 }
 type Handle = Pick<Draft, 'account' | 'farm' | 'key' | 'lateKey'>
 function guard(d: Handle) {

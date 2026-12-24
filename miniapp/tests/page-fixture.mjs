@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { parse, compileScript } from 'vue/compiler-sfc'
 import ts from 'typescript'
+import { consultationGuard } from '../../shared/consultation.ts'
 import * as vue from 'vue'
 import { compileFunction } from 'node:vm'
 
@@ -13,6 +14,7 @@ export async function compilePage(name, overrides = {}) {
     mock = {}
   const modules = {
     vue,
+    '../../../../shared/consultation': { consultationGuard },
     '@dcloudio/uni-app': {
       onShow: (f) => (hooks.show = f),
       onHide: (f) => (hooks.hide = f),

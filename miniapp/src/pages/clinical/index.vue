@@ -1,7 +1,19 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { onLoad, onShow, onHide } from '@dcloudio/uni-app'
-import { photo, box, field, vet, farm, refresh, scope, describe, upload } from '../../core/session'
+import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
+import { consultationGuard } from '../../../../shared/consultation'
+import {
+  downloadPhoto,
+  photo,
+  box,
+  field,
+  vet,
+  farm,
+  refresh,
+  scope,
+  describe,
+  upload,
+} from '../../core/session'
 import { onlineDecision, owner, transmit } from '../../core/field'
 import { uuid, type Draft } from '../../core/outbox'
 type Summary = {
@@ -112,22 +124,67 @@ function run(action: () => Promise<void>) {
 function reset() {
   body.value = target.value = items.value = reason.value = ''
   files.value = []
+  guestPhoto.value = ''
   const now = new Date()
   const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString()
   day.value = local.slice(0, 10)
   time.value = local.slice(11, 16)
 }
+const guestPhoto = ref('')
+let generation = 0
+const guard = consultationGuard(
+  (path) => (active.value ? field(path) : Promise.reject()),
+  () => {
+    clearGuest()
+    error.value = '会诊授权已失效或无法核实，请刷新病例列表'
+  },
+)
+function clearGuest() {
+  generation++
+  guard.stop()
+  cases.value = []
+  if (!record.value?.owner) {
+    record.value = undefined
+    if (clinical.value) reset()
+  }
+}
+async function readCase(id: string) {
+  const start = ++generation
+  const invitation = cases.value.find((row) => row.id === id)?.consultationId
+  const value = await field<Case>('/cases/' + id)
+  if (!active.value || start !== generation) return
+  if (value.id !== id || value.consultationId !== invitation) {
+    clearGuest()
+    throw Error('会诊邀请已变化，请重新选择病例')
+  }
+  if (!value.owner && !(await guard.begin(id, value.consultationId))) return
+  if (active.value && start === generation) record.value = value
+}
+function casePhoto(id: string) {
+  const c = record.value
+  const visible = () => active.value && !!c && record.value === c && (c.owner || guard.valid())
+  if (!visible()) return
+  run(async () => {
+    if (c?.owner) return photo(id)
+    const path = await downloadPhoto(id)
+    if (visible()) guestPhoto.value = path
+  })
+}
 async function list() {
+  const start = ++generation
+  guard.stop()
   task.value = undefined
   record.value = undefined
   reset()
-  if (clinical.value) cases.value = await field<Case[]>('/casebook')
-  else tasks.value = await field<Task[]>('/care-tasks')
+  if (clinical.value) {
+    const result = await field<Case[]>('/casebook')
+    if (start === generation && active.value) cases.value = result
+  } else tasks.value = await field<Task[]>('/care-tasks')
 }
 function open(id: string) {
   run(async () => {
     reset()
-    if (clinical.value) record.value = await field<Case>('/cases/' + id)
+    if (clinical.value) await readCase(id)
     else task.value = await field<Task>('/care-tasks/' + id)
   })
 }
@@ -194,6 +251,8 @@ function submit(action: string, now: boolean) {
       ).confirm
     )
       return
+    if (!active.value || c !== record.value || t !== task.value || (c && !c.owner && !guard.valid()))
+      return
     const draft: Draft = {
       ...owner(initial),
       key: uuid(),
@@ -206,6 +265,7 @@ function submit(action: string, now: boolean) {
       saved: Date.now(),
     }
     box.save(draft)
+    guard.stop()
     task.value = undefined
     record.value = undefined
     reset()
@@ -240,7 +300,7 @@ onLoad((q) => {
     if (clinical.value) {
       const c = cases.value.find((x) => x.id === q.id || x.consultationId === q.id)
       if (!c) throw Error('病例不可用或会诊已结束')
-      record.value = await field<Case>('/cases/' + c.id)
+      await readCase(c.id)
     } else {
       const t = tasks.value.find((x) => x.id === q.id)
       if (!t) throw Error('任务已移交或无权查看')
@@ -248,7 +308,11 @@ onLoad((q) => {
     }
   })
 })
-onHide(() => (resume = true))
+onHide(() => {
+  resume = true
+  clearGuest()
+})
+onUnload(clearGuest)
 onShow(() => {
   if (resume)
     run(async () => {
@@ -286,9 +350,13 @@ onShow(() => {
       <view v-if="record" class="card">
         <view class="heading">{{ record.caseNo }} · 第 {{ record.roundNo }} 轮</view>
         <view>{{ record.owner ? '责任兽医' : '受邀会诊' }} · {{ record.vet }}</view>
-        <button v-for="(f, i) in record.files" :key="f.id" @tap="run(() => photo(f.id))">
+        <button v-for="(f, i) in record.files" :key="f.id" @tap="casePhoto(f.id)">
           现场照片 {{ i + 1 }}
         </button>
+        <view v-if="guestPhoto && !record.owner">
+          <image :src="guestPhoto" mode="widthFix" style="width: 100%" />
+          <button size="mini" @tap="guestPhoto = ''">收起照片</button>
+        </view>
         <view v-for="(s, i) in record.sources" :key="i" class="card"
           >{{ s.batch }} · {{ s.pen }}<view>{{ s.description }}</view
           ><view>{{ s.inspectionNotes }}</view

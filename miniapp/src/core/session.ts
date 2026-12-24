@@ -192,7 +192,7 @@ export async function upload() {
     throw Error('未收到有效附件编号，请重新上传或标记附件待补')
   }
 }
-export async function photo(id: string) {
+export async function downloadPhoto(id: string) {
   const context = scope.value
   if (!farm.value || !/^[a-f0-9-]{36}$/.test(id)) throw Error('无效附件')
   const file = await uni.downloadFile({
@@ -203,7 +203,12 @@ export async function photo(id: string) {
   if (context !== scope.value) throw new RequestError(403, 'SCOPE_CHANGED')
   if (file.statusCode === 401) reset()
   if (file.statusCode !== 200 || !file.tempFilePath) throw Error('照片不可用或访问权限已变更')
-  await uni.previewImage({ urls: [file.tempFilePath] })
+  return file.tempFilePath
+}
+export async function photo(id: string) {
+  const context = scope.value
+  const path = await downloadPhoto(id)
+  if (context === scope.value) await uni.previewImage({ urls: [path] })
 }
 export function destination(kind: string, id: string) {
   if (!/^[a-f0-9-]{36}$/.test(id)) return ''

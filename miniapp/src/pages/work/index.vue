@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { consultationGuard } from '../../../../shared/consultation'
 import { computed, ref } from 'vue'
-import { onLoad, onShow, onHide } from '@dcloudio/uni-app'
+import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import {
   photo,
   me,
@@ -75,10 +76,31 @@ const previewLines = computed(() => {
   return lines
 })
 let viewGeneration = 0
+const previewAccess = consultationGuard(
+  (path) => (active.value ? field(path) : Promise.reject()),
+  () => {
+    preview.value = undefined
+    error.value = '会诊授权已失效或无法核实，请重新核对'
+  },
+)
+function clearPreview() {
+  previewAccess.stop()
+  preview.value = undefined
+}
+onUnload(() => {
+  viewGeneration++
+  clearPreview()
+})
 function inspectDraft(d: Summary) {
   run(async () => {
     const expected = viewGeneration
     const result = await previewDraft(d)
+    if (expected !== viewGeneration || !active.value) return
+    if (
+      result.consultationId &&
+      !(await previewAccess.begin(result.path.split('/')[2]!, result.consultationId))
+    )
+      return
     if (expected === viewGeneration && active.value) preview.value = result
   })
 }
@@ -156,7 +178,7 @@ function run(action: () => Promise<void>) {
   if (busy.value || !active.value) return
   busy.value = true
   error.value = ''
-  preview.value = undefined
+  clearPreview()
   action()
     .catch((e) => (error.value = describe(e)))
     .finally(() => {
@@ -393,7 +415,7 @@ onHide(() => {
     desc.value = ''
     mode.value = 3
   }
-  preview.value = undefined
+  clearPreview()
   resume = true
 })
 onShow(() => {
@@ -549,7 +571,7 @@ onShow(() => {
               <button v-if="preview.lateVersion !== undefined" :disabled="busy" @tap="prepareLate">
                 转为历史补录草稿
               </button>
-              <button @tap="preview = undefined">收起内容</button>
+              <button @tap="clearPreview">收起内容</button>
             </template>
             <button v-else :disabled="busy" @tap="inspectDraft(d)">核验并查看</button>
             <button v-if="d.state !== 'reused'" :disabled="busy" type="primary" @tap="run(() => send(d))">
