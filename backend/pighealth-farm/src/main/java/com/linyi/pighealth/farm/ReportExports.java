@@ -307,8 +307,11 @@ public class ReportExports {
                                 lock(farm, user, id, "PENDING");
                                 require(
                                         db.update(
-                                                        "update export_object set published=true"
-                                                                + " where id=? and export_id=?",
+                                                        "update export_object set"
+                                                            + " published=true,digest=?,size_bytes=?"
+                                                            + " where id=? and export_id=?",
+                                                        ReportFiles.digest(attempt.content()),
+                                                        attempt.content().length,
                                                         attempt.object(),
                                                         id)
                                                 == 1,
@@ -327,16 +330,22 @@ public class ReportExports {
     @GetMapping({FARM + "/{id}/content", PLATFORM + "/{id}/content"})
     public ResponseEntity<byte[]> download(
             @PathVariable(required = false) UUID farm, @PathVariable UUID id) {
-        UUID object =
+        record Artifact(UUID id, int size, String digest) {}
+        Artifact object =
                 tx.execute(
                         status -> {
                             lock(farm, actor(farm), id, "READY");
                             return db.queryForObject(
-                                    "select id from export_object where export_id=? and published",
-                                    UUID.class,
+                                    "select id,size_bytes,digest from export_object where"
+                                        + " export_id=? and published",
+                                    (rs, index) ->
+                                            new Artifact(
+                                                    rs.getObject(1, UUID.class),
+                                                    rs.getInt(2),
+                                                    rs.getString(3)),
                                     id);
                         });
-        var bytes = files.read(object);
+        var bytes = files.read(object.id(), object.size(), object.digest());
         tx.executeWithoutResult(
                 status -> {
                     var user = actor(farm);

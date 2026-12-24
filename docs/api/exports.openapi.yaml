@@ -122,6 +122,7 @@ paths:
           content:
             text/csv:
               schema: { type: string, format: binary }
+        '409': { description: 文件长度或摘要与登记值不符，DIGEST_MISMATCH }
         default: { description: 请求或权限校验失败 }
   /farms/{farm}/exports:
     get:
@@ -182,6 +183,7 @@ paths:
           content:
             text/csv:
               schema: { type: string, format: binary }
+        '409': { description: 文件长度或摘要与登记值不符，DIGEST_MISMATCH }
         default: { description: 请求或权限校验失败 }
 components:
   securitySchemes:

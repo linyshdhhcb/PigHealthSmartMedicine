@@ -10,6 +10,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.io.*;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.UUID;
 
 @Service
@@ -53,14 +56,26 @@ public class ReportFiles {
         }
     }
 
-    public byte[] read(UUID id) {
+    static String digest(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    public byte[] read(UUID id, int size, String digest) {
+        byte[] bytes;
         try (var stream =
                 client.getObject(
                         GetObjectArgs.builder().bucket(bucket).object("exports/" + id).build())) {
-            return stream.readAllBytes();
+            bytes = stream.readNBytes(size + 1);
         } catch (Exception e) {
             throw new ApiError(503, "EXPORT_STORAGE_UNAVAILABLE");
         }
+        if (bytes.length != size || !digest(bytes).equals(digest))
+            throw new ApiError(409, "DIGEST_MISMATCH");
+        return bytes;
     }
 
     @Scheduled(fixedDelay = 60000, initialDelay = 30000)

@@ -3159,6 +3159,28 @@ class FarmAccessTest {
         String second = url + "/" + post(url, params).asText();
         post(first + "/generate", Map.of());
         var csv = reportCsv(first);
+        var object =
+                db.queryForObject(
+                        "select id from export_object where export_id=?::uuid and published",
+                        UUID.class,
+                        first.substring(first.lastIndexOf('/') + 1));
+        byte[] original = csv.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var altered = original.clone();
+        altered[0] ^= 1;
+        try {
+            for (var broken :
+                    List.of(
+                            altered,
+                            Arrays.copyOf(original, original.length - 1),
+                            Arrays.copyOf(original, original.length + 1))) {
+                com.linyi.pighealth.farm.ExportFixture.replace(reportFiles, object, broken);
+                assertThat(send("GET", first + "/content", null, 409).path("code").asText())
+                        .isEqualTo("DIGEST_MISMATCH");
+            }
+        } finally {
+            com.linyi.pighealth.farm.ExportFixture.replace(reportFiles, object, original);
+        }
+        assertThat(reportCsv(first)).isEqualTo(csv);
         assertThat(csv)
                 .contains(board.path("to").asText() + ",0,0,1,0,,,0,0")
                 .doesNotContain("test", suffix, f.house());
@@ -3208,7 +3230,10 @@ class FarmAccessTest {
                             return result;
                         })
                 .when(reportFiles)
-                .read(org.mockito.ArgumentMatchers.any(UUID.class));
+                .read(
+                        org.mockito.ArgumentMatchers.any(UUID.class),
+                        org.mockito.ArgumentMatchers.anyInt(),
+                        org.mockito.ArgumentMatchers.anyString());
         send("GET", concurrent + "/content", null, 403);
         reportFiles.cleanup();
         assertThat(
