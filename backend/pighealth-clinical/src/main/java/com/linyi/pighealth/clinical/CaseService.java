@@ -24,6 +24,7 @@ public class CaseService {
             String body,
             OffsetDateTime expiresAt,
             UUID incidentId,
+            UUID targetPenId,
             Long locationVersion,
             String feedbackRequired,
             OffsetDateTime dueAt,
@@ -157,7 +158,10 @@ public class CaseService {
                         """
                         select p.id,p.revision,p.status,p.content,p.row_version as "rowVersion",p.change_reason as reason,p.feedback_required as "feedbackRequired",
                         p.due_at as "dueAt",p.follow_up_due_at as "followUpDueAt",p.incident_id as "incidentId",p.signed_at as "signedAt",
-                        p.confirmation_id as "confirmationId",a.login_norm worker from care_plan p left join account a on a.id=p.worker_id
+                        coalesce(p.target_pen_id,i.pen_id) as "targetPenId",p.location_version as "locationVersion",
+                        coalesce(p.target_snapshot,i.snapshot)->>'house_name' as "targetHouse",
+                        coalesce(p.target_snapshot,i.snapshot)->>'pen_name' as "targetPen",
+                        p.confirmation_id as "confirmationId",a.login_norm worker from care_plan p join incident i on i.id=p.incident_id left join account a on a.id=p.worker_id
                         where p.case_id=? and (? or p.signed_at is not null) order by p.revision desc
                         """,
                         id,
@@ -176,6 +180,18 @@ public class CaseService {
                         .collect(java.util.stream.Collectors.groupingBy(x -> x.get("planId")));
         for (var p : plans) p.put("additionalTasks", extra.getOrDefault(p.get("id"), List.of()));
         row.put("plans", plans);
+        if (owner) {
+            row.put(
+                    "positions",
+                    db.queryForList(
+                            """
+                            select incident_id as "incidentId",pen_id as "penId",house_name as house,pen_name as pen,
+                            batch_code as batch,head_count as stock,location_version as "locationVersion",original
+                            from plan_positions(?,?) order by original desc,house_name,pen_name,pen_id
+                            """,
+                            id,
+                            actor));
+        }
         if (owner)
             row.put(
                     "people",
@@ -183,11 +199,12 @@ public class CaseService {
                             """
                             select distinct c.member_id as "memberId",c.login_norm login,c.role,case when c.role='WORKER' then c.pen_id end as "penId"
                             from duty_candidate c where c.farm_id=? and ((c.role='VET' and c.account_id<>?) or
-                            (c.role='WORKER' and exists(select from case_incident l join incident i on i.id=l.incident_id where l.case_id=? and l.ended_at is null and i.pen_id=c.pen_id)))
+                            (c.role='WORKER' and exists(select from plan_positions(?,?) h where h.pen_id=c.pen_id)))
                             """,
                             farm,
                             actor,
-                            id));
+                            id,
+                            actor));
         return row;
     }
 
@@ -319,7 +336,7 @@ public class CaseService {
                             403,
                             "ACTION_FORBIDDEN");
                     UUID round = (UUID) row.get("roundId");
-                    if (action.equals("plans")) return draft(farm, id, round, in);
+                    if (action.equals("plans")) return draft(farm, id, round, actor, in);
                     bump(id, access.version());
                     return switch (action) {
                         case "notes" -> {
@@ -424,7 +441,7 @@ public class CaseService {
                 });
     }
 
-    private UUID draft(UUID farm, UUID id, UUID round, Input in) {
+    private UUID draft(UUID farm, UUID id, UUID round, UUID actor, Input in) {
         require(
                 in.dueAt() != null
                         && in.followUpDueAt() != null
@@ -435,11 +452,15 @@ public class CaseService {
         var source =
                 one(
                         """
-                        select i.pen_id from case_incident l join incident i on i.id=l.incident_id join health_position h on
-                        h.farm_id=i.farm_id and h.pen_id=i.pen_id and h.batch_id=i.batch_id where l.case_id=? and l.incident_id=? and l.ended_at is null and h.location_version=?
+                        select h.pen_id,jsonb_build_object('house_name',h.house_name,'pen_name',h.pen_name,
+                        'batch_code',h.batch_code,'head_count',h.head_count)::text as snapshot
+                        from plan_positions(?,?) h join incident i on i.id=h.incident_id
+                        where h.incident_id=? and h.pen_id=coalesce(?::uuid,i.pen_id) and h.location_version=?
                         """,
                         id,
+                        actor,
                         in.incidentId(),
+                        in.targetPenId(),
                         in.locationVersion());
         Object worker =
                 in.memberId() == null
@@ -494,8 +515,8 @@ public class CaseService {
         UUID plan =
                 db.queryForObject(
                         """
-                        insert into care_plan(farm_id,case_id,round_id,revision,incident_id,location_version,confirmation_id,content,feedback_required,worker_id,due_at,follow_up_due_at,change_reason)
-                        values(?,?,?,?,?,?,?,?,?,?,?,?,?) returning id
+                        insert into care_plan(farm_id,case_id,round_id,revision,incident_id,location_version,confirmation_id,content,feedback_required,worker_id,due_at,follow_up_due_at,change_reason,target_pen_id,target_snapshot)
+                        values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb) returning id
                         """,
                         UUID.class,
                         farm,
@@ -510,7 +531,9 @@ public class CaseService {
                         worker,
                         in.dueAt(),
                         in.followUpDueAt(),
-                        revision > 1 ? field(in.reason(), 240) : null);
+                        revision > 1 ? field(in.reason(), 240) : null,
+                        source.get("pen_id"),
+                        source.get("snapshot"));
         db.update(
                 "insert into plan_step select"
                         + " farm_id,id,1,content,feedback_required,worker_id,due_at from care_plan"
@@ -548,7 +571,7 @@ public class CaseService {
                     var p =
                             one(
                                     """
-                                    select p.*,i.pen_id,k.case_no from care_plan p join open_clinical_case k on k.id=p.case_id and k.current_round_id=p.round_id
+                                    select p.*,coalesce(p.target_pen_id,i.pen_id) pen_id,k.case_no from care_plan p join open_clinical_case k on k.id=p.case_id and k.current_round_id=p.round_id
                                     join incident i on i.id=p.incident_id where p.farm_id=? and p.id=? and k.owner_vet_id=? for update of p
                                     """,
                                     farm,
@@ -585,18 +608,19 @@ public class CaseService {
                                 db.queryForObject(
 """
                                         select exists(select from care_plan p join case_incident l on l.case_id=p.case_id and l.incident_id=p.incident_id and l.ended_at is null
-                                        join incident i on i.id=l.incident_id join health_position h on h.farm_id=p.farm_id and h.batch_id=i.batch_id and h.pen_id=i.pen_id
-                                        where p.id=? and p.location_version=h.location_version
+                                        join incident i on i.id=l.incident_id join health_position h on h.farm_id=p.farm_id and h.batch_id=i.batch_id and h.pen_id=coalesce(p.target_pen_id,i.pen_id)
+                                        where p.id=? and exists(select from duty_candidate v where v.farm_id=p.farm_id and v.role='VET' and v.account_id=? and v.pen_id=h.pen_id) and p.location_version=h.location_version
                                         and p.confirmation_id=(select id from case_note where round_id=p.round_id and kind='CONFIRMATION' order by created_at desc limit 1)
                                         and exists(select from plan_step s where s.plan_id=p.id)
 and not exists(select from plan_step s left join care_task_scope t on t.plan_id=s.plan_id and t.ordinal=s.ordinal
 where s.plan_id=p.id and (t.id is null or t.status not in ('DONE','CANCELLED')) and
 (s.due_at<=clock_timestamp() or (coalesce(t.assignee,s.worker_id) is not null and not exists(
-select from duty_candidate c where c.farm_id=p.farm_id and c.role='WORKER' and c.account_id=coalesce(t.assignee,s.worker_id) and c.pen_id=i.pen_id)))))
+select from duty_candidate c where c.farm_id=p.farm_id and c.role='WORKER' and c.account_id=coalesce(t.assignee,s.worker_id) and c.pen_id=h.pen_id)))))
 
 """,
                                         Boolean.class,
-                                        plan),
+                                        plan,
+                                        actor),
                                 409,
                                 "RECHECK_PLAN");
                     }
