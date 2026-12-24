@@ -1661,6 +1661,23 @@ class FarmAccessTest {
         send("POST", task + "/feedback", Map.of("completed", 5, "occurredAt", now.toString()), 422);
         post(task + "/feedback", partial);
         send("POST", task + "/feedback", partial, 412);
+        token = f.owner();
+        version = 1;
+        var other =
+                post(
+                                f.path() + "/pens",
+                                Map.of("code", "P3", "name", "independent", "houseId", f.house()))
+                        .asText();
+        post(
+                f.path() + "/stock-events",
+                Map.of(
+                        "target",
+                        Map.of("batchId", f.batch(), "penId", other, "version", 0),
+                        "count",
+                        10,
+                        "reason",
+                        "arrival"));
+        assertThat(send("GET", task, null, 200).has("eligiblePenIds")).isFalse();
         token = f.vet();
         version = 4;
         var adjust =
@@ -1675,6 +1692,10 @@ class FarmAccessTest {
                         now.plusHours(5).toString(),
                         "reason",
                         "recheck");
+        var wrong = new HashMap<String, Object>(adjust);
+        wrong.put("penId", other);
+        assertThat(send("GET", task, null, 200).get("eligiblePenIds").size()).isEqualTo(1);
+        send("POST", task + "/reschedule", wrong, 409);
         post(task + "/reschedule", adjust);
         token = f.owner();
         version = 5;

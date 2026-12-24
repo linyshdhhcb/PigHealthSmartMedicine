@@ -99,6 +99,11 @@ public class PreventionService {
                         scope.manager() || Boolean.TRUE.equals(row.get("vet")),
                         actor,
                         row.get("revision")));
+        if (Boolean.TRUE.equals(row.get("vet")))
+            row.put(
+                    "eligiblePenIds",
+                    db.queryForList(
+                            "select pen_id from prevention_positions(?,?)", UUID.class, id, actor));
         if (scope.manager())
             row.put(
                     "workers",
@@ -506,12 +511,11 @@ public class PreventionService {
                                     (String) t.get("title"),
                                     id);
                             require(
-                                    !exists(
-                                            "select from prevention_target where plan_id=? and"
-                                                    + " pen_id=? and id<>?",
-                                            plan,
-                                            a.penId(),
-                                            id),
+                                    exists(
+                                            "select from prevention_positions(?,?) where pen_id=?",
+                                            id,
+                                            actor,
+                                            a.penId()),
                                     409,
                                     "PREVENTION_CONFLICT");
                             db.update(

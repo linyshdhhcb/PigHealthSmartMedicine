@@ -250,5 +250,9 @@ components:
         manager: { type: boolean }
         worker: { type: boolean }
         blocked: { type: string, nullable: true }
+        eligiblePenIds:
+          description: 责任兽医查看详情时可承接剩余任务的栏位，提交时重新校验
+          type: array
+          items: { type: string, format: uuid }
         history: { type: array, items: { $ref: '#/components/schemas/Object' } }
         workers: { type: array, items: { $ref: '#/components/schemas/Object' } }
