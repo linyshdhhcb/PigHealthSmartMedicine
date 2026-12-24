@@ -4,6 +4,8 @@
 
 ## 当前基线
 
+F14 和 F16 配置管理已接入 Web。隔离库迁移至 V23，21 项后端测试通过。补充的旧版重审回退和撤回测试单独通过。模型协议使用本地模拟 HTTP 服务测试，未调用商业模型。Web 构建通过，仍有大分包提示。Chromium 使用模拟接口核对配置复制、候选抽检成功与失败后的发布按钮。参见[发布流程](../api/knowledge.md)、[模型配置](../api/models.md)和[配置预览](../design/previews/model-settings.png)。线上抽检仍为关键词检索，问答中的混合检索、重排与选择模型待 F17。
+
 F13 在独立 PostgreSQL 与 MinIO 上通过 19 项后端测试，Web 构建通过。Chromium 验证公共库入库、质量报告与窄屏定位。私有库验证 Markdown、双页文本 PDF、版本复用和原件下载权限。详见[入库说明](../api/knowledge.md)。
 
 F12 已在独立 PostgreSQL 数据库通过 17 项后端测试，Web 类型检查和构建通过。Chromium 跑通执行回填、复查、结案，预览见[操作说明](../api/executions.md)。F13 期间已补测真实 MinIO 附件上传、执行人与责任兽医回读、管理者拒绝访问，微信端尚未接入。
@@ -34,7 +36,7 @@ F10 在独立 PostgreSQL 库通过 14 项后端测试。两名值班兽医并发
 
 技术设计已覆盖 [系统边界](../architecture/system-design.md)、[数据库设计](../database/database-design.md)、[接口契约](../api/api-design.md) 和 [RAG 架构](../architecture/rag-design.md)。设计阶段用合成 TXT 核对了 JDocIndex 0.1.1 分块字段，在隔离 PostgreSQL 17 实例的最小测试表上验证了四个索引示例和唯一性冲突。完整建表迁移、行级策略、多端接口、模型检索与质量评估仍未实现。
 
-下一步接入 [F14 专业复核和版本发布](../product/feature-list.md)，复用知识库版本、质量报告、范围和分块。
+下一步开发 F15 目录，使用已发布来源和可复核的分块依据，再接入 F17 问答。
 
 建议验收覆盖未登录、正常访问、同场无权限、跨场读取与写入被拒、退出后会话失效。新任务以用户当前要求为准。
 

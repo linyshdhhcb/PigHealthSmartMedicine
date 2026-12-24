@@ -252,6 +252,321 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Job' }
         default: { description: 请求或权限校验失败 }
+  /platform/revisions/{id}/reviewers:
+    get:
+      summary: 可指派兽医
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 可指派兽医
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Reviewer' } }
+        default: { description: 请求或权限校验失败 }
+  /platform/revisions/{id}/review-assignments:
+    post:
+      summary: 指派复核
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Assignment' }
+      responses:
+        '200':
+          description: 指派复核
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /platform/retrieval-tests:
+    post:
+      summary: 候选抽检需要 If-Match，省略 revisionId 查询线上版本
+      parameters:
+        - { name: If-Match, in: header, schema: { type: string } }
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Probe' }
+      responses:
+        '200':
+          description: 候选抽检需要 If-Match，省略 revisionId 查询线上版本
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Results' }
+        default: { description: 请求或权限校验失败 }
+  /platform/sources/{id}/publish:
+    post:
+      summary: 发布
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Release' }
+      responses:
+        '202':
+          description: 发布
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /platform/sources/{id}/rollback:
+    post:
+      summary: 回退
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Release' }
+      responses:
+        '202':
+          description: 回退
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /platform/sources/{id}/withdraw:
+    post:
+      summary: 撤回
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Release' }
+      responses:
+        '202':
+          description: 撤回
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /platform/sources/{id}/history:
+    get:
+      summary: 变更历史
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 变更历史
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Event' } }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/revisions/{id}/reviewers:
+    get:
+      summary: 可指派兽医
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 可指派兽医
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Reviewer' } }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/revisions/{id}/review-assignments:
+    post:
+      summary: 指派复核
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Assignment' }
+      responses:
+        '200':
+          description: 指派复核
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/retrieval-tests:
+    post:
+      summary: 候选抽检需要 If-Match，省略 revisionId 查询线上版本
+      parameters:
+        - { name: If-Match, in: header, schema: { type: string } }
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Probe' }
+      responses:
+        '200':
+          description: 候选抽检需要 If-Match，省略 revisionId 查询线上版本
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Results' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/sources/{id}/publish:
+    post:
+      summary: 发布
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Release' }
+      responses:
+        '202':
+          description: 发布
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/sources/{id}/rollback:
+    post:
+      summary: 回退
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Release' }
+      responses:
+        '202':
+          description: 回退
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/sources/{id}/withdraw:
+    post:
+      summary: 撤回
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Release' }
+      responses:
+        '202':
+          description: 撤回
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/sources/{id}/history:
+    get:
+      summary: 变更历史
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 变更历史
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Event' } }
+        default: { description: 请求或权限校验失败 }
+  /review-assignments:
+    get:
+      summary: 本人待复核
+      parameters:
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200':
+          description: 本人待复核
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Material' } }
+        default: { description: 请求或权限校验失败 }
+  /review-assignments/{id}/materials:
+    get:
+      summary: 材料与摘要
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 材料与摘要
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Material' }
+        default: { description: 请求或权限校验失败 }
+  /review-assignments/{id}/original:
+    get:
+      summary: 核对原件
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 核对原件
+          content:
+            application/octet-stream:
+              schema: { $ref: '#/components/schemas/Download' }
+        default: { description: 请求或权限校验失败 }
+  /review-assignments/{id}/decisions:
+    post:
+      summary: 提交复核
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Decision' }
+      responses:
+        '200':
+          description: 提交复核
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求或权限校验失败 }
 components:
   securitySchemes:
     Bearer: { type: http, scheme: bearer }
@@ -315,3 +630,72 @@ components:
         report: { type: string }
         reportDigest: { type: string }
         chunks: { type: array, items: { type: object } }
+        revisionVersion: { type: integer }
+        sourceVersion: { type: integer }
+        sourceId: { $ref: '#/components/schemas/UUID' }
+        activeBuildId: { type: string, format: uuid, nullable: true }
+        candidateId: { type: string, format: uuid, nullable: true }
+        historical: { type: boolean }
+    Reviewer:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        login: { type: string }
+    Assignment:
+      type: object
+      required: [reviewerId, expiresAt]
+      properties:
+        reviewerId: { $ref: '#/components/schemas/UUID' }
+        expiresAt: { type: string, format: date-time }
+    Material:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        title: { type: string }
+        rowVersion: { type: integer }
+        reportDigest: { type: string }
+        manifestDigest: { type: string }
+        markdown: { type: string }
+        chunks: { type: array, items: { type: object } }
+    Decision:
+      type: object
+      required: [decision, reason, manifestDigest, reportDigest]
+      properties:
+        decision: { type: string, enum: [APPROVE, RETURN] }
+        reason: { type: string, maxLength: 1000 }
+        manifestDigest: { type: string }
+        reportDigest: { type: string }
+    Probe:
+      type: object
+      required: [query]
+      properties:
+        query: { type: string, maxLength: 240 }
+        revisionId: { $ref: '#/components/schemas/UUID' }
+        expectedOrdinal: { type: integer, minimum: 0 }
+        embeddingProfileId: { type: string, format: uuid, nullable: true }
+    Results:
+      oneOf:
+        - type: array
+          items: { type: object }
+        - type: object
+          properties:
+            passed: { type: boolean }
+            matches: { type: string }
+            buildId: { $ref: '#/components/schemas/UUID' }
+    Release:
+      type: object
+      required: [revisionId, reason]
+      properties:
+        revisionId: { $ref: '#/components/schemas/UUID' }
+        buildId: { type: string, format: uuid, nullable: true }
+        expectedActiveBuildId: { type: string, format: uuid, nullable: true }
+        reason: { type: string, maxLength: 240 }
+        wholeSource: { type: boolean }
+    Event:
+      type: object
+      properties:
+        action: { type: string }
+        actor: { type: string }
+        revision: { type: integer }
+        reason: { type: string }
+        createdAt: { type: string, format: date-time }
