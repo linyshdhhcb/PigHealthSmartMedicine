@@ -29,7 +29,7 @@ class GovernanceController {
         return service.admin(id, false, body.reason());
     }
 
-    @GetMapping("/platform/{kind:accounts|farms|audit-events}")
+    @GetMapping("/platform/{kind:accounts|farms}")
     Object list(@PathVariable String kind) {
         return service.platform(kind);
     }
@@ -64,7 +64,7 @@ class GovernanceController {
         return service.freeze(id, action, input.reason());
     }
 
-    @GetMapping("/farms/{farm}/{kind:members|invitations|audit-events}")
+    @GetMapping("/farms/{farm}/{kind:members|invitations}")
     Object members(@PathVariable UUID farm, @PathVariable String kind) {
         return service.list(farm, kind);
     }

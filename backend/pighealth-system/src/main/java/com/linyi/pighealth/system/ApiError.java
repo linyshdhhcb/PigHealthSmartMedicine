@@ -39,6 +39,12 @@ public class ApiError extends RuntimeException {
 
 @RestControllerAdvice
 class ApiErrors {
+    private final FailureAudit audit;
+
+    ApiErrors(FailureAudit audit) {
+        this.audit = audit;
+    }
+
     @ExceptionHandler({
         ApiError.class,
         DataIntegrityViolationException.class,
@@ -52,6 +58,7 @@ class ApiErrors {
                         : e instanceof DataIntegrityViolationException
                                 ? new ApiError(409, "DATA_CONFLICT")
                                 : new ApiError(400, "INVALID_REQUEST");
+        audit.record(request, error.status, error.code);
         var body = ProblemDetail.forStatus(error.status);
         body.setProperty("code", error.code);
         body.setProperty("requestId", request.getAttribute("requestId"));

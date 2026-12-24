@@ -80,7 +80,15 @@ public class Access {
                                         r.getLong(6)),
                         digest(header.substring(7)));
         require(!users.isEmpty(), 401, "SESSION_EXPIRED");
+        request.setAttribute("verifiedActor", users.getFirst().id());
+        trace();
         return users.getFirst();
+    }
+
+    public UUID trace() {
+        UUID id = (UUID) request.getAttribute("requestId");
+        db.queryForObject("select set_config('muzhi.trace',?,true)", String.class, id.toString());
+        return id;
     }
 
     public User platform() {
@@ -101,7 +109,9 @@ public class Access {
         User u = user();
         require(farm.equals(u.spaceId()), 404, "NOT_FOUND");
         context(u);
-        return scope(u, farm, write);
+        Scope result = scope(u, farm, write);
+        request.setAttribute("verifiedFarm", farm);
+        return result;
     }
 
     Scope scope(User u, UUID farm, boolean write) {
@@ -140,7 +150,7 @@ public class Access {
     public void audit(User u, UUID farm, String action, UUID subject, String reason) {
         db.update(
                 "insert into audit_event(actor,farm_id,action,subject,reason,request_id)"
-                    + " values(?,?,?,?,?,?)",
+                        + " values(?,?,?,?,?,?)",
                 u.id(),
                 farm,
                 action,

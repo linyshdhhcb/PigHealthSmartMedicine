@@ -64,10 +64,11 @@ public class IdentityService {
     }
 
     public Map<String, Object> sessions(String name, String pass, String device) {
+        UUID trace = access.trace();
         var rows =
                 db.queryForList(
                         "select id,password_hash from account where login_norm=? and enabled for"
-                            + " share",
+                                + " share",
                         login(name));
         String hash = rows.isEmpty() ? null : (String) rows.getFirst().get("password_hash");
         require(
@@ -92,11 +93,12 @@ public class IdentityService {
                 "insert into audit_event(actor,action,subject,request_id) values(?,'LOGIN',?,?)",
                 rows.getFirst().get("id"),
                 result.get("sessionId"),
-                UUID.randomUUID());
+                trace);
         return result;
     }
 
     public void reset(String challenge, String newPassword) {
+        UUID trace = access.trace();
         UUID target =
                 db
                         .queryForList(
@@ -117,14 +119,14 @@ public class IdentityService {
                 target);
         db.update(
                 "update device_session set revoked_at=now() where account_id=? and revoked_at is"
-                    + " null",
+                        + " null",
                 target);
         db.update(
                 "insert into audit_event(actor,action,subject,request_id)"
-                    + " values(?,'PASSWORD_SET',?,?)",
+                        + " values(?,'PASSWORD_SET',?,?)",
                 target,
                 target,
-                UUID.randomUUID());
+                trace);
     }
 
     public Map<String, Object> me() {
@@ -153,9 +155,10 @@ public class IdentityService {
         if (space != null) access.scope(u, space, false);
         db.update(
                 "update device_session set active_space_id=?,context_epoch=context_epoch+1 where"
-                    + " id=?",
+                        + " id=?",
                 space,
                 u.sessionId());
+        access.audit(u, space, "SWITCH_SPACE", u.sessionId(), null);
         return me();
     }
 
@@ -172,7 +175,7 @@ public class IdentityService {
         User u = access.user();
         if (db.update(
                         "update device_session set revoked_at=now() where account_id=? and id=? and"
-                            + " revoked_at is null",
+                                + " revoked_at is null",
                         u.id(),
                         id)
                 > 0) access.audit(u, null, "LOGOUT", id, null);

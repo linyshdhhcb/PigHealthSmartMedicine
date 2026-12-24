@@ -47,7 +47,7 @@ public class GovernanceService {
                             """
                             select id,code,name,timezone,status,row_version as "rowVersion" from farm order by code
                             """);
-            default -> audit(null);
+            default -> throw new ApiError(404, "NOT_FOUND");
         };
     }
 
@@ -66,7 +66,7 @@ public class GovernanceService {
                                 db
                                         .queryForList(
                                                 "select account_id from admin_grant where id=? and"
-                                                    + " revoked_at is null for update",
+                                                        + " revoked_at is null for update",
                                                 UUID.class,
                                                 id)
                                         .stream()
@@ -89,12 +89,12 @@ public class GovernanceService {
                             "VERSION_MISMATCH");
                     db.update(
                             "update device_session set revoked_at=now() where account_id=? and"
-                                + " revoked_at is null",
+                                    + " revoked_at is null",
                             account);
                     if (promote)
                         return db.queryForObject(
                                 "insert into admin_grant(account_id,granted_by) values(?,?)"
-                                    + " returning id",
+                                        + " returning id",
                                 UUID.class,
                                 account,
                                 u.id());
@@ -104,16 +104,6 @@ public class GovernanceService {
                             id);
                     return id;
                 });
-    }
-
-    private Object audit(UUID farm) {
-        return db.queryForList(
-                """
-                select e.id,a.login_norm as login,action,subject,reason,happened_at as "happenedAt",
-                request_id as "requestId" from audit_event e join account a on e.actor=a.id
-                where e.farm_id is not distinct from ?::uuid order by happened_at desc limit 100
-                """,
-                farm);
     }
 
     public Issue account(String name, UUID target, String reason) {
@@ -295,7 +285,7 @@ public class GovernanceService {
                             join account a on i.target=a.id where i.farm_id=? and i.status='PENDING' and i.expires_at>now()
                             """,
                             farm);
-            default -> audit(farm);
+            default -> throw new ApiError(404, "NOT_FOUND");
         };
     }
 
