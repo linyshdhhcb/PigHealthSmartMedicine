@@ -57,4 +57,4 @@
 
 - 账号与会话由 [system](../../backend/pighealth-system/src/main/java/com/linyi/pighealth/system) 基于 PostgreSQL 校验，密码使用 BCrypt，随机凭据仅存摘要。登录限流按实例和请求来源计数。生产部署还需配置 HTTPS、可信代理与统一限流，分离迁移和应用数据库账号。
 - [farm](../../backend/pighealth-farm/src/main/java/com/linyi/pighealth/farm) 当前按场读取再裁剪目录，列表返回数组或目录对象。完整游标分页、数据库行级策略、历史位置区间、冲销和迟到更正流程尚未接入。签发一次性凭据的接口不重放明文，丢失后应重新签发。
-- [巡检与异常](field.md)使用 INSPECTION 和 INCIDENT 来源待办，点击详情回到业务页面，禁止通过普通日常任务接口直接办结。当前使用站内通知。外部推送、送达历史、接诊立案、专业资质核验和微信绑定尚未接入。演示路由不连接真实业务数据。
+- [巡检与异常](field.md)使用 INSPECTION、INCIDENT 和 INFO 来源待办，点击详情回到业务页面，禁止通过普通日常任务接口直接办结。当前使用站内通知。外部推送、送达历史、专业资质核验和微信绑定尚未接入。演示路由不连接真实业务数据。

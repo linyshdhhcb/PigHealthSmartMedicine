@@ -231,6 +231,216 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Id' }
         default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/incidents/{id}/claim:
+    post:
+      summary: 接诊
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/incidents/{id}/transfer:
+    post:
+      summary: 转交管理者
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, maxLength: 240 }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/incidents/{id}/request-info:
+    post:
+      summary: 列明缺项
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, maxLength: 240 }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/incidents/{id}/info-reassign:
+    post:
+      summary: 改派补充人员
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, memberId]
+              properties:
+                reason: { type: string, maxLength: 240 }
+                memberId: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/incidents/{id}/request-review:
+    post:
+      summary: 申请复核
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, maxLength: 240 }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/incidents/{id}/reopen:
+    post:
+      summary: 重新接诊
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, maxLength: 240 }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/incidents/{id}/close:
+    post:
+      summary: 关闭并反馈
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, feedback]
+              properties:
+                reason: { type: string, maxLength: 240 }
+                feedback: { type: string, maxLength: 500 }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/incidents/{id}/link:
+    post:
+      summary: 判定重复
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, targetIncidentId]
+              properties:
+                reason: { type: string, maxLength: 240 }
+                targetIncidentId: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/incidents/{id}/open-case:
+    post:
+      summary: 新建或关联病例
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, maxLength: 240 }
+                caseId: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/cases:
+    get:
+      summary: 可关联的在办病例
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200':
+          description: 当前责任兽医有权访问的病例
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { $ref: '#/components/schemas/Id' }
+                    caseNo: { type: string }
+                    createdAt: { type: string, format: date-time }
+        default: { $ref: '#/components/responses/Error' }
   /farms/{farm}/vet-shifts:
     get:
       summary: 值班列表
@@ -433,7 +643,10 @@ components:
             type: object
             properties:
               id: { $ref: '#/components/schemas/Id' }
-              status: { type: string, enum: [WAITING, UNASSIGNED] }
+              status: { type: string, enum: [WAITING, UNASSIGNED, IN_TRIAGE, NEEDS_INFO, REVIEW, IN_CASE, DUPLICATE, CLOSED] }
+              canTriage: { type: boolean }
+              canRespond: { type: boolean }
+              events: { type: array, items: { type: object } }
               workId: { $ref: '#/components/schemas/Id' }
               rowVersion: { type: integer }
     Metadata:

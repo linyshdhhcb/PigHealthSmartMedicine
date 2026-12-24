@@ -31,5 +31,5 @@ Web 草稿按登录会话、猪场、动作和记录编号存放在内存。关�
 - 默认每 30 秒派单，配置 `pighealth.inspection.interval-ms`。每个到期计划每轮最多补一个时段。暂停后恢复从不早于恢复时间的时刻继续。自动派单审计为 INSPECTION_DISPATCH。
 - 紧急和普通异常默认分别在 15、120 分钟后逾期，可配置 `pighealth.incident.urgent-minutes` 和 `pighealth.incident.normal-minutes`。复用统一待办扫描周期，按接收人与轮次去重，逾期不自动关闭。系统动作包括 FIELD_OVERDUE 与 FIELD_NEEDS_ASSIGNMENT。
 - 本地开发脚本读取 Git 忽略的 deploy/.env。直接运行后端时设置 MINIO_PASSWORD，默认 MINIO_ENDPOINT 为 `http://127.0.0.1:19000`，MINIO_USER 为 pighealth，MINIO_BUCKET 为 muzhi-health。首次上传按需创建私有桶。未配置凭据时附件返回 503，文字流程仍可使用。
-- 上传与业务提交分两步。已上传但尚未绑定的对象不会因业务事务回滚而删除，生产环境需安排未绑定对象清理。F10 接诊接手、判重、立案和诊疗反馈尚未接入。
+- 上传与业务提交分两步。已上传但尚未绑定的对象不会因业务事务回滚而删除，生产环境需安排未绑定对象清理。接诊后按 [F10 兽医接诊与分流](triage.md) 处理，退回补充期间仅当前补充待办责任人可提交。
 - 后端验收见 [FarmAccessTest](../../backend/pighealth-boot/src/test/java/com/linyi/pighealth/FarmAccessTest.java)。重点回归数量未知、同一时段去重、正常独立办结、异常同单提交、旧位置复核、无人值班与越权下载。
