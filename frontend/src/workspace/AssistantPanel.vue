@@ -36,6 +36,10 @@ type Thread = {
 }
 type Model = { id: string; purpose: string; permittedScope: string; title: string; revision: number }
 type Message = {
+  replyTo?: string
+  chatLabel?: string
+  embeddingLabel?: string
+  rerankLabel?: string
   id: string
   role: string
   body: string
@@ -341,6 +345,28 @@ function create() {
     await select(id)
   })
 }
+function reuse(message: Message) {
+  if (question.value || ongoing.value) return
+  const id = active.value
+  if (!id) return
+  run(async () => {
+    const profiles = await request<Model[]>(base + '/model-profiles')
+    if (active.value !== id) return
+    await history(id)
+    if (active.value !== id || question.value || ongoing.value) return
+    const answer = messages.value.find(
+      (x) => x.id === message.id && !x.hidden && x.role === 'ASSISTANT' && x.status === 'FAILED',
+    )
+    const original = messages.value.find(
+      (x) => x.id === answer?.replyTo && !x.hidden && x.role === 'USER',
+    )
+    if (!original?.body) return
+    models.value = profiles
+    choice.value = { CHAT: 'none', EMBEDDING: 'none', RERANK: 'none' }
+    question.value = original.body
+    ElMessage.info('已填入原问题，请重新选择模型后发送')
+  })
+}
 function send() {
   if (!question.value.trim() || ongoing.value) return
   run(async () => {
@@ -474,7 +500,8 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
         />
         <article v-for="m in messages" :key="m.id" :class="{ mine: m.role === 'USER' }">
           <small
-            >{{ m.role === 'USER' ? '我' : modelLabel(m.chatProfileId) }} · {{ time(m.createdAt) }}</small
+            >{{ m.role === 'USER' ? '我' : m.chatLabel || modelLabel(m.chatProfileId) }} ·
+            {{ time(m.createdAt) }}</small
           >
           <p v-if="m.hidden">引用已撤回或权限已变更，回答内容已隐藏。</p>
           <template v-else>
@@ -487,6 +514,18 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
               {{ hints[m.errorCode] || '生成失败，请核对可用资料或重新选择模型。' }}
             </p>
             <p v-else>{{ m.body }}</p>
+            <small class="selection" v-if="m.embeddingLabel || m.rerankLabel"
+              >所选嵌入 · {{ m.embeddingLabel || '仅关键词' }}　重排 ·
+              {{ m.rerankLabel || '未启用' }}</small
+            >
+            <ElButton
+              v-if="m.status === 'FAILED' && m.replyTo"
+              link
+              type="primary"
+              :disabled="busy || !!ongoing || !!question"
+              @click="reuse(m)"
+              >填入原问题并重选模型</ElButton
+            >
             <div v-for="w in JSON.parse(m.warnings || '[]')" :key="w">
               <ElTag type="warning">{{ hints[w] || w }}</ElTag>
             </div>
@@ -667,6 +706,10 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
   >
 </template>
 <style scoped>
+.selection {
+  display: block;
+  margin-bottom: 6px;
+}
 .line,
 h2 {
   display: flex;

@@ -7,7 +7,7 @@
 | 1 弱网与接诊 | [ConcurrentClaimIT](../../backend/pighealth-boot/src/test/java/com/linyi/pighealth/ConcurrentClaimIT.java) 用同一客户端事件重放两次，验证只有一个异常。两名有资格的值班兽医先分别读取，再用不同会话、相同版本并发接诊。成功响应、接诊事件、成功审计各一条，事件责任人与胜方匹配 | 微信真机断网、进程退出及恢复 |
 | 2 跨场隔离 | [CrossFarmIT](../../backend/pighealth-boot/src/test/java/com/linyi/pighealth/CrossFarmIT.java) 上传并绑定 PNG，逐字节比对甲场兽医回读。切至平台及乙场后拒绝原病例、会话和附件路径，替换场号仍拒绝。切回甲场恢复访问，过期上下文读图被拒绝 | mixedEvidence 已覆盖两个场和公共库的同题对照、重排与生成输入、原文定位、病例草稿、切场拒绝、撤回遮蔽与复核通知。真实服务质量另验 |
 | 3 改派与复查 | [FarmAccessTest](../../backend/pighealth-boot/src/test/java/com/linyi/pighealth/FarmAccessTest.java) 的 manualPlanLifecycle、positionChangeFreezesExecution、reassignPreservesDeadlineAndOldOwnerLosesAccess 覆盖阻塞、复查结案、重开、位置变更与旧负责人失权 | manualPlanLifecycle 已验证两名养殖人员实际交接、拒绝旧版、继续跟进后完成第三版两人独立任务并结案。待补真机离线回填 |
-| 4 知识与离线 | catalogPublication、privatePublication、manualPlanLifecycle 分别覆盖知识版本切换与人工流程。modelFaults 使用本地 HTTP 桩覆盖错误引用拒答、重排 503 降级、生成超时后保留引用、排队后停用三类配置且无模型出站请求。mixedEvidence 还验证普通检索误选病例模型时不会调用该模型 | 真实模型质量、人工切换备用版本与端到端回放 |
+| 4 知识与离线 | catalogPublication、privatePublication、manualPlanLifecycle 分别覆盖知识版本切换与人工流程。modelFaults 使用本地 HTTP 桩覆盖错误引用拒答、重排 503 降级、生成超时后保留引用、排队后停用三类配置且无模型出站请求。mixedEvidence 还验证普通检索误选病例模型时不会调用该模型 | modelFaults 已验证原配置停用后同一会话手动改选对话 V2，仅调用新对话服务，原失败记录可查。Web 使用模拟数据验证回填与改选，小程序测试验证已有输入保护和迟到请求。真实模型质量与真机端到端回放仍待验证 |
 | 5 管理与审计 | CrossFarmIT 拒绝平台身份读取业务对象。reportExports 覆盖平台脱敏审计下载及撤权 | 已核对接诊、专业确认、换版、受阻、改派、执行和结案的成功审计账号。mixedEvidence 已核对专业复核授权、复核人、发布、撤回和采纳审计，并验证平台仅能查看[脱敏错误](../api/operations.md)，不能读私有原件或发起私有任务重试 |
 
 一次 Windows 全量回归中，EmbeddedIndexTest 报告 JDocIndex 解析进程退出时仍有子进程存活。同一环境原样重跑该测试通过。保留解析器的进程检查，原因尚未确定，如复现需记录进程树和解析器版本。
