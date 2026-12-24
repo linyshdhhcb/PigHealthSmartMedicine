@@ -2415,6 +2415,125 @@ class FarmAccessTest {
     }
 
     @Test
+    void stockCorrections() throws Exception {
+        var f = fieldSetup();
+        var stock = f.path() + "/stock-events";
+        var first = send("GET", stock, null, 200).at("/0/id").asText();
+        var original = stock + "/" + first + "/corrections";
+        var correction = Map.of("count", 18, "reason", "counted");
+        token = f.worker();
+        send("POST", original, correction, 403);
+        token = f.owner();
+        version = 1;
+        key = UUID.randomUUID().toString();
+        var receipt = post(original, correction);
+        assertThat(post(original, correction)).isEqualTo(receipt);
+        key = null;
+        send("POST", original, correction, 412);
+        assertThat(
+                        send("GET", f.path() + "/audit-events?action=corrections", null, 200)
+                                .at("/items/0/changes")
+                                .asText())
+                .contains("corrects_id", "corrected_count", "resulting_count", first);
+        var tag =
+                post(
+                                f.path() + "/animals",
+                                Map.of(
+                                        "earTag",
+                                        "X-001",
+                                        "penId",
+                                        f.pen(),
+                                        "batchId",
+                                        f.batch(),
+                                        "locationVersion",
+                                        2))
+                        .asText();
+        String second =
+                post(f.path() + "/pens", Map.of("code", "Y", "name", "other", "houseId", f.house()))
+                        .asText();
+        var source = Map.of("batchId", f.batch(), "penId", f.pen(), "version", 2);
+        var move =
+                post(
+                                stock,
+                                Map.of(
+                                        "source",
+                                        source,
+                                        "target",
+                                        Map.of("batchId", f.batch(), "penId", second, "version", 0),
+                                        "count",
+                                        5,
+                                        "animalIds",
+                                        List.of(tag),
+                                        "reason",
+                                        "move"))
+                        .asText();
+        version = 2;
+        send("POST", original, correction, 409);
+        send("POST", original, Map.of("count", 19, "reason", "late"), 409);
+        var undo = stock + "/" + move + "/corrections";
+        version = 1;
+        post(undo, Map.of("count", 3, "reason", "adjust"));
+        assertThat(
+                        db.queryForObject(
+                                "select sum(head_count) from batch_balance where farm_id=?::uuid",
+                                Integer.class,
+                                f.farm()))
+                .isEqualTo(18);
+        version = 2;
+        var reverse = Map.of("count", 0, "reason", "wrong pen");
+        post(undo, reverse);
+        version = 3;
+        send("POST", undo, Map.of("count", 1, "reason", "again"), 409);
+        assertThat(
+                        db.queryForObject(
+                                "select pen_id::text from animal_assignment where animal_id=?::uuid"
+                                        + " and to_at is null",
+                                String.class,
+                                tag))
+                .isEqualTo(f.pen());
+        var ledger = send("GET", stock, null, 200);
+        assertThat(ledger.toString()).contains("CORRECTION", move, "X-001");
+        var exit =
+                post(
+                                stock,
+                                Map.of(
+                                        "source",
+                                        Map.of(
+                                                "batchId", f.batch(), "penId", f.pen(), "version",
+                                                5),
+                                        "count",
+                                        1,
+                                        "animalIds",
+                                        List.of(tag),
+                                        "reason",
+                                        "out"))
+                        .asText();
+        version = 1;
+        post(stock + "/" + exit + "/corrections", reverse);
+        assertThat(
+                        db.queryForObject(
+                                "select status from animal where id=?::uuid", String.class, tag))
+                .isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void stockCorrectionAfterIncident() throws Exception {
+        var f = fieldSetup();
+        var stock = f.path() + "/stock-events";
+        var original = send("GET", stock, null, 200).at("/0/id").asText();
+        claim(f);
+        token = f.owner();
+        version = 1;
+        var response =
+                send(
+                        "POST",
+                        stock + "/" + original + "/corrections",
+                        Map.of("count", 17, "reason", "late"),
+                        409);
+        assertThat(response.toString()).contains("STOCK_HISTORY_CONFLICT");
+    }
+
+    @Test
     void animalTransfers() throws Exception {
         var f = fieldSetup();
         var path = f.path();

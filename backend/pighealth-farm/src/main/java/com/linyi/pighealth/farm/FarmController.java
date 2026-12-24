@@ -42,6 +42,11 @@ class FarmController {
         return service.state(farm, kind, id, action, body.reason());
     }
 
+    @PostMapping("/stock-events/{id}/corrections")
+    UUID correct(@PathVariable UUID farm, @PathVariable UUID id, @RequestBody Correction input) {
+        return service.correct(farm, id, input);
+    }
+
     @PostMapping("/stock-events")
     UUID move(@PathVariable UUID farm, @RequestBody Movement body) {
         return service.move(farm, body);

@@ -104,10 +104,12 @@ public class FarmService {
         return db.queryForList(
                 """
                                select e.id,e.type,e.happened_at as "happenedAt",e.reason,h.code,p.name as pen,
-                               l.delta,l.resulting_count as balance,
+                               l.delta,l.resulting_count as balance,l.corrects_id as "correctsId",l.version as "rowVersion",
+                               case when l.corrects_id is null then l.effective_count else l.corrected_count end as "effectiveCount",
+                               (select string_agg(b.code||' / '||n.name, ' → ' order by x.delta) from stock_entry x join herd_batch b on b.id=x.batch_id join pen n on n.id=x.pen_id where x.event_id=e.id) as movement,
                 (select string_agg(a.ear_tag,', ' order by a.ear_tag) from animal_assignment q join animal a on a.id=q.animal_id
                 where (l.delta<0 and q.outbound_id=e.id) or (l.delta>0 and q.inbound_id=e.id)) as "earTags"
-                from stock_entry l join stock_event e on e.id=l.event_id
+                from stock_movement l join stock_event e on e.id=l.id
                                join herd_batch h on h.id=l.batch_id join pen p on p.id=l.pen_id
                                where l.farm_id=? order by e.happened_at desc,e.id,l.delta limit 200
                 """,
@@ -360,6 +362,133 @@ public class FarmService {
                                 to == null ? "EXITED" : "ACTIVE",
                                 animal,
                                 farm);
+                    }
+                    return event;
+                });
+    }
+
+    record Correction(Integer count, String reason) {}
+
+    public UUID correct(UUID farm, UUID original, Correction input) {
+        var scope = access.farm(farm, true);
+        scope.manage();
+        access.requireWeb(scope.user());
+        long expected = access.version();
+        String reason = field(input.reason(), 240);
+        require(input.count() != null && input.count() >= 0, 422, "INVALID_MOVEMENT");
+        return access.command(
+                scope.user(),
+                farm,
+                List.of(original, expected, input.count()),
+                reason,
+                () -> {
+                    var entries =
+                            db.queryForList(
+                                    """
+                                    select m.*,b.head_count,b.location_version,stock_conflict(m.id,m.batch_id,m.pen_id,m.happened_at,b.location_version) as conflict,
+                                    (select count(*) from animal_assignment q where q.batch_id=m.batch_id and q.pen_id=m.pen_id and q.to_at is null) as tagged
+                                    from stock_movement m join batch_balance b using(farm_id,batch_id,pen_id)
+                                    where m.farm_id=? and m.id=? and m.corrects_id is null
+                                    order by m.batch_id,m.pen_id for update of b
+                                    """,
+                                    farm,
+                                    original);
+                    require(!entries.isEmpty(), 404, "NOT_FOUND");
+                    var first = entries.getFirst();
+                    require((long) first.get("version") == expected, 412, "VERSION_MISMATCH");
+                    int previous = (int) first.get("effective_count");
+                    int difference = input.count() - previous;
+                    require(previous > 0 && difference != 0, 409, "STOCK_ALREADY_CORRECTED");
+                    int total = 0;
+                    var animals =
+                            db.queryForList(
+                                    "select animal_id from animal_assignment where farm_id=? and"
+                                        + " outbound_id=?",
+                                    UUID.class,
+                                    farm,
+                                    original);
+                    require(
+                            input.count() == 0 || input.count() >= animals.size(),
+                            409,
+                            "TAGGED_REMAIN");
+                    for (var line : entries) {
+                        require(!(boolean) line.get("conflict"), 409, "STOCK_HISTORY_CONFLICT");
+                        int delta = (int) line.get("delta");
+                        total += delta;
+                        long balance =
+                                (long) (int) line.get("head_count")
+                                        + Integer.signum(delta) * (long) difference;
+                        require(
+                                balance >= 0 && balance <= Integer.MAX_VALUE,
+                                409,
+                                "INVALID_BALANCE");
+                        int departing = input.count() == 0 && delta > 0 ? animals.size() : 0;
+                        require(
+                                balance >= (long) line.get("tagged") - departing,
+                                409,
+                                "TAGGED_REMAIN");
+                    }
+                    boolean single = Set.of("IN", "OUT").contains(first.get("type"));
+                    require(
+                            single ? entries.size() == 1 : entries.size() == 2 && total == 0,
+                            409,
+                            "INVALID_MOVEMENT");
+                    UUID event =
+                            db.queryForObject(
+                                    """
+                                    insert into stock_event(farm_id,actor,type,reason,happened_at,corrects_id,corrected_count,correction_no)
+                                    values(?,?,'CORRECTION',?,clock_timestamp(),?,?,?) returning id
+                                    """,
+                                    UUID.class,
+                                    farm,
+                                    scope.user().id(),
+                                    reason,
+                                    original,
+                                    input.count(),
+                                    expected);
+                    for (var line : entries) {
+                        var position =
+                                new Position(
+                                        (UUID) line.get("batch_id"),
+                                        (UUID) line.get("pen_id"),
+                                        (long) line.get("location_version"));
+                        entry(
+                                farm,
+                                event,
+                                position,
+                                Integer.signum((int) line.get("delta")) * difference);
+                    }
+                    if (input.count() == 0 && !animals.isEmpty()) {
+                        if (!single)
+                            require(
+                                    db.update(
+                                                    """
+                                                    update animal_assignment a set to_at=e.happened_at,outbound_id=e.id from stock_event e
+                                                    where e.id=? and a.inbound_id=? and a.to_at is null
+                                                    """,
+                                                    event,
+                                                    original)
+                                            == animals.size(),
+                                    409,
+                                    "ANIMAL_MOVED");
+                        require(
+                                db.update(
+                                                """
+                                                insert into animal_assignment(farm_id,animal_id,batch_id,pen_id,from_at,inbound_id)
+                                                select a.farm_id,a.animal_id,a.batch_id,a.pen_id,e.happened_at,e.id
+                                                from animal_assignment a join stock_event e on e.id=?
+                                                where a.outbound_id=? and not exists(select from animal_assignment x where x.animal_id=a.animal_id and x.to_at is null)
+                                                """,
+                                                event,
+                                                original)
+                                        == animals.size(),
+                                409,
+                                "ANIMAL_MOVED");
+                        db.update(
+                                "update animal set status='ACTIVE',row_version=row_version+1 where"
+                                    + " id in(select animal_id from animal_assignment where"
+                                    + " outbound_id=?)",
+                                original);
                     }
                     return event;
                 });
