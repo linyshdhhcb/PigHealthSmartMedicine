@@ -248,6 +248,47 @@ class FarmAccessTest {
         var plans = send("GET", path, null, 200).get("plans");
         assertThat(plans.at("/0/status").asText()).isEqualTo("ACTIVE");
         assertThat(plans.at("/1/status").asText()).isEqualTo("SUPERSEDED");
+        token = f.worker();
+        var tasks = send("GET", f.path() + "/care-tasks", null, 200);
+        assertThat(tasks.size()).isEqualTo(2);
+        String live = "", old = "";
+        for (var task : tasks) {
+            String route = f.path() + "/care-tasks/" + task.get("id").asText();
+            if (task.get("revision").asInt() == 2) live = route;
+            else old = route;
+        }
+        var feedback = new HashMap<String, Object>();
+        feedback.put("occurredAt", java.time.OffsetDateTime.now().toString());
+        feedback.put("actualTarget", "P");
+        feedback.put("completedItems", "check");
+        feedback.put("result", "done");
+        feedback.put("complete", false);
+        send("POST", old + "/executions", feedback, 412);
+        post(old + "/late-feedback", feedback);
+        assertThat(send("GET", old, null, 200).at("/records/0/verificationStatus").asText())
+                .isEqualTo("PENDING");
+        token = f.owner();
+        send("POST", live + "/start", Map.of(), 403);
+        token = f.worker();
+        post(live + "/start", Map.of());
+        version = 2;
+        post(live + "/executions", feedback);
+        version++;
+        feedback.put("reason", "blocked");
+        post(live + "/block", feedback);
+        version++;
+        token = f.owner();
+        assertThat(send("GET", live, null, 200).toString())
+                .contains("BLOCKED")
+                .doesNotContain("observe");
+        post(live + "/assign", Map.of("memberId", f.workerId(), "reason", "resource ready"));
+        token = f.worker();
+        version++;
+        post(live + "/start", Map.of());
+        version++;
+        feedback.put("complete", true);
+        post(live + "/executions", feedback);
+        assertThat(send("GET", live, null, 200).get("status").asText()).isEqualTo("DONE");
     }
 
     @Test

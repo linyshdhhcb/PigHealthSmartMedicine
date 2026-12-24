@@ -135,7 +135,7 @@ public class EvidenceStore {
             require(
                     store.db.update(
                                     """
-                                    update health_file set incident_id=?,supplement_id=? where id=? and farm_id=? and owner_id=? and incident_id is null
+                                    update health_file set incident_id=?,supplement_id=? where id=? and farm_id=? and owner_id=? and incident_id is null and execution_record_id is null
                                     """,
                                     incident,
                                     supplement,
@@ -152,7 +152,7 @@ public class EvidenceStore {
         var row =
                 store.one(
                         """
-                        select f.media_type,i.id as incident_id from health_file f join incident i on f.incident_id=i.id
+                        select f.media_type,f.incident_id,f.execution_record_id from health_file f
                         where f.farm_id=? and f.id=?
                         """,
                         farm,
@@ -167,12 +167,32 @@ public class EvidenceStore {
                         farm,
                         s.user().id(),
                         row.get("incident_id"));
-        if (!invited) IncidentService.visible(store, s, (UUID) row.get("incident_id"), true);
+        if (row.get("execution_record_id") != null) {
+            require(
+                    store.db.queryForObject(
+                            """
+                            select exists(select from execution_record r join care_task_actor c on c.id=r.task_id
+                            where r.id=? and c.farm_id=? and c.account_id=?)
+                            """,
+                            Boolean.class,
+                            row.get("execution_record_id"),
+                            farm,
+                            s.user().id()),
+                    404,
+                    "NOT_FOUND");
+        } else if (!invited) IncidentService.visible(store, s, (UUID) row.get("incident_id"), true);
         require(client != null, 503, "STORAGE_OFFLINE");
         try (var stream =
                 client.getObject(
                         GetObjectArgs.builder().bucket(bucket).object(key(farm, id)).build())) {
-            store.access.audit(s.user(), farm, "READ_INCIDENT_FILE", id, null);
+            store.access.audit(
+                    s.user(),
+                    farm,
+                    row.get("execution_record_id") == null
+                            ? "READ_INCIDENT_FILE"
+                            : "READ_EXECUTION_FILE",
+                    id,
+                    null);
             return ResponseEntity.ok()
                     .header("X-Content-Type-Options", "nosniff")
                     .contentType(MediaType.parseMediaType((String) row.get("media_type")))
