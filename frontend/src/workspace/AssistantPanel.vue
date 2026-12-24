@@ -60,6 +60,7 @@ type Citation = {
   key: string
   title: string
   revision: number
+  retrieval?: string
   ordinal: number
   body: string
   ranges: string
@@ -105,7 +106,13 @@ const drawer = ref(false),
 const kinds = { CHAT: '对话', EMBEDDING: '嵌入', RERANK: '重排' }
 const off = { CHAT: '仅展示原文', EMBEDDING: '仅关键词', RERANK: '保留融合排序' }
 const choice = ref({ CHAT: 'none', EMBEDDING: 'none', RERANK: 'none' })
+const channels: Record<string, string> = {
+  BM25: '关键词命中',
+  VECTOR: '向量命中',
+  BOTH: '关键词与向量均命中',
+}
 const hints: Record<string, string> = {
+  PARTIAL_INDEX: '部分资料仅用关键词检索',
   NO_MATCHING_INDEX: '当前资料没有匹配的向量索引，已使用关键词',
   EMBEDDING_UNAVAILABLE: '嵌入模型不可用，已使用关键词',
   RERANK_UNAVAILABLE: '重排不可用，已保留融合排序',
@@ -586,6 +593,7 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
     <template v-else-if="citation"
       ><h3>{{ citation.key }} · {{ citation.title }} V{{ citation.revision }}</h3>
       <ElAlert v-if="citation.archived" type="warning" title="此为回答时的历史版本，请核对最新资料。" />
+      <p v-if="channels[citation.retrieval || '']">{{ channels[citation.retrieval || ''] }}</p>
       <p>分块 {{ citation.ordinal + 1 }} · {{ locations(citation.ranges) }}</p>
       <p>{{ citation.body }}</p></template
     ></ElDrawer
@@ -610,7 +618,8 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
           v-for="doc in references"
           :key="doc.key"
           :title="doc.key + ' · ' + doc.title + ' V' + doc.revision"
-          ><p>分块 {{ doc.ordinal + 1 }} · {{ locations(doc.ranges) }}</p>
+          ><p v-if="channels[doc.retrieval || '']">{{ channels[doc.retrieval || ''] }}</p>
+          <p>分块 {{ doc.ordinal + 1 }} · {{ locations(doc.ranges) }}</p>
           <p>{{ doc.body }}</p></ElCollapseItem
         ></ElCollapse
       >

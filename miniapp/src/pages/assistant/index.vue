@@ -5,6 +5,7 @@ import { farm, field, describe, scope, refresh } from '../../core/session'
 type Source = {
   title: string
   revision: number
+  retrieval?: string
   ordinal: number
   body: string
   ranges: string | { pdfPage?: number; markdownStart: number; markdownEnd: number }[]
@@ -79,7 +80,13 @@ const endpoint = computed(() => (tab.value === 1 ? '/diseases' : '/medicines'))
 const evidence = computed<Source[]>(() => JSON.parse(entry.value?.evidence || '[]'))
 const pending = computed(() => messages.value.find((m) => ['QUEUED', 'RUNNING'].includes(m.status)))
 const facts = computed(() => JSON.parse(reference.value?.facts || '{}'))
+const channels: Record<string, string> = {
+  BM25: '关键词命中',
+  VECTOR: '向量命中',
+  BOTH: '关键词与向量均命中',
+}
 const hints: Record<string, string> = {
+  PARTIAL_INDEX: '部分资料仅用关键词检索',
   NO_MATCHING_INDEX: '缺少匹配的向量索引，使用关键词',
   EMBEDDING_UNAVAILABLE: '嵌入不可用，使用关键词',
   RERANK_UNAVAILABLE: '重排不可用，保留融合排序',
@@ -297,7 +304,10 @@ onShow(() => {
         </template>
         <template v-else
           ><view class="heading">{{ reference.title }} · V{{ reference.revision }}</view
-          ><view class="muted">{{ ranges(reference) }}</view
+          ><view v-if="channels[reference.retrieval || '']" class="muted">{{
+            channels[reference.retrieval || '']
+          }}</view
+          ><view class="muted">分块 {{ reference.ordinal + 1 }} · {{ ranges(reference) }}</view
           ><text selectable>{{ reference.body }}</text></template
         >
       </view>
