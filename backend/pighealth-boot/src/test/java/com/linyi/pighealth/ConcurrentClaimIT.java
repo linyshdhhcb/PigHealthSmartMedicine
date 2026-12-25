@@ -26,6 +26,128 @@ class ConcurrentClaimIT {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper mapper;
+    @Autowired com.linyi.pighealth.health.InspectionDispatch dispatch;
+
+    @Test
+    void inspectionTickRacesRevision() throws Exception {
+        assertThat(db.queryForObject("select current_database()", String.class))
+                .startsWith("muzhi_qa_race_");
+        var c = new FarmAccessTest();
+        c.mvc = mvc;
+        c.db = db;
+        c.json = mapper;
+        var f = c.fieldSetup();
+        var path = f.path() + "/inspection-plans";
+        var input =
+                new HashMap<String, Object>(
+                        Map.of(
+                                "name",
+                                "original",
+                                "memberId",
+                                f.workerId(),
+                                "batchId",
+                                f.batch(),
+                                "penId",
+                                f.pen(),
+                                "deadlineMinutes",
+                                30,
+                                "cadenceDays",
+                                1,
+                                "checklist",
+                                List.of("original"),
+                                "firstAt",
+                                OffsetDateTime.now().plusHours(1)));
+        var plan = c.post(path, input).asText();
+        var revision = path + "/" + plan + "/revisions";
+        input.put("checklist", List.of("updated"));
+        input.put("deadlineMinutes", 90);
+        var body = Map.of("plan", input, "reason", "change");
+        var key = UUID.randomUUID().toString();
+        // Make the committed slot due without depending on a wall-clock sleep.
+        db.update(
+                "update inspection_plan set next_at=clock_timestamp()-interval '1 minute' where"
+                    + " id=?::uuid",
+                plan);
+        var start = new CyclicBarrier(3);
+        try (var pool = Executors.newFixedThreadPool(3)) {
+            Callable<Void> tick =
+                    () -> {
+                        start.await(10, TimeUnit.SECONDS);
+                        dispatch.tick();
+                        return null;
+                    };
+            var a = pool.submit(tick);
+            var b = pool.submit(tick);
+            var edit =
+                    pool.submit(
+                            () -> {
+                                start.await(10, TimeUnit.SECONDS);
+                                return mvc.perform(
+                                                post("/api/v1" + revision)
+                                                        .header(
+                                                                "Authorization",
+                                                                "Bearer " + f.owner())
+                                                        .header("X-Context-Version", 2)
+                                                        .header("Idempotency-Key", key)
+                                                        .header("If-Match", "\"1\"")
+                                                        .contentType(MediaType.APPLICATION_JSON)
+                                                        .content(mapper.writeValueAsBytes(body)))
+                                        .andReturn()
+                                        .getResponse();
+                            });
+            a.get(20, TimeUnit.SECONDS);
+            b.get(20, TimeUnit.SECONDS);
+            var response = edit.get(20, TimeUnit.SECONDS);
+            assertThat(response.getStatus()).isIn(200, 409);
+            if (response.getStatus() == 409)
+                assertThat(mapper.readTree(response.getContentAsByteArray()).path("code").asText())
+                        .isEqualTo("PLAN_DISPATCH_PENDING");
+        }
+        dispatch.tick();
+        c.key = key;
+        var successor = c.post(revision, body).asText();
+        c.key = null;
+        assertThat(
+                        db.queryForObject(
+                                "select count(*) from inspection_plan where previous_id=?::uuid",
+                                Integer.class,
+                                plan))
+                .isOne();
+        db.update(
+                "update inspection_plan set next_at=clock_timestamp()-interval '10 seconds' where"
+                    + " id=?::uuid",
+                successor);
+        dispatch.tick();
+        dispatch.tick();
+        assertThat(
+                        db.queryForList(
+                                """
+                                select p.revision from inspection_task t join inspection_plan p on p.id=t.plan_id
+                                where t.farm_id=?::uuid order by t.slot_start
+                                """,
+                                Integer.class,
+                                f.farm()))
+                .containsExactly(1, 2);
+        assertThat(
+                        db.queryForList(
+                                """
+                                select extract(epoch from (w.due_at-t.slot_start))::int/60
+                                from inspection_task t join work_item w on w.source_id=t.id and w.kind='INSPECTION'
+                                where t.farm_id=?::uuid order by t.slot_start
+                                """,
+                                Integer.class,
+                                f.farm()))
+                .containsExactly(30, 90);
+        assertThat(
+                        db.queryForObject(
+                                """
+                                select count(*) from notification n join work_item w on w.id=n.work_id
+                                where w.farm_id=?::uuid and w.kind='INSPECTION' and n.event='ASSIGNED'
+                                """,
+                                Integer.class,
+                                f.farm()))
+                .isEqualTo(2);
+    }
 
     private org.springframework.mock.web.MockHttpServletResponse claim(
             String token, String path, CyclicBarrier start) throws Exception {
@@ -95,7 +217,7 @@ class ConcurrentClaimIT {
             assertThat(
                             db.queryForList(
                                     "select head_count from batch_balance where farm_id=?::uuid and"
-                                        + " location_version=2",
+                                            + " location_version=2",
                                     Integer.class,
                                     f.farm()))
                     .containsExactly(count);
