@@ -21,7 +21,7 @@ const error = ref(''),
   uploading = ref(false)
 const s = useSession()
 async function upload(file: UploadRawFile) {
-  if (uploading.value) return false
+  if (props.busy || uploading.value) return false
   error.value = ''
   uploading.value = true
   emit('busy', true)
@@ -79,7 +79,7 @@ async function upload(file: UploadRawFile) {
       :show-file-list="false"
       :before-upload="upload"
       accept="image/jpeg,image/png"
-      :disabled="uploading || data.attachmentIds.length >= 6"
+      :disabled="busy || uploading || data.attachmentIds.length >= 6"
     >
       <ElButton :loading="uploading" :disabled="data.attachmentIds.length >= 6"
         >添加图片</ElButton

@@ -16,7 +16,8 @@ import {
   ElRadioButton,
   ElDivider,
 } from 'element-plus'
-import { ExpiredUpload, useSession } from './session'
+import { matchesHealthReceipt } from '../../../shared/health-receipt'
+import { ApiFailure, ExpiredUpload, useSession } from './session'
 import { type FieldRow, type Candidate, type Position, reportDraft, err } from './field'
 import ReportFields from './ReportFields.vue'
 const s = useSession()
@@ -31,6 +32,7 @@ const open = ref(false),
 const uploading = computed(() => uploads.value > 0)
 const initial = () => ({
   key: crypto.randomUUID(),
+  pendingBody: '',
   name: '',
   checklist: '精神状态\n采食饮水\n栏舍环境',
   location: '',
@@ -66,6 +68,9 @@ const reporting = computed(
 )
 const draftKey = ref('')
 const restored = ref(false)
+const retry = ref(false)
+const pending = computed(() => !!form.pendingBody)
+type Result = { id?: string; incidentIds?: string[]; status?: string }
 watch(
   form,
   () => {
@@ -78,6 +83,7 @@ function show(action: string, record?: FieldRow) {
   row.value = record
   error.value = ''
   restored.value = false
+  retry.value = false
   draftKey.value = ['填写巡检', '临时上报', '补充材料'].includes(action)
     ? [s.base, action, record?.id].join(':')
     : ''
@@ -211,20 +217,59 @@ async function save() {
   busy.value = true
   error.value = ''
   try {
-    if (mode.value === '调整计划' && (!form.reason || !form.memberId))
-      throw new Error('请确认执行人并填写调整原因')
-    if (['调整计划', '新建计划', '临时上报'].includes(mode.value) && !pos.value)
-      throw new Error('请选择有存栏的批次和栏位')
-    if (reporting.value && form.reports.some((x) => !x.description.trim()))
-      throw new Error('请填写现场描述')
-    const { path, body } = payload()
-    const result = await s.api<{ id?: string; incidentIds?: string[]; status?: string }>(
-      s.base + '/' + path,
-      'POST',
-      body,
-      row.value?.rowVersion,
-      form.key,
-    )
+    if (!pending.value) {
+      if (mode.value === '调整计划' && (!form.reason || !form.memberId))
+        throw new Error('请确认执行人并填写调整原因')
+      if (['调整计划', '新建计划', '临时上报'].includes(mode.value) && !pos.value)
+        throw new Error('请选择有存栏的批次和栏位')
+      if (reporting.value && form.reports.some((x) => !x.description.trim()))
+        throw new Error('请填写现场描述')
+    }
+    const inspection = mode.value === '填写巡检'
+    const health = inspection || mode.value === '临时上报'
+    const taskId = inspection ? row.value!.id : undefined
+    const base = s.base
+    const identity = s.me?.user
+    const valid = () =>
+      s.base === base &&
+      s.me?.user.sessionId === identity?.sessionId &&
+      s.me?.user.contextVersion === identity?.contextVersion
+    const check = pending.value && !retry.value
+    const { path, body } = pending.value ? JSON.parse(form.pendingBody) : payload()
+    const expected = inspection ? body.incidents.length : 0
+    let result: Result
+    if (check) {
+      try {
+        result = await s.api<Result>(base + '/submissions/' + form.key)
+      } catch (e) {
+        if (valid() && e instanceof ApiFailure && e.status === 404 && e.code === 'NOT_FOUND') {
+          retry.value = true
+          error.value = '暂未查到回执，可使用原编号和原文重试。'
+          return
+        }
+        throw e
+      }
+    } else {
+      retry.value = false
+      if (health && !pending.value) form.pendingBody = JSON.stringify({ path, body })
+      try {
+        result = await s.api<Result>(base + '/' + path, 'POST', body, row.value?.rowVersion, form.key)
+      } catch (e) {
+        if (
+          valid() &&
+          health &&
+          (e instanceof ExpiredUpload ||
+            (e instanceof ApiFailure &&
+              [400, 403, 404, 409, 412, 422, 428].includes(e.status) &&
+              e.code !== 'FAILED'))
+        )
+          form.pendingBody = ''
+        throw e
+      }
+    }
+    if (!valid()) return
+    if (health && !matchesHealthReceipt(result, form.key, taskId, expected))
+      throw new Error('回执与原提交不符，请核对后再继续')
     open.value = false
     s.discard(draftKey.value)
     ElMessage.success(
@@ -238,7 +283,7 @@ async function save() {
     )
     emit('saved')
   } catch (e) {
-    if (e instanceof ExpiredUpload) form.key = crypto.randomUUID()
+    if (e instanceof ExpiredUpload && !pending.value) form.key = crypto.randomUUID()
     error.value = err(e)
   } finally {
     busy.value = false
@@ -256,9 +301,15 @@ async function save() {
     :close-on-press-escape="!busy && !uploading"
     destroy-on-close
   >
-    <ElForm label-position="top" @submit.prevent="save" :disabled="busy">
+    <ElForm label-position="top" @submit.prevent="save" :disabled="busy || pending">
       <ElAlert
-        v-if="restored"
+        v-if="pending"
+        type="warning"
+        :closable="false"
+        title="提交结果待确认，原文已锁定。请先核对回执，避免重复上报。"
+      />
+      <ElAlert
+        v-else-if="restored"
         title="已恢复本次登录下的草稿，请核对后提交"
         type="info"
         :closable="false"
@@ -344,7 +395,7 @@ async function save() {
         <template v-for="(x, i) in form.reports" :key="i">
           <ElDivider v-if="mode === '填写巡检'">异常 {{ i + 1 }}</ElDivider>
           <ReportFields
-            :busy="busy"
+            :busy="busy || pending"
             :model-value="x"
             @update:model-value="(v) => (form.reports[i] = v)"
             :supplement="mode === '补充材料'"
@@ -385,12 +436,20 @@ async function save() {
       <ElAlert v-if="error" :title="error" type="error" :closable="false" />
     </ElForm>
     <template #footer>
-      <ElButton v-if="draftKey" :disabled="busy || uploading" link @click="restart">清空草稿</ElButton>
+      <ElButton v-if="draftKey && !pending" :disabled="busy || uploading" link @click="restart"
+        >清空草稿</ElButton
+      >
       <ElButton :disabled="busy || uploading" @click="open = false">{{
         draftKey ? '保存草稿并关闭' : '取消'
       }}</ElButton>
       <ElButton type="primary" :disabled="uploading" :loading="busy" @click="save">{{
-        mode === '填写巡检' && abnormal ? '提交巡检和异常' : '确认'
+        pending
+          ? retry
+            ? '按原文重试'
+            : '核对回执'
+          : mode === '填写巡检' && abnormal
+            ? '提交巡检和异常'
+            : '确认'
       }}</ElButton>
     </template>
   </ElDialog>

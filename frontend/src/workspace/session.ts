@@ -153,6 +153,15 @@ const messages: Record<string, string> = {
   RATE_LIMITED: '请求过于频繁，请稍后重试',
   MANAGER_REQUIRED: '请先恢复该场管理者账号',
 }
+export class ApiFailure extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message)
+  }
+}
 export class ExpiredUpload extends Error {}
 export class ClaimConflict extends Error {}
 
@@ -211,7 +220,11 @@ export const useSession = defineStore('workspace', () => {
       }
       if (response.status === 412 && data?.code === 'TRIAGE_CLAIMED' && typeof data.vet === 'string')
         throw new ClaimConflict('本次接诊未生效，当前负责人为 ' + data.vet)
-      throw new Error(messages[data?.code] ?? '请求失败，请核对输入或检查服务状态')
+      throw new ApiFailure(
+        response.status,
+        data?.code ?? 'FAILED',
+        messages[data?.code] ?? '请求失败，请核对输入或检查服务状态',
+      )
     }
     return data
   }
