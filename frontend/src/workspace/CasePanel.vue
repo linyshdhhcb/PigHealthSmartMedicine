@@ -392,7 +392,7 @@ async function submit() {
         memberId: f.memberId || undefined,
         incidentId: f.incidentId || undefined,
         targetPenId: source.value?.penId,
-        consultationId: f.consultationId || undefined,
+        consultationId: action.value === 'OPINION' ? d.consultationId : f.consultationId || undefined,
         kind: note.value ? action.value : undefined,
         caseVersion: d.rowVersion,
         locationVersion: source.value?.locationVersion,

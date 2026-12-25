@@ -69,6 +69,18 @@ test('主诊身份核对拒绝其他病例的响应', async (t) => {
   assert.match(state.error.value, /授权/)
 })
 
+test('会诊意见草稿保存当前邀请编号', async (t) => {
+  const { state, save } = await guest(t, () => grant)
+  globalThis.uni = { showModal: async () => ({ confirm: true }) }
+  t.after(() => {
+    delete globalThis.uni
+  })
+  state.body.value = 'opinion'
+  state.submit('OPINION', false)
+  await flush()
+  assert.equal(save.mock.callCount(), 1)
+  assert.equal(save.mock.calls[0].arguments[0].payload.consultationId, 'invite')
+})
 test('会诊到期清除病例和未确认意见，旧弹窗不能保存', async (t) => {
   const { state, save } = await guest(t, () => ({ ...grant, remainingMs: 5000 }))
   assert.equal(state.record.value.caseNo, 'C-1')

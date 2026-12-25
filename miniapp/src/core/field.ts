@@ -90,7 +90,8 @@ async function validate(
       if (!vet.value || d.payload.kind !== (c.owner ? 'FACT' : 'OPINION'))
         throw new RequestError(403, 'ACTION_FORBIDDEN')
       if (!c.owner) {
-        if (!c.consultationId) throw new RequestError(403, 'ACTION_FORBIDDEN')
+        if (!c.consultationId || d.payload.consultationId !== c.consultationId)
+          throw new RequestError(403, 'ACTION_FORBIDDEN')
         consultationId = c.consultationId
       }
       if (c.phase === 'CLOSED') throw new RequestError(412, 'CHANGED')

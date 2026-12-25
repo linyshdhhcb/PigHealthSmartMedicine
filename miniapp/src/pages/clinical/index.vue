@@ -216,7 +216,11 @@ function submit(action: string, now: boolean) {
       payload: Record<string, unknown> = {}
     if (c) {
       path = '/cases/' + c.id + '/notes'
-      payload = { kind: c.owner ? 'FACT' : 'OPINION', body: body.value.trim() }
+      payload = {
+        kind: c.owner ? 'FACT' : 'OPINION',
+        body: body.value.trim(),
+        ...(c.owner ? {} : { consultationId: c.consultationId }),
+      }
     } else if (t) {
       if (!items.value.trim() || !target.value.trim() || (action === 'BLOCK' && !reason.value.trim()))
         throw Error('请核对对象、完成项和受阻原因')

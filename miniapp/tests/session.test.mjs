@@ -265,6 +265,22 @@ test('重新登录后列表无正文、对象或标题，核验通过才显示�
   }
   assert.deepEqual(await f.previewDraft(item), { ...n, readOnly: false })
 })
+test('原会诊邀请被替换后，相同病例版本也不能预览或补传旧意见', async () => {
+  const n = note()
+  n.payload = { kind: 'OPINION', body: 'private', consultationId: 'original' }
+  s.box.save(n)
+  const [item] = f.draftList()
+  const grant = { rowVersion: 4, owner: false, phase: 'OPEN', consultationId: 'original' }
+  route = (_path, req) => {
+    assert.equal(req.method, 'GET')
+    return ok(grant)
+  }
+  assert.equal((await f.previewDraft(item)).consultationId, 'original')
+  grant.consultationId = 'replacement'
+  await assert.rejects(f.previewDraft(item), /ACTION_FORBIDDEN/)
+  await assert.rejects(f.transmit(item), /ACTION_FORBIDDEN/)
+  assert.equal(f.draftList().length, 0)
+})
 test('病例责任转交或版本变更后不能展示旧正文或提交', async () => {
   const n = note()
   s.box.save(n)
