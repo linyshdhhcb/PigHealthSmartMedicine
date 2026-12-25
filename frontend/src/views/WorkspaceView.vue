@@ -45,6 +45,7 @@ const ModelPanel = lazyPanel(() => import('../workspace/ModelPanel.vue'))
 const LibraryPanel = lazyPanel(() => import('../workspace/LibraryPanel.vue'))
 const Animals = lazyPanel(() => import('../workspace/Animals.vue'))
 const Prevention = lazyPanel(() => import('../workspace/Prevention.vue'))
+const MedicineInventory = lazyPanel(() => import('../workspace/MedicineInventory.vue'))
 const Prescriptions = lazyPanel(() => import('../workspace/Prescriptions.vue'))
 const CareTasks = lazyPanel(() => import('../workspace/CareTasks.vue'))
 const CasePanel = lazyPanel(() => import('../workspace/CasePanel.vue'))
@@ -96,6 +97,7 @@ const labels: Record<string, string> = {
   animals: '个体档案',
   prevention: '防疫计划',
   prescriptions: '处方与用药',
+  medicineStock: '药品库存',
   catalogReviews: '目录复核',
   assistant: '智能问答',
   catalog: '疾病与兽药',
@@ -120,6 +122,7 @@ const icons: Record<string, string> = {
   animals: 'animal',
   prevention: 'prevention',
   prescriptions: 'prescription',
+  medicineStock: 'prescription',
   handovers: 'review',
   accounts: 'permission',
   farms: 'farm',
@@ -145,7 +148,7 @@ const menu = computed(() => [
       : []),
   ...(s.farm ? ['assistant'] : []),
   ...(s.farm || s.platform ? ['catalog'] : []),
-  ...(s.manager ? ['stock-events', 'stock-reviews', 'members', 'invitations'] : []),
+  ...(s.manager ? ['stock-events', 'stock-reviews', 'medicineStock', 'members', 'invitations'] : []),
   ...(s.manager || s.platform ? ['library', 'models', 'audit-events'] : []),
   ...((!s.farm && !s.platform) || s.me?.bindings.some((b) => b.role === 'VET')
     ? ['reviews', 'catalogReviews']
@@ -336,6 +339,7 @@ async function load(first = false) {
     page.value === 'animals' ||
     page.value === 'prevention' ||
     page.value === 'prescriptions' ||
+    page.value === 'medicineStock' ||
     page.value === 'care' ||
     ['assistant', 'catalogReviews', 'catalog', 'reviews', 'library', 'models'].includes(page.value)
   ) {
@@ -496,6 +500,10 @@ function act(label: string, row?: Row) {
           :target="target"
           @changed="updateBadge"
           @open="navigate"
+        />
+        <MedicineInventory
+          v-else-if="page === 'medicineStock' && s.manager && s.farm"
+          :key="s.farm.id + revision"
         />
         <Prescriptions
           v-else-if="page === 'prescriptions' && s.farm"

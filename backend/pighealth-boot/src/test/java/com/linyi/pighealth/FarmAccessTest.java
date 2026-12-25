@@ -5409,6 +5409,88 @@ class FarmAccessTest {
         send("GET", path + "/members", null, 200);
     }
 
+    UUID inventoryMedicine(Field f) {
+        UUID manager = db.queryForObject("select id from account where login_norm=?", UUID.class, "owner" + suffix);
+        UUID reviewer = db.queryForObject("select id from account where login_norm=?", UUID.class, "admin" + suffix);
+        UUID grant = db.queryForObject("select id from role_grant where farm_id=?::uuid and role='VET'",UUID.class,f.farm());
+        UUID category = db.queryForObject("insert into catalog_category(kind,name) values('MEDICINE',?) returning id",UUID.class,"stock-"+suffix);
+        UUID entry = db.queryForObject("insert into catalog_entry(kind,code) values('MEDICINE',?) returning id",UUID.class,"INV"+suffix);
+        return db.queryForObject("""
+            insert into catalog_revision(kind,entry_id,revision,category_id,title,aliases,summary,cautions,submitted_by,
+              reviewer_id,grant_id,expires_at,status)
+            values('MEDICINE',?,1,?,'Synthetic medicine','','test stock only','not clinical advice',?,?,?,
+             now()+interval '1 day','PUBLISHED') returning id
+            """,UUID.class,entry,category,manager,reviewer,grant);
+    }
+
+    @Test
+    void medicineInventoryLedger() throws Exception {
+        var f = fieldSetup();
+        var path = f.path() + "/medicine-stock";
+        UUID medicine = inventoryMedicine(f);
+        token = f.worker();
+        send("GET",path+"/lots",null,403);
+        send("GET",path+"/medicines",null,403);
+        var input = Map.of("medicineRevisionId",medicine,"lotNo","QA-LOT-"+suffix,
+                "unit","mL","quantity","10.500","reason","initial test receipt");
+        send("POST",path+"/lots",input,403);
+        token = f.vet();
+        send("GET",path+"/lots",null,403);
+        token = f.owner();
+        assertThat(send("GET",path+"/medicines",null,200).toString()).contains(medicine.toString());
+        assertThat(send("GET",path+"/lots",null,200).size()).isZero();
+        key=UUID.randomUUID().toString();
+        String lot=post(path+"/lots",input).asText();
+        assertThat(post(path+"/lots",input).asText()).isEqualTo(lot);
+        var changed=new HashMap<String,Object>(input);
+        changed.put("quantity","11");
+        send("POST",path+"/lots",changed,409);
+        key=null;
+        send("POST",path+"/lots",input,409);
+        var events=path+"/lots/"+lot+"/events";
+        assertThat(send("GET",events,null,200).size()).isOne();
+        version=1;
+        send("POST",events,Map.of("kind","ISSUE","quantity","11","reason","too many"),409);
+        send("POST",events,Map.of("kind","ISSUE","quantity","0.0001","reason","fraction"),422);
+        var issue=Map.of("kind","ISSUE","quantity","2.500","reason","actual test issue");
+        key=UUID.randomUUID().toString();
+        String issued=post(events,issue).asText();
+        assertThat(post(events,issue).asText()).isEqualTo(issued);
+        key=null;
+        send("POST",events,issue,412);
+        version=2;
+        String counted=post(events,Map.of("kind","COUNT","quantity","9.125","reason","count test")).asText();
+        version=3;
+        send("POST",events,Map.of("kind","REVERSAL","reversedEventId",issued,"reason","old event"),409);
+        post(events,Map.of("kind","REVERSAL","reversedEventId",counted,"reason","reconcile count"));
+        version=4;
+        send("POST",events,Map.of("kind","REVERSAL","reversedEventId",counted,"reason","duplicate reverse"),409);
+        var receipt=post(events,Map.of("kind","RECEIPT","quantity","1.250","reason","second receipt"));
+        assertThat(receipt.isTextual()).isTrue();
+        var list=send("GET",path+"/lots",null,200);
+        assertThat(list.size()).isOne();
+        assertThat(list.get(0).path("balance").decimalValue()).isEqualByComparingTo("9.250");
+        assertThat(list.get(0).path("rowVersion").asInt()).isEqualTo(5);
+        var history=send("GET",events,null,200);
+        assertThat(history.size()).isEqualTo(5);
+        assertThat(history.get(1).path("kind").asText()).isEqualTo("REVERSAL");
+        assertThat(history.get(2).path("reversed").asBoolean()).isTrue();
+        assertThat(send("GET",events+"?before=3",null,200).size()).isEqualTo(2);
+        assertThat(db.queryForObject("select sum(delta) from medicine_stock_event where lot_id=?::uuid",
+                java.math.BigDecimal.class,lot)).isEqualByComparingTo("9.250");
+        // Other farm manager, even with valid role, cannot open the same lot identifier.
+        sign("admin");
+        var other=register("INV");
+        sign("owner");
+        accept(other);
+        select(other.path("id").asText());
+        var otherPath="/farms/"+other.path("id").asText()+"/medicine-stock";
+        assertThat(send("GET",otherPath+"/lots",null,200).size()).isZero();
+        send("GET",otherPath+"/lots/"+lot+"/events",null,404);
+        send("POST",otherPath+"/lots/"+lot+"/events",issue,404);
+        send("GET",path+"/lots",null,404);
+    }
+
     int version = 1;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;

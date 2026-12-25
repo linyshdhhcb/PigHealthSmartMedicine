@@ -47,6 +47,12 @@ interface Identity {
   bindings: { role: string }[]
 }
 const messages: Record<string, string> = {
+  INVALID_STOCK_QUANTITY: '请核对实物数量，最多三位小数',
+  INVALID_STOCK_IDENTIFIER: '请核对批号和计量单位',
+  STOCK_LOT_EXISTS: '本场已有相同药品批号，请使用该批号的入库操作',
+  INVALID_STOCK_MOVEMENT: '请核对库存操作及关联流水',
+  INVALID_STOCK_BALANCE: '库存不足或超出允许范围，请刷新核对',
+  STOCK_REVERSAL_CONFLICT: '仅可以冲销最新未冲销的非冲销流水',
   VET_VERIFICATION_REQUIRED: '兽医任职尚未核验，请联系本场管理者核验后重新授权或邀请',
   INVALID_LOTS: '请核对药品版本、批号长度及重复项',
   INVALID_DOCUMENT: '请选择有效的 UTF-8 文本、Markdown 或 PDF 文件',

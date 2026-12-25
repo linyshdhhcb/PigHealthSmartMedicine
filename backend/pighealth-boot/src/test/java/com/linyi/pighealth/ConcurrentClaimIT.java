@@ -29,6 +29,44 @@ class ConcurrentClaimIT {
     @Autowired com.linyi.pighealth.health.InspectionDispatch dispatch;
 
     @Test
+    void medicineInventoryConcurrentIssue() throws Exception {
+        assertThat(db.queryForObject("select current_database()",String.class)).startsWith("muzhi_qa_race_");
+        var c = new FarmAccessTest();
+        c.mvc=mvc;
+        c.db=db;
+        c.json=mapper;
+        var f=c.fieldSetup();
+        UUID medicine=c.inventoryMedicine(f);
+        String path=f.path()+"/medicine-stock/lots";
+        String lot=c.post(path,Map.of("medicineRevisionId",medicine,"lotNo","RACE-"+c.suffix,
+                "unit","mL","quantity","10","reason","synthetic receipt")).asText();
+        String first=f.owner();
+        String second=c.sign("owner");
+        c.select(f.farm());
+        var start=new CyclicBarrier(2);
+        var body=Map.of("kind","ISSUE","quantity","8","reason","synthetic concurrent issue");
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            java.util.function.Function<String,Callable<Integer>> issue = token -> () -> {
+                start.await(10,TimeUnit.SECONDS);
+                return mvc.perform(post("/api/v1"+path+"/"+lot+"/events")
+                        .header("Authorization","Bearer "+token)
+                        .header("X-Context-Version",2)
+                        .header("Idempotency-Key",UUID.randomUUID().toString())
+                        .header("If-Match","\"1\"")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(body))).andReturn().getResponse().getStatus();
+            };
+            var a=pool.submit(issue.apply(first));
+            var b=pool.submit(issue.apply(second));
+            assertThat(List.of(a.get(20,TimeUnit.SECONDS),b.get(20,TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200,412);
+        }
+        assertThat(db.queryForObject("select balance from medicine_stock_lot where id=?::uuid",
+                java.math.BigDecimal.class,lot)).isEqualByComparingTo("2");
+        assertThat(db.queryForObject("select count(*) from medicine_stock_event where lot_id=?::uuid",
+                Integer.class,lot)).isEqualTo(2);
+    }
+    @Test
     void inspectionTickRacesRevision() throws Exception {
         assertThat(db.queryForObject("select current_database()", String.class))
                 .startsWith("muzhi_qa_race_");
