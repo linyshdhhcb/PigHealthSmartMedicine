@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { ElAlert, ElButton, ElPopconfirm, ElTag, ElTable, ElTableColumn, ElDescriptions, ElDescriptionsItem } from 'element-plus'
+import { ElAlert, ElButton, ElLoading, ElPopconfirm, ElTag, ElTable, ElTableColumn, ElDescriptions, ElDescriptionsItem } from 'element-plus'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { useSession } from '@/stores/session'
 import { time, err } from '@/shared/utils/format'
@@ -10,6 +10,7 @@ type Delivery = {
 }
 type Channel = { channel: 'GATEWAY' | 'EMAIL'; configured: boolean; eligible: boolean; subscriptionId: string | null; items: Delivery[] }
 type Status = { channels: Channel[]; configured: boolean; subscriptionId?: string; items?: Delivery[] }
+const vLoading = ElLoading.directive
 const s = useSession(), url = '/me/reminders'
 const data = ref<Status>(), busy = ref(false), error = ref(''), selected = ref<Channel['channel']>('GATEWAY')
 const detail = ref<Delivery>(), drawer = ref(false)
