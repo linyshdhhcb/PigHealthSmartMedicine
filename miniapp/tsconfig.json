@@ -5,6 +5,8 @@
     "moduleResolution": "Bundler",
     "types": ["@dcloudio/types", "@uni-helper/uni-app-types", "vite/client"],
     "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true
   },
   "include": ["src/**/*.ts", "src/**/*.vue"]

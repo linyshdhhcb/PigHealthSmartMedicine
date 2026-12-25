@@ -1,3 +1,4 @@
+import { matchesHealthReceipt } from '../../../shared/health-receipt.ts'
 export type Owner = { account: string; farm: string }
 export type Draft = Owner & {
   key: string
@@ -55,24 +56,10 @@ function exclusiveTarget(r: Draft) {
 async function verifyResult(r: Draft, result: unknown, send: Send, directCommand = false) {
   const id = requireIdentifier(result, directCommand)
   if (r.kind === 'health') {
-    const receipt = result as Record<string, unknown>
-    const inspection = r.path !== '/incidents'
-    if (
-      receipt.clientEventId !== r.payload.clientEventId ||
-      receipt.submissionKind !== (inspection ? 'INSPECTION' : 'INCIDENT')
-    )
+    const task = r.path === '/incidents' ? undefined : r.path.split('/')[2]
+    const count = Array.isArray(r.payload.incidents) ? r.payload.incidents.length : 0
+    if (!matchesHealthReceipt(result, r.retryKey ?? r.key, task, count))
       throw new RequestError(502, 'INVALID_RECEIPT')
-    if (inspection) {
-      const linked = receipt.incidentIds
-      const expected = Array.isArray(r.payload.incidents) ? r.payload.incidents.length : 0
-      if (
-        receipt.taskId !== r.path.split('/')[2] ||
-        !Array.isArray(linked) ||
-        linked.length !== expected ||
-        new Set(linked.map((value) => requireIdentifier({ id: value }).toLowerCase())).size !== expected
-      )
-        throw new RequestError(502, 'INVALID_RECEIPT')
-    }
     return
   }
   const target = exclusiveTarget(r)
