@@ -1,6 +1,6 @@
 # PostgreSQL 数据库设计
 
-以 [业务流程](../product/business-flows.md)、[权限矩阵](../product/user-roles.md) 和 [系统边界](../architecture/system-design.md) 为依据。本文是逻辑模型与关键物理约束，供后续拆分 Flyway 迁移使用。已有 [V1](../../backend/pighealth-boot/src/main/resources/db/migration/V1__enable_vector.sql) 只启用 vector。下面的表名是目标命名，示例 SQL 用于解释约束，不直接作为完整迁移执行。
+以 [业务流程](../product/business-flows.md)、[权限矩阵](../product/user-roles.md) 和 [系统边界](../architecture/system-design.md) 为依据。本文记录逻辑模型与关键物理约束。实际数据库结构以 [Flyway 迁移目录](../../backend/pighealth-boot/src/main/resources/db/migration) 为准；以下逻辑模型包含规划项，示例 SQL 不直接作为完整迁移执行。
 
 ## 1. 约定与隔离
 
@@ -11,6 +11,21 @@
 - 可变记录带 created_at、created_by、updated_at、updated_by、row_version bigint。事件、审核、执行和更正只追加，通过 supersedes_id 或逆向流水更正。历史引用使用 RESTRICT。只对可重建派生物考虑级联清理。
 - 头数为 integer，余额非负、变动量非零、成对转移数量相等。需精确计算的数量使用 numeric(18,6) 与单位代码。区间用半开边界。JSONB 用于不可变证据、原文坐标、脱敏差异和输入配置快照，不承担成员关系、授权判断或关键状态。
 - F 与 S 跨域引用通过明确的空间映射校验。私有空间必须属于当前场，公共空间仅允许引用已发布内容或显式分配的复核任务。任何 file_id、message_id、task_id 均需追溯到业务对象，不能仅按标识直接取数。
+
+### 当前物理结构与中文注释
+
+- [V70](../../backend/pighealth-boot/src/main/resources/db/migration/V70__medicine_inventory.sql) 新增药品批号库存表 `medicine_stock_lot` 和实物流水表 `medicine_stock_event`。V70 的业务基表位于 `public`，共 96 张表、838 个字段；本节逻辑设计中的 `app` schema 是规划而非当前部署。
+- [V71](../../backend/pighealth-boot/src/main/resources/db/migration/V71__schema_zh_comments.sql) 为上述全部业务基表和字段补充中文注释，共 934 条 `COMMENT ON`；不改变表结构、约束或业务数据。Flyway 自身的历史表及扩展内部对象不计入业务覆盖范围。
+- 新建业务表、新增字段时，必须在同一个 Flyway 迁移中为表和每个新增字段写简洁、准确的中文注释。字段含义变化时同步更新注释；禁止修改已应用的历史迁移，使用新的迁移补充遗漏。
+- PostgreSQL 使用 `COMMENT ON TABLE`、`COMMENT ON COLUMN`，不使用 MySQL 的内联 `COMMENT` 语法。表注释描述业务用途，字段注释描述实际含义；状态、单位、时间语义有必要时简短注明。
+- 验收：检查迁移成功，并使用 PostgreSQL 系统目录的 `obj_description`、`col_description` 确认受影响的表和字段均有非空中文注释；不要只统计 SQL 文本中的注释条数。后端执行规则见 [后端开发指南](../../backend/AGENTS.md)。
+
+示例（仅示意语法）：
+
+~~~sql
+COMMENT ON TABLE public.medicine_stock_lot IS '药品批号库存';
+COMMENT ON COLUMN public.medicine_stock_lot.balance IS '当前库存量';
+~~~
 
 ## 2. 组织与授权（B01、B11）
 

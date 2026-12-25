@@ -12,6 +12,7 @@
 ## 数据与知识处理
 
 - 新增迁移放在 [Flyway 目录](pighealth-boot/src/main/resources/db/migration)，检查已有最大版本号后递增。保留已经应用的历史脚本。涉及存量数据时检查升级路径与回退方案。
+- 每次新增业务表和字段，必须在同一 Flyway 迁移中使用 PostgreSQL `COMMENT ON TABLE` / `COMMENT ON COLUMN` 添加简洁、准确的中文注释（新表及其全部字段、新增字段均不可遗漏）；字段含义变化同步更新注释。不得改动已应用迁移，使用新迁移修补。验收时通过 `obj_description`、`col_description` 检查受影响业务表和字段的非空中文注释，排除 Flyway 与扩展内部对象。详见 [数据库设计](../docs/database/database-design.md)。
 - 使用 [DocumentProcessingService](pighealth-knowledge/src/main/java/com/linyi/pighealth/knowledge/DocumentProcessingService.java) 和专用执行器。保留有界队列、同目录单写入者约束。不要将请求参数直接当作本地文件路径。
 - 解析、审核、发布分开验证。测试使用临时目录和合成文档。修改检索时覆盖无命中、未发布、越权、版本变更与引用回查。详见 [决策 0001](../docs/engineering/decisions/0001-embedded-index.md)。
 
