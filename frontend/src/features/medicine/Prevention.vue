@@ -1,0 +1,600 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import {
+  ElButton,
+  ElCard,
+  ElInput,
+  ElInputNumber,
+  ElForm,
+  ElFormItem,
+  ElTag,
+  ElAlert,
+  ElEmpty,
+  ElTable,
+  ElTableColumn,
+  ElDrawer,
+  ElSelect,
+  ElOption,
+  ElSwitch,
+  ElDatePicker,
+  ElMessage,
+  ElMessageBox,
+} from 'element-plus'
+import { useSession } from '@/stores/session'
+import { time, err } from '@/shared/utils/format'
+type Item = {
+  id: string
+  title: string
+  code: string
+  planId: string
+  planVersion: number
+  rowVersion: number
+  revision: number
+  status: string
+  worker: boolean
+  vet: boolean
+  manager: boolean
+  ownerActive: boolean
+  blocked: string
+  house: string
+  pen: string
+  penId: string
+  batch: string
+  batchId: string
+  targetCount: number
+  completed: number
+  medicated: boolean
+  prescriptionId: string
+  reviewRequired: string
+  windowStart: string
+  windowEnd: string
+  reason: string
+  reviewNote: string
+  assignee: string
+  successors?: { login: string; memberId: string }[]
+  workers?: { login: string; memberId: string }[]
+  eligiblePenIds?: string[]
+  history: {
+    revision: number
+    remaining: number
+    pen: string
+    completed: number | null
+    reason: string
+    change: string
+    assignee: string
+    actor: string
+    assignedAt: string
+    occurredAt: string
+    windowStart: string
+    windowEnd: string
+  }[]
+}
+type Balance = {
+  batchId: string
+  penId: string
+  count: number
+  version: number
+  code: string
+  pen: string
+}
+type Directory = { pens: { id: string; house: string; name: string }[]; balances: Balance[] }
+type Rx = {
+  id: string
+  caseNo: string
+  revision: number
+  house: string
+  pen: string
+  batch: string
+  validUntil: string
+  author: boolean
+  status: string
+  blocked: string
+}
+const props = defineProps<{ target: string }>()
+const emit = defineEmits<{ changed: []; open: [page: string, id: string] }>()
+const s = useSession(),
+  base = s.base,
+  plans = base + '/prevention-plans',
+  path = base + '/prevention-targets'
+const vet = computed(() => s.me?.bindings.some((b) => b.role === 'VET'))
+const states: Record<string, string> = {
+  DRAFT: '草稿',
+  READY: '待派发',
+  ASSIGNED: '已派发',
+  HOLD: '待调整',
+  REVIEW: '待复查',
+  CLOSED: '已复查',
+  CANCELLED: '已取消',
+}
+const issues: Record<string, string> = {
+  VET_INACTIVE: '责任兽医失权，等待管理者交接',
+  VET_HANDOVER: '已交接，需核对剩余任务',
+  MISSED: '已错过时间窗',
+  MOVED: '存栏或栏位发生变化',
+  REASSIGN: '执行人权限已变更',
+  RX_INVALID: '处方状态或用药记录不匹配',
+  DRAFT_CANCELLED: '计划草稿已取消',
+}
+const actions: Record<string, string> = {
+  confirm: '确认整批计划',
+  discard: '取消整批草稿',
+  handover: '交接防疫计划',
+  assign: '派发任务',
+  feedback: '提交现场记录',
+  review: '复查完成',
+  cancel: '取消剩余任务',
+  reschedule: '确认调整',
+}
+const rows = ref<Item[]>([]),
+  d = ref<Item>(),
+  busy = ref(false),
+  visible = ref(false),
+  error = ref(''),
+  editing = ref(false),
+  directory = ref<Directory>(),
+  rx = ref<Rx[]>([])
+const reason = ref(''),
+  member = ref(''),
+  count = ref<number>(),
+  occurred = ref<Date>(),
+  filter = ref('')
+const target = () => ({ penId: '', count: 1, prescriptionId: '' })
+const fresh = () => ({
+  title: '',
+  code: '',
+  reviewRequired: '',
+  batchId: '',
+  medicated: false,
+  window: [] as Date[],
+  targets: [target()],
+})
+const f = ref(fresh())
+const positions = computed(() => directory.value?.balances.filter((b) => b.count > 0) ?? [])
+const batches = computed(() =>
+  Array.from(new Map(positions.value.map((b) => [b.batchId, b.code])).entries()),
+)
+const shown = computed(() =>
+  rows.value.filter((x) => (x.title + x.code + x.batch + x.pen).includes(filter.value)),
+)
+const siblings = computed(() => rows.value.filter((x) => x.planId === d.value?.planId))
+const unfinished = computed(() =>
+  siblings.value.filter((x) => !['CLOSED', 'CANCELLED'].includes(x.status)),
+)
+function balance(id: string) {
+  return positions.value.find((b) => b.batchId === f.value.batchId && b.penId === id)
+}
+function pen(id: string) {
+  return directory.value?.pens.find((p) => p.id === id)
+}
+function meds(id: string) {
+  return rx.value.filter(
+    (x) => x.house === pen(id)?.house && x.pen === pen(id)?.name && x.batch === balance(id)?.code,
+  )
+}
+const choices = computed(() =>
+  positions.value.filter(
+    (b) =>
+      b.batchId === f.value.batchId &&
+      (!d.value || (d.value.eligiblePenIds?.includes(b.penId) && b.count >= pending.value)),
+  ),
+)
+const pending = computed(() => (d.value ? d.value.targetCount - d.value.completed : 0))
+const active = computed(() => d.value && ['ASSIGNED', 'READY', 'HOLD'].includes(d.value.status))
+const options = computed(() => {
+  const r = d.value
+  if (!r) return []
+  const out: string[] = []
+  if (r.vet && r.status === 'DRAFT') {
+    if (!siblings.value.some((x) => x.blocked)) out.push('confirm')
+    out.push('discard')
+  }
+  if (r.successors?.length) out.push('handover')
+  if (r.manager && r.status === 'READY' && !r.blocked && r.ownerActive) out.push('assign')
+  if (r.worker && r.status === 'ASSIGNED' && !r.blocked && r.ownerActive) out.push('feedback')
+  if (r.vet && r.status === 'REVIEW') out.push('review')
+  if (r.vet && active.value) out.push('cancel')
+  return out
+})
+async function run(fn: () => Promise<void>) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    await fn()
+  } catch (e) {
+    error.value = err(e)
+  } finally {
+    busy.value = false
+  }
+}
+async function inspect(id: string) {
+  d.value = await s.api(path + '/' + id)
+  reason.value = member.value = ''
+  count.value = undefined
+  occurred.value = undefined
+  editing.value = false
+  visible.value = true
+}
+async function load(id = '') {
+  visible.value = false
+  rows.value = await s.api(path)
+  if (id) await inspect(id)
+}
+function edit(current?: Item) {
+  run(async () => {
+    directory.value = await s.api(base + '/directory')
+    rx.value = (await s.api<Rx[]>(base + '/prescriptions')).filter(
+      (x) => x.author && x.status === 'ACTIVE' && !x.blocked,
+    )
+    d.value = current
+    f.value = fresh()
+    if (current) {
+      f.value.batchId = current.batchId
+      f.value.medicated = current.medicated
+      f.value.targets[0]!.count = pending.value
+    }
+    editing.value = visible.value = true
+  })
+}
+async function submit(action: string) {
+  const r = d.value
+  let url = path + '/' + r?.id + '/' + action,
+    body: unknown,
+    version = r?.rowVersion
+  if (editing.value) {
+    const v = f.value
+    if (v.window?.length !== 2 || !v.batchId || (!r && (!v.code || !v.title || !v.reviewRequired)))
+      throw Error('请填写计划和有效时间窗')
+    const [windowStart, windowEnd] = v.window
+    const targets = v.targets.map((t) => {
+      const b = balance(t.penId)
+      if (!b || !t.count || t.count > b.count || (v.medicated && !t.prescriptionId))
+        throw Error('请核对栏位、剩余存栏及处方')
+      return { ...t, locationVersion: b.version, prescriptionId: v.medicated ? t.prescriptionId : null }
+    })
+    if (r) {
+      if (!reason.value) throw Error('请填写调整原因')
+      body = { ...targets[0], windowStart, windowEnd, reason: reason.value }
+    } else {
+      url = plans
+      version = undefined
+      body = {
+        title: v.title,
+        code: v.code,
+        batchId: v.batchId,
+        medicated: v.medicated,
+        reviewRequired: v.reviewRequired,
+        targets,
+        windowStart,
+        windowEnd,
+      }
+    }
+  } else if (r) {
+    if (action === 'handover') {
+      if (!member.value || !reason.value) throw Error('请选择接任兽医并说明交接原因')
+      url = plans + '/' + r.planId + '/handover'
+      version = r.planVersion
+      body = {
+        memberId: member.value,
+        reason: reason.value,
+        versions: Object.fromEntries(unfinished.value.map((x) => [x.id, x.rowVersion])),
+      }
+    } else if (['confirm', 'discard'].includes(action)) {
+      url = plans + '/' + r.planId + '/' + action
+      version = r.planVersion
+      body = {}
+    } else {
+      if (action === 'assign' && !member.value) throw Error('请选择执行人')
+      if (action === 'feedback' && (count.value == null || !occurred.value))
+        throw Error('请填写实际完成头数和时间')
+      if (
+        (['review', 'cancel'].includes(action) ||
+          (action === 'feedback' && count.value !== pending.value)) &&
+        !reason.value
+      )
+        throw Error('请记录原因或复查结论')
+      body = {
+        memberId: member.value || null,
+        reason: reason.value,
+        completed: count.value,
+        occurredAt: occurred.value,
+      }
+    }
+  }
+  if (
+    r &&
+    !(await ElMessageBox.confirm(
+      r.title +
+        ' · ' +
+        r.batch +
+        ' · ' +
+        (action === 'handover'
+          ? unfinished.value.length + ' 个未结栏位将同时交接'
+          : ['confirm', 'discard'].includes(action)
+            ? siblings.value.length + ' 个栏位'
+            : r.pen),
+      actions[action]!,
+      { confirmButtonText: actions[action], cancelButtonText: '取消' },
+    ).then(
+      () => true,
+      () => false,
+    ))
+  )
+    return
+  const id = await s.api<string>(url, 'POST', body, version)
+  emit('changed')
+  ElMessage.success('已保存')
+  await load()
+  if (!r) {
+    const first = rows.value.find((x) => x.planId === id)
+    if (first) await inspect(first.id)
+  }
+}
+onMounted(() => run(() => load(props.target)))
+</script>
+<template>
+  <section class="mz-list-page">
+    <div class="line mz-page-heading">
+      <h1><img src="/icons/prevention.svg" alt="" width="44" height="44"  />防疫计划</h1>
+      <div class="mz-action-group">
+      <ElButton v-if="vet" type="primary" @click="edit()">拟定计划</ElButton>
+      <ElButton :loading="busy" @click="run(() => load())">刷新</ElButton>
+    </div>
+    </div>
+    <p>按批次和栏位跟踪。部分完成、转群或错过时间窗后，由兽医核对剩余任务。</p>
+    <ElAlert v-if="error && !visible" :title="error" type="error" :closable="false" />
+    <ElCard shadow="never" class="mz-list-surface">
+      <div class="mz-list-toolbar"><div class="mz-filter-field"><label for="prevention-filter">搜索计划</label><ElInput id="prevention-filter"
+        v-model.trim="filter"
+        clearable
+        placeholder="搜索计划、批次或栏位"
+        style="max-width: 320px" /></div></div>
+      <ElTable :data="shown">
+        <ElTableColumn label="计划" min-width="170"
+          ><template #default="{ row }"
+            ><ElButton link type="primary" @click="run(() => inspect(row.id))">{{ row.title }}</ElButton>
+            <div>{{ row.code }} · V{{ row.revision }}</div></template
+          ></ElTableColumn
+        >
+        <ElTableColumn label="对象" min-width="165"
+          ><template #default="{ row }"
+            >{{ row.house }} · {{ row.pen }} · {{ row.batch }}</template
+          ></ElTableColumn
+        >
+        <ElTableColumn label="进度" min-width="100"
+          ><template #default="{ row }"
+            >{{ row.completed }} / {{ row.targetCount }} 头</template
+          ></ElTableColumn
+        >
+        <ElTableColumn label="状态" min-width="125"
+          ><template #default="{ row }"
+            ><ElTag :type="row.blocked || row.status === 'HOLD' ? 'warning' : 'primary'">{{
+              !row.ownerActive && row.manager && !['CANCELLED', 'CLOSED'].includes(row.status)
+                ? '待交接'
+                : issues[row.blocked] || states[row.status]
+            }}</ElTag></template
+          ></ElTableColumn
+        >
+        <ElTableColumn prop="assignee" label="执行人" min-width="105" />
+        <ElTableColumn label="截止时间" min-width="170"
+          ><template #default="{ row }">{{ time(row.windowEnd) }}</template></ElTableColumn
+        >
+        <template #empty><ElEmpty description="暂无匹配的防疫任务" /></template> </ElTable
+    ></ElCard>
+    <ElDrawer
+      v-model="visible"
+      size="min(660px,100vw)"
+      :title="editing ? (d ? '调整剩余任务' : '拟定防疫计划') : d?.title"
+      destroy-on-close
+      :close-on-click-modal="false"
+    >
+      <ElForm label-position="top" v-if="editing">
+        <template v-if="!d">
+          <ElFormItem label="计划编号"
+            ><ElInput v-model.trim="f.code" placeholder="字母、数字、短横线或下划线" maxlength="32"
+          /></ElFormItem>
+          <ElFormItem label="计划名称"><ElInput v-model.trim="f.title" maxlength="100" /></ElFormItem>
+          <ElFormItem label="适用批次"
+            ><ElSelect v-model="f.batchId" @change="f.targets = [target()]"
+              ><ElOption v-for="b in batches" :key="b[0]" :value="b[0]" :label="b[1]" /></ElSelect
+          ></ElFormItem>
+          <ElFormItem label="复查要求"
+            ><ElInput v-model.trim="f.reviewRequired" type="textarea" maxlength="500"
+          /></ElFormItem>
+          <ElFormItem label="涉及用药，须关联有效处方"><ElSwitch v-model="f.medicated" /></ElFormItem>
+        </template>
+        <ElAlert
+          v-else
+          type="info"
+          :closable="false"
+          :description="
+            choices.length
+              ? '仅列出存栏足够的原栏和有转栏记录的可用栏位，请核对实际对象。'
+              : '暂无可承接全部剩余数量的栏位，请核对存栏、转栏记录和权限。'
+          "
+          :title="d.batch + ' · 已完成 ' + d.completed + ' 头，本次只调整剩余 ' + pending + ' 头'"
+        />
+        <ElFormItem label="执行时间窗"
+          ><ElDatePicker
+            v-model="f.window"
+            type="datetimerange"
+            start-placeholder="开始时间"
+            end-placeholder="结束时间"
+            style="max-width: 100%"
+        /></ElFormItem>
+        <ElCard shadow="never" v-for="(t, i) in f.targets" :key="i">
+          <ElFormItem label="目标栏位"
+            ><ElSelect v-model="t.penId" @change="t.prescriptionId = ''">
+              <ElOption
+                v-for="b in choices"
+                :key="b.penId"
+                :value="b.penId"
+                :label="[pen(b.penId)?.house, b.pen, b.count + ' 头'].join(' · ')"
+                :disabled="f.targets.some((x, j) => j !== i && x.penId === b.penId)" /></ElSelect
+          ></ElFormItem>
+          <ElFormItem label="目标头数"
+            ><ElInputNumber
+              v-model="t.count"
+              :min="1"
+              :precision="0"
+              :disabled="!!d"
+              :max="d ? pending : balance(t.penId)?.count"
+          /></ElFormItem>
+          <ElFormItem v-if="f.medicated" label="关联处方版本"
+            ><ElSelect v-model="t.prescriptionId" placeholder="须覆盖整个时间窗"
+              ><ElOption
+                v-for="r in meds(t.penId)"
+                :key="r.id"
+                :value="r.id"
+                :label="r.caseNo + ' · V' + r.revision + ' · ' + time(r.validUntil)" /></ElSelect
+          ></ElFormItem>
+          <ElButton v-if="f.targets.length > 1" link type="danger" @click="f.targets.splice(i, 1)"
+            >移除栏位</ElButton
+          >
+        </ElCard>
+        <ElButton v-if="!d" :disabled="f.targets.length >= 100" @click="f.targets.push(target())"
+          >添加栏位</ElButton
+        >
+        <ElFormItem v-else label="调整原因"
+          ><ElInput v-model.trim="reason" maxlength="500" type="textarea"
+        /></ElFormItem>
+        <ElButton
+          :disabled="!f.targets[0]?.penId"
+          :loading="busy"
+          type="primary"
+          @click="run(() => submit('reschedule'))"
+          >{{ d ? '确认调整' : '保存草稿' }}</ElButton
+        >
+      </ElForm>
+      <template v-else-if="d">
+        <div class="line">
+          <ElTag>{{ states[d.status] }}</ElTag
+          >{{ d.code }} · V{{ d.revision }}
+        </div>
+        <h2>{{ d.batch }} · {{ d.house }} · {{ d.pen }}</h2>
+        <p>{{ time(d.windowStart) }} 至 {{ time(d.windowEnd) }}</p>
+        <p>目标 {{ d.targetCount }} 头 · 完成 {{ d.completed }} 头 · 剩余 {{ pending }} 头</p>
+        <p>复查要求 · {{ d.reviewRequired }}</p>
+        <ElAlert
+          v-if="!d.ownerActive || d.blocked"
+          type="warning"
+          :closable="false"
+          :title="!d.ownerActive ? '责任兽医授权已变化' : issues[d.blocked] || '需重新核对'"
+        />
+        <p v-if="d.reason">{{ issues[d.reason] || d.reason }}</p>
+        <p v-if="d.reviewNote">核对记录 · {{ d.reviewNote }}</p>
+        <ElAlert
+          v-if="d.medicated"
+          type="warning"
+          title="用药须通过专属任务执行。防疫反馈仅登记进度。"
+          :closable="false"
+        />
+        <ElButton
+          v-if="d.prescriptionId"
+          link
+          type="primary"
+          @click="emit('open', 'prescriptions', d.prescriptionId)"
+          >查看关联处方</ElButton
+        >
+        <template v-if="d.status === 'DRAFT'"
+          ><h2>本次确认的全部栏位</h2>
+          <p v-for="t in siblings" :key="t.id">
+            {{ t.house }} · {{ t.pen }} · {{ t.targetCount }} 头 {{ issues[t.blocked] }}
+          </p></template
+        >
+        <template v-else>
+          <h2>历次安排</h2>
+          <ElCard v-for="h in d.history" :key="h.revision" shadow="never">
+            <strong>V{{ h.revision }} · {{ h.pen }} · 应完成 {{ h.remaining }} 头</strong>
+            <p>{{ time(h.windowStart) }} 至 {{ time(h.windowEnd) }}</p>
+            <p v-if="h.change">调整 · {{ h.change }}</p>
+            <p v-if="h.assignee">派发给 {{ h.assignee }} · {{ time(h.assignedAt) }}</p>
+            <p v-if="h.completed != null">
+              实际完成 {{ h.completed }} 头 · {{ h.actor }} · {{ time(h.occurredAt) }} {{ h.reason }}
+            </p>
+          </ElCard>
+        </template>
+        <ElForm label-position="top">
+          <template v-if="d.successors">
+            <ElAlert
+              type="warning"
+              :closable="false"
+              title="整批交接后，未完成任务暂停，已完成栏位仍需复查。已关闭或取消的栏位不受影响。"
+            />
+            <p v-for="x in unfinished" :key="x.id">
+              {{ x.house }} · {{ x.pen }} · {{ states[x.status] }} · 已完成 {{ x.completed }} /
+              {{ x.targetCount }} 头
+            </p>
+            <ElFormItem v-if="d.successors.length" label="接任兽医">
+              <ElSelect v-model="member" placeholder="选择覆盖全部未结栏位的兽医">
+                <ElOption
+                  v-for="v in d.successors"
+                  :key="v.memberId"
+                  :label="v.login"
+                  :value="v.memberId"
+                />
+              </ElSelect>
+            </ElFormItem>
+            <p v-else>暂无覆盖全部未结栏位及历史位置的其他兽医，请检查成员分工。</p>
+            <ElFormItem v-if="d.successors.length" label="交接原因">
+              <ElInput v-model.trim="reason" type="textarea" maxlength="240" />
+            </ElFormItem>
+          </template>
+          <ElFormItem v-if="options.includes('assign')" label="指定执行人"
+            ><ElSelect v-model="member" placeholder="选择有权限的养殖人员"
+              ><ElOption
+                v-for="w in d.workers"
+                :key="w.memberId"
+                :label="w.login"
+                :value="w.memberId" /></ElSelect
+          ></ElFormItem>
+          <template v-if="options.includes('feedback')">
+            <ElFormItem label="本次完成头数，未执行填 0"
+              ><ElInputNumber v-model="count" :min="0" :max="pending" :precision="0"
+            /></ElFormItem>
+            <ElFormItem label="实际发生时间"
+              ><ElDatePicker v-model="occurred" type="datetime" /></ElFormItem
+          ></template>
+          <ElFormItem
+            v-if="options.some((a) => ['feedback', 'cancel', 'review'].includes(a))"
+            label="未完成原因、调整说明或复查结论"
+            ><ElInput v-model.trim="reason" type="textarea" maxlength="500"
+          /></ElFormItem>
+          <div class="line">
+            <ElButton
+              v-for="a in options"
+              :key="a"
+              :loading="busy"
+              :type="['cancel', 'discard'].includes(a) ? 'warning' : 'primary'"
+              @click="run(() => submit(a))"
+              >{{ actions[a] }}</ElButton
+            >
+            <ElButton v-if="active && d.vet" :disabled="busy" @click="edit(d)">调整剩余任务</ElButton>
+          </div>
+        </ElForm>
+      </template>
+      <ElAlert v-if="error" type="error" :title="error" :closable="false" />
+    </ElDrawer>
+  </section>
+</template>
+<style scoped>
+section {
+  min-width: 0;
+}
+.line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+h1,
+h2 {
+  font-size: 20px;
+  font-weight: 500;
+}
+h2,
+p {
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+}
+</style>

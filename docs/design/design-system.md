@@ -58,7 +58,7 @@ font-family: custom-font, -apple-system, BlinkMacSystemFont, "PingFang SC",
 
 ## 02　牧知落地建议
 
-[全局样式](../../frontend/src/style.css)已有 8px 基础圆角和 #007C60 主色。[原型布局](../../frontend/src/prototype/layout.css)中存在 600、650 字重，以及 9、13、19 等间距。以下数值用于试点，未经全站验证。
+[全局样式](../../frontend/src/styles/index.css)已有 8px 基础圆角和 #007C60 主色。[原型布局](../../frontend/src/prototype/layout.css)中存在 600、650 字重，以及 9、13、19 等间距。以下数值用于试点，未经全站验证。
 
 ### 字体与颜色
 
@@ -100,8 +100,8 @@ font-family: custom-font, -apple-system, BlinkMacSystemFont, "PingFang SC",
 
 ### 实施范围
 
-- [真实病例页面](../../frontend/src/workspace/CasePanel.vue)：白底无框连续摘要行、真实病例号和更新时间、责任兽医与轮次/状态、常驻“查看”，支持筛选、清空、刷新、移动抽屉及详情返回焦点。筛选掉当前病例时主动清除其详情与相关图片，保留原授权边界。
-- [共享列表 Design CSS](../../frontend/src/workspace/list-design.css) 统一浅深色变量、文字层级、控件圆角、按钮净距、表格行与可见焦点；[工作区](../../frontend/src/views/WorkspaceView.vue) 限制长导航横向滚动于导航自身、统一内容边距及常规管理表。
+- [真实病例页面](../../frontend/src/features/clinical/CasePanel.vue)：白底无框连续摘要行、真实病例号和更新时间、责任兽医与轮次/状态、常驻“查看”，支持筛选、清空、刷新、移动抽屉及详情返回焦点。筛选掉当前病例时主动清除其详情与相关图片，保留原授权边界。
+- [共享列表 Design CSS](../../frontend/src/styles/list-design.css) 统一浅深色变量、文字层级、控件圆角、按钮净距、表格行与可见焦点；[工作区](../../frontend/src/layouts/WorkspaceView.vue) 限制长导航横向滚动于导航自身、统一内容边距及常规管理表。
 - 处置任务、巡检/异常/接诊、库存、处方、防疫、个体档案、消息/审计、目录、专业复核、知识库与模型配置使用同套列表规则；药品库存常驻流水入口，入库/出库/盘点收进现有 ElDropdown，不改变业务授权与数据提交。
 - 沿用 Element Plus 和已定稿的牧知图标，不引入新组件库。登录、原型、智能问答、驾驶舱指标卡和微信小程序不在本次重绘范围。
 

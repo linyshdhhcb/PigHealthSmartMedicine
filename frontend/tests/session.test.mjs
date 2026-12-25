@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
-import { useSession } from '../src/workspace/session.ts'
+import { useSession } from '../src/stores/session.ts'
 
 const key = 'muzhi.web.session.v1'
 const token = 'A'.repeat(43)

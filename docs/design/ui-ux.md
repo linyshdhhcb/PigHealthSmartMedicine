@@ -25,7 +25,7 @@
 
 - 标志沿用 master 的 miniapp/static/images/logo.jpg，即[绿色侧身戴帽小猪](../../frontend/public/brand/pig.jpg)。保留比例与白底，在侧栏搭配「牧知 MuZhi」。[工作台插画](../../frontend/public/brand/farm.png)单独作为装饰，文字放在左侧浅色区。
 - 主色 #007C60，悬停 #23997E，按下 #00654F。画布 #F4F7F8，正文 #152F32，次级文字 #405860。成功 #07936F、提醒 #BE720F、危险 #D94649 配明确状态文字。优先级和处理进度分列，避免把紧急程度当成处理结果。
-- 使用 Microsoft YaHei UI 和系统无衬线字体。建议正文 14 px、区块标题 16–18 px、核心数字 26–32 px，单位跟随数值。间距按 4 px 递增，控件基础圆角 8 px。主题集中在 [style.css](../../frontend/src/style.css)，布局见 [layout.css](../../frontend/src/prototype/layout.css)。
+- 使用 Microsoft YaHei UI 和系统无衬线字体。建议正文 14 px、区块标题 16–18 px、核心数字 26–32 px，单位跟随数值。间距按 4 px 递增，控件基础圆角 8 px。主题集中在 [style.css](../../frontend/src/styles/index.css)，布局见 [layout.css](../../frontend/src/prototype/layout.css)。
 - 桌面使用侧栏、顶栏、内容区。工作台从摘要到指标、趋势、明细。宽度 ≤1050 px 收起侧栏，≤820 px 图表与问答单列、指标双列，≤540 px 内容边距 12 px。宽表在表内横向滚动，保留编号和操作可达性。微信小程序另行适配。
 - 导航与操作沿用 Hugeicons Stroke Rounded，跟随文字颜色。业务入口使用[多彩图标](icons.md)，紧凑入口 40 px、大卡片 72 px。已有文字时图片用空替代文本，纯图标操作提供可访问名称。
 

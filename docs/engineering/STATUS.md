@@ -105,7 +105,7 @@ F10 在独立 PostgreSQL 库通过 14 项后端测试。两名值班兽医并发
 | 业务后端 | [身份与存栏](../api/workspace.md)、[待办和通知](../api/inbox.openapi.yaml)、[巡检上报](../api/field.md)、[接诊](../api/triage.md)、[病例会诊](../api/cases.md)、[执行结案](../api/executions.md)、[处方复核](../api/prescriptions.md)、[防疫](../api/prevention.md) | 按角色矩阵继续核对跨场、交接与历史记录权限 |
 | 数据 | [Flyway V1–V68](../../backend/pighealth-boot/src/main/resources/db/migration)、[备份恢复演练](ACCEPTANCE.md) | 回收策略上线核对、生产数据库角色与行级策略 |
 | 知识库 | [资料处理、复核和索引发布](../api/knowledge.md)、[模型配置](../api/models.md)、[问答与引用](../api/answers.md)、[检索对照](../api/experiments.md) | 实际服务端点的可用性与质量评估 |
-| Web | [业务工作区](../../frontend/src/views/WorkspaceView.vue)、[四角色演示](../design/ui-ux.md)、[图标](../design/icons.md)、[趋势与导出](../api/exports.md) | 多角色实机验收与大数据量列表性能 |
+| Web | [业务工作区](../../frontend/src/layouts/WorkspaceView.vue)、[四角色演示](../design/ui-ux.md)、[图标](../design/icons.md)、[趋势与导出](../api/exports.md) | 多角色实机验收与大数据量列表性能 |
 | 微信小程序 | [身份、现场操作和弱网补传](../api/wechat.md) | 微信真实换码、真机弱网和跨端验收 |
 
 ## 验收进度
@@ -145,3 +145,9 @@ F11 [跨舍会诊授权](../api/cases.md) 补充验证通过。两端共用授�
 ## F30 个人中心与邮箱验证
 
 V73 新增个人资料、验证码挑战和目标地址限流三张表，完整中文表列注释。Web 四角色统一个人中心；资料和头像仅本人可修改，邮箱验证默认关闭，开启后以真实 SMTP 协议发送。隔离 PostgreSQL 专项及架构测试 6/6 通过，覆盖关闭配置、权限、验证码发送失败、有效期、限流、错误尝试、单次使用和跨会话隔离；未测试真实外部邮件服务商。见 [API 与配置](../api/profile.md)。
+
+## Web 前端目录重构（2026-12-25）
+
+沿用 Vue 3、TypeScript、Pinia 与 Element Plus。原 `src/workspace` 扁平目录拆为 11 个业务域（`features/`），路由、工作区布局、会话、API 错误、共享类型、组件与样式分离；原型保持独立。迁移 41 个文件，35 个被迁移 Vue SFC 的逻辑、模板与样式在忽略导入路径后全部与重构前一致。新增 `test:architecture` 保证导入可解析、原型不被真实业务依赖、共享层不反向依赖业务页面。详见 [Web 开发规范](../../frontend/AGENTS.md)。
+
+验收：架构 3/3、会话 6/6、富文本 3/3，Vue 类型检查与 Vite 生产构建通过；本地 Chrome 四角色实际业务空间共 69 次菜单访问，6 条独立/原型路由，以及四角色个人中心、页面刷新和 390px 窄屏通过。未修改业务接口、数据库或小程序；未对全部业务写入操作进行再次验收。

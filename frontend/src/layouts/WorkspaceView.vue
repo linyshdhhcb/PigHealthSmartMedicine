@@ -1,0 +1,757 @@
+<script setup lang="ts">
+import { defineAsyncComponent, h, type Component, computed, nextTick, ref, watch, onUnmounted } from 'vue'
+import {
+  ElConfigProvider,
+  ElSkeleton,
+  ElSelect,
+  ElOption,
+  ElButton,
+  ElPopconfirm,
+  ElMenu,
+  ElMenuItem,
+  ElCard,
+  ElAlert,
+  ElTable,
+  ElTableColumn,
+  ElEmpty,
+  ElTag,
+  ElBadge,
+  ElAvatar,
+} from 'element-plus'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
+import LoginPanel from '@/features/auth/LoginPanel.vue'
+import CommandDialog from '@/layouts/components/CommandDialog.vue'
+import ReminderSettings from '@/features/notifications/ReminderSettings.vue'
+import { useSession } from '@/stores/session'
+import type { Row } from '@/types/session'
+function lazyPanel<T extends Component>(loader: () => Promise<{ default: T }>) {
+  return defineAsyncComponent<T>({
+    loader,
+    loadingComponent: () => h(ElSkeleton, { rows: 5, animated: true }),
+    errorComponent: () =>
+      h(ElAlert, { type: 'error', title: '页面加载失败，请检查网络后刷新页面', closable: false }),
+    onError(_error, retry, fail, attempts) {
+      if (attempts === 1) setTimeout(retry, 600)
+      else fail()
+    },
+  })
+}
+const BatchLocations = lazyPanel(() => import('@/features/farm/BatchLocations.vue'))
+const historyBatch = ref<Row>()
+const ProfilePanel = lazyPanel(() => import('@/features/profile/ProfilePanel.vue'))
+const DashboardPanel = lazyPanel(() => import('@/features/dashboard/DashboardPanel.vue'))
+const CenterPanel = lazyPanel(() => import('@/features/notifications/CenterPanel.vue'))
+const AssistantPanel = lazyPanel(() => import('@/features/ai/AssistantPanel.vue'))
+const ArticlePanel = lazyPanel(() => import('@/features/knowledge/ArticlePanel.vue'))
+const CatalogPanel = lazyPanel(() => import('@/features/knowledge/CatalogPanel.vue'))
+const ReviewPanel = lazyPanel(() => import('@/features/knowledge/ReviewPanel.vue'))
+const ModelPanel = lazyPanel(() => import('@/features/ai/ModelPanel.vue'))
+const LibraryPanel = lazyPanel(() => import('@/features/knowledge/LibraryPanel.vue'))
+const Animals = lazyPanel(() => import('@/features/farm/Animals.vue'))
+const Prevention = lazyPanel(() => import('@/features/medicine/Prevention.vue'))
+const MedicineInventory = lazyPanel(() => import('@/features/medicine/MedicineInventory.vue'))
+const Prescriptions = lazyPanel(() => import('@/features/medicine/Prescriptions.vue'))
+const CareTasks = lazyPanel(() => import('@/features/clinical/CareTasks.vue'))
+const CasePanel = lazyPanel(() => import('@/features/clinical/CasePanel.vue'))
+const FieldPanel = lazyPanel(() => import('@/features/health/FieldPanel.vue'))
+const s = useSession()
+const page = ref('sessions')
+const profileReturn = ref('sessions')
+const profileName = computed(() => s.profile?.displayName || s.me?.user.login || '')
+const profileAvatar = computed(() => s.profile?.avatarData || undefined)
+const workNavigation = ref<InstanceType<typeof ElMenu>>()
+const counts = ref({ pending: 0, unread: 0 })
+const revision = ref(0)
+const target = ref('')
+const fieldPage = computed(
+  () => page.value === 'triage' || page.value === 'inspection' || page.value === 'incidents',
+)
+const center = computed(() => page.value === 'center' || page.value === 'audit-events')
+let counterGeneration = 0
+async function recount() {
+  if (!s.me) return
+  const generation = ++counterGeneration
+  const base = s.farm || s.platform ? s.base : '/me'
+  const next = await s.api<typeof counts.value>(base + '/inbox-counts')
+  if (generation === counterGeneration) counts.value = next
+}
+function updateBadge() {
+  const scope = s.me?.user.contextVersion
+  recount().catch(() => {
+    if (s.me && scope === s.me.user.contextVersion && !s.busy) refresh()
+  })
+}
+const timer = window.setInterval(() => {
+  if (!document.hidden && !s.busy && s.me) updateBadge()
+}, 30000)
+onUnmounted(() => window.clearInterval(timer))
+const directory = ref<Record<string, Row[]>>({})
+const bindings = ref<{ id: string; createdAt: string }[]>([])
+function unlink(id: string) {
+  s.run(async () => {
+    await s.api('/me/wechat-bindings/' + id, 'DELETE')
+    await load()
+  })
+}
+const records = ref<Row[]>([])
+const dialog = ref<InstanceType<typeof CommandDialog>>()
+const labels: Record<string, string> = {
+  dashboard: '工作台',
+  inspection: '健康巡检',
+  incidents: '异常上报',
+  triage: '接诊队列',
+  casebook: '病例与会诊',
+  care: '处置任务',
+  animals: '个体档案',
+  prevention: '防疫计划',
+  prescriptions: '处方与用药',
+  medicineStock: '药品库存',
+  catalogReviews: '目录复核',
+  assistant: '智能问答',
+  catalog: '疾病与兽药',
+  articleAdmin: '文章管理',
+  articles: '健康科普',
+  reviews: '专业复核',
+  library: '知识库',
+  models: '模型配置',
+  handovers: '管理交接',
+  accounts: '账号管理',
+  farms: '猪场管理',
+  houses: '场舍',
+  pens: '栏位',
+  batches: '猪群批次',
+  balances: '分栏存栏',
+  'stock-events': '存栏流水',
+  'stock-reviews': '历史更正核查',
+  members: '成员与分工',
+  invitations: '待接受邀请',
+  'audit-events': '操作审计',
+  sessions: '登录设备',
+}
+const icons: Record<string, string> = {
+  animals: 'animal',
+  prevention: 'prevention',
+  prescriptions: 'prescription',
+  medicineStock: 'prescription',
+  handovers: 'review',
+  accounts: 'permission',
+  farms: 'farm',
+  houses: 'farm',
+  pens: 'inspection',
+  batches: 'herd',
+  balances: 'herd',
+  'stock-events': 'transfer',
+  'stock-reviews': 'review',
+  members: 'members',
+  invitations: 'inbox',
+  sessions: 'profile',
+}
+const menu = computed(() => [
+  ...(s.farm || s.platform ? ['dashboard'] : []),
+  ...(s.farm && s.me?.bindings.some((b) => ['WORKER', 'VET'].includes(b.role)) ? ['prescriptions'] : []),
+  ...(s.farm ? ['inspection', 'incidents', 'care', 'prevention'] : []),
+  ...(s.farm && s.me?.bindings.some((b) => b.role === 'VET') ? ['triage', 'casebook'] : []),
+  ...(s.platform
+    ? ['farms', 'accounts']
+    : s.farm
+      ? ['houses', 'pens', 'batches', 'balances', 'animals']
+      : []),
+  ...(s.farm ? ['assistant'] : []),
+  ...(s.farm || s.platform ? ['catalog'] : []),
+  ...(s.platform ? ['articleAdmin'] : s.farm ? ['articles'] : []),
+  ...(s.manager ? ['stock-events', 'stock-reviews', 'medicineStock', 'members', 'invitations'] : []),
+  ...(s.manager || s.platform ? ['library', 'models', 'audit-events'] : []),
+  ...((!s.farm && !s.platform) || s.me?.bindings.some((b) => b.role === 'VET')
+    ? ['reviews', 'catalogReviews']
+    : []),
+  'sessions',
+  'handovers',
+])
+// The navigation is the only horizontal scroll region. Keep the selected item in view
+// whenever the current workspace or page changes, without scrolling the document.
+async function revealActiveNavigation() {
+  await nextTick()
+  const nav = workNavigation.value?.$el as HTMLElement | undefined
+  const active = nav?.querySelector<HTMLElement>('.el-menu-item.is-active')
+  if (!nav || !active) return
+  const view = nav.getBoundingClientRect(), item = active.getBoundingClientRect()
+  if (item.left < view.left || item.right > view.right)
+    nav.scrollLeft += item.left - view.left - Math.max(0, (view.width - item.width) / 2)
+}
+watch([page, menu], revealActiveNavigation, { flush: 'post' })
+window.addEventListener('resize', revealActiveNavigation)
+onUnmounted(() => window.removeEventListener('resize', revealActiveNavigation))
+const fields: Record<string, string[]> = {
+  handovers: ['code', 'name', 'login', 'status', 'reason', 'expiresAt'],
+  accounts: ['login', 'activated', 'enabled', 'admin'],
+  farms: ['code', 'name', 'timezone', 'status'],
+  houses: ['code', 'name', 'enabled'],
+  pens: ['code', 'house', 'name', 'enabled'],
+  batches: ['code', 'openedAt', 'archived'],
+  balances: ['code', 'pen', 'count'],
+  'stock-reviews': [
+    'status',
+    'requestedAt',
+    'login',
+    'effectiveCount',
+    'proposedCount',
+    'reason',
+    'resolver',
+    'resolution',
+    'resolvedAt',
+    'eventId',
+  ],
+  'stock-events': [
+    'happenedAt',
+    'type',
+    'code',
+    'pen',
+    'delta',
+    'balance',
+    'effectiveCount',
+    'earTags',
+    'reason',
+    'id',
+    'correctsId',
+  ],
+  members: ['login', 'scopes', 'vetStatus', 'validTo', 'status'],
+  invitations: ['login', 'vetStatus', 'expiresAt'],
+  sessions: ['channel', 'deviceKey', 'expiresAt'],
+}
+const title: Record<string, string> = {
+  requestedAt: '申请时间',
+  proposedCount: '申请头数',
+  resolver: '核查人',
+  resolution: '核查意见',
+  resolvedAt: '核查时间',
+  eventId: '原流水编号',
+  code: '编码',
+  name: '名称',
+  timezone: '时区',
+  status: '状态',
+  login: '账号',
+  activated: '已激活',
+  admin: '平台管理员',
+  enabled: '已启用',
+  house: '所属舍',
+  openedAt: '建档时间',
+  archived: '已归档',
+  pen: '栏位',
+  count: '存栏（头）',
+  happenedAt: '操作时间',
+  type: '类型',
+  effectiveCount: '有效变动头数',
+  correctsId: '原流水编号',
+  delta: '当时变动',
+  balance: '结余',
+  earTags: '涉及耳标',
+  reason: '原因',
+  action: '动作',
+  subject: '关联编号',
+  channel: '登录渠道',
+  deviceKey: '设备',
+  expiresAt: '到期时间',
+  scopes: '角色与范围',
+  vetStatus: '兽医任职',
+  validTo: '授权截止',
+}
+const names: Record<string, string> = {
+  OPEN: '待核查',
+  VERIFIED: '已核实',
+  DISMISSED: '已驳回',
+  PENDING: '待接任人确认',
+  ACCEPTED: '待平台复核',
+  PREPARING: '筹备中',
+  ACTIVE: '正常',
+  FROZEN: '冻结',
+  REMOVED: '已退场',
+  SUSPENDED: '已暂停',
+  IN: '入栏',
+  OUT: '出栏',
+  TRANSFER: '转栏',
+  CORRECTION: '盘点更正',
+  REGROUP: '拆并批次',
+}
+function display(value: unknown, col: string) {
+  if (col === 'channel') return value === 'MINIAPP' ? '微信小程序' : 'Web'
+  if (typeof value === 'boolean') return value ? '是' : '否'
+  if (value == null) return '—'
+  if (/(At|To)$/.test(col)) return new Date(String(value)).toLocaleString('zh-CN', { hour12: false })
+  return (
+    names[String(value)] ??
+    String(value)
+      .replaceAll('FARM_MANAGER', '管理者')
+      .replaceAll('WORKER', '养殖人员')
+      .replaceAll('VET', '兽医')
+  )
+}
+const create = computed(
+  () =>
+    (
+      ({
+        farms: '登记猪场',
+        accounts: '创建账号',
+        houses: '新建场舍',
+        pens: '新建栏位',
+        batches: '新建批次',
+        members: '邀请成员',
+        handovers: s.manager ? '发起交接' : '',
+        invitations: '邀请成员',
+        balances: '存栏变动',
+        'stock-events': '存栏变动',
+      }) as Record<string, string>
+    )[page.value],
+)
+function actions(r: Row) {
+  switch (page.value) {
+    case 'stock-reviews':
+      return r.status === 'OPEN' ? ['核查差异'] : ['查看核查']
+    case 'stock-events':
+      return s.manager && !r.correctsId && r.effectiveCount ? ['盘点更正'] : []
+    case 'accounts':
+      if (r.admin) return r.login === s.me?.user.login ? [] : ['撤销管理权']
+      return r.enabled ? ['重发验证码', '停用', ...(r.activated ? ['授予管理权'] : [])] : ['启用']
+    case 'farms':
+      return r.status === 'FROZEN'
+        ? ['恢复', '紧急接任']
+        : [r.status === 'PREPARING' ? '重发邀请' : '冻结']
+    case 'handovers':
+      if (r.recipient && r.status === 'PENDING') return ['接受交接', '取消交接']
+      return s.platform && r.status === 'ACCEPTED' ? ['确认交接', '取消交接'] : ['取消交接']
+    case 'houses':
+    case 'pens':
+      return [r.enabled ? '停用' : '启用']
+    case 'members':
+      return r.roles?.includes('FARM_MANAGER') || r.status === 'REMOVED'
+        ? []
+        : r.status === 'ACTIVE'
+          ? ['调整授权', '暂停', '退场']
+          : ['重新授权', '退场']
+    case 'batches':
+      return r.archived ? ['存栏轨迹'] : ['存栏轨迹', '归档']
+    case 'invitations':
+      return ['撤销']
+    case 'sessions':
+      return [r.id === s.me?.user.sessionId ? '退出登录' : '移除设备']
+    default:
+      return []
+  }
+}
+const canAct = computed(
+  () =>
+    page.value === 'sessions' ||
+    page.value === 'handovers' ||
+    ((s.manager || s.platform) && !['audit-events', 'balances'].includes(page.value)),
+)
+function clear() {
+  historyBatch.value = undefined
+  counterGeneration++
+  counts.value = { pending: 0, unread: 0 }
+  records.value = []
+  bindings.value = []
+  directory.value = {}
+}
+async function load(first = false) {
+  clear()
+  if (first) target.value = ''
+  if (first || (!['center', 'profile'].includes(page.value) && !menu.value.includes(page.value))) page.value = menu.value[0]!
+  await recount()
+  if (page.value === 'profile') return
+  if (
+    page.value === 'dashboard' ||
+    center.value ||
+    fieldPage.value ||
+    page.value === 'casebook' ||
+    page.value === 'animals' ||
+    page.value === 'prevention' ||
+    page.value === 'prescriptions' ||
+    page.value === 'medicineStock' ||
+    page.value === 'care' ||
+    ['assistant', 'catalogReviews', 'catalog', 'reviews', 'library', 'models', 'articleAdmin', 'articles'].includes(page.value)
+  ) {
+    revision.value++
+    return
+  }
+  if (s.farm) directory.value = await s.api('/farms/' + s.farm.id + '/directory')
+  if (page.value === 'sessions') bindings.value = await s.api('/me/wechat-bindings')
+  if (s.manager && ['balances', 'stock-events'].includes(page.value))
+    directory.value.animals = await s.api(s.base + '/animals')
+  records.value =
+    directory.value[page.value] ??
+    (await s.api(
+      (page.value === 'sessions' || (page.value === 'handovers' && !s.platform) ? '/me' : s.base) +
+        '/' +
+        page.value,
+    ))
+}
+function refresh(first = false) {
+  s.run(async () => {
+    clear()
+    await s.refresh()
+    await load(first)
+  })
+}
+watch(
+  () => s.me?.user.sessionId,
+  (id) => {
+    clear()
+    if (id) {
+      setTimeout(() => refresh(true), 0)
+      void s.loadProfile().catch(() => { /* Profile failures must not block workspace login. */ })
+    }
+  },
+)
+void s.restore()
+function change(space: string) {
+  s.run(async () => {
+    clear()
+    await s.select(space || null)
+    await load(true)
+  })
+}
+function openProfile() {
+  if (s.busy || page.value === 'profile') return
+  profileReturn.value = page.value
+  page.value = 'profile'
+  clear()
+}
+function backProfile() {
+  navigate(menu.value.includes(profileReturn.value) || profileReturn.value === 'center' ? profileReturn.value : menu.value[0]!)
+}
+function openHandover(id: string) {
+  s.run(async () => {
+    page.value = 'handovers'
+    await load()
+    records.value = records.value.filter((row) => row.id === id)
+    if (!records.value.length) throw new Error('交接已结束或无权查看，请刷新')
+  })
+}
+function navigate(key: string, source?: unknown) {
+  if (!s.busy)
+    s.run(async () => {
+      page.value = key
+      target.value = typeof source === 'string' ? source : ''
+      await load()
+      if (key === 'stock-reviews' && target.value) {
+        const item = records.value.find((r) => r.id === target.value)
+        if (item) act(item.status === 'OPEN' ? '核查差异' : '查看核查', item)
+      }
+    })
+}
+function act(label: string, row?: Row) {
+  if (label === '存栏轨迹') {
+    historyBatch.value = row
+    return
+  }
+  if (label === '退出登录' || label === '移除设备') {
+    s.run(async () => {
+      await s.api('/me/sessions/' + row!.id, 'DELETE')
+      if (label === '退出登录') s.clear()
+      else await load()
+    })
+  } else dialog.value?.open(label, row)
+}
+</script>
+<template>
+  <ElConfigProvider :locale="zhCn">
+    <main v-if="s.restoreState !== 'ready'" class="session-recovery" aria-live="polite">
+      <ElCard shadow="never" class="session-recovery-card">
+        <template v-if="s.restoreState === 'pending'">
+          <p>正在恢复登录状态…</p>
+          <ElSkeleton :rows="2" animated />
+        </template>
+        <template v-else>
+          <ElAlert type="warning" title="暂时无法验证登录状态，请检查网络或后端服务。" :closable="false" />
+          <ElButton type="primary" @click="s.restore()">重新验证</ElButton>
+          <ElButton @click="s.clear()">返回登录</ElButton>
+        </template>
+      </ElCard>
+    </main>
+    <LoginPanel v-else-if="!s.me" />
+    <main v-else class="live">
+      <header class="work-header">
+        <strong class="work-brand"><img src="/brand/pig.jpg" alt="" width="38" />牧知 <small>MuZhi</small></strong>
+        <ElSelect
+          class="work-space"
+          aria-label="切换空间"
+          :model-value="s.farm?.id ?? 'personal'"
+          :disabled="s.busy"
+          @change="(v: string) => change(v === 'personal' ? '' : v)"
+        >
+          <ElOption value="personal" :label="s.me.user.admin ? '平台管理' : '个人空间'" />
+          <ElOption v-for="f in s.me.spaces" :key="f.id" :value="f.id" :label="f.name + ' · ' + f.code" />
+        </ElSelect>
+        <ElBadge class="work-messages" :value="counts.unread" :hidden="!counts.unread" :max="99">
+          <ElButton
+            :disabled="s.busy"
+            :type="page === 'center' ? 'primary' : 'default'"
+            @click="navigate('center')"
+          >
+            <img src="/icons/inbox.svg" alt="" width="26" />消息中心 · {{ counts.pending }} 待办
+          </ElButton>
+        </ElBadge>
+        <ElButton class="work-invite" plain type="primary" :disabled="s.busy" @click="act('处理邀请')">处理邀请</ElButton>
+        <div class="work-user">
+          <ElButton link class="profile-trigger" aria-label="进入个人中心" :disabled="s.busy" @click="openProfile">
+            <ElAvatar :size="38" :src="profileAvatar" class="header-avatar">{{ profileName.slice(0, 1).toUpperCase() }}</ElAvatar>
+            <span class="profile-name">{{ profileName }}</span>
+          </ElButton>
+          <ElButton link :disabled="s.busy" @click="act('退出登录', { id: s.me.user.sessionId } as Row)">退出登录</ElButton>
+        </div>
+      </header>
+      <section class="work-content">
+        <ElMenu ref="workNavigation" class="work-navigation" mode="horizontal" :ellipsis="false" aria-label="业务导航" :default-active="page" @select="navigate"
+          ><ElMenuItem v-for="key in menu" :key="key" :index="key" :disabled="s.busy">{{
+            labels[key]
+          }}</ElMenuItem></ElMenu
+        >
+        <ElAlert v-if="s.error" :title="s.error" type="error" :closable="false" />
+        <ElAlert
+          v-if="!s.farm && !s.platform"
+          type="info"
+          :closable="false"
+          :title="
+            s.me.spaces.length
+              ? '请从顶部选择猪场进入工作区'
+              : '暂无可用猪场，请使用管理者提供的邀请码加入。'
+          "
+        />
+        <ProfilePanel v-if="page === 'profile'" :key="s.me.user.sessionId" @back="backProfile" />
+        <DashboardPanel v-else-if="page === 'dashboard'" :key="s.base + revision" @open="navigate" />
+        <AssistantPanel
+          :target="target"
+          @open="navigate"
+          v-else-if="page === 'assistant' && s.farm"
+          :key="s.base + revision"
+        />
+        <ArticlePanel v-else-if="(page === 'articleAdmin' && s.platform) || (page === 'articles' && s.farm)" :key="s.base + revision" />
+        <CatalogPanel
+          v-else-if="page === 'catalog' || page === 'catalogReviews'"
+          :review="page === 'catalogReviews'"
+          :key="s.base + revision"
+          :target="target"
+          @changed="updateBadge"
+        />
+        <ReviewPanel
+          v-else-if="page === 'reviews'"
+          :key="s.base + revision"
+          :target="target"
+          @changed="recount"
+        /><ModelPanel
+          v-else-if="page === 'models' && (s.manager || s.platform)"
+          :key="s.base + revision"
+        />
+        <LibraryPanel
+          v-else-if="page === 'library' && (s.manager || s.platform)"
+          :key="s.base + revision"
+        />
+        <Animals
+          v-else-if="page === 'animals' && s.farm"
+          :key="s.farm.id + revision"
+          :target="target"
+          @open="navigate"
+        />
+        <Prevention
+          v-else-if="page === 'prevention' && s.farm"
+          :key="s.farm.id + revision"
+          :target="target"
+          @changed="updateBadge"
+          @open="navigate"
+        />
+        <MedicineInventory
+          v-else-if="page === 'medicineStock' && s.manager && s.farm"
+          :key="s.farm.id + revision"
+        />
+        <Prescriptions
+          v-else-if="page === 'prescriptions' && s.farm"
+          :key="s.farm.id + revision"
+          :target="target"
+          @changed="updateBadge"
+          @open="navigate"
+        />
+        <CareTasks
+          v-else-if="page === 'care' && s.farm"
+          :key="s.farm.id + revision"
+          :target="target"
+          @changed="updateBadge"
+        />
+        <CasePanel
+          v-else-if="page === 'casebook' && s.farm"
+          :key="s.farm.id + revision"
+          :target="target"
+          @changed="updateBadge"
+          @open="navigate"
+        />
+        <FieldPanel
+          v-else-if="fieldPage && s.farm"
+          :key="s.farm.id + page + revision"
+          :incidents="page !== 'inspection'"
+          :triage="page === 'triage'"
+          :target="target"
+          @changed="updateBadge"
+          @open="navigate"
+        />
+        <CenterPanel
+          :target="target"
+          v-else-if="center"
+          :key="revision"
+          :audit="page === 'audit-events'"
+          @source="openHandover"
+          @field="navigate"
+          @invite="act('处理邀请')"
+          @changed="updateBadge"
+        />
+        <ElCard v-else shadow="never" class="mz-list-page mz-list-surface">
+          <div class="heading mz-page-heading">
+            <h1><img :src="'/icons/' + icons[page] + '.svg'" alt="" />{{ labels[page] }}</h1>
+            <div class="mz-action-group">
+            <ElButton :loading="s.busy" @click="refresh()">刷新</ElButton>
+            <ElButton
+              v-if="create && (s.manager || s.platform)"
+              type="primary"
+              :disabled="s.busy"
+              @click="act(create)"
+              >{{ create }}</ElButton
+            >
+            </div>
+          </div>
+          <div v-if="page === 'sessions'">
+            <ReminderSettings />
+            <p v-if="!bindings.length">暂未绑定微信，可在牧知小程序中验证账号并绑定。</p>
+            <p v-for="item in bindings" :key="item.id">
+              微信绑定于 {{ new Date(item.createdAt).toLocaleString() }}
+              <ElPopconfirm
+                title="解绑会退出关联的小程序设备，确定继续？"
+                width="260"
+                @confirm="unlink(item.id)"
+              >
+                <template #reference
+                  ><ElButton type="danger" link :disabled="s.busy">解绑微信</ElButton></template
+                >
+              </ElPopconfirm>
+            </p>
+          </div>
+          <ElTable :data="records" :key="page">
+            <ElTableColumn
+              v-for="col in fields[page]"
+              :key="col"
+              :label="col === 'id' && page === 'stock-events' ? '流水编号' : title[col]"
+              :min-width="
+                ['scopes', 'action', 'subject', 'correctsId', 'id'].includes(col)
+                  ? 230
+                  : /At|To/.test(col)
+                    ? 175
+                    : 110
+              "
+            >
+              <template #default="{ row }"
+                ><ElTag
+                  v-if="
+                    col === 'status' || (col === 'vetStatus' && row[col]) || typeof row[col] === 'boolean'
+                  "
+                  :type="
+                    row[col] === false ||
+                    (col === 'vetStatus' && row[col] !== '已核验') ||
+                    ['REMOVED', 'SUSPENDED', 'FROZEN'].includes(row[col])
+                      ? 'info'
+                      : 'success'
+                  "
+                  >{{ display(row[col], col) }}</ElTag
+                ><template v-else>{{ display(row[col], col) }}</template></template
+              >
+            </ElTableColumn>
+            <ElTableColumn
+              v-if="canAct"
+              label="操作"
+              :width="page === 'stock-events' ? 98 : 190"
+              fixed="right"
+              ><template #default="{ row }">
+                <ElButton
+                  v-for="label in actions(row as Row)"
+                  :key="label"
+                  link
+                  type="primary"
+                  :disabled="s.busy"
+                  @click="act(label, row as Row)"
+                  >{{ label }}</ElButton
+                >
+              </template></ElTableColumn
+            >
+            <template #empty
+              ><ElEmpty
+                :image-size="76"
+                :description="s.busy ? '正在加载' : s.error ? '数据未加载，请刷新' : '暂无记录'"
+            /></template>
+          </ElTable>
+        </ElCard>
+      </section>
+      <BatchLocations
+        v-if="historyBatch && s.manager && page === 'batches'"
+        :batch="historyBatch"
+        @close="historyBatch = undefined"
+      />
+      <CommandDialog ref="dialog" :page="page" :directory="directory" @saved="refresh()" />
+    </main>
+  </ElConfigProvider>
+</template>
+<style scoped>
+.session-recovery { min-height: 100dvh; display: grid; place-items: center; padding: 16px; background: var(--el-bg-color-page); }
+.session-recovery-card { width: min(400px, 100%); }
+.session-recovery-card p { margin-bottom: 16px; }
+.session-recovery-card .el-alert { margin-bottom: 16px; }
+
+.live {
+  min-height: 100dvh;
+  background: var(--mz-page);
+  color: var(--mz-text);
+  font-size: 14px;
+  line-height: 21px;
+}
+.work-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  background: var(--mz-surface);
+  padding: 12px max(24px, calc((100vw - 1400px) / 2));
+  border-bottom: 1px solid var(--mz-row-line);
+}
+.work-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--mz-heading);
+  font-size: 22px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.work-brand small { font-size: 13px; color: var(--mz-primary); }
+.work-space { width: 230px; max-width: 100%; min-width: 0; --el-border-color: var(--mz-control-accessible); }
+.work-user { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--mz-muted); }
+.profile-trigger { min-width: 0; min-height: 44px; }
+.header-avatar { background: var(--mz-primary); color: var(--el-color-white); font-weight: 500; flex: 0 0 auto; }
+.profile-name { display: inline-block; max-width: 136px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 8px; color: var(--mz-heading); }
+.work-content { width: min(1400px, calc(100% - 48px)); margin: 24px auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; min-width: 0; }
+.work-navigation { --el-menu-horizontal-height: 48px; --el-menu-bg-color: var(--mz-surface); --el-menu-text-color: var(--mz-text); --el-menu-hover-bg-color: var(--mz-row-hover); --el-menu-active-color: var(--mz-primary); border-bottom: 1px solid var(--mz-row-line); width:100%; max-width:100%; min-width:0; overflow-x:auto; overflow-y:hidden; flex-wrap:nowrap; scrollbar-width:thin; }
+.work-navigation :deep(.el-menu-item) { flex:0 0 auto; }
+.heading { margin-bottom: 16px; }
+@media (max-width: 760px) {
+  .work-header { padding: 12px 16px; gap: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .work-brand { font-size: 18px; }
+  .work-brand img { width: 32px; }
+  .work-space { width: 100%; max-width: 200px; }
+  .work-messages { justify-self: start; max-width: 100%; }
+  .work-invite { justify-self: end; }
+  .work-messages .el-button { padding-inline: 10px; }
+  .work-header .el-button { min-height: 44px; }
+  .work-space { --el-input-height: 44px; --el-component-size: 44px; }
+  .work-brand { grid-column: 1; grid-row: 1; }
+  .work-user { grid-column: 2; grid-row: 1; margin-left: 0; justify-content: flex-end; }
+  .profile-name { max-width: 60px; margin-left: 4px; }
+  .work-space { grid-column: 1; grid-row: 2; }
+  .work-messages { grid-column: 2; grid-row: 2; justify-self: end; }
+  .work-invite { grid-column: 1 / -1; grid-row: 3; }
+  .work-user > .el-button { padding-inline: 0; }
+  .work-content { width: calc(100% - 32px); margin: 16px auto; gap: 16px; }
+}
+</style>
