@@ -15,7 +15,7 @@ import {
   upload,
 } from '../../core/session'
 import { onlineDecision, owner, transmit } from '../../core/field'
-import { uuid, type Draft } from '../../core/outbox'
+import { uuid, type Draft, RequestError } from '../../core/outbox'
 type Summary = {
   files?: { id: string }[]
   consultationId?: string
@@ -120,13 +120,19 @@ const body = ref(''),
   day = ref(''),
   time = ref(''),
   files = ref<string[]>([])
+const locked = ref(false)
+let visible = true
+let resume = false
 function run(action: () => Promise<void>) {
-  if (busy.value || !active.value) return
+  if (busy.value || !active.value || locked.value) return
   busy.value = true
   error.value = ''
   action()
     .catch((e) => (error.value = describe(e)))
-    .finally(() => (busy.value = false))
+    .finally(() => {
+      busy.value = false
+      void resumePage()
+    })
 }
 function reset() {
   body.value = target.value = items.value = reason.value = ''
@@ -184,7 +190,10 @@ async function list() {
   if (clinical.value) {
     const result = await field<Case[]>('/casebook')
     if (start === generation && active.value) cases.value = result
-  } else tasks.value = await field<Task[]>('/care-tasks')
+  } else {
+    const result = await field<Task[]>('/care-tasks')
+    if (start === generation && active.value) tasks.value = result
+  }
 }
 function open(id: string) {
   run(async () => {
@@ -261,7 +270,8 @@ function submit(action: string, now: boolean) {
       ).confirm
     )
       return
-    if (!active.value || c !== record.value || t !== task.value || (c && !guard.valid())) return
+    if (locked.value || !active.value || c !== record.value || t !== task.value || (c && !guard.valid()))
+      return
     const draft: Draft = {
       ...owner(initial),
       key: uuid(),
@@ -300,7 +310,6 @@ const actions = computed(() => {
   if (t.status === 'STARTED') return ['PARTIAL', 'COMPLETE', 'BLOCK']
   return t.status === 'PENDING' ? ['BLOCK'] : []
 })
-let resume = false
 onLoad((q) => {
   clinical.value = q?.mode === 'cases' && !!vet.value
   run(async () => {
@@ -318,35 +327,87 @@ onLoad((q) => {
   })
 })
 onHide(() => {
+  visible = false
+  locked.value = true
   resume = true
+  tasks.value = []
   clearCase()
 })
-onUnload(clearCase)
-onShow(() => {
-  if (resume)
-    run(async () => {
-      await refresh()
-      try {
-        if (record.value || task.value) {
-          const old = (record.value ?? task.value)!
-          const latest = await field<Summary>((record.value ? '/cases/' : '/care-tasks/') + old.id)
-          if (latest.rowVersion !== old.rowVersion) throw Error('方案或病例已变化，请重新打开并核对')
-        } else await list()
-      } catch (e) {
-        record.value = undefined
-        task.value = undefined
-        cases.value = []
-        tasks.value = []
-        reset()
-        throw e
-      }
-    })
+onUnload(() => {
+  visible = false
   resume = false
+  locked.value = true
+  clearCase()
+  task.value = undefined
+  tasks.value = []
+  reset()
 })
+onShow(() => {
+  visible = true
+  void resumePage()
+})
+function retryResume() {
+  error.value = ''
+  resume = true
+  void resumePage()
+}
+// The native photo picker can resume this page while upload() is still pending.
+async function resumePage() {
+  if (!visible || !resume || busy.value || !active.value) return
+  resume = false
+  busy.value = true
+  const start = generation
+  const currentView = () => visible && active.value && start === generation
+  try {
+    await refresh()
+    if (!currentView()) return
+    const old = task.value
+    if (!old) {
+      await list()
+      if (visible && !resume && active.value) locked.value = false
+      return
+    }
+    const latest = await field<Task>('/care-tasks/' + old.id)
+    if (!currentView()) return
+    if (
+      latest.id !== old.id ||
+      latest.rowVersion !== old.rowVersion ||
+      latest.worker !== old.worker ||
+      latest.revision !== old.revision ||
+      latest.planStatus !== old.planStatus ||
+      latest.status !== old.status ||
+      latest.validPosition !== old.validPosition
+    ) {
+      task.value = undefined
+      reset()
+      error.value = '执行授权、方案或位置已变化，请刷新列表并重新核对'
+    } else task.value = latest
+    locked.value = false
+  } catch (e) {
+    if (!visible || resume) return
+    error.value = describe(e)
+    if (e instanceof RequestError && [401, 403, 404].includes(e.status)) {
+      task.value = undefined
+      tasks.value = []
+      reset()
+      locked.value = false
+    }
+  } finally {
+    busy.value = false
+    if (resume && visible) void resumePage()
+  }
+}
 </script>
 <template>
   <view class="screen">
     <view v-if="!active" class="warning">访问权限已变化，请返回首页</view>
+    <view v-else-if="locked" class="card">
+      <view v-if="busy" class="muted">正在核对当前权限和任务…</view>
+      <template v-else>
+        <view class="warning">{{ error || '请联网核对当前权限和任务' }}</view>
+        <button @tap="retryResume">重新核对</button>
+      </template>
+    </view>
     <template v-else>
       <view class="line"
         ><view class="grow heading">{{ clinical ? '病例与会诊' : '方案执行' }}</view
@@ -443,7 +504,9 @@ onShow(() => {
           }}<view class="muted">{{ t.house }} · {{ t.pen }} · {{ t.batch }}</view></view
         >
       </template>
-      <view v-if="!busy && !error && !(clinical ? cases.length : tasks.length)" class="card muted"
+      <view
+        v-if="!busy && !error && !record && !task && !(clinical ? cases.length : tasks.length)"
+        class="card muted"
         >暂无记录</view
       >
       <view v-if="actions.length" class="card">
