@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { outbox, uuid, RequestError, requireIdentifier } from './outbox'
+import { articleId } from './article-id'
 type Identity = {
   user: { id: string; sessionId: string; login: string; spaceId: string | null; contextVersion: number }
   spaces: { id: string; name: string }[]
@@ -213,6 +214,18 @@ export async function downloadPhoto(id: string) {
   if (context !== scope.value) throw new RequestError(403, 'SCOPE_CHANGED')
   if (file.statusCode === 401) reset()
   if (file.statusCode !== 200 || !file.tempFilePath) throw Error('照片不可用或访问权限已变更')
+  return file.tempFilePath
+}
+export async function downloadArticleImage(id: string, imageId: string) {
+  const context = scope.value
+  if (!farm.value || !articleId(id) || !articleId(imageId)) throw Error('无效文章图片编号')
+  const file = await uni.downloadFile({
+    url: url('/farms/' + farm.value.id + '/articles/' + id + '/images/' + imageId + '/content'),
+    header: headers(), timeout: 15000,
+  })
+  if (context !== scope.value) throw new RequestError(403, 'SCOPE_CHANGED')
+  if (file.statusCode === 401) reset()
+  if (file.statusCode !== 200 || !file.tempFilePath) throw Error('文章图片不可用或已撤回')
   return file.tempFilePath
 }
 export async function photo(id: string, stillVisible: () => boolean) {

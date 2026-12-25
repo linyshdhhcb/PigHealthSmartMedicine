@@ -200,6 +200,9 @@ function leave(unlink: boolean) {
       await logout(unlink)
   })
 }
+function articles() {
+  if (!busy.value && farm.value) uni.navigateTo({ url: '/pages/articles/index' })
+}
 function work(mode = '') {
   if (!busy.value) uni.navigateTo({ url: '/pages/work/index?mode=' + mode })
 }
@@ -278,6 +281,10 @@ onShow(() => {
         >
       </view>
       <view v-else-if="!enabled" class="card">当前身份仅支持 Web 办理业务。</view>
+      <view v-if="farm && (tab === 0 || !enabled)" class="card line">
+        <view class="grow"><view class="heading">健康科普</view><view class="muted">阅读已发布的疾病防控、饲养管理和兽医科普文章</view></view>
+        <button size="mini" type="primary" :disabled="busy" @tap="articles">阅读文章</button>
+      </view>
       <template v-if="enabled && tab === 0">
         <image class="hero" mode="aspectFill" src="/static/muzhi/inspection.jpg" />
         <button v-if="canReport" type="primary" @tap="work('report')">临时异常上报</button>
