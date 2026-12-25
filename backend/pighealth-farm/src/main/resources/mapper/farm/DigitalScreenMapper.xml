@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.farm.mapper.DigitalScreenMapper">
+  <!-- The business window is [start,end) in the farm's local calendar. Today is partial. -->
+  <select id="trend" resultType="com.linyi.pighealth.farm.vo.DigitalScreenSnapshot$TrendDay">
+    with days as (
+      select cast(#{q.from} as date)+i as day from generate_series(0,cast(#{q.to} as date)-cast(#{q.from} as date)) i
+    ), reported as (
+      select (received_at at time zone #{q.zone})::date as day,count(*) total from incident
+      where farm_id=#{q.farm} and duplicate_of_id is null and status&lt;&gt;'DUPLICATE'
+      and received_at&gt;=#{q.start} and received_at&lt;#{q.end} group by 1
+    ), closed_incidents as (
+      select (closed_at at time zone #{q.zone})::date as day,count(*) total from incident
+      where farm_id=#{q.farm} and duplicate_of_id is null and status='CLOSED'
+      and closed_at&gt;=#{q.start} and closed_at&lt;#{q.end} group by 1
+    ), checks as (
+      select (w.due_at at time zone #{q.zone})::date as day,count(*) due,
+        count(*) filter(where t.status='DONE' and w.closed_at is not null and w.closed_at&lt;#{q.end}) done,
+        count(*) filter(where t.status='DONE' and w.closed_at&lt;=w.due_at and w.closed_at&lt;#{q.end}) timely
+      from inspection_task t join work_item w on w.farm_id=t.farm_id and w.kind='INSPECTION' and w.source_id=t.id
+      where t.farm_id=#{q.farm} and t.status&lt;&gt;'CANCELLED' and w.status&lt;&gt;'CANCELLED'
+      and w.due_at&gt;=#{q.start} and w.due_at&lt;#{q.end} group by 1
+    ), opened_cases as (
+      select (created_at at time zone #{q.zone})::date as day,count(*) total from clinical_case
+      where farm_id=#{q.farm} and created_at&gt;=#{q.start} and created_at&lt;#{q.end} group by 1
+    ), closed_cases as (
+      select (r.closed_at at time zone #{q.zone})::date as day,count(*) total
+      from clinical_case c join case_round r on r.farm_id=c.farm_id and r.id=c.current_round_id
+      where c.farm_id=#{q.farm} and r.closed_at&gt;=#{q.start} and r.closed_at&lt;#{q.end} group by 1
+    ), executed as (
+      select (occurred_at at time zone #{q.zone})::date as day,sum(completed)::bigint total
+      from prevention_execution where farm_id=#{q.farm} and occurred_at&gt;=#{q.start}
+      and occurred_at&lt;#{q.end} group by 1
+    )
+    select d.day,coalesce(r.total,0) as "reportedIncidents",coalesce(ic.total,0) as "closedIncidents",
+      coalesce(k.due,0) as "inspectionDue",coalesce(k.done,0) as "inspectionDone",
+      coalesce(k.timely,0) as "inspectionTimely",coalesce(o.total,0) as "newCases",
+      coalesce(c.total,0) as "closedCases",coalesce(e.total,0) as "preventionExecutedCount"
+    from days d left join reported r using(day) left join closed_incidents ic using(day)
+    left join checks k using(day) left join opened_cases o using(day) left join closed_cases c using(day)
+    left join executed e using(day) order by d.day
+  </select>
+  <select id="prevention" resultType="com.linyi.pighealth.farm.mapper.DigitalScreenMapper$PreventionRow">
+    with eligible as (
+      select t.*,p.status plan_status from prevention_target t join prevention_plan p
+      on p.farm_id=t.farm_id and p.id=t.plan_id
+      where t.farm_id=#{q.farm} and p.status in ('CONFIRMED','CLOSED')
+      and t.status not in ('DRAFT','CANCELLED')
+    )
+    select (select count(*) from prevention_plan where farm_id=#{q.farm} and status='CONFIRMED') as "activePlans",
+      count(*) filter(where plan_status='CONFIRMED' and status not in ('CLOSED','CANCELLED')) as "activeTargets",
+      count(*) filter(where plan_status='CONFIRMED' and status not in ('CLOSED','CANCELLED')
+        and completed&lt;target_count and window_end&lt;#{q.end}) as "overdueTargets",
+      count(*) filter(where window_end&gt;=#{q.start} and window_end&lt;#{q.end}) as "dueTargets",
+      coalesce(sum(target_count) filter(where window_end&gt;=#{q.start} and window_end&lt;#{q.end}),0) as "targetCount",
+      coalesce(sum(completed) filter(where window_end&gt;=#{q.start} and window_end&lt;#{q.end}),0) as "completedCount"
+    from eligible
+  </select>
+  <select id="casePhases" resultType="com.linyi.pighealth.farm.vo.DigitalScreenSnapshot$PhaseCount">
+    select phase,count(*) as count from case_phase where farm_id=#{farm} group by phase order by phase
+  </select>
+  <select id="medicine" resultType="com.linyi.pighealth.farm.mapper.DigitalScreenMapper$MedicineRow">
+    select count(*) as "lotCount",count(*) filter(where balance&gt;0) as "inStockLotCount",
+      count(*) filter(where balance=0) as "emptyLotCount",
+      count(*) filter(where balance&gt;0 and expires_on&lt;#{q.to}) as "expiredLotCount",
+      count(*) filter(where balance&gt;0 and expires_on&gt;=#{q.to} and expires_on&lt;=cast(#{q.to} as date)+30) as "expiringLotCount",
+      count(*) filter(where balance&gt;0 and expires_on is null) as "unknownExpiryLotCount",
+      count(distinct medicine_entry_id) as "medicineCount",
+      (select count(*) from medicine_stock_event where farm_id=#{q.farm}
+         and happened_at&gt;=#{q.start} and happened_at&lt;#{q.end}) as "movementsInPeriod"
+    from medicine_stock_lot where farm_id=#{q.farm}
+  </select>
+  <select id="medicineUnits" resultType="com.linyi.pighealth.farm.vo.DigitalScreenSnapshot$UnitStock">
+    select unit,sum(balance) balance,count(*) as "lotCount" from medicine_stock_lot where farm_id=#{farm}
+    group by unit order by unit
+  </select>
+</mapper>
+

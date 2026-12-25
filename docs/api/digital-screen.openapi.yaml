@@ -1,0 +1,162 @@
+openapi: 3.0.3
+info: {title: "智慧养殖数字大屏", version: 2.0.0}
+servers: [{url: /api/v1}]
+security: [{Bearer: []}, {WebCookie: []}]
+paths:
+  /farms/{farm}/digital-screen:
+    get:
+      summary: 当前猪场管理者一致业务指标快照
+      parameters:
+        - {name: farm, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: days, in: query, schema: {type: integer, enum: [7, 14, 30], default: 7}}
+        - {name: X-Context-Version, in: header, required: true, schema: {type: integer}}
+        - {name: X-PigHealth-Web, in: header, schema: {type: string, enum: ['1']}}
+        - {name: X-Web-Session-Id, in: header, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 同一事务的真实聚合快照；无传感器模拟值
+          headers:
+            Cache-Control: {schema: {type: string, example: no-store}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Snapshot'}
+        '401': {description: 会话无效}
+        '403': {description: 非 Web 猪场管理者}
+        '404': {description: 非当前或冻结/不可访问猪场}
+        '409': {description: 上下文已改变}
+        '422': {description: 不支持的周期}
+components:
+  securitySchemes:
+    Bearer: {type: http, scheme: bearer}
+    WebCookie: {type: apiKey, in: cookie, name: muzhi_web_session}
+  schemas:
+    Count: {type: integer, format: int64, minimum: 0}
+    Rate: {type: number, nullable: true, minimum: 0, maximum: 100}
+    Snapshot:
+      type: object
+      required: [asOf, farm, window, stock, health, inspection, prevention, cases, medicine, trend]
+      properties:
+        asOf: {type: string, format: date-time}
+        farm: {$ref: 'smart-farm.openapi.yaml#/components/schemas/Farm'}
+        window: {$ref: '#/components/schemas/Window'}
+        stock: {$ref: '#/components/schemas/Stock'}
+        health: {$ref: '#/components/schemas/Health'}
+        inspection: {$ref: '#/components/schemas/Inspection'}
+        prevention: {$ref: '#/components/schemas/Prevention'}
+        cases: {$ref: '#/components/schemas/Cases'}
+        medicine: {$ref: '#/components/schemas/Medicine'}
+        trend: {type: array, items: {$ref: '#/components/schemas/TrendDay'}}
+    Window:
+      type: object
+      properties:
+        days: {type: integer, enum: [7,14,30]}
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        start: {type: string, format: date-time}
+        end: {type: string, format: date-time}
+    Stock:
+      type: object
+      properties:
+        stockCount: {$ref: '#/components/schemas/Count'}
+        houseCount: {$ref: '#/components/schemas/Count'}
+        penCount: {$ref: '#/components/schemas/Count'}
+        enabledHouseCount: {$ref: '#/components/schemas/Count'}
+        enabledPenCount: {$ref: '#/components/schemas/Count'}
+        recordedPenCount: {$ref: '#/components/schemas/Count'}
+        unrecordedPenCount: {$ref: '#/components/schemas/Count'}
+        batchCount: {$ref: '#/components/schemas/Count'}
+        houses:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: string, format: uuid}
+              code: {type: string}
+              name: {type: string}
+              stockCount: {$ref: '#/components/schemas/Count'}
+              penCount: {$ref: '#/components/schemas/Count'}
+              recordedPenCount: {$ref: '#/components/schemas/Count'}
+              activeIncidentCount: {$ref: '#/components/schemas/Count'}
+    Health:
+      type: object
+      properties:
+        activeIncidentCount: {$ref: '#/components/schemas/Count'}
+        highPriorityCount: {$ref: '#/components/schemas/Count'}
+        unknownAffectedCount: {$ref: '#/components/schemas/Count'}
+        reportedInPeriod: {$ref: '#/components/schemas/Count'}
+        closedInPeriod: {$ref: '#/components/schemas/Count'}
+        recentActive:
+          type: array
+          maxItems: 8
+          items:
+            allOf:
+              - {$ref: 'smart-farm.openapi.yaml#/components/schemas/Incident'}
+              - type: object
+                properties:
+                  houseId: {type: string, format: uuid}
+                  houseName: {type: string}
+                  penId: {type: string, format: uuid}
+                  penName: {type: string}
+    Inspection:
+      type: object
+      properties:
+        due: {$ref: '#/components/schemas/Count'}
+        done: {$ref: '#/components/schemas/Count'}
+        timely: {$ref: '#/components/schemas/Count'}
+        overdue: {$ref: '#/components/schemas/Count'}
+        completionRate: {$ref: '#/components/schemas/Rate'}
+        timelyRate: {$ref: '#/components/schemas/Rate'}
+    Prevention:
+      type: object
+      properties:
+        activePlans: {$ref: '#/components/schemas/Count'}
+        activeTargets: {$ref: '#/components/schemas/Count'}
+        overdueTargets: {$ref: '#/components/schemas/Count'}
+        dueTargets: {$ref: '#/components/schemas/Count'}
+        targetCount: {$ref: '#/components/schemas/Count'}
+        completedCount: {$ref: '#/components/schemas/Count'}
+        completionRate: {$ref: '#/components/schemas/Rate'}
+    Cases:
+      type: object
+      properties:
+        openCount: {$ref: '#/components/schemas/Count'}
+        openedInPeriod: {$ref: '#/components/schemas/Count'}
+        closedInPeriod: {$ref: '#/components/schemas/Count'}
+        phaseCounts:
+          type: array
+          items:
+            type: object
+            properties:
+              phase: {type: string, enum: [ASSESSMENT, ACTIVE, PAUSED, REVIEW, READY, CLOSED]}
+              count: {$ref: '#/components/schemas/Count'}
+    Medicine:
+      type: object
+      properties:
+        lotCount: {$ref: '#/components/schemas/Count'}
+        inStockLotCount: {$ref: '#/components/schemas/Count'}
+        emptyLotCount: {$ref: '#/components/schemas/Count'}
+        expiredLotCount: {$ref: '#/components/schemas/Count'}
+        expiringLotCount: {$ref: '#/components/schemas/Count'}
+        unknownExpiryLotCount: {$ref: '#/components/schemas/Count'}
+        medicineCount: {$ref: '#/components/schemas/Count'}
+        movementsInPeriod: {$ref: '#/components/schemas/Count'}
+        byUnit:
+          type: array
+          items:
+            type: object
+            properties:
+              unit: {type: string}
+              balance: {type: number, minimum: 0}
+              lotCount: {$ref: '#/components/schemas/Count'}
+    TrendDay:
+      type: object
+      properties:
+        day: {type: string, format: date}
+        reportedIncidents: {$ref: '#/components/schemas/Count'}
+        closedIncidents: {$ref: '#/components/schemas/Count'}
+        inspectionDue: {$ref: '#/components/schemas/Count'}
+        inspectionDone: {$ref: '#/components/schemas/Count'}
+        inspectionTimely: {$ref: '#/components/schemas/Count'}
+        newCases: {$ref: '#/components/schemas/Count'}
+        closedCases: {$ref: '#/components/schemas/Count'}
+        preventionExecutedCount: {$ref: '#/components/schemas/Count'}
