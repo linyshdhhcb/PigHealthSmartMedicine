@@ -50,19 +50,34 @@ export function requireIdentifier(result: unknown, directCommand = false) {
 // Commands competing for the same version share a target, even when they return an event ID.
 function exclusiveTarget(r: Draft) {
   if (r.kind === 'receipt') return /^\/(incidents|inspection-tasks|care-tasks)\/([^/]+)\//.exec(r.path)
-  return /^\/(prescriptions|prevention-targets)\/([^/]+)\//.exec(r.path)
+  return /^\/(prescriptions|prevention-targets|care-tasks)\/([^/]+)\//.exec(r.path)
 }
 async function verifyResult(r: Draft, result: unknown, send: Send, directCommand = false) {
   const id = requireIdentifier(result, directCommand)
   const target = exclusiveTarget(r)
   if (target?.[1] === 'care-tasks') {
-    const task = (await send('/care-tasks/' + target[2], 'GET')) as {
+    const expected =
+      r.kind === 'receipt'
+        ? 'START'
+        : r.path.endsWith('/block')
+          ? 'BLOCK'
+          : r.path.endsWith('/late-feedback')
+            ? 'LATE'
+            : r.payload.complete === true
+              ? 'COMPLETE'
+              : 'PARTIAL'
+    const task = (await send('/care-tasks/' + target[2], 'GET').catch((e) => {
+      // Missing task detail does not mean the original command is missing.
+      if (e instanceof RequestError && e.status === 404) throw new RequestError(502, 'INVALID_RECEIPT')
+      throw e
+    })) as {
       id: string
       records?: { id: string; action: string }[]
     }
     if (
       task?.id !== target[2] ||
-      !task.records?.some((entry) => entry.id === id && entry.action === 'START')
+      !Array.isArray(task.records) ||
+      !task.records.some((entry) => entry?.id === id && entry.action === expected)
     )
       throw new RequestError(502, 'INVALID_RECEIPT')
     return task
@@ -162,10 +177,12 @@ export function outbox(store: Store, now = Date.now) {
     const target = exclusiveTarget(r)
     if (
       target &&
+      !r.path.endsWith('/late-feedback') &&
       list(r).some(
         (other) =>
           other.version === r.version &&
-          (other.kind === 'receipt') === (r.kind === 'receipt') &&
+          (target[1] === 'care-tasks' || (other.kind === 'receipt') === (r.kind === 'receipt')) &&
+          !other.path.endsWith('/late-feedback') &&
           other.path.startsWith(target[0]),
       )
     )

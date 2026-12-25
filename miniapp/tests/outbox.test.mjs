@@ -420,3 +420,55 @@ test('巡检嵌套照片过期只换指定图片，保留现场记录并以新�
   })
   assert.equal(box.list(owner).length, 0)
 })
+test('处置反馈按原任务和动作核对回执，缺少任务详情不得重发', async () => {
+  for (const action of ['COMPLETE', 'PARTIAL', 'BLOCK', 'LATE']) {
+    const { box, draft, submit } = setup()
+    const task = '/care-tasks/' + incidentId
+    const record = incidentId.replace(/5$/, '9')
+    const path = task + ({ LATE: '/late-feedback', BLOCK: '/block' }[action] ?? '/executions')
+    const d = {
+      ...draft,
+      version: 2,
+      kind: 'command',
+      path,
+      payload: { complete: action === 'COMPLETE' },
+    }
+    box.save(d)
+    if (action !== 'LATE') {
+      assert.throws(() => box.save({ ...d, key: 'other', path: task + '/block' }), /PENDING_FEEDBACK/)
+      await assert.rejects(
+        box.online(
+          owner,
+          task + '/start',
+          2,
+          {},
+          () => assert.fail(),
+          () => true,
+        ),
+        /PENDING_FEEDBACK/,
+      )
+    }
+    let posts = 0,
+      detail
+    const send = async (p, method) => {
+      if (method === 'POST') {
+        posts++
+        return record
+      }
+      if (p === task) {
+        if (!detail) throw new RequestError(404, 'NOT_FOUND')
+        return detail
+      }
+      assert.equal(p, '/command-receipts/key')
+      return { id: record }
+    }
+    await assert.rejects(submit(send), /INVALID_RECEIPT/)
+    await assert.rejects(submit(send), /INVALID_RECEIPT/)
+    detail = { id: incidentId, records: [{ id: record, action: 'START' }] }
+    await assert.rejects(submit(send), /INVALID_RECEIPT/)
+    detail.records[0].action = action
+    assert.deepEqual(await submit(send), { id: record })
+    assert.equal(posts, 1)
+    assert.equal(box.list(owner).length, 0)
+  }
+})

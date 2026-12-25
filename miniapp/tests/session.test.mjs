@@ -310,6 +310,8 @@ test('切场后同编号也不能使用旧场的草稿或确认弹窗', async ()
 test('旧方案不自动改为补录，显式补录仅在原执行人有权限时发送', async () => {
   const d = { ...note(), path: '/care-tasks/11111111-1111-4111-8111-111111111111/executions' }
   const obj = {
+    id: '11111111-1111-4111-8111-111111111111',
+    records: [{ id: '11111111-1111-4111-8111-111111111111', action: 'LATE' }],
     worker: true,
     rowVersion: 4,
     validPosition: false,
@@ -445,6 +447,11 @@ test('补录前复核执行人、页面和任务版本，重复确认仅生成�
   await assert.rejects(f.transmit(converted), /offline/)
   route = (path, req) => {
     assert.equal(req.method, 'GET')
+    if (path === '/farms/F/care-tasks/11111111-1111-4111-8111-111111111111')
+      return ok({
+        id: '11111111-1111-4111-8111-111111111111',
+        records: [{ id: '11111111-1111-4111-8111-111111111111', action: 'LATE' }],
+      })
     assert.equal(path, '/farms/F/command-receipts/' + key)
     return ok({ id: '11111111-1111-4111-8111-111111111111' })
   }
