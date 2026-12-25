@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.knowledge.mapper.DocumentReviewsMapper">
+  <select id="findReviewers" resultType="map">
+    select distinct v.account_id as id,v.login_norm as login from qualified_reviewer v join review_snapshot r
+    on (r.farm_id is null or r.farm_id=v.farm_id) where r.farm_id is not distinct from #{farm}::uuid and r.revision_id=#{id}
+    and v.account_id&lt;&gt;r.submitted_by and v.account_id&lt;&gt;#{actor} order by login
+  </select>
+
+  <select id="lockReviewRevision" resultType="map">
+    select s.* from review_snapshot s join document_revision d on d.id=s.revision_id
+    where s.farm_id is not distinct from #{farm}::uuid and d.id=#{id} for update of d
+  </select>
+
+  <select id="findReviewerGrant" resultType="map">
+    select grant_id from qualified_reviewer where account_id=#{reviewer} and (#{farm}::uuid is null or farm_id=#{farm}) order by grant_id limit 1
+  </select>
+
+  <update id="cancelPriorWork">
+    update work_item set status='CANCELLED',closed_at=now(),row_version=row_version+1 where kind='DOCUMENT_REVIEW' and status='OPEN'
+    and source_id in(select id from review_assignment where revision_id=#{id} and revoked_at is null)
+  </update>
+
+  <update id="revokeAssignments">
+    update review_assignment set revoked_at=clock_timestamp() where revision_id=#{id} and revoked_at is null
+  </update>
+
+  <select id="insertAssignment" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into review_assignment(farm_id,revision_id,reviewer_id,grant_id,assigned_by,expires_at,audience,report_digest,manifest_digest)
+    values(#{farm},#{id},#{reviewer},#{grant},#{actor},#{expiry},#{audience},#{reportDigest},#{manifestDigest}) returning id
+  </select>
+
+  <update id="markInReview">
+    update document_revision set status='IN_REVIEW',row_version=row_version+1 where id=#{id}
+  </update>
+
+  <insert id="insertReviewWork">
+    insert into work_item(space,farm_id,kind,source_id,title,assignee,due_at) values(#{space},#{farm},'DOCUMENT_REVIEW',#{assignment},#{title},#{reviewer},#{expiry})
+  </insert>
+
+  <select id="findMine" resultType="map">
+    select q.id,q.title,q.source_key as "sourceKey",q.revision,q.audience,q.expires_at as "expiresAt",q.farm_id as "farmId",
+    q.revision_id as "revisionId",q.manifest_digest as "manifestDigest",q.report_digest as "reportDigest",
+    q.original_file_id as "fileId",q.content_digest as digest,q.extension,w.row_version as "rowVersion"
+    from authorized_review q join work_item w on w.kind='DOCUMENT_REVIEW' and w.source_id=q.id and w.status='OPEN'
+    where q.reviewer_id=#{actor} and (q.farm_id is null or q.farm_id=#{space})  order by q.expires_at
+  </select>
+
+  <select id="findAssigned" resultType="map">
+    select q.id,q.title,q.source_key as "sourceKey",q.revision,q.audience,q.expires_at as "expiresAt",q.farm_id as "farmId",
+    q.revision_id as "revisionId",q.manifest_digest as "manifestDigest",q.report_digest as "reportDigest",
+    q.original_file_id as "fileId",q.content_digest as digest,q.extension,w.row_version as "rowVersion"
+    from authorized_review q join work_item w on w.kind='DOCUMENT_REVIEW' and w.source_id=q.id and w.status='OPEN'
+    where q.reviewer_id=#{actor} and (q.farm_id is null or q.farm_id=#{space})  and q.id=#{id}
+  </select>
+
+  <select id="findArtifact" resultType="map">
+    select markdown,report::text as report from document_artifact where revision_id=#{revision}
+  </select>
+
+  <select id="findChunks" resultType="map">
+    select ordinal,kind,body,source_ranges::text as ranges from knowledge_chunk where revision_id=#{revision} order by ordinal
+  </select>
+
+  <select id="findAssignmentScope" resultType="map">
+    select farm_id,revision_id from review_assignment where id=#{id} and reviewer_id=#{actor} and (farm_id is null or farm_id=#{space})
+  </select>
+
+  <select id="lockRevision" resultType="map">
+    select id from document_revision where id=#{revision} for update
+  </select>
+
+  <select id="insertDecision" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into document_review(assignment_id,revision_id,decision,reason) values(#{id},#{revision},#{decision},#{reason}) returning id
+  </select>
+
+  <update id="setRevisionStatus">
+    update document_revision set status=#{status},row_version=row_version+1 where id=#{revision}
+  </update>
+
+  <update id="closeWork">
+    update work_item set status='DONE',closed_at=now(),row_version=row_version+1 where kind='DOCUMENT_REVIEW' and source_id=#{id}
+  </update>
+</mapper>

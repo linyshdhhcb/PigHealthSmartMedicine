@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.knowledge.mapper.PublicationsMapper">
+  <select id="findHistory" resultType="map">
+    select e.action,e.reason,a.login_norm as actor,r.revision,e.created_at as "createdAt",e.old_build_id as "oldBuildId",e.new_build_id as "newBuildId"
+    from publication_event e join document_revision r on r.id=e.revision_id join account a on a.id=e.actor_id
+    where e.source_id=#{source} and r.farm_id is not distinct from #{farm}::uuid order by e.created_at desc
+  </select>
+
+  <select id="findReviewSnapshot" resultType="map">
+    select s.*,d.id as review_id from review_snapshot s join review_assignment q on q.revision_id=s.revision_id
+    join document_review d on d.assignment_id=q.id
+    where d.decision='APPROVE' and q.revoked_at is null and q.audience=s.audience
+    and q.manifest_digest=s.manifest_digest and q.report_digest=s.report_digest and q.reviewer_id&lt;&gt;s.submitted_by
+    and (s.status='APPROVED' or (s.status='PUBLISHED' and exists(
+    select from published_knowledge pk where pk.revision_id=s.revision_id)))
+    and s.farm_id is not distinct from #{farm}::uuid and s.revision_id=#{revision}
+  </select>
+
+  <select id="lockSource" resultType="map">
+    select id from knowledge_source where id=#{source} for update
+  </select>
+
+  <select id="lockRevision" resultType="map">
+    select id from document_revision where id=#{revision} for update
+  </select>
+
+  <select id="findReviewedSnapshot" resultType="map">
+    select s.*,d.id as review_id from review_snapshot s join review_assignment q on q.revision_id=s.revision_id
+    join document_review d on d.assignment_id=q.id
+    where d.decision='APPROVE' and q.revoked_at is null and q.audience=s.audience
+    and q.manifest_digest=s.manifest_digest and q.report_digest=s.report_digest and q.reviewer_id&lt;&gt;s.submitted_by
+    and (s.status='APPROVED' or (s.status='PUBLISHED' and exists(
+    select from published_knowledge pk where pk.revision_id=s.revision_id)))
+    and s.farm_id is not distinct from #{farm}::uuid and s.revision_id=#{revision}
+  </select>
+
+  <select id="findVerifiedChunks" resultType="map">
+    select c.id,c.ordinal,c.embedding_input,c.input_digest from knowledge_chunk c join document_artifact a on a.revision_id=c.revision_id
+    where c.revision_id=#{revision} and c.input_digest=encode(sha256(convert_to(c.embedding_input,'UTF8')),'hex')
+    and a.manifest-&gt;'chunks'-&gt;c.ordinal-&gt;&gt;'textSha256'=encode(sha256(convert_to(c.body,'UTF8')),'hex')
+    and a.manifest-&gt;'chunks'-&gt;c.ordinal-&gt;&gt;'embeddingInputSha256'=c.input_digest
+    order by c.ordinal
+  </select>
+
+  <select id="countManifestChunks" resultType="int">
+    select jsonb_array_length(manifest-&gt;'chunks') from document_artifact where revision_id=#{revision}
+  </select>
+
+  <select id="insertBuild" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into index_build(source_id,revision_id,review_id,generation,profile,expected_count,status,created_by,embedding_profile_id)
+    values(#{source},#{revision},#{review},(select coalesce(max(generation),0)+1 from index_build where source_id=#{source}),#{profile},#{count},'CANDIDATE',#{actor},#{embeddingProfile}) returning id
+  </select>
+
+  <select id="findProbeMatches" resultType="map">
+    select c.ordinal,c.body,c.source_ranges::text as ranges,
+    (strpos(lower(c.body),lower(#{query}))&gt;0) as literal,1-(e.embedding &lt;=&gt; #{vector}::vector) as similarity
+    from knowledge_chunk c left join chunk_embedding e on e.chunk_id=c.id and e.build_id=#{build}
+    where c.revision_id=#{revision} and (strpos(lower(c.body),lower(#{query}))&gt;0 or e.embedding is not null)
+    order by literal desc,similarity desc nulls last,c.ordinal limit 5
+  </select>
+
+  <insert id="insertProbe">
+    insert into retrieval_probe(build_id,actor_id,query_text,expected_ordinal,matches,passed) values(#{build},#{actor},#{query},#{expected},#{matches}::jsonb,#{passed})
+  </insert>
+
+  <update id="setBuildStatus">
+    update index_build set status=#{status},validated_at=clock_timestamp() where id=#{id}
+  </update>
+
+  <select id="findProbeResult" resultType="map">
+    select b.id as "buildId",b.profile,b.generation,p.passed,p.matches::text as matches from index_build b join retrieval_probe p on p.build_id=b.id
+    where b.id=#{build}
+  </select>
+
+  <update id="setDimensions">
+    update index_build set dimensions=#{dimensions} where id=#{id}
+  </update>
+
+  <insert id="insertEmbedding">
+    insert into chunk_embedding(build_id,revision_id,chunk_id,embedding) values(#{id},#{revision},#{chunk},#{vector}::vector)
+  </insert>
+
+  <select id="findLiveMatches" resultType="map">
+    select p.title,p.source_key as "sourceKey",p.revision,p.revision_id as "revisionId",p.build_id as "buildId",
+    c.id as "chunkId",c.ordinal,c.body,c.source_ranges::text as ranges
+    from published_knowledge p join knowledge_chunk c on c.revision_id=p.revision_id
+    where (p.farm_id is not distinct from #{farm}::uuid or (not #{manager} and p.farm_id is null))
+    and (#{manager} or p.audience='ALL' or exists(select from qualified_reviewer v where v.farm_id=#{farm} and v.account_id=#{actor}))
+    and strpos(lower(c.body),lower(#{query}))&gt;0 order by p.published_at desc,c.ordinal limit 20
+  </select>
+
+  <select id="lockSourceEpoch" resultType="map">
+    select visibility_epoch from knowledge_source where id=#{source} and farm_id is not distinct from #{farm}::uuid for update
+  </select>
+
+  <select id="lockRevisionStatus" resultType="map">
+    select status from document_revision where id=#{revision} and source_id=#{source} for update
+  </select>
+
+  <select id="findActiveBuild" resultType="java.util.UUID">
+    select build_id from active_publication where source_id=#{source}
+  </select>
+
+  <delete id="removeActivePublication">
+    delete from active_publication where source_id=#{source}
+  </delete>
+
+  <update id="withdrawRevision">
+    update document_revision set status='WITHDRAWN',row_version=row_version+1
+    where source_id=#{source} and (id=#{revision} or (#{wholeSource} and status in ('PUBLISHED','ARCHIVED','APPROVED','IN_REVIEW','RETURNED','PENDING_REVIEW')))
+  </update>
+
+  <select id="findPublishReview" resultType="map">
+    select s.*,d.id as review_id from review_snapshot s join review_assignment q on q.revision_id=s.revision_id
+    join document_review d on d.assignment_id=q.id
+    where d.decision='APPROVE' and q.revoked_at is null and q.audience=s.audience
+    and q.manifest_digest=s.manifest_digest and q.report_digest=s.report_digest and q.reviewer_id&lt;&gt;s.submitted_by
+    and (s.status='APPROVED' or (s.status='PUBLISHED' and exists(
+    select from published_knowledge pk where pk.revision_id=s.revision_id)))
+    and s.farm_id is not distinct from #{farm}::uuid and s.revision_id=#{revision}
+  </select>
+
+  <select id="findPassedBuild" resultType="map">
+    select b.* from index_build b where b.source_id=#{source} and b.revision_id=#{revision} and b.review_id=#{review} and b.id=#{build} and b.status='PASSED'
+    and not exists(select from index_build newer where newer.revision_id=b.revision_id and newer.generation&gt;b.generation)
+    and b.expected_count=(select count(*) from knowledge_chunk where revision_id=b.revision_id)
+    and (b.embedding_profile_id is null or b.expected_count=(select count(*) from chunk_embedding e where e.build_id=b.id))
+  </select>
+
+  <select id="isHistorical" resultType="boolean">
+    select exists(select from publication_event where revision_id=#{revision} and action in ('PUBLISH','ROLLBACK'))
+  </select>
+
+  <update id="archivePublished">
+    update document_revision set status='ARCHIVED',row_version=row_version+1 where source_id=#{source} and status='PUBLISHED'
+  </update>
+
+  <update id="markPublished">
+    update document_revision set status='PUBLISHED',row_version=row_version+1 where id=#{revision}
+  </update>
+
+  <insert id="upsertPublication">
+    insert into active_publication(source_id,revision_id,build_id,published_by) values(#{source},#{revision},#{next},#{actor})
+    on conflict(source_id) do update set revision_id=excluded.revision_id,build_id=excluded.build_id,
+    published_by=excluded.published_by,published_at=clock_timestamp()
+  </insert>
+
+  <update id="incrementVisibility">
+    update knowledge_source set visibility_epoch=visibility_epoch+1 where id=#{source}
+  </update>
+
+  <select id="insertPublicationEvent" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into publication_event(source_id,revision_id,old_build_id,new_build_id,action,actor_id,reason)
+    values(#{source},#{revision},#{old},#{next},#{event},#{actor},#{reason}) returning id
+  </select>
+</mapper>

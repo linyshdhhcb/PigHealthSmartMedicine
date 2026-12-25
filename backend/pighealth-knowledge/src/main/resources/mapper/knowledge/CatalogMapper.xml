@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.knowledge.mapper.CatalogMapper">
+  <select id="findPlatformCatalog" resultType="map">
+    select r.id,r.entry_id as "entryId",r.kind,r.code,r.title,r.category,r.revision,r.status,r.valid,
+    case when r.valid then r.aliases end as aliases  ,case when r.valid then r.summary end as summary,case when r.valid then r.cautions end as cautions,
+    case when r.valid then (select jsonb_agg(jsonb_build_object('sourceKey',o.source_key,'title',o.title,
+    'revision',o.revision,'revisionId',o.revision_id,'buildId',o.build_id,'chunkId',o.chunk_id,
+    'ordinal',o.ordinal,'ranges',o.source_ranges,'body',o.body) order by o.source_key,o.ordinal)::text
+    from catalog_evidence b join catalog_origin o on o.build_id=b.build_id and o.chunk_id=b.chunk_id
+    where b.catalog_id=r.id) end as evidence ,r.row_version as "rowVersion",a.login_norm reviewer,r.expires_at as "expiresAt",r.review_reason as "reviewReason",r.change_reason as "changeReason",
+    r.summary as "editorSummary",r.cautions as "editorCautions",r.aliases as "editorAliases"
+    from catalog_state r join account a on a.id=r.reviewer_id order by r.created_at desc
+  </select>
+
+  <select id="findPublishedCatalog" resultType="map">
+    select r.id,r.entry_id as "entryId",r.kind,r.code,r.title,r.category,r.revision,r.status,r.valid,
+    case when r.valid then r.aliases end as aliases  from catalog_state r where r.status='PUBLISHED' and r.kind=#{kind}  order by r.category,r.title,r.id
+  </select>
+
+  <select id="findPublishedDetail" resultType="map">
+    select r.id,r.entry_id as "entryId",r.kind,r.code,r.title,r.category,r.revision,r.status,r.valid,
+    case when r.valid then r.aliases end as aliases  ,case when r.valid then r.summary end as summary,case when r.valid then r.cautions end as cautions,
+    case when r.valid then (select jsonb_agg(jsonb_build_object('sourceKey',o.source_key,'title',o.title,
+    'revision',o.revision,'revisionId',o.revision_id,'buildId',o.build_id,'chunkId',o.chunk_id,
+    'ordinal',o.ordinal,'ranges',o.source_ranges,'body',o.body) order by o.source_key,o.ordinal)::text
+    from catalog_evidence b join catalog_origin o on o.build_id=b.build_id and o.chunk_id=b.chunk_id
+    where b.catalog_id=r.id) end as evidence  from catalog_state r where r.status='PUBLISHED' and r.kind=#{kind}  and r.id=#{id}
+  </select>
+
+  <select id="findReviewers" resultType="map">
+    select distinct account_id id,login_norm login from qualified_reviewer where account_id&lt;&gt;#{actor} order by login
+  </select>
+
+  <select id="findEvidence" resultType="map">
+    select title,source_key as "sourceKey",revision,ordinal,body,source_ranges::text as ranges,build_id as "buildId",chunk_id as "chunkId"
+    from catalog_origin where strpos(lower(title||' '||source_key||' '||body),lower(#{term}))&gt;0
+    order by title,revision,ordinal,chunk_id limit 30
+  </select>
+
+  <select id="findTasks" resultType="map">
+    select r.id,r.entry_id as "entryId",r.kind,r.code,r.title,r.category,r.revision,r.status,r.valid,
+    case when r.valid then r.aliases end as aliases  ,case when r.valid then r.summary end as summary,case when r.valid then r.cautions end as cautions,
+    case when r.valid then (select jsonb_agg(jsonb_build_object('sourceKey',o.source_key,'title',o.title,
+    'revision',o.revision,'revisionId',o.revision_id,'buildId',o.build_id,'chunkId',o.chunk_id,
+    'ordinal',o.ordinal,'ranges',o.source_ranges,'body',o.body) order by o.source_key,o.ordinal)::text
+    from catalog_evidence b join catalog_origin o on o.build_id=b.build_id and o.chunk_id=b.chunk_id
+    where b.catalog_id=r.id) end as evidence ,r.row_version as "rowVersion",r.expires_at as "expiresAt"
+    from active_catalog_review r where r.reviewer_id=#{user} order by r.expires_at
+  </select>
+
+  <select id="findReviewerGrant" resultType="map">
+    select grant_id from qualified_reviewer where account_id=#{reviewer} order by grant_id
+  </select>
+
+  <select id="insertEntry" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into catalog_entry(kind,code) values(#{kind},#{code}) returning id
+  </select>
+
+  <select id="lockEntry" resultType="map">
+    select id from catalog_entry where id=#{owner} and kind=#{kind} and code=#{code} for update
+  </select>
+
+  <select id="findLatestRevision" resultType="map">
+    select revision from catalog_revision where entry_id=#{owner} order by revision desc limit 1
+  </select>
+
+  <update id="cancelReviewWork">
+    update work_item set status='CANCELLED',closed_at=clock_timestamp(),row_version=row_version+1
+    where kind='CATALOG_REVIEW' and status='OPEN' and source_id in(select id from catalog_revision where entry_id=#{owner})
+  </update>
+
+  <update id="archivePreviousReview">
+    update catalog_revision set status='ARCHIVED',row_version=row_version+1 where entry_id=#{owner} and status in ('IN_REVIEW','APPROVED')
+  </update>
+
+  <select id="upsertCategory" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into catalog_category(kind,name) values(#{kind},#{name}) on conflict(kind,name) do update set name=excluded.name returning id
+  </select>
+
+  <select id="insertCatalogRevision" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into catalog_revision(kind,entry_id,revision,category_id,title,aliases,summary,cautions,submitted_by,reviewer_id,grant_id,expires_at)
+    values(#{kind},#{owner},#{revision},#{category},#{title},#{aliases},#{summary},#{cautions},#{admin},#{reviewer},#{grant},#{expiry}) returning id
+  </select>
+
+  <insert id="insertEvidence">
+    insert into catalog_evidence(catalog_id,revision_id,build_id,chunk_id)
+    select #{id},revision_id,build_id,chunk_id from catalog_origin where build_id=#{build} and chunk_id=#{chunk}
+  </insert>
+
+  <insert id="insertReviewWork">
+    insert into work_item(space,kind,source_id,title,assignee,due_at) values('PERSONAL','CATALOG_REVIEW',#{id},'公共目录专业复核',#{reviewer},#{expiry})
+  </insert>
+
+  <select id="lockRevisionEntry" resultType="map">
+    select e.id from catalog_entry e join catalog_revision r on r.entry_id=e.id where r.id=#{id} for update of e
+  </select>
+
+  <select id="lockRevision" resultType="map">
+    select status,row_version from catalog_revision where id=#{id} for update
+  </select>
+
+  <select id="findAuthorizedReview" resultType="map">
+    select id from active_catalog_review where id=#{id} and reviewer_id=#{actor}
+  </select>
+
+  <update id="recordReview">
+    update catalog_revision set status=#{status},review_reason=#{reason},row_version=row_version+1 where id=#{id}
+  </update>
+
+  <update id="completeReviewWork">
+    update work_item set status='DONE',closed_at=clock_timestamp(),row_version=row_version+1 where kind='CATALOG_REVIEW' and source_id=#{id}
+  </update>
+
+  <select id="lockEvidenceSources" resultType="java.util.UUID">
+    select s.id from knowledge_source s join document_revision d on d.source_id=s.id
+    join catalog_evidence b on b.revision_id=d.id where b.catalog_id=#{id} order by s.id for share of s
+  </select>
+
+  <select id="findCatalogValidity" resultType="map">
+    select valid from catalog_state where id=#{id}
+  </select>
+
+  <update id="archivePreviousPublished">
+    update catalog_revision set status='ARCHIVED',row_version=row_version+1 where entry_id=#{entry} and status='PUBLISHED'
+  </update>
+
+  <update id="publishCatalog">
+    update catalog_revision set status='PUBLISHED',change_reason=#{reason},row_version=row_version+1 where id=#{id}
+  </update>
+
+  <update id="withdrawCatalog">
+    update catalog_revision set status='WITHDRAWN',change_reason=#{reason},row_version=row_version+1 where id=#{id}
+  </update>
+</mapper>

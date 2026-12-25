@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.knowledge.mapper.KnowledgeServiceMapper">
+  <insert id="insertFile">
+    insert into knowledge_file(id,farm_id,owner_id,digest,size_bytes,extension) values(#{id},#{farm},#{actor},#{digest},#{size},#{extension})
+  </insert>
+
+  <select id="findFile" resultType="map">
+    select extension,digest from knowledge_file where farm_id is not distinct from #{farm}::uuid and id=#{id}
+  </select>
+
+  <select id="findBases" resultType="map">
+    select b.id,b.code,b.title,b.audience,b.created_at as "createdAt",
+    (select count(*) from knowledge_source s where s.base_id=b.id) as "sourceCount"
+    from knowledge_base b where b.farm_id is not distinct from #{farm}::uuid order by b.created_at desc
+  </select>
+
+  <select id="insertBase" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into knowledge_base(farm_id,code,title,audience,created_by) values(#{farm},#{code},#{title},#{audience},#{actor}) returning id
+  </select>
+
+  <select id="findBase" resultType="map">
+    select id from knowledge_base where id=#{base} and farm_id is not distinct from #{farm}::uuid
+  </select>
+
+  <select id="findRevisions" resultType="map">
+    select j.id as "jobId",j.revision_id as "revisionId",j.stage,j.state,j.attempt,j.error_code as "errorCode",
+    j.row_version as "rowVersion",j.state='FAILED' and j.error_code in ('STORAGE_OFFLINE','WORKER_LOST','TIMEOUT','PROCESS_FAILED','FARM_FROZEN') and not exists(select from index_job later where later.revision_id=j.revision_id and later.attempt&gt;j.attempt) as retryable,
+    j.created_at as "createdAt",j.finished_at as "finishedAt",s.source_key as "sourceKey",r.revision,r.title,
+    r.row_version as "revisionVersion",s.id as "sourceId",s.visibility_epoch as "sourceVersion",
+    live.build_id as "activeBuildId",online.embedding_profile_id as "activeEmbeddingId",
+    candidate.id as "candidateId",candidate.embedding_profile_id as "candidateEmbeddingId",
+    exists(select from publication_event pe where pe.revision_id=r.id and pe.action in ('PUBLISH','ROLLBACK')) as historical,
+    (select a.login_norm from review_assignment q join account a on a.id=q.reviewer_id where q.revision_id=r.id and q.revoked_at is null) as reviewer,
+    (select d.reason from document_review d join review_assignment q on q.id=d.assignment_id where q.revision_id=r.id and q.revoked_at is null) as "reviewReason",
+    r.status,r.content_digest as digest,r.original_file_id as "fileId",r.extraction_profile as profile,a.login_norm as submitter
+    from index_job j join document_revision r on r.id=j.revision_id join knowledge_source s on s.id=r.source_id
+    join account a on a.id=r.submitted_by
+    left join active_publication live on live.source_id=s.id
+    left join index_build online on online.id=live.build_id
+    left join lateral (
+    select b.id,b.embedding_profile_id from index_build b join document_review d on d.id=b.review_id join review_assignment q on q.id=d.assignment_id
+    where b.revision_id=r.id and q.revoked_at is null and b.status='PASSED' and b.id is distinct from live.build_id
+    and not exists(select from index_build newer where newer.revision_id=b.revision_id and newer.generation&gt;b.generation)
+    order by b.generation desc limit 1
+    ) candidate on true where j.farm_id is not distinct from #{farm}::uuid and s.base_id=#{base} and not exists(select from index_job j2 where j2.revision_id=j.revision_id and j2.attempt&gt;j.attempt)
+    order by r.created_at desc,r.revision desc,r.id
+  </select>
+
+  <select id="findReceipt" resultType="map">
+    select j.id as "jobId",j.revision_id as "revisionId",j.stage,j.state,j.attempt,j.error_code as "errorCode",
+    j.row_version as "rowVersion",j.state='FAILED' and j.error_code in ('STORAGE_OFFLINE','WORKER_LOST','TIMEOUT','PROCESS_FAILED','FARM_FROZEN') and not exists(select from index_job later where later.revision_id=j.revision_id and later.attempt&gt;j.attempt) as retryable,
+    j.created_at as "createdAt",j.finished_at as "finishedAt",s.source_key as "sourceKey",r.revision,r.title,
+    r.row_version as "revisionVersion",s.id as "sourceId",s.visibility_epoch as "sourceVersion",
+    live.build_id as "activeBuildId",online.embedding_profile_id as "activeEmbeddingId",
+    candidate.id as "candidateId",candidate.embedding_profile_id as "candidateEmbeddingId",
+    exists(select from publication_event pe where pe.revision_id=r.id and pe.action in ('PUBLISH','ROLLBACK')) as historical,
+    (select a.login_norm from review_assignment q join account a on a.id=q.reviewer_id where q.revision_id=r.id and q.revoked_at is null) as reviewer,
+    (select d.reason from document_review d join review_assignment q on q.id=d.assignment_id where q.revision_id=r.id and q.revoked_at is null) as "reviewReason",
+    r.status,r.content_digest as digest,r.original_file_id as "fileId",r.extraction_profile as profile,a.login_norm as submitter
+    from index_job j join document_revision r on r.id=j.revision_id join knowledge_source s on s.id=r.source_id
+    join account a on a.id=r.submitted_by
+    left join active_publication live on live.source_id=s.id
+    left join index_build online on online.id=live.build_id
+    left join lateral (
+    select b.id,b.embedding_profile_id from index_build b join document_review d on d.id=b.review_id join review_assignment q on q.id=d.assignment_id
+    where b.revision_id=r.id and q.revoked_at is null and b.status='PASSED' and b.id is distinct from live.build_id
+    and not exists(select from index_build newer where newer.revision_id=b.revision_id and newer.generation&gt;b.generation)
+    order by b.generation desc limit 1
+    ) candidate on true where j.farm_id is not distinct from #{farm}::uuid  and j.id=#{job}
+  </select>
+
+  <select id="lockBase" resultType="map">
+    select id from knowledge_base where id=#{base} and farm_id is not distinct from #{farm}::uuid for update
+  </select>
+
+  <select id="findOwnedFile" resultType="map">
+    select digest,extension from knowledge_file where id=#{file} and farm_id is not distinct from #{farm}::uuid and owner_id=#{actor}
+  </select>
+
+  <select id="upsertSource" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into knowledge_source(farm_id,base_id,source_key) values(#{farm},#{base},#{sourceKey})
+    on conflict(base_id,source_key) do update set source_key=excluded.source_key returning id
+  </select>
+
+  <select id="findExistingJob" resultType="java.util.UUID">
+    select j.id from document_revision r join index_job j on j.revision_id=r.id
+    where r.source_id=#{source} and r.content_digest=#{digest} and r.extraction_profile=#{profile} order by j.attempt desc limit 1
+  </select>
+
+  <select id="insertRevision" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into document_revision(farm_id,source_id,revision,title,original_file_id,content_digest,extraction_profile,submitted_by)
+    values(#{farm},#{source},(select coalesce(max(revision),0)+1 from document_revision where source_id=#{source}),#{title},#{file},#{digest},#{profile},#{actor}) returning id
+  </select>
+
+  <select id="insertJob" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into index_job(farm_id,revision_id) values(#{farm},#{revision}) returning id
+  </select>
+
+  <select id="lockCapacity" resultType="map" affectData="true" flushCache="true">
+    select pg_advisory_xact_lock(83217,19)
+  </select>
+
+  <select id="hasCapacity" resultType="boolean">
+    select count(*)&lt;16 from index_job where state='QUEUED'
+  </select>
+
+  <select id="findJob" resultType="map">
+    select j.id as "jobId",j.revision_id as "revisionId",j.stage,j.state,j.attempt,j.error_code as "errorCode",
+    j.row_version as "rowVersion",j.state='FAILED' and j.error_code in ('STORAGE_OFFLINE','WORKER_LOST','TIMEOUT','PROCESS_FAILED','FARM_FROZEN') and not exists(select from index_job later where later.revision_id=j.revision_id and later.attempt&gt;j.attempt) as retryable,
+    j.created_at as "createdAt",j.finished_at as "finishedAt",s.source_key as "sourceKey",r.revision,r.title,
+    r.row_version as "revisionVersion",s.id as "sourceId",s.visibility_epoch as "sourceVersion",
+    live.build_id as "activeBuildId",online.embedding_profile_id as "activeEmbeddingId",
+    candidate.id as "candidateId",candidate.embedding_profile_id as "candidateEmbeddingId",
+    exists(select from publication_event pe where pe.revision_id=r.id and pe.action in ('PUBLISH','ROLLBACK')) as historical,
+    (select a.login_norm from review_assignment q join account a on a.id=q.reviewer_id where q.revision_id=r.id and q.revoked_at is null) as reviewer,
+    (select d.reason from document_review d join review_assignment q on q.id=d.assignment_id where q.revision_id=r.id and q.revoked_at is null) as "reviewReason",
+    r.status,r.content_digest as digest,r.original_file_id as "fileId",r.extraction_profile as profile,a.login_norm as submitter
+    from index_job j join document_revision r on r.id=j.revision_id join knowledge_source s on s.id=r.source_id
+    join account a on a.id=r.submitted_by
+    left join active_publication live on live.source_id=s.id
+    left join index_build online on online.id=live.build_id
+    left join lateral (
+    select b.id,b.embedding_profile_id from index_build b join document_review d on d.id=b.review_id join review_assignment q on q.id=d.assignment_id
+    where b.revision_id=r.id and q.revoked_at is null and b.status='PASSED' and b.id is distinct from live.build_id
+    and not exists(select from index_build newer where newer.revision_id=b.revision_id and newer.generation&gt;b.generation)
+    order by b.generation desc limit 1
+    ) candidate on true where j.farm_id is not distinct from #{farm}::uuid  and j.id=#{id}
+  </select>
+
+  <select id="findJobHistory" resultType="map">
+    select attempt,state,stage,error_code as "errorCode" from index_job where revision_id=#{revision} order by attempt
+  </select>
+
+  <select id="findArtifact" resultType="map">
+    select markdown,report::text as report,report_digest as "reportDigest" from document_artifact where job_id=#{id}
+  </select>
+
+  <select id="findChunks" resultType="map">
+    select ordinal,body,kind,source_ranges::text as ranges,estimated_tokens as tokens
+    from knowledge_chunk where revision_id=#{revision} order by ordinal
+  </select>
+
+  <select id="lockJob" resultType="map">
+    select j.id as "jobId",j.revision_id as "revisionId",j.stage,j.state,j.attempt,j.error_code as "errorCode",
+    j.row_version as "rowVersion",j.state='FAILED' and j.error_code in ('STORAGE_OFFLINE','WORKER_LOST','TIMEOUT','PROCESS_FAILED','FARM_FROZEN') and not exists(select from index_job later where later.revision_id=j.revision_id and later.attempt&gt;j.attempt) as retryable,
+    j.created_at as "createdAt",j.finished_at as "finishedAt",s.source_key as "sourceKey",r.revision,r.title,
+    r.row_version as "revisionVersion",s.id as "sourceId",s.visibility_epoch as "sourceVersion",
+    live.build_id as "activeBuildId",online.embedding_profile_id as "activeEmbeddingId",
+    candidate.id as "candidateId",candidate.embedding_profile_id as "candidateEmbeddingId",
+    exists(select from publication_event pe where pe.revision_id=r.id and pe.action in ('PUBLISH','ROLLBACK')) as historical,
+    (select a.login_norm from review_assignment q join account a on a.id=q.reviewer_id where q.revision_id=r.id and q.revoked_at is null) as reviewer,
+    (select d.reason from document_review d join review_assignment q on q.id=d.assignment_id where q.revision_id=r.id and q.revoked_at is null) as "reviewReason",
+    r.status,r.content_digest as digest,r.original_file_id as "fileId",r.extraction_profile as profile,a.login_norm as submitter
+    from index_job j join document_revision r on r.id=j.revision_id join knowledge_source s on s.id=r.source_id
+    join account a on a.id=r.submitted_by
+    left join active_publication live on live.source_id=s.id
+    left join index_build online on online.id=live.build_id
+    left join lateral (
+    select b.id,b.embedding_profile_id from index_build b join document_review d on d.id=b.review_id join review_assignment q on q.id=d.assignment_id
+    where b.revision_id=r.id and q.revoked_at is null and b.status='PASSED' and b.id is distinct from live.build_id
+    and not exists(select from index_build newer where newer.revision_id=b.revision_id and newer.generation&gt;b.generation)
+    order by b.generation desc limit 1
+    ) candidate on true where j.farm_id is not distinct from #{farm}::uuid  and j.id=#{id} for update of j
+  </select>
+
+  <update id="markProcessing">
+    update document_revision set status='PROCESSING',row_version=row_version+1 where id=#{revision}
+  </update>
+
+  <select id="retryJob" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into index_job(farm_id,revision_id,attempt) values(#{farm},#{revision},#{attempt}) returning id
+  </select>
+</mapper>

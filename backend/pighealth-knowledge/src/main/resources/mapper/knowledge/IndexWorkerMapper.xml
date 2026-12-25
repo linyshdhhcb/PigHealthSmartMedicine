@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.knowledge.mapper.IndexWorkerMapper">
+  <select id="findLostJobs" resultType="map">
+    select id,worker_id from index_job where state='RUNNING' and lease_until&lt;=clock_timestamp()
+    limit 16 for update skip locked
+  </select>
+
+  <select id="claimJob" resultType="map" affectData="true" flushCache="true">
+    with next_job as (select id from index_job where state='QUEUED' and next_run_at&lt;=now()
+    order by next_run_at,id limit 1 for update skip locked)
+    update index_job j set state='RUNNING',worker_id=gen_random_uuid(),stage='FETCH',
+    lease_until=now()+interval '6 minutes',row_version=j.row_version+1
+    from next_job n,document_revision r,knowledge_file f
+    where j.id=n.id and r.id=j.revision_id and f.id=r.original_file_id
+    returning j.id,j.worker_id,j.farm_id,r.id as revision_id,f.id as file_id,f.extension,r.content_digest
+  </select>
+
+  <update id="updateStage">
+    update index_job set stage=#{stage} where id=#{id} and worker_id=#{lease} and state='RUNNING' and lease_until&gt;clock_timestamp()
+  </update>
+
+  <update id="failJob">
+    update index_job set state='FAILED',finished_at=clock_timestamp(),row_version=row_version+1,error_code=#{code},lease_until=null
+    where id=#{id} and worker_id=#{lease} and state='RUNNING'
+  </update>
+
+  <update id="finishRevision">
+    update document_revision set status=#{status},row_version=row_version+1 where id=(select revision_id from index_job where id=#{job})
+  </update>
+
+  <insert id="insertAudit">
+    insert into audit_event(actor,farm_id,action,subject,request_id) select null,farm_id,#{action},revision_id,gen_random_uuid() from index_job where id=#{job}
+  </insert>
+
+  <update id="requeueBusy">
+    update index_job set state='QUEUED',stage='BACKOFF',next_run_at=now()+interval '30 seconds',worker_id=null,lease_until=null where id=#{id} and worker_id=#{lease} and state='RUNNING'
+  </update>
+
+  <insert id="insertArtifact">
+    insert into document_artifact(revision_id,job_id,markdown,manifest,report,report_digest) values(#{revision},#{job},#{markdown},#{manifest}::jsonb,#{report}::jsonb,#{digest})
+  </insert>
+
+  <update id="succeedJob">
+    update index_job set state='SUCCEEDED',stage='REVIEW',lease_until=null,finished_at=clock_timestamp(),row_version=row_version+1 where id=#{id}
+  </update>
+
+  <insert id="insertChunks">
+    insert into knowledge_chunk(revision_id,ordinal,upstream_chunk_id,kind,heading_path,body,embedding_input,input_digest,source_ranges,estimated_tokens)
+    values
+    <foreach collection="chunks" item="chunk" separator=",">
+      (#{revision},#{chunk.ordinal},#{chunk.upstreamId},#{chunk.kind},#{chunk.headingPath}::jsonb,
+       #{chunk.body},#{chunk.embeddingInput},#{chunk.inputDigest},#{chunk.sourceRanges}::jsonb,#{chunk.tokens})
+    </foreach>
+  </insert>
+</mapper>
