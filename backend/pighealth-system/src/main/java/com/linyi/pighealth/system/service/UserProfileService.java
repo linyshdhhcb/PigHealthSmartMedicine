@@ -39,12 +39,8 @@ public class UserProfileService {
         this.email = email;
     }
 
-    private Access.User web() {
-        var user = access.current();
-        access.requireWeb(user);
-        return user;
-    }
-
+    // WEB cookie requests retain Access.current()'s CSRF/session checks; MINIAPP uses
+    // the same authenticated current subject, context and optimistic version.
     public Profile get() { return view(access.current()); }
 
     private Profile view(Access.User user) {
@@ -71,7 +67,7 @@ public class UserProfileService {
     }
 
     public Profile edit(Edit input) {
-        var user = web();
+        var user = access.current();
         var existing = lock(user.id());
         long version = access.version();
         require(existing.getRowVersion() == version, 409, "VERSION_MISMATCH");
@@ -94,7 +90,7 @@ public class UserProfileService {
     }
 
     public Profile avatar(MultipartFile file) {
-        var user = web();
+        var user = access.current();
         var existing = lock(user.id());
         long version = access.version();
         require(existing.getRowVersion() == version, 409, "VERSION_MISMATCH");
@@ -104,7 +100,7 @@ public class UserProfileService {
     }
 
     public Profile clearAvatar() {
-        var user = web();
+        var user = access.current();
         var existing = lock(user.id());
         long version = access.version();
         require(existing.getRowVersion() == version, 409, "VERSION_MISMATCH");
@@ -129,8 +125,9 @@ public class UserProfileService {
     // Expected API failures deliberately retain send quota and wrong-attempt updates.
     @Transactional(noRollbackFor = ApiError.class)
     public Delivery requestEmail(EmailRequest input) {
-        var user = web();
+        var user = access.current();
         require(email.enabled(), 403, "EMAIL_VERIFICATION_DISABLED");
+        require(input != null, 422, "DOMAIN_VALIDATION");
         String target = ProfileEmailGateway.normalize(input.email());
         lock(user.id());
         mapper.ensureChallenge(user.id());
@@ -155,8 +152,9 @@ public class UserProfileService {
 
     @Transactional(noRollbackFor = ApiError.class)
     public Profile verifyEmail(EmailVerification input) {
-        var user = web();
+        var user = access.current();
         require(email.enabled(), 403, "EMAIL_VERIFICATION_DISABLED");
+        require(input != null, 422, "DOMAIN_VALIDATION");
         String target = ProfileEmailGateway.normalize(input.email());
         require(input.code() != null && input.code().matches("[0-9]{6}"), 422, "EMAIL_CODE_INVALID");
         lock(user.id());

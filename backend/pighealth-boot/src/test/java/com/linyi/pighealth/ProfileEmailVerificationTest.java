@@ -26,6 +26,8 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 @EnabledIfEnvironmentVariable(named = "PIGHEALTH_DB_TEST", matches = "true")
 class ProfileEmailVerificationTest {
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.linyi.pighealth.system.integration.WechatGateway wechat;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate db;
@@ -105,11 +107,34 @@ class ProfileEmailVerificationTest {
         String first="maila"+suffix, other="mailb"+suffix;
         String id=newUser(first,pass);
         String secondId=newUser(other,pass);
-        String a=login(first,pass), b=login(other,pass), otherSession=login(first,pass);
+        String ticket=UUID.randomUUID().toString();
+        org.mockito.Mockito.when(wechat.exchange(ticket)).thenReturn(
+                new com.linyi.pighealth.system.integration.WechatGateway.Subject("qa-profile",UUID.randomUUID().toString()));
+        String a=call("POST","/auth/wechat-sessions",Map.of("code",ticket,"bind",true,"login",first,"password",pass),null,201)
+                .path("accessToken").asText();
+        String b=login(other,pass), otherSession=login(first,pass);
+        assertThat(db.queryForObject("select channel from device_session where token_digest=?",String.class,
+                com.linyi.pighealth.system.security.Access.digest(a))).isEqualTo("MINIAPP");
         String path="/me/profile/email";
         String target="recipient-"+suffix+"@example.test";
         call("GET","/me/profile",null,null,401);
         call("PUT","/me/profile",Map.of("displayName","x","realName","","phone","","bio","","email",target),a,409);
+        var profile=call("PUT","/me/profile",Map.of("displayName","QA mobile profile","realName","","phone","","bio",""),a,200);
+        assertThat(profile.path("rowVersion").asLong()).isEqualTo(2);
+        assertThat(profile.path("displayName").asText()).isEqualTo("QA mobile profile");
+        assertThat(call("GET","/me/profile",null,b,200).path("displayName").asText()).isEmpty();
+        var out=new ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(64,48,java.awt.image.BufferedImage.TYPE_INT_RGB),"PNG",out);
+        var avatar=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/v1/me/profile/avatar")
+                .file(new org.springframework.mock.web.MockMultipartFile("file","avatar.png","image/png",out.toByteArray()))
+                .header("Authorization","Bearer "+a).header("X-Context-Version","1").header("If-Match","\"2\"")).andReturn().getResponse();
+        assertThat(avatar.getStatus()).isEqualTo(200);
+        assertThat(json.readTree(avatar.getContentAsByteArray()).path("avatarData").asText()).startsWith("data:image/png;base64,");
+        assertThat(call("GET","/me/profile",null,b,200).path("avatarData").isNull()).isTrue();
+        var clear=mvc.perform(request(HttpMethod.DELETE,"/api/v1/me/profile/avatar")
+                .header("Authorization","Bearer "+a).header("X-Context-Version","1").header("If-Match","\"3\"")).andReturn().getResponse();
+        assertThat(clear.getStatus()).isEqualTo(200);
+        assertThat(json.readTree(clear.getContentAsByteArray()).path("avatarData").isNull()).isTrue();
         var delivery=call("POST",path+"/code",Map.of("email",target),a,200);
         assertThat(delivery.path("expiresInSeconds").asInt()).isEqualTo(300);
         String code=codes.poll(8,TimeUnit.SECONDS);
