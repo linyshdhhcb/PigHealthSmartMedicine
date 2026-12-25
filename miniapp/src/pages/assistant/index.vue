@@ -95,6 +95,8 @@ const hints: Record<string, string> = {
   EMBEDDING_UNAVAILABLE: '嵌入不可用，使用关键词',
   RERANK_UNAVAILABLE: '重排不可用，保留融合排序',
   INSUFFICIENT_EVIDENCE: '可用依据不足',
+  MODEL_INCOMPLETE: '模型未生成完整回答，请核对已有依据或缩小提问范围。',
+  MODEL_FILTERED: '模型拒答或内容被过滤，请核对原文并交由专业人员判断。',
   MODEL_TIMEOUT: '生成超时，可查看已有依据或重新提问',
   PROFILE_DISABLED: '模型已停用',
   EVIDENCE_CHANGED: '依据有变化，请重新提问',

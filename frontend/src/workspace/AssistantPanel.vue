@@ -121,6 +121,8 @@ const hints: Record<string, string> = {
   EMBEDDING_UNAVAILABLE: '嵌入模型不可用，已使用关键词',
   RERANK_UNAVAILABLE: '重排不可用，已保留融合排序',
   INSUFFICIENT_EVIDENCE: '可用依据不足，请补充资料名称或具体条件。',
+  MODEL_INCOMPLETE: '模型未生成完整回答，请核对已有依据或缩小提问范围。',
+  MODEL_FILTERED: '模型拒答或内容被过滤，请核对原文并交由专业人员判断。',
   MODEL_TIMEOUT: '生成超时，可查看已有依据或重新提问。',
   MODEL_INPUT_LIMIT: '超过模型输入上限，请缩短问题或选择其他模型。',
   PROFILE_DISABLED: '所选模型已停用，请重新选择。',

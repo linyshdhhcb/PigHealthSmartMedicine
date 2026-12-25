@@ -33,6 +33,8 @@ type Call = {
   inputChars: number
 }
 const diagnosis: Record<string, string> = {
+  MODEL_INCOMPLETE: '模型未正常结束，请检查输出上限及工具调用设置。',
+  MODEL_FILTERED: '模型拒答或内容被过滤，请核对服务策略。',
   MODEL_TIMEOUT: '响应超时，请检查服务负载或复制配置调整超时。',
   MODEL_UNAVAILABLE: '未能读取响应，请检查服务地址、网络和响应大小。',
   MODEL_HTTP_ERROR: '服务拒绝请求或返回错误，请检查服务路径、凭证及模型名称。',
