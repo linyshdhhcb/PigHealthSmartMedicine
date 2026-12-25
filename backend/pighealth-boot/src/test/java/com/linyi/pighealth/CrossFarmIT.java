@@ -23,6 +23,7 @@ import java.util.*;
 @AutoConfigureMockMvc
 @EnabledIfEnvironmentVariable(named = "PIGHEALTH_INGEST_TEST", matches = "true")
 class CrossFarmIT {
+    @Autowired com.linyi.pighealth.system.InboxClock inboxClock;
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper mapper;
@@ -332,7 +333,7 @@ class CrossFarmIT {
                 assertThat(
                                 db.queryForObject(
                                         "select current_status from work_state where kind='CONSULT'"
-                                            + " and source_id=?::uuid",
+                                                + " and source_id=?::uuid",
                                         String.class,
                                         q))
                         .isEqualTo("EXPIRED");
@@ -341,6 +342,23 @@ class CrossFarmIT {
                         "update consultation set expires_at=statement_timestamp()-interval '1"
                                 + " second' where id=?::uuid",
                         q);
+            inboxClock.tick();
+            inboxClock.tick();
+            String event = "CONSULT_ENDED_" + q;
+            assertThat(
+                            db.queryForObject(
+                                    """
+                                    select count(*) from notification n where n.event=?
+                                    """,
+                                    Integer.class,
+                                    event))
+                    .isEqualTo(ending.equals("revoke") ? 0 : 1);
+            c.token = f.vet();
+            var messages = c.send("GET", f.path() + "/notifications", null, 200).toString();
+            if (!ending.equals("revoke")) assertThat(messages).contains(event);
+            c.token = guest;
+            assertThat(c.send("GET", f.path() + "/notifications", null, 200).toString())
+                    .doesNotContain(event);
             for (String link : links) c.send("GET", link, null, 404);
             c.key = receiptKey;
             c.send("POST", root + "/notes", opinion, 404);

@@ -27,10 +27,20 @@ public class InboxClock {
                 """);
         db.update(
                 """
+                with expired as (
                 update work_item set status='EXPIRED',closed_at=now(),row_version=row_version+1
                 where id in (select id from work_item where status='OPEN' and ((kind='CATALOG_REVIEW' and not exists(select from active_catalog_review a where a.id=work_item.source_id))
                              or (kind='DOCUMENT_REVIEW' and not exists(select from authorized_review a where a.id=work_item.source_id)) or (space<>'FARM' and due_at<=now()) or (kind='CONSULT' and not exists(select from active_consultation q where q.id=work_item.source_id)))
                              order by due_at,id limit 200 for update skip locked)
+                returning kind,source_id,farm_id
+                )
+                insert into notification(work_id,recipient,event,round_no)
+                select w.id,k.owner_vet_id,'CONSULT_ENDED_'||q.id,w.round_no
+                from expired e join consultation q on e.kind='CONSULT' and e.source_id=q.id and e.farm_id=q.farm_id
+                join accessible_case k on k.id=q.case_id and k.farm_id=q.farm_id
+                join work_item w on w.farm_id=k.farm_id and w.kind='CASE' and w.source_id=k.id
+                where q.revoked_at is null and w.status='OPEN' and w.assignee=k.owner_vet_id
+                on conflict do nothing
                 """);
         db.queryForList(
                 """
