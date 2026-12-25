@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.medicine.mapper.InventoryMapper">
+  <select id="findMedicines" resultType="map">
+    select id,entry_id as "entryId",title,code,revision,valid
+    from catalog_state where kind='MEDICINE' and status='PUBLISHED'
+    order by title,code
+  </select>
+
+  <select id="findLots" resultType="map">
+    select l.id,l.medicine_revision_id as "medicineRevisionId",
+    r.title,r.code,r.revision,r.status as "catalogStatus",r.valid,
+    l.lot_no as "lotNo",l.unit,l.expires_on as "expiresOn",
+    l.balance,l.row_version as "rowVersion",l.created_at as "createdAt"
+    from medicine_stock_lot l join catalog_state r on r.id=l.medicine_revision_id
+    where l.farm_id=#{farm} order by r.title,l.lot_no
+  </select>
+
+  <select id="findLot" resultType="map">
+    select id from medicine_stock_lot where farm_id=#{farm} and id=#{lot}
+  </select>
+
+  <select id="findEvents" resultType="map">
+    select e.id,e.kind,e.delta,e.balance,e.version,e.reason,
+    e.happened_at as "happenedAt",a.login_norm as actor,
+    e.reversed_event_id as "reversedEventId",
+    exists(select 1 from medicine_stock_event b where b.reversed_event_id=e.id) as reversed
+    from medicine_stock_event e join account a on a.id=e.actor
+    where e.farm_id=#{farm} and e.lot_id=#{lot} and (#{before}=0 or e.version&lt;#{before})
+    order by e.version desc limit 100
+  </select>
+
+  <select id="findPublishedEntry" resultType="map">
+    select entry_id from catalog_revision
+    where id=#{revision} and kind='MEDICINE' and status='PUBLISHED' for share
+  </select>
+
+  <select id="findLotByNaturalKey" resultType="map">
+    select id from medicine_stock_lot where farm_id=#{farm} and medicine_entry_id=#{entry} and lot_no=#{lotNo}
+  </select>
+
+  <select id="insertLot" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into medicine_stock_lot(farm_id,medicine_entry_id,medicine_revision_id,lot_no,unit,expires_on)
+    values (#{farm},#{entry},#{revision},#{lotNo},#{unit},#{expiresOn}) returning id
+  </select>
+
+  <select id="lockLot" resultType="map">
+    select balance,row_version from medicine_stock_lot where farm_id=#{farm} and id=#{lot} for update
+  </select>
+
+  <select id="findOriginalEvent" resultType="map">
+    select e.kind,e.delta,e.version,exists(select from medicine_stock_event r
+    where r.reversed_event_id=e.id) as reversed
+    from medicine_stock_event e where e.farm_id=#{farm} and e.lot_id=#{lot} and e.id=#{event}
+  </select>
+
+  <select id="insertEvent" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into medicine_stock_event(farm_id,lot_id,actor,kind,delta,balance,version,reason,reversed_event_id)
+    values (#{farm},#{lot},#{actor},#{kind},#{delta},#{balance},#{version},#{reason},#{reversed}) returning id
+  </select>
+
+  <update id="updateBalance">
+    update medicine_stock_lot set balance=#{balance},row_version=#{version} where farm_id=#{farm} and id=#{lot} and row_version=#{previousVersion}
+  </update>
+</mapper>

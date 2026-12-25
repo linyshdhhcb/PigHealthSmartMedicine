@@ -9,6 +9,12 @@
 - knowledge 负责 JDocIndex 内嵌处理与知识生命周期，ai 负责在线编排。保持 ai 到 knowledge 的单向依赖。跨业务模块调用公开服务，避免直接读取其他模块的 Mapper。
 - 添加业务接口时区分输入输出与持久化实体。写操作在服务层定义事务边界。授权覆盖按 ID 查询、列表、导出与写入路径。
 
+## 持久层规范（MyBatis-Plus）
+
+- 业务持久层统一采用 MyBatis-Plus，按领域在对应模块内建立语义明确的 `XxxMapper.java` 与同名 `src/main/resources/mapper/<领域>/XxxMapper.xml`；服务层仅调用 Mapper，不直接拼接或执行 SQL。新增业务不再引入 JdbcTemplate / NamedParameterJdbcTemplate。
+- 简单实体 CRUD 可按需采用 BaseMapper；复杂关联、权限过滤、锁、原子更新、批量处理及 PostgreSQL 特有语句写入 XML。参数使用 `#{...}` 绑定，禁止由客户端输入拼接 SQL 或通过通用 `${sql}` 逃逸。
+- 迁移时保留事务边界、权限过滤、行锁、乐观锁、返回值与错误语义。PostgreSQL RETURNING 使用带 affectData 和 flushCache 的 select；测试覆盖 UUID、日期、空值和并发。测试夹具可保留独立 JDBC 校验作为对照。
+
 ## 数据与知识处理
 
 - 新增迁移放在 [Flyway 目录](pighealth-boot/src/main/resources/db/migration)，检查已有最大版本号后递增。保留已经应用的历史脚本。涉及存量数据时检查升级路径与回退方案。

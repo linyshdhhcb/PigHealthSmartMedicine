@@ -1,0 +1,28 @@
+# MyBatis-Plus 持久层迁移
+
+目标：保留业务、数据库结构、接口和事务语义，将生产 Java 的 JdbcTemplate / NamedParameterJdbcTemplate 数据访问统一迁移到按领域划分的 Mapper.java 与 Mapper.xml。禁止空 Mapper 或任意 SQL 转发。测试夹具可保留 JDBC 作为独立断言。
+
+| 模块 | 初始 JDBC 类数 | 已迁移 | 状态 |
+|---|---:|---:|---|
+| medicine | 1 | 1 | 通过库存 API 和并发测试 |
+| system | 12 | 0 | 待迁移 |
+| farm | 6 | 0 | 待迁移 |
+| health | 3 | 0 | 待迁移 |
+| clinical | 7 | 0 | 待迁移 |
+| knowledge | 5 | 0 | 待迁移 |
+| ai | 6 | 0 | 待迁移 |
+| 合计 | 40 | 1 | 进行中 |
+
+## 第一批验证
+
+- MyBatis-Plus 3.5.16，跨模块 XML 扫描，PostgreSQL UUID TypeHandler，语句级缓存，保留空值字段。
+- InventoryMapper.java / InventoryMapper.xml：11 个真实映射语句，保留农场隔离、行锁、版本 CAS、RETURNING 和冲销流水。Service 无 JdbcTemplate。
+- 隔离 V71 库：FarmAccessTest#medicineInventoryLedger、ConcurrentClaimIT#medicineInventoryConcurrentIssue 均通过（2/2，零失败、零跳过）。
+- 不重启当前 V70 主应用，不修改 V71 或业务数据。尚未全量回归。
+
+## 每批完成标准
+
+1. 逐类核对 JDBC 调用、动态 SQL、行映射及结果类型。XML 使用明确的语句 ID、参数名、resultMap/resultType；安全的动态片段使用 if/choose/foreach，不允许通用 SQL 字符串参数。
+2. Service 保留业务校验、权限、事务、异常转换。原始查询谓词、锁和原子性不得弱化。简单实体 CRUD 可使用 BaseMapper；复杂查询与写入使用 XML。
+3. 测试正向、跨场、未授权、并发、重复请求、空值、错误语义。PostgreSQL UUID、时间、JSONB、向量及 RETURNING 必须实际测试。
+4. 每批只提交本批文件，保留用户无关改动。最终生产源码 JDBC 访问归零，Mapper 方法与 XML 实际绑定，完整数据库集成测试、并发测试、构建和隔离应用启动验证通过后才可称完成。

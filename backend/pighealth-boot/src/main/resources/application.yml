@@ -19,3 +19,11 @@ jdocindex:
   enabled: true
   mode: embedded
   directory: ${INDEX_DIRECTORY:./data/index}
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  type-handlers-package: com.linyi.pighealth.common.persistence
+  configuration:
+    call-setters-on-nulls: true
+    local-cache-scope: STATEMENT
+    jdbc-type-for-null: OTHER
