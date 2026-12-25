@@ -26,6 +26,13 @@ public class ReminderSubscriptionEntity {
     @TableField("revoked_at")
     private OffsetDateTime revokedAt;
 
+    /** 投递渠道 */
+    @TableField("channel")
+    private String channel;
+
+    public String getChannel() { return channel; }
+    public void setChannel(String channel) { this.channel = channel; }
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
 

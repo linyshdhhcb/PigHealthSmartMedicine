@@ -13,10 +13,10 @@
   </select>
 
   <select id="findReminderFailures" resultType="map">
-    select d.id,d.attempt,d.failed_at as "failedAt",
-    case when d.last_error in ('TEMPORARY','NETWORK','INTERRUPTED','REJECTED','LEASE_LIMIT') then d.last_error else 'OTHER' end as "errorCode",
-    #{configured} and d.retries&lt;3 and d.created_at&gt;clock_timestamp()-interval '24 hours' as retryable
-    from reminder_delivery d where d.state='FAILED' and (#{id}::uuid is null or d.id=#{id})
+    select d.id,d.attempt,d.failed_at as "failedAt",s.channel,
+    case when d.last_error in ('TEMPORARY','NETWORK','INTERRUPTED','REJECTED','LEASE_LIMIT','UNKNOWN') then d.last_error else 'OTHER' end as "errorCode",
+    (case when s.channel='EMAIL' then #{emailConfigured} else #{configured} end) and s.revoked_at is null and d.last_error is distinct from 'UNKNOWN' and d.retries&lt;3 and d.created_at&gt;clock_timestamp()-interval '24 hours' as retryable
+    from reminder_delivery d join reminder_subscription s on s.id=d.subscription_id where d.state='FAILED' and (#{id}::uuid is null or d.id=#{id})
     order by d.failed_at desc,d.id limit 21 offset #{offset}
   </select>
 </mapper>

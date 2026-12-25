@@ -45,6 +45,7 @@ const reasons: Record<string, string> = {
   REJECTED: '网关拒绝',
   LEASE_LIMIT: '投递超时',
   INTERRUPTED: '投递中断',
+  UNKNOWN: '接收结果未知，不可重试',
   OTHER: '其他错误',
 }
 async function load(n = 1, retry?: Failure) {

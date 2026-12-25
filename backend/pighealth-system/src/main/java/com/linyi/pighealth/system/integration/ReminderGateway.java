@@ -7,6 +7,10 @@ import java.net.URI;
 import java.net.http.*;
 import java.time.Duration;
 import java.util.UUID;
+import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 @Component
 public class ReminderGateway {
@@ -44,17 +48,19 @@ public class ReminderGateway {
     public String send(UUID delivery, UUID recipient) {
         if (!configured()) return "UNCONFIGURED";
         try {
+            String body = "{\"recipient\":\"" + recipient + "\",\"template\":\"INBOX_PENDING\"}";
+            var mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            String signature = HexFormat.of().formatHex(mac.doFinal(
+                    (delivery + "\n" + body).getBytes(StandardCharsets.UTF_8)));
             var request =
                     HttpRequest.newBuilder(endpoint)
                             .timeout(Duration.ofSeconds(6))
                             .header("Authorization", "Bearer " + key)
                             .header("Idempotency-Key", delivery.toString())
                             .header("Content-Type", "application/json")
-                            .POST(
-                                    HttpRequest.BodyPublishers.ofString(
-                                            "{\"recipient\":\""
-                                                    + recipient
-                                                    + "\",\"template\":\"INBOX_PENDING\"}"))
+                            .header("X-PigHealth-Signature", "sha256=" + signature)
+                            .POST(HttpRequest.BodyPublishers.ofString(body))
                             .build();
             int code = client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
             if (code >= 200 && code < 300) return null;

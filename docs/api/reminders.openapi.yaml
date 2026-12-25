@@ -14,10 +14,18 @@ paths:
           description: 本人订阅与投递状态
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Object' }
+              schema: { $ref: '#/components/schemas/ReminderStatus' }
         default: { description: 请求或权限校验失败 }
     post:
-      summary: 同意账号全空间提醒
+      summary: 同意指定通道账号全空间提醒（省略时为组织网关）
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                channel: { type: string, enum: [GATEWAY, EMAIL], default: GATEWAY }
       parameters:
         - $ref: '#/components/parameters/Context'
         - $ref: '#/components/parameters/Key'
@@ -67,4 +75,37 @@ components:
     Version: { name: If-Match, required: true, in: header, schema: { type: string } }
   schemas:
     UUID: { type: string, format: uuid }
-    Object: { type: object, additionalProperties: true }
+    ReminderStatus:
+      type: object
+      properties:
+        configured: { type: boolean, description: 兼容组织网关 }
+        subscriptionId: { type: string, format: uuid }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Delivery' }
+        channels:
+          type: array
+          items: { $ref: '#/components/schemas/Channel' }
+    Channel:
+      type: object
+      properties:
+        channel: { type: string, enum: [GATEWAY, EMAIL] }
+        configured: { type: boolean }
+        eligible: { type: boolean }
+        subscriptionId: { type: string, format: uuid, nullable: true }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Delivery' }
+    Delivery:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        state: { type: string, enum: [WAITING, SENDING, SENT, FAILED] }
+        attempt: { type: integer }
+        retries: { type: integer }
+        lastError: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        nextAt: { type: string, format: date-time, nullable: true }
+        sentAt: { type: string, format: date-time, nullable: true }
+        failedAt: { type: string, format: date-time, nullable: true }
+        retryable: { type: boolean }

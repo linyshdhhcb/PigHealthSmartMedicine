@@ -1,6 +1,7 @@
 package com.linyi.pighealth.system.controller;
 
 import com.linyi.pighealth.system.service.ReminderService;
+import com.linyi.pighealth.system.dto.ReminderRequests.Subscribe;
 
 import static com.linyi.pighealth.system.exception.ApiError.*;
 
@@ -19,7 +20,9 @@ public class ReminderController {
     public Object status() { return service.status(); }
 
     @PostMapping("/me/reminders")
-    public UUID subscribe() { return service.subscribe(); }
+    public UUID subscribe(@RequestBody(required=false) Subscribe request) {
+        return service.subscribe(request == null || request.channel() == null ? "GATEWAY" : request.channel());
+    }
 
     @PostMapping("/me/reminders/{id}/stop")
     public UUID stop(@PathVariable UUID id) { return service.stop(id); }
