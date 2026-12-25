@@ -458,6 +458,18 @@ public class CaseService {
                                             vet,
                                             field(in.body(), 500),
                                             in.expiresAt());
+                            require(
+                                    db.update(
+                                                    """
+                                                    insert into consultation_grant(consultation_id,grant_id)
+                                                    select ?,grant_id from consultation_candidate where farm_id=? and account_id=?
+                                                    """,
+                                                    q,
+                                                    farm,
+                                                    vet)
+                                            > 0,
+                                    409,
+                                    "CHANGED");
                             db.update(
                                     "insert into"
                                         + " work_item(space,farm_id,kind,source_id,title,assignee,due_at)"
