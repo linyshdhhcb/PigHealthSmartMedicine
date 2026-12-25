@@ -51,6 +51,23 @@ npm --prefix miniapp run build
 
 按 Ctrl+C 停止应用。执行 `docker-compose -f deploy/compose.yaml down` 停止依赖并保留数据卷。仅安装 Compose 插件时将命令中的 `docker-compose` 换成 `docker compose`。
 
+### 本地四角色演示账号（可选）
+
+数据库迁移成功后，在仓库根目录单独执行：
+
+```powershell
+pwsh -NoProfile -File scripts/seed-demo.ps1 -ConfirmLocalDemo
+```
+
+| 账号 | 角色 | 初始密码 |
+| --- | --- | --- |
+| demo_admin | 系统管理员（平台） | 123.123 |
+| demo_manager | 演示猪场管理者 | 123.123 |
+| demo_vet | 演示猪场兽医 | 123.123 |
+| demo_worker | 演示猪场养殖人员 | 123.123 |
+
+后三个账号登录后选择「演示猪场（仅本地测试）」，兽医与养殖人员仅授权演示一舍。种子包含空场舍和栏位，不创建真实业务记录。演示凭据只用于回环地址的本地测试，不得用于生产、对外发布或公网访问。正常用户密码规则仍至少 12 个字符。演示 SQL 位于 `deploy/demo-seed.sql`，不在 Flyway 迁移中自动执行；重复执行不会重置密码、恢复已撤销授权或覆盖原账号。正式部署必须使用 README 前面的安全初始化流程。
+
 ## Codex 项目工具
 
 在受信任的仓库根目录启动 Codex。[项目技能与来源](.agents/SOURCES.md) 随 Git 分发。[项目级 MCP 配置](.codex/config.toml) 只对本项目生效。已有会话未列出新工具时重新打开项目。用 `codex mcp get context7` 和 `codex mcp get pighealth_postgres` 核对配置。

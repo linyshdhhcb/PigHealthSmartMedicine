@@ -35,7 +35,7 @@ try {
 
         $jar = Get-ChildItem backend/pighealth-boot/target/pighealth-boot-*.jar
         if (@($jar).Count -ne 1) { throw 'Run mvn -f backend/pom.xml clean first' }
-        & (Join-Path $env:JAVA_HOME 'bin/java.exe') -jar $jar.FullName
+        & (Join-Path $env:JAVA_HOME 'bin/java.exe') -jar $jar.FullName --server.address=127.0.0.1
         if ($LASTEXITCODE -ne 0) { throw 'Application exited with an error' }
     } finally {
         $env:DB_PASSWORD = $previousPassword
