@@ -12,6 +12,9 @@ const problem = ref('')
 const current = computed(() => s.profile)
 const form = ref({ displayName: '', realName: '', phone: '', bio: '', email: '' })
 const candidateEmail = ref(''), code = ref(''), sentFor = ref('')
+const savedForm = ref(''), refreshing = ref(false), avatarProblem = ref(false)
+const dirty = computed(() => JSON.stringify(form.value) !== savedForm.value)
+const emailProblem = computed(() => !!form.value.email.trim() && !validEmail(form.value.email))
 const remaining = ref(0)
 let deadline = 0
 let timer = 0
@@ -21,6 +24,8 @@ function resetForm(p: UserProfile) {
   form.value = { displayName: p.displayName, realName: p.realName, phone: p.phone, bio: p.bio, email: p.email || '' }
   candidateEmail.value = p.email || ''
   code.value = sentFor.value = ''
+  savedForm.value = JSON.stringify(form.value)
+  avatarProblem.value = false
 }
 async function run(fn: () => Promise<void>) {
   if (busy.value) return
@@ -34,11 +39,16 @@ async function run(fn: () => Promise<void>) {
 function refresh() {
   void run(async () => resetForm(await s.loadProfile()))
 }
-onMounted(refresh)
-onUnmounted(() => window.clearInterval(timer))
+async function onFocus() {
+  if (busy.value || refreshing.value || dirty.value || sentFor.value || code.value || candidateEmail.value !== (current.value?.email || '')) return
+  refreshing.value = true
+  try { await run(async () => { const p = await s.loadProfile(); resetForm(p) }) } finally { refreshing.value = false }
+}
+onMounted(() => { refresh(); window.addEventListener('focus', onFocus) })
+onUnmounted(() => { window.clearInterval(timer); window.removeEventListener('focus', onFocus) })
 watch(candidateEmail, () => { code.value = ''; sentFor.value = '' })
 function save() {
-  if (!current.value) return
+  if (!current.value || emailProblem.value) return
   void run(async () => {
     const result = await s.api<UserProfile>('/me/profile', 'PUT', { ...form.value, email: current.value?.emailVerificationEnabled ? current.value.email : form.value.email.trim() || null }, current.value!.rowVersion)
     s.acceptProfile(result)
@@ -56,6 +66,7 @@ function choose(raw: UploadRawFile) {
     const body = new FormData()
     body.append('file', raw)
     s.acceptProfile(await s.api<UserProfile>('/me/profile/avatar', 'POST', body, current.value!.rowVersion))
+    avatarProblem.value=false
     ElMessage.success('头像已更新')
   })
   return false
@@ -65,6 +76,7 @@ async function clearAvatar() {
   if (!(await MzMessageBox.confirm('恢复为默认头像？', '移除个人头像').then(() => true, () => false))) return
   await run(async () => {
     s.acceptProfile(await s.api<UserProfile>('/me/profile/avatar', 'DELETE', undefined, current.value!.rowVersion))
+    avatarProblem.value=false
     ElMessage.success('已恢复默认头像')
   })
 }
@@ -92,6 +104,7 @@ function verify() {
     const result = await s.api<UserProfile>('/me/profile/email/verify', 'POST', { email: target, code: code.value })
     s.acceptProfile(result)
     form.value.email = result.email || ''
+    savedForm.value = JSON.stringify({...JSON.parse(savedForm.value || '{}'),email:form.value.email})
     code.value = sentFor.value = ''
     ElMessage.success('邮箱验证成功')
   })
@@ -113,7 +126,7 @@ function verify() {
     <ElSkeleton v-if="busy && !current" :rows="6" animated />
     <div v-if="current" class="profile-layout">
       <ElCard shadow="never" class="mz-list-surface profile-overview">
-        <ElAvatar :size="96" :src="current.avatarData || undefined" class="profile-large-avatar">{{ displayName.slice(0, 1).toUpperCase() }}</ElAvatar>
+        <ElAvatar :size="96" :src="!avatarProblem ? current.avatarData || undefined : undefined" class="profile-large-avatar" @error="avatarProblem=true">{{ displayName.slice(0, 1).toUpperCase() }}</ElAvatar>
         <h2>{{ displayName }}</h2>
         <p>账号：{{ current.login }}</p>
         <ElTag :type="s.platform ? 'success' : 'info'">{{ s.platform ? '平台空间' : s.farm?.name || '个人空间' }}</ElTag>
@@ -123,7 +136,7 @@ function verify() {
           </ElUpload>
           <ElButton v-if="current.avatarData" :disabled="busy" @click="clearAvatar">恢复默认</ElButton>
         </div>
-        <p class="profile-muted">支持 PNG、JPEG，不超过 2 MB；自动裁剪为安全头像。</p>
+        <ElAlert v-if="avatarProblem" title="头像加载失败，请刷新资料或重新上传" type="warning" :closable="false" /><p class="profile-muted">支持 PNG、JPEG，不超过 2 MB；自动裁剪为安全头像。</p>
         <p v-if="current.updatedAt" class="profile-muted">最近更新 {{ time(current.updatedAt) }}</p>
       </ElCard>
       <div class="profile-forms">
@@ -135,14 +148,14 @@ function verify() {
               <ElFormItem label="昵称"><ElInput v-model.trim="form.displayName" placeholder="设置展示昵称" maxlength="48" show-word-limit /></ElFormItem>
               <ElFormItem label="真实姓名"><ElInput v-model.trim="form.realName" placeholder="可选，个人资料姓名" maxlength="48" /></ElFormItem>
               <ElFormItem label="联系电话"><ElInput v-model.trim="form.phone" placeholder="可选，手机号或电话" maxlength="32" /></ElFormItem>
-              <ElFormItem label="联系邮箱" class="profile-full">
+              <ElFormItem label="联系邮箱" class="profile-full" :error="emailProblem ? '请输入有效邮箱地址' : undefined">
                 <ElInput v-model.trim="form.email" :readonly="current.emailVerificationEnabled" placeholder="可选，联系邮箱" maxlength="254" />
                 <ElTag v-if="current.emailVerifiedAt" type="success" size="small">已验证</ElTag>
                 <ElTag v-else-if="form.email" type="warning" size="small">未验证</ElTag>
               </ElFormItem>
               <ElFormItem label="个人简介" class="profile-full"><ElInput v-model="form.bio" type="textarea" :rows="4" maxlength="500" show-word-limit placeholder="介绍岗位、专业方向或职责" /></ElFormItem>
             </div>
-            <div class="mz-form-actions"><ElButton :disabled="busy" @click="resetForm(current)">重置</ElButton><ElButton type="primary" native-type="submit" :loading="busy">保存资料</ElButton></div>
+            <div class="mz-form-actions"><ElButton :disabled="busy" @click="resetForm(current)">重置</ElButton><ElButton type="primary" native-type="submit" :loading="busy" :disabled="emailProblem || !dirty">保存资料</ElButton></div>
           </ElForm>
         </ElCard>
         <ElCard shadow="never" class="mz-list-surface">
@@ -152,7 +165,7 @@ function verify() {
             <ElAlert v-if="current.emailVerifiedAt" type="success" :title="'当前邮箱已验证 · ' + time(current.emailVerifiedAt)" :closable="false" />
             <ElAlert v-else type="warning" title="尚未验证邮箱，绑定或更换邮箱前需确认所有权。" :closable="false" />
             <ElForm label-position="top" @submit.prevent="verify" :disabled="busy" class="email-form">
-              <ElFormItem label="待验证邮箱" required><ElInput v-model.trim="candidateEmail" placeholder="输入您可接收邮件的邮箱" maxlength="254" /></ElFormItem>
+              <ElFormItem label="待验证邮箱" required><ElInput v-model.trim="candidateEmail" placeholder="输入您可接收邮件的邮箱" maxlength="254" autocomplete="email" /></ElFormItem>
               <ElFormItem label="邮箱验证码" required>
                 <div class="code-input">
                   <ElInput v-model.trim="code" placeholder="6 位数字验证码" maxlength="6" inputmode="numeric" autocomplete="one-time-code" />
