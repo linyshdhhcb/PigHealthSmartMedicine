@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.farm.mapper.ReportExportsMapper">
+  <select id="findPermissions" resultType="map">
+    select g.id as "grantId",p.id as "permissionId",f.name as farm,f.code,a.login_norm as login  from role_grant g join membership m on m.id=g.membership_id join account a on a.id=m.account_id
+    join farm f on f.id=g.farm_id left join report_permission p on p.grant_id=g.id and p.revoked_at is null
+    where g.role='FARM_MANAGER' and g.revoked_at is null and (g.valid_to is null or g.valid_to&gt;clock_timestamp())
+    and m.status='ACTIVE' and f.status='ACTIVE' and a.enabled  order by f.code,a.login_norm
+  </select>
+
+  <select id="lockGrant" resultType="map">
+    select p.id,a.id as actor  from role_grant g join membership m on m.id=g.membership_id join account a on a.id=m.account_id
+    join farm f on f.id=g.farm_id left join report_permission p on p.grant_id=g.id and p.revoked_at is null
+    where g.role='FARM_MANAGER' and g.revoked_at is null and (g.valid_to is null or g.valid_to&gt;clock_timestamp())
+    and m.status='ACTIVE' and f.status='ACTIVE' and a.enabled  and g.id=#{grant} for update of g
+  </select>
+
+  <select id="insertPermission" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into report_permission(grant_id,granted_by) values(#{grant},#{actor}) on conflict do nothing returning id
+  </select>
+
+  <update id="revokePermission">
+    update report_permission set revoked_at=clock_timestamp() where grant_id=#{grant} and id=#{permission} and revoked_at is null
+  </update>
+
+  <select id="lockAllowedPermission" resultType="java.util.UUID">
+    select p.id from report_permission p join role_grant g on g.id=p.grant_id join membership m on m.id=g.membership_id where g.farm_id=#{farm} and m.account_id=#{actor} and m.status='ACTIVE' and g.role='FARM_MANAGER' and g.revoked_at is null and (g.valid_to is null or g.valid_to&gt;clock_timestamp()) and p.revoked_at is null order by p.created_at limit 1 for share of g,m,p
+  </select>
+
+  <select id="findEnabledPermission" resultType="java.util.UUID">
+    select p.id  from role_grant g join membership m on m.id=g.membership_id join account a on a.id=m.account_id
+    join farm f on f.id=g.farm_id left join report_permission p on p.grant_id=g.id and p.revoked_at is null
+    where g.role='FARM_MANAGER' and g.revoked_at is null and (g.valid_to is null or g.valid_to&gt;clock_timestamp())
+    and m.status='ACTIVE' and f.status='ACTIVE' and a.enabled  and f.id=#{farm} and a.id=#{actor} and p.id is not null
+  </select>
+
+  <select id="findExports" resultType="map">
+    select id,state,created_at as "createdAt",expires_at as "expiresAt", generated_at as "generatedAt" from report_export where actor=#{actor} and farm_id is not distinct from #{farm}::uuid and expires_at&gt;clock_timestamp() and state in ('PENDING','READY') order by created_at desc limit 20
+  </select>
+
+  <select id="insertExport" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into report_export(actor,farm_id,permission_id,filters) values(#{actor},#{farm},#{permission},#{filters}::jsonb) returning id
+  </select>
+
+  <select id="lockExport" resultType="string">
+    select filters::text from report_export where id=#{id} and actor=#{actor} and farm_id is not distinct from #{farm}::uuid and permission_id is not distinct from #{permission}::uuid and state=#{state} and expires_at&gt;clock_timestamp() for update
+  </select>
+
+  <select id="findReadyExport" resultType="java.util.UUID">
+    select id from report_export where id=#{id} and actor=#{actor} and state='READY'
+  </select>
+
+  <select id="insertExportObject" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into export_object(export_id) values(#{id}) returning id
+  </select>
+
+  <update id="publishExportObject">
+    update export_object set published=true,digest=#{digest},size_bytes=#{size} where id=#{object} and export_id=#{id}
+  </update>
+
+  <update id="markExportReady">
+    update report_export set state='READY',generated_at=clock_timestamp() where id=#{id}
+  </update>
+
+  <select id="findExportObject" resultType="map">
+    select id,size_bytes,digest from export_object where export_id=#{id} and published
+  </select>
+</mapper>

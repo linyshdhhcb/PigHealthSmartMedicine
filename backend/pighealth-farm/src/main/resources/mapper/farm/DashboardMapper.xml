@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.farm.mapper.DashboardMapper">
+  <select id="farmStatuses" resultType="map">
+    select status,count(*) as total from farm group by status order by status
+  </select>
+  <select id="latestJobs" resultType="map">
+    select state,error_code as "errorCode",count(*) as total from (
+      select distinct on(revision_id) state,error_code from index_job where farm_id is null order by revision_id,attempt desc
+    ) latest group by state,error_code order by state,error_code
+  </select>
+  <select id="timezone" resultType="string">select timezone from farm where id=#{farm}</select>
+  <select id="statementTime" resultType="java.time.OffsetDateTime">select statement_timestamp()</select>
+  <sql id="inspections">
+select t.id,p.name as title,h.name as house,n.name as pen,t.status,
+w.due_at as "dueAt",w.closed_at as "completedAt",
+coalesce(t.status='DONE' and w.closed_at&lt;=w.due_at,false) as timely
+from inspection_task t join inspection_plan p on p.id=t.plan_id
+join work_state w on w.farm_id=t.farm_id and w.kind='INSPECTION' and w.source_id=t.id
+join pen n on n.id=p.pen_id join house h on h.id=n.house_id
+where t.farm_id=#{q.farm} and t.status&lt;&gt;'CANCELLED' and w.status&lt;&gt;'CANCELLED'
+and w.due_at&gt;=#{q.start} and w.due_at&lt;#{q.end} and w.due_at&lt;=#{q.now}
+and (cast(#{q.house} as uuid) is null or h.id=#{q.house}) and (#{q.manager} or (w.assignee=#{q.actor} and exists(
+select from duty_candidate c where c.account_id=#{q.actor} and c.role='WORKER' and c.pen_id=w.pen_id)))
+  </sql>
+  <sql id="incidents">
+select i.id,i.snapshot-&gt;&gt;'house_name' as house,i.snapshot-&gt;&gt;'pen_name' as pen,i.snapshot-&gt;&gt;'batch_code' as title,
+t.progress as status,i.received_at as "receivedAt",i.first_accepted_at as "acceptedAt",
+extract(epoch from i.first_accepted_at-i.received_at) as seconds
+from readable_incidents(#{q.farm},#{q.actor}) t join incident i on i.id=t.id
+where i.duplicate_of_id is null and (cast(#{q.house} as uuid) is null or i.house_id=#{q.house})
+  </sql>
+  <sql id="queue"><include refid="incidents"/> and t.progress in ('WAITING','UNASSIGNED','NEEDS_INFO')</sql>
+  <sql id="acceptance"><include refid="incidents"/> and i.received_at&gt;=#{q.start} and i.received_at&lt;#{q.end} and i.received_at&lt;=#{q.now}</sql>
+  <sql id="reviews">
+select k.id,k.case_no as title,v.phase as status,d.due as "dueAt",d.due&lt;#{q.now} as overdue,
+exists(select from accessible_case a where a.id=k.id and (a.owner_vet_id=#{q.actor} or exists(
+select from active_consultation q where q.case_id=a.id and q.invited_vet_id=#{q.actor}))) as readable
+from case_phase v join clinical_case k on k.id=v.id
+join lateral(select p.follow_up_due_at as due from care_plan p where p.round_id=v.current_round_id and p.status='FINISHED'
+order by p.revision desc limit 1) d on true
+where k.farm_id=#{q.farm} and v.phase='REVIEW'
+and (#{q.manager} or exists(select from accessible_case a where a.id=k.id and a.owner_vet_id=#{q.actor}))
+and (cast(#{q.house} as uuid) is null or exists(select from case_incident l join incident i on i.id=l.incident_id
+where l.case_id=k.id and l.ended_at is null and i.house_id=#{q.house}))
+  </sql>
+  <sql id="reviewDates"><include refid="reviews"/> and d.due&gt;=#{q.start} and d.due&lt;#{q.end}</sql>
+  <sql id="selectedReport">
+    <choose>
+      <when test="report == 'inspections'"><include refid="inspections"/></when>
+      <when test="report == 'incidents'"><include refid="queue"/></when>
+      <when test="report == 'acceptance'"><include refid="acceptance"/></when>
+      <when test="report == 'reviews'"><include refid="reviews"/></when>
+      <when test="report == 'review-dates'"><include refid="reviewDates"/></when>
+    </choose>
+  </sql>
+  <select id="houses" resultType="map">
+    select h.id,h.code,h.name from house h where h.farm_id=#{q.farm} and (#{q.manager} or exists(
+      select from pen p join duty_candidate c on c.pen_id=p.id where p.house_id=h.id and c.account_id=#{q.actor})) order by h.code
+  </select>
+  <select id="trends" resultType="map">
+with days as (select cast(#{q.first} as date)+i as day from generate_series(0,cast(#{q.last} as date)-cast(#{q.first} as date)) i),
+checks as (select ("dueAt" at time zone #{q.zone})::date as day,count(*) due,count(*) filter(where timely) timely from (
+<include refid="inspections"/>
+) a group by 1),
+intake as (select ("receivedAt" at time zone #{q.zone})::date as day,count(*) received,count(seconds) accepted,
+percentile_cont(0.5) within group(order by seconds) median,
+percentile_cont(0.9) within group(order by seconds) p90 from (
+<include refid="acceptance"/>
+) a group by 1),
+followup as (select ("dueAt" at time zone #{q.zone})::date as day,count(*) reviews,count(*) filter(where overdue) overdue from (
+<include refid="reviewDates"/>
+) a group by 1)
+select day,coalesce(due,0) due,coalesce(timely,0) timely,coalesce(received,0) received,
+coalesce(accepted,0) accepted,round(median::numeric,2) median,round(p90::numeric,2) p90,
+coalesce(reviews,0) reviews,coalesce(overdue,0) overdue
+from days left join checks using(day) left join intake using(day) left join followup using(day) order by day
+  </select>
+  <select id="reportCount" resultType="long">select count(*) from (<include refid="selectedReport"/>) x</select>
+  <select id="reportItems" resultType="map">
+    <include refid="selectedReport"/>
+    order by <choose><when test="report == 'incidents' or report == 'acceptance'">"receivedAt" desc</when>
+    <otherwise>"dueAt"</otherwise></choose>,id limit 20 offset #{offset}
+  </select>
+  <select id="inspectionSummary" resultType="map">
+    select count(*) total,count(*) filter(where timely) timely from (<include refid="inspections"/>) x
+  </select>
+  <select id="incidentSummary" resultType="map">
+    select count(*) filter(where status in ('WAITING','UNASSIGNED')) total,count(*) filter(where status='UNASSIGNED') unassigned,
+      count(*) filter(where status='NEEDS_INFO') supplements from (<include refid="queue"/>) x
+  </select>
+  <select id="acceptanceSummary" resultType="map">
+    select count(seconds) total,count(*) filter(where seconds is null) pending,
+      percentile_cont(0.5) within group(order by seconds) as median from (<include refid="acceptance"/>) x
+  </select>
+  <select id="reviewSummary" resultType="map">
+    select count(*) total,count(*) filter(where overdue) overdue from (<include refid="reviews"/>) x
+  </select>
+</mapper>

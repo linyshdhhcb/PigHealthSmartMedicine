@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.linyi.pighealth.system.*;
 
 import org.springframework.http.*;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.linyi.pighealth.farm.mapper.ReportExportsMapper;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,14 +18,14 @@ import java.util.*;
 @RequestMapping("/api/v1")
 public class ReportExports {
     private final org.springframework.transaction.support.TransactionTemplate tx;
-    private final JdbcTemplate db;
+    private final ReportExportsMapper persistence;
     private final Access access;
     private final ReportFiles files;
     private final DashboardService dashboard;
     private final ObjectMapper mapper;
 
     ReportExports(
-            JdbcTemplate db,
+            ReportExportsMapper persistence,
             Access access,
             ReportFiles files,
             DashboardService dashboard,
@@ -34,7 +34,7 @@ public class ReportExports {
             org.springframework.transaction.PlatformTransactionManager manager) {
         this.tx = new org.springframework.transaction.support.TransactionTemplate(manager);
         this.history = history;
-        this.db = db;
+        this.persistence = persistence;
         this.access = access;
         this.files = files;
         this.dashboard = dashboard;
@@ -43,23 +43,11 @@ public class ReportExports {
 
     record Permit(UUID grantId, UUID permissionId, boolean enable, String reason) {}
 
-    private static final String MANAGERS =
-            """
-            from role_grant g join membership m on m.id=g.membership_id join account a on a.id=m.account_id
-            join farm f on f.id=g.farm_id left join report_permission p on p.grant_id=g.id and p.revoked_at is null
-            where g.role='FARM_MANAGER' and g.revoked_at is null and (g.valid_to is null or g.valid_to>clock_timestamp())
-            and m.status='ACTIVE' and f.status='ACTIVE' and a.enabled
-            """;
-
     @GetMapping("/platform/report-permissions")
     @Transactional
     public Object permissions() {
         access.platform();
-        return db.queryForList(
-                "select g.id as \"grantId\",p.id as \"permissionId\",f.name as"
-                        + " farm,f.code,a.login_norm as login "
-                        + MANAGERS
-                        + " order by f.code,a.login_norm");
+        return persistence.findPermissions();
     }
 
     @PostMapping("/platform/report-permissions")
@@ -73,11 +61,7 @@ public class ReportExports {
                 field(in.reason, 200),
                 () -> {
                     var rows =
-                            db.queryForList(
-                                    "select p.id,a.id as actor "
-                                            + MANAGERS
-                                            + " and g.id=? for update of g",
-                                    in.grantId);
+                            persistence.lockGrant(in.grantId);
                     require(!rows.isEmpty(), 404, "NOT_FOUND");
                     require(
                             !u.id().equals(rows.getFirst().get("actor")) || !in.enable,
@@ -86,22 +70,12 @@ public class ReportExports {
                     if (in.enable) {
                         require(in.permissionId == null, 400, "INVALID_REQUEST");
                         var ids =
-                                db.queryForList(
-                                        "insert into report_permission(grant_id,granted_by)"
-                                            + " values(?,?) on conflict do nothing returning id",
-                                        UUID.class,
-                                        in.grantId,
-                                        u.id());
+                                persistence.insertPermission(in.grantId, u.id());
                         require(!ids.isEmpty(), 409, "PERMISSION_CHANGED");
                         return ids.getFirst();
                     }
                     require(
-                            db.update(
-                                            "update report_permission set"
-                                                + " revoked_at=clock_timestamp() where grant_id=?"
-                                                + " and id=? and revoked_at is null",
-                                            in.grantId,
-                                            in.permissionId)
+                            persistence.revokePermission(in.grantId, in.permissionId)
                                     == 1,
                             409,
                             "PERMISSION_CHANGED");
@@ -120,16 +94,7 @@ public class ReportExports {
     private UUID allowed(UUID farm, Access.User u) {
         if (farm == null) return null;
         var ids =
-                db.queryForList(
-                        "select p.id from report_permission p join role_grant g on g.id=p.grant_id"
-                            + " join membership m on m.id=g.membership_id where g.farm_id=? and"
-                            + " m.account_id=? and m.status='ACTIVE' and g.role='FARM_MANAGER' and"
-                            + " g.revoked_at is null and (g.valid_to is null or"
-                            + " g.valid_to>clock_timestamp()) and p.revoked_at is null order by"
-                            + " p.created_at limit 1 for share of g,m,p",
-                        UUID.class,
-                        farm,
-                        u.id());
+                persistence.lockAllowedPermission(farm, u.id());
         require(!ids.isEmpty(), 403, "EXPORT_FORBIDDEN");
         return ids.getFirst();
     }
@@ -144,25 +109,13 @@ public class ReportExports {
         var u = actor(farm);
         boolean enabled =
                 farm == null
-                        || !db.queryForList(
-                                        "select p.id "
-                                                + MANAGERS
-                                                + " and f.id=? and a.id=? and p.id is not null",
-                                        farm,
-                                        u.id())
+                        || !persistence.findEnabledPermission(farm, u.id())
                                 .isEmpty();
         return Map.of(
                 "enabled",
                 enabled,
                 "items",
-                db.queryForList(
-                        "select id,state,created_at as \"createdAt\",expires_at as \"expiresAt\","
-                            + " generated_at as \"generatedAt\" from report_export where actor=?"
-                            + " and farm_id is not distinct from ?::uuid and"
-                            + " expires_at>clock_timestamp() and state in ('PENDING','READY') order"
-                            + " by created_at desc limit 20",
-                        u.id(),
-                        farm));
+                persistence.findExports(u.id(), farm));
     }
 
     @PostMapping({FARM, PLATFORM})
@@ -199,30 +152,14 @@ public class ReportExports {
                     } catch (Exception e) {
                         throw new IllegalStateException(e);
                     }
-                    return db.queryForObject(
-                            "insert into report_export(actor,farm_id,permission_id,filters)"
-                                    + " values(?,?,?,?::jsonb) returning id",
-                            UUID.class,
-                            u.id(),
-                            farm,
-                            permission,
-                            json);
+                    return persistence.insertExport(u.id(), farm, permission, json);
                 });
     }
 
     private Request lock(UUID farm, Access.User u, UUID id, String state) {
         var permission = allowed(farm, u);
         var rows =
-                db.queryForList(
-                        "select filters::text from report_export where id=? and actor=? and farm_id"
-                            + " is not distinct from ?::uuid and permission_id is not distinct from"
-                            + " ?::uuid and state=? and expires_at>clock_timestamp() for update",
-                        String.class,
-                        id,
-                        u.id(),
-                        farm,
-                        permission,
-                        state);
+                persistence.lockExport(id, u.id(), farm, permission, state);
         require(!rows.isEmpty(), 404, "EXPORT_UNAVAILABLE");
         try {
             return mapper.readValue(rows.getFirst(), Request.class);
@@ -273,11 +210,7 @@ public class ReportExports {
                         status -> {
                             var user = actor(farm);
                             allowed(farm, user);
-                            if (!db.queryForList(
-                                            "select id from report_export where id=? and actor=?"
-                                                    + " and state='READY'",
-                                            id,
-                                            user.id())
+                            if (!persistence.findReadyExport(id, user.id())
                                     .isEmpty()) {
                                 lock(farm, user, id, "READY");
                                 access.command(user, farm, id, "生成脱敏导出", () -> id);
@@ -285,11 +218,7 @@ public class ReportExports {
                             }
                             var input = lock(farm, user, id, "PENDING");
                             var object =
-                                    db.queryForObject(
-                                            "insert into export_object(export_id) values(?)"
-                                                    + " returning id",
-                                            UUID.class,
-                                            id);
+                                    persistence.insertExportObject(id);
                             return new Attempt(object, csv(farm, input));
                         });
         if (attempt == null) return id;
@@ -306,22 +235,11 @@ public class ReportExports {
                             () -> {
                                 lock(farm, user, id, "PENDING");
                                 require(
-                                        db.update(
-                                                        "update export_object set"
-                                                            + " published=true,digest=?,size_bytes=?"
-                                                            + " where id=? and export_id=?",
-                                                        ReportFiles.digest(attempt.content()),
-                                                        attempt.content().length,
-                                                        attempt.object(),
-                                                        id)
+                                        persistence.publishExportObject(ReportFiles.digest(attempt.content()), attempt.content().length, attempt.object(), id)
                                                 == 1,
                                         409,
                                         "EXPORT_UNAVAILABLE");
-                                db.update(
-                                        "update report_export set"
-                                            + " state='READY',generated_at=clock_timestamp() where"
-                                            + " id=?",
-                                        id);
+                                persistence.markExportReady(id);
                                 return id;
                             });
                 });
@@ -335,15 +253,10 @@ public class ReportExports {
                 tx.execute(
                         status -> {
                             lock(farm, actor(farm), id, "READY");
-                            return db.queryForObject(
-                                    "select id,size_bytes,digest from export_object where"
-                                        + " export_id=? and published",
-                                    (rs, index) ->
-                                            new Artifact(
-                                                    rs.getObject(1, UUID.class),
-                                                    rs.getInt(2),
-                                                    rs.getString(3)),
-                                    id);
+                            var row = org.springframework.dao.support.DataAccessUtils.requiredSingleResult(
+                                    persistence.findExportObject(id));
+                            return new Artifact((UUID) row.get("id"), ((Number) row.get("size_bytes")).intValue(),
+                                    (String) row.get("digest"));
                         });
         var bytes = files.read(object.id(), object.size(), object.digest());
         tx.executeWithoutResult(

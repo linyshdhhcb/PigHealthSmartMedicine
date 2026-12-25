@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.farm.mapper.StockReviewsMapper">
+  <select id="findReviews" resultType="map">
+    select r.id,r.event_id as "eventId",r.effective_count as "effectiveCount",r.proposed_count as "proposedCount",
+    r.reason,r.status,r.row_version as "rowVersion",r.requested_at as "requestedAt",a.login_norm as login,
+    r.resolution,r.resolved_at as "resolvedAt",z.login_norm as resolver,r.initial_snapshot::text as initial,
+    coalesce(r.final_snapshot,stock_review_snapshot(r.farm_id,r.event_id))::text as snapshot
+    from stock_review r join account a on a.id=r.requested_by left join account z on z.id=r.resolved_by
+    where r.farm_id=#{farm} order by (r.status='OPEN') desc,r.requested_at desc
+  </select>
+
+  <select id="findMovement" resultType="map">
+    select m.version,m.effective_count,h.archived_at,
+    stock_conflict(m.id,m.batch_id,m.pen_id,m.happened_at,b.location_version) as conflict
+    from stock_movement m join batch_balance b using(farm_id,batch_id,pen_id)
+    join herd_batch h on h.id=m.batch_id where m.farm_id=#{farm} and m.id=#{event} and m.corrects_id is null
+  </select>
+
+  <select id="insertReview" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into stock_review(farm_id,event_id,requested_by,effective_count,proposed_count,reason,initial_snapshot)
+    values(#{farm},#{event},#{actor},#{previous},#{proposed},#{reason},stock_review_snapshot(#{farm},#{event})) on conflict do nothing returning id
+  </select>
+
+  <insert id="insertReviewWork">
+    insert into work_item(space,farm_id,kind,source_id,title,queue,due_at)
+    values('FARM',#{farm},'STOCK_REVIEW',#{id},'存栏流水 · 历史更正核查','MANAGER',now()+interval '1 day')
+  </insert>
+
+  <select id="lockReview" resultType="map">
+    select status,row_version,stock_review_snapshot(farm_id,event_id)::text as snapshot
+    from stock_review where farm_id=#{farm} and id=#{id} for update
+  </select>
+
+  <update id="resolveReview">
+    update stock_review set status=#{status},resolved_at=clock_timestamp(),resolved_by=#{actor},resolution=#{reason},final_snapshot=#{snapshot}::jsonb,
+    row_version=row_version+1 where id=#{id} and farm_id=#{farm}
+  </update>
+
+  <update id="closeReviewWork">
+    update work_item set status='DONE',closed_at=now(),resolution=#{reason},row_version=row_version+1
+    where kind='STOCK_REVIEW' and farm_id=#{farm} and source_id=#{id} and status='OPEN'
+  </update>
+</mapper>

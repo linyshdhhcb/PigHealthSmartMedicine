@@ -1,0 +1,242 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.farm.mapper.FarmServiceMapper">
+  <select id="findHouses" resultType="map">
+    select id,code,name,enabled,row_version as "rowVersion" from house where farm_id=#{farm} order by code
+  </select>
+
+  <select id="findPens" resultType="map">
+    select p.id,p.code,p.name,p.enabled,p.house_id as "houseId",h.name as house,
+    p.row_version as "rowVersion" from pen p join house h on h.id=p.house_id
+    where p.farm_id=#{farm} order by h.code,p.code
+  </select>
+
+  <select id="findBalances" resultType="map">
+    select b.batch_id as "batchId",b.pen_id as "penId",b.head_count as count,
+    b.location_version as version,h.code,p.name as pen from batch_balance b
+    join herd_batch h on h.id=b.batch_id join pen p on p.id=b.pen_id
+    where b.farm_id=#{farm} and h.archived_at is null order by h.code,p.code
+  </select>
+
+  <select id="findBatches" resultType="map">
+    select id,code,opened_at as "openedAt",archived_at is not null as archived,
+    row_version as "rowVersion" from herd_batch where farm_id=#{farm} order by opened_at desc
+  </select>
+
+  <select id="findBatch" resultType="java.util.UUID">
+    select id from herd_batch where farm_id=#{farm} and id=#{batch}
+  </select>
+
+  <select id="findCursorTime" resultType="java.time.OffsetDateTime">
+    select e.happened_at from stock_event e join stock_entry l on e.id=l.event_id
+    where l.farm_id=#{farm} and l.batch_id=#{batch} and e.id=#{cursor}
+  </select>
+
+  <select id="findLedger" resultType="map">
+    select e.id,e.type,e.happened_at as "happenedAt",e.reason,h.code,p.name as pen,
+    l.delta,l.resulting_count as balance,l.corrects_id as "correctsId",l.version as "rowVersion",
+    case when l.corrects_id is null then l.effective_count else l.corrected_count end as "effectiveCount",
+    (select string_agg(b.code||' / '||n.name, ' → ' order by x.delta) from stock_entry x join herd_batch b on b.id=x.batch_id join pen n on n.id=x.pen_id where x.event_id=e.id) as movement,
+    (select string_agg(a.ear_tag,', ' order by a.ear_tag) from animal_assignment q join animal a on a.id=q.animal_id
+    where (l.delta&lt;0 and q.outbound_id=e.id) or (l.delta&gt;0 and q.inbound_id=e.id)) as "earTags"
+    from stock_movement l join stock_event e on e.id=l.id
+    join herd_batch h on h.id=l.batch_id join pen p on p.id=l.pen_id
+    where l.farm_id=#{farm} order by e.happened_at desc,e.id,l.delta limit 200
+  </select>
+
+  <select id="findEnabledHouse" resultType="java.util.UUID">
+    select id from house where farm_id=#{farm} and id=#{id} and enabled
+  </select>
+
+  <select id="insertBatch" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into herd_batch(farm_id,code) values(#{farm},#{code}) returning id
+  </select>
+
+  <select id="insertHouse" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into house(farm_id,code,name) values(#{farm},#{code},#{name}) returning id
+  </select>
+
+  <select id="insertPen" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into pen(farm_id,house_id,code,name) values(#{farm},#{house},#{code},#{name}) returning id
+  </select>
+
+  <select id="findBlockerBatch" resultType="java.util.UUID">
+    select id from herd_batch where farm_id=#{farm} and id=#{id}
+  </select>
+
+  <select id="findPendingDependencies" resultType="map">
+    with batch as (select id,farm_id from herd_batch where farm_id=#{farm} and id=#{id}),
+    plans as (select p.* from inspection_plan p join batch b on p.batch_id=b.id and p.farm_id=b.farm_id),
+    reports as (select i.* from incident i join batch b on i.batch_id=b.id and i.farm_id=b.farm_id),
+    items(kind,id,owner,queue) as (
+    select 'STOCK',z.pen_id,null::uuid,'MANAGER' from batch_balance z
+    join batch b on z.batch_id=b.id and z.farm_id=b.farm_id where z.head_count&gt;0
+    union all
+    select 'STOCK_REVIEW',r.id,null,'MANAGER' from stock_review r join stock_entry l on r.event_id=l.event_id
+    join batch b on b.id=l.batch_id and b.farm_id=r.farm_id where r.status='OPEN'
+    union all
+    select 'PLAN',p.id,m.account_id,null from plans p join membership m on m.id=p.member_id
+    where p.status='ACTIVE'
+    union all
+    select 'TASK',t.id,w.assignee,w.queue from inspection_task t join plans p on p.id=t.plan_id
+    left join work_item w on w.source_id=t.id and w.kind='INSPECTION' and w.status='OPEN'
+    where t.status in ('PENDING','STARTED','MOVED')
+    union all
+    select 'INCIDENT',i.id,w.assignee,coalesce(w.queue,'VET') from reports i
+    left join work_item w on w.source_id=i.id and w.kind in ('INCIDENT','INFO') and w.status='OPEN'
+    where i.status in ('WAITING','IN_TRIAGE','NEEDS_INFO','REVIEW')
+    union all
+    select distinct 'CASE',k.id,k.owner_vet_id,null from reports i join case_incident l on l.incident_id=i.id
+    join clinical_case k on k.id=l.case_id join case_phase c on c.id=k.id
+    where l.ended_at is null and c.phase&lt;&gt;'CLOSED'
+    union all
+    select 'RX',r.id,r.author_id,null from prescription r join reports i on r.incident_id=i.id
+    where r.status in ('DRAFT','PENDING','ACTIVE','PAUSED')
+    union all
+    select 'PREVENTION',p.id,p.owner_vet_id,null from prevention_plan p
+    join batch b on p.batch_id=b.id and p.farm_id=b.farm_id where p.status in ('DRAFT','CONFIRMED')
+    )
+    select i.kind,i.id,a.login_norm as login,i.queue from items i left join account a on a.id=i.owner
+    order by i.kind,i.id
+  </select>
+
+  <select id="findRemainingStock" resultType="int">
+    select 1 from batch_balance where farm_id=#{farm} and batch_id=#{id} and head_count&gt;0
+  </select>
+
+  <update id="finishPausedPlans">
+    update inspection_plan set status='FINISHED',row_version=row_version+1 where farm_id=#{farm} and batch_id=#{id} and status='PAUSED'
+  </update>
+
+  <update id="archiveBatch">
+    update herd_batch set archived_at=now(),row_version=row_version+1
+    where id=#{id} and row_version=#{version} and archived_at is null
+  </update>
+
+  <select id="findActivePens" resultType="int">
+    select 1 from pen where house_id=#{id} and enabled
+  </select>
+
+  <select id="findPenStock" resultType="int">
+    select 1 from batch_balance where pen_id=#{id} and head_count&gt;0
+  </select>
+
+  <select id="findParentHouse" resultType="java.util.UUID">
+    select house_id from pen where id=#{id}
+  </select>
+
+  <select id="findRegisteredAnimals" resultType="java.util.UUID">
+    select animal_id from animal_assignment where farm_id=#{farm} and batch_id=#{batch} and pen_id=#{pen} and to_at is null
+  </select>
+
+  <select id="findCurrentCounts" resultType="int">
+    select head_count from batch_balance where farm_id=#{farm} and batch_id=#{batch} and pen_id=#{pen} and location_version=#{version}
+  </select>
+
+  <select id="insertStockEvent" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into stock_event(farm_id,actor,type,reason,happened_at) values(#{farm},#{actor},#{type},#{reason},clock_timestamp()) returning id
+  </select>
+
+  <update id="closeAssignment">
+    update animal_assignment q set to_at=e.happened_at,outbound_id=e.id from stock_event e
+    where e.id=#{event} and q.animal_id=#{animal} and q.farm_id=#{farm} and q.batch_id=#{batch} and q.pen_id=#{pen} and q.to_at is null
+  </update>
+
+  <insert id="openAssignment">
+    insert into animal_assignment(farm_id,animal_id,batch_id,pen_id,from_at,inbound_id)
+    select farm_id,#{animal},#{batch},#{pen},happened_at,id from stock_event where id=#{event}
+  </insert>
+
+  <update id="updateAnimalStatus">
+    update animal set row_version=row_version+1,status=#{status} where id=#{animal} and farm_id=#{farm}
+  </update>
+
+  <select id="lockCorrectionEntries" resultType="map">
+    select m.*,b.head_count,b.location_version,stock_conflict(m.id,m.batch_id,m.pen_id,m.happened_at,b.location_version) as conflict,
+    (select count(*) from animal_assignment q where q.batch_id=m.batch_id and q.pen_id=m.pen_id and q.to_at is null) as tagged
+    from stock_movement m join batch_balance b using(farm_id,batch_id,pen_id)
+    where m.farm_id=#{farm} and m.id=#{original} and m.corrects_id is null
+    order by m.batch_id,m.pen_id for update of b
+  </select>
+
+  <select id="findDepartedAnimals" resultType="java.util.UUID">
+    select animal_id from animal_assignment where farm_id=#{farm} and outbound_id=#{original}
+  </select>
+
+  <select id="insertCorrection" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into stock_event(farm_id,actor,type,reason,happened_at,corrects_id,corrected_count,correction_no)
+    values(#{farm},#{actor},'CORRECTION',#{reason},clock_timestamp(),#{original},#{count},#{version}) returning id
+  </select>
+
+  <update id="closeCorrectedAssignment">
+    update animal_assignment a set to_at=e.happened_at,outbound_id=e.id from stock_event e
+    where e.id=#{event} and a.inbound_id=#{original} and a.to_at is null
+  </update>
+
+  <insert id="restoreAssignments">
+    insert into animal_assignment(farm_id,animal_id,batch_id,pen_id,from_at,inbound_id)
+    select a.farm_id,a.animal_id,a.batch_id,a.pen_id,e.happened_at,e.id
+    from animal_assignment a join stock_event e on e.id=#{event}
+    where a.outbound_id=#{original} and not exists(select from animal_assignment x where x.animal_id=a.animal_id and x.to_at is null)
+  </insert>
+
+  <update id="restoreAnimals">
+    update animal set status='ACTIVE',row_version=row_version+1 where id in(select animal_id from animal_assignment where outbound_id=#{original})
+  </update>
+
+  <select id="findValidPosition" resultType="java.util.UUID">
+    select b.id from herd_batch b join pen p on p.farm_id=b.farm_id
+    where b.farm_id=#{farm} and b.id=#{batch} and b.archived_at is null and p.id=#{pen} and p.enabled
+  </select>
+
+  <insert id="initializeBalance">
+    insert into batch_balance(farm_id,batch_id,pen_id,head_count,location_version)
+    values(#{farm},#{batch},#{pen},0,0) on conflict do nothing
+  </insert>
+
+  <select id="lockBalance" resultType="map">
+    select head_count,location_version from batch_balance where farm_id=#{farm} and batch_id=#{batch} and pen_id=#{pen} for update
+  </select>
+
+  <update id="updateBalance">
+    update batch_balance set head_count=#{next},location_version=location_version+1
+    where farm_id=#{farm} and batch_id=#{batch} and pen_id=#{pen}
+  </update>
+
+  <insert id="insertStockEntry">
+    insert into stock_entry(farm_id,event_id,batch_id,pen_id,delta,resulting_count) values(#{farm},#{event},#{batch},#{pen},#{delta},#{next})
+  </insert>
+
+  <sql id="siteTable">
+    <choose><when test="table == 'house'">house</when><when test="table == 'pen'">pen</when><otherwise>herd_batch</otherwise></choose>
+  </sql>
+  <select id="findSite" resultType="java.util.UUID">
+    select id from <include refid="siteTable"/> where farm_id=#{farm} and id=#{id}
+  </select>
+  <update id="updateSiteEnabled">
+    update <include refid="siteTable"/> set enabled=#{enabled},row_version=row_version+1
+    where id=#{id} and enabled&lt;&gt;#{enabled} and row_version=#{version}
+  </update>
+  <select id="findLocations" resultType="map">
+    with matches as (
+      select i.*,dense_rank() over(order by i.from_at desc,i.event_id desc) as seq
+      from <choose><when test="at == null">stock_interval</when><otherwise>batch_location</otherwise></choose> i
+      where i.farm_id=#{farm} and i.batch_id=#{batch}
+      <choose>
+        <when test="at != null">and i.from_at&lt;=#{at} and (i.to_at is null or i.to_at&gt;#{at})</when>
+        <when test="cursor != null">and (i.from_at,i.event_id)&lt;(#{cursorTime},#{cursor})</when>
+      </choose>
+    )
+    select m.event_id as "eventId",m.pen_id as "penId",p.name as pen,h.name as house,
+    e.type,e.corrects_id as "correctsId",m.delta,m.resulting_count as count,
+    to_char(m.from_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "fromAt",
+    to_char(m.to_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "toAt",
+    m.next_event_id as "nextEventId",peer.code as "peerBatch",other.name as "peerPen",m.seq
+    from matches m join stock_event e on e.id=m.event_id join pen p on p.id=m.pen_id join house h on h.id=p.house_id
+    left join stock_entry x on x.farm_id=m.farm_id and x.event_id=m.event_id
+      and (x.batch_id,x.pen_id)&lt;&gt;(m.batch_id,m.pen_id)
+    left join herd_batch peer on peer.id=x.batch_id left join pen other on other.id=x.pen_id
+    <if test="at == null">where m.seq&lt;=#{limit}</if>
+    order by m.seq,m.delta,m.pen_id
+  </select>
+</mapper>

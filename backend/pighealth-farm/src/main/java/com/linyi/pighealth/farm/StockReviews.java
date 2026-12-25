@@ -4,7 +4,7 @@ import static com.linyi.pighealth.system.ApiError.*;
 
 import com.linyi.pighealth.system.Access;
 
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.linyi.pighealth.farm.mapper.StockReviewsMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,11 +13,11 @@ import java.util.*;
 @Service
 @Transactional
 class StockReviews {
-    private final JdbcTemplate db;
+    private final StockReviewsMapper mapper;
     private final Access access;
 
-    StockReviews(JdbcTemplate db, Access access) {
-        this.db = db;
+    StockReviews(StockReviewsMapper mapper, Access access) {
+        this.mapper = mapper;
         this.access = access;
     }
 
@@ -32,16 +32,7 @@ class StockReviews {
 
     public Object list(UUID farm) {
         manager(farm, false);
-        return db.queryForList(
-                """
-                select r.id,r.event_id as "eventId",r.effective_count as "effectiveCount",r.proposed_count as "proposedCount",
-                r.reason,r.status,r.row_version as "rowVersion",r.requested_at as "requestedAt",a.login_norm as login,
-                r.resolution,r.resolved_at as "resolvedAt",z.login_norm as resolver,r.initial_snapshot::text as initial,
-                coalesce(r.final_snapshot,stock_review_snapshot(r.farm_id,r.event_id))::text as snapshot
-                from stock_review r join account a on a.id=r.requested_by left join account z on z.id=r.resolved_by
-                where r.farm_id=? order by (r.status='OPEN') desc,r.requested_at desc
-                """,
-                farm);
+        return mapper.findReviews(farm);
     }
 
     public UUID request(UUID farm, UUID event, FarmService.Correction body) {
@@ -56,15 +47,7 @@ class StockReviews {
                 reason,
                 () -> {
                     var rows =
-                            db.queryForList(
-                                    """
-                                    select m.version,m.effective_count,h.archived_at,
-                                    stock_conflict(m.id,m.batch_id,m.pen_id,m.happened_at,b.location_version) as conflict
-                                    from stock_movement m join batch_balance b using(farm_id,batch_id,pen_id)
-                                    join herd_batch h on h.id=m.batch_id where m.farm_id=? and m.id=? and m.corrects_id is null
-                                    """,
-                                    farm,
-                                    event);
+                            mapper.findMovement(farm, event);
                     require(!rows.isEmpty(), 404, "NOT_FOUND");
                     var first = rows.getFirst();
                     require((long) first.get("version") == expected, 412, "VERSION_MISMATCH");
@@ -79,28 +62,9 @@ class StockReviews {
                             409,
                             "REVIEW_NOT_APPLICABLE");
                     var id =
-                            db.query(
-                                    """
-                                    insert into stock_review(farm_id,event_id,requested_by,effective_count,proposed_count,reason,initial_snapshot)
-                                    values(?,?,?,?,?,?,stock_review_snapshot(?,?)) on conflict do nothing returning id
-                                    """,
-                                    rs -> rs.next() ? rs.getObject(1, UUID.class) : null,
-                                    farm,
-                                    event,
-                                    s.user().id(),
-                                    previous,
-                                    body.count(),
-                                    reason,
-                                    farm,
-                                    event);
+                            mapper.insertReview(farm, event, s.user().id(), previous, body.count(), reason);
                     require(id != null, 409, "REVIEW_PENDING");
-                    db.update(
-                            """
-                            insert into work_item(space,farm_id,kind,source_id,title,queue,due_at)
-                            values('FARM',?,'STOCK_REVIEW',?,'存栏流水 · 历史更正核查','MANAGER',now()+interval '1 day')
-                            """,
-                            farm,
-                            id);
+                    mapper.insertReviewWork(farm, id);
                     return id;
                 });
     }
@@ -121,13 +85,7 @@ class StockReviews {
                 reason,
                 () -> {
                     var rows =
-                            db.queryForList(
-                                    """
-                                    select status,row_version,stock_review_snapshot(farm_id,event_id)::text as snapshot
-                                    from stock_review where farm_id=? and id=? for update
-                                    """,
-                                    farm,
-                                    id);
+                            mapper.lockReview(farm, id);
                     require(!rows.isEmpty(), 404, "NOT_FOUND");
                     var r = rows.getFirst();
                     require(
@@ -136,26 +94,9 @@ class StockReviews {
                                     && body.snapshot().equals(r.get("snapshot")),
                             412,
                             "VERSION_MISMATCH");
-                    db.update(
-                            """
-                            update stock_review set status=?,resolved_at=clock_timestamp(),resolved_by=?,resolution=?,final_snapshot=?::jsonb,
-                            row_version=row_version+1 where id=? and farm_id=?
-                            """,
-                            body.status(),
-                            s.user().id(),
-                            reason,
-                            body.snapshot(),
-                            id,
-                            farm);
+                    mapper.resolveReview(body.status(), s.user().id(), reason, body.snapshot(), id, farm);
                     require(
-                            db.update(
-                                            """
-                                            update work_item set status='DONE',closed_at=now(),resolution=?,row_version=row_version+1
-                                            where kind='STOCK_REVIEW' and farm_id=? and source_id=? and status='OPEN'
-                                            """,
-                                            reason,
-                                            farm,
-                                            id)
+                            mapper.closeReviewWork(reason, farm, id)
                                     == 1,
                             409,
                             "TASK_STATE");

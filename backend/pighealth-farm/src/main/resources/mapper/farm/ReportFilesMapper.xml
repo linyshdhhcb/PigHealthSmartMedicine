@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.farm.mapper.ReportFilesMapper">
+  <update id="expireOrCancel">
+    update report_export x set state=case when expires_at&lt;=clock_timestamp() then 'EXPIRED' else 'CANCELLED' end
+    where state in ('PENDING','READY') and (expires_at&lt;=clock_timestamp() or
+    (permission_id is not null and not exists(select from report_permission p join role_grant g on g.id=p.grant_id
+    where p.id=x.permission_id and p.revoked_at is null and g.revoked_at is null and (g.valid_to is null or g.valid_to&gt;clock_timestamp()))))
+  </update>
+
+  <update id="redactFilters">
+    update report_export set filters='{}' where state in ('EXPIRED','CANCELLED') and filters&lt;&gt;'{}'::jsonb
+  </update>
+
+  <select id="findExpiredObjects" resultType="java.util.UUID">
+    select o.id from export_object o join report_export x on x.id=o.export_id
+    where (o.published and x.state in ('EXPIRED','CANCELLED'))
+    or (not o.published and o.created_at&lt;clock_timestamp()-interval '20 minutes')
+    order by o.created_at limit 100
+  </select>
+
+  <delete id="deleteObjectRecord">
+    delete from export_object where id=#{id}
+  </delete>
+
+  <update id="markCleaned">
+    update report_export x set cleaned_at=clock_timestamp() where state in ('CANCELLED','EXPIRED') and cleaned_at is null and not exists(select from export_object where export_id=x.id)
+  </update>
+</mapper>

@@ -5,7 +5,7 @@ import com.linyi.pighealth.system.ApiError;
 import io.minio.*;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.linyi.pighealth.farm.mapper.ReportFilesMapper;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -19,15 +19,15 @@ import java.util.UUID;
 public class ReportFiles {
     private final MinioClient client;
     private final String bucket;
-    private final JdbcTemplate db;
+    private final ReportFilesMapper mapper;
 
     ReportFiles(
-            JdbcTemplate db,
+            ReportFilesMapper mapper,
             @Value("${MINIO_ENDPOINT:http://127.0.0.1:19000}") String url,
             @Value("${MINIO_USER:pighealth}") String user,
             @Value("${MINIO_PASSWORD:}") String password,
             @Value("${MINIO_BUCKET:muzhi-health}") String bucket) {
-        this.db = db;
+        this.mapper = mapper;
         this.bucket = bucket;
         client =
                 password.isBlank()
@@ -80,37 +80,19 @@ public class ReportFiles {
 
     @Scheduled(fixedDelay = 60000, initialDelay = 30000)
     public void cleanup() {
-        db.update(
-"""
-update report_export x set state=case when expires_at<=clock_timestamp() then 'EXPIRED' else 'CANCELLED' end
-where state in ('PENDING','READY') and (expires_at<=clock_timestamp() or
-(permission_id is not null and not exists(select from report_permission p join role_grant g on g.id=p.grant_id
-where p.id=x.permission_id and p.revoked_at is null and g.revoked_at is null and (g.valid_to is null or g.valid_to>clock_timestamp()))))
-""");
-        db.update(
-                "update report_export set filters='{}' where state in ('EXPIRED','CANCELLED') and"
-                        + " filters<>'{}'::jsonb");
+        mapper.expireOrCancel();
+        mapper.redactFilters();
         if (client == null) return;
         for (UUID id :
-                db.queryForList(
-                        """
-                        select o.id from export_object o join report_export x on x.id=o.export_id
-                        where (o.published and x.state in ('EXPIRED','CANCELLED'))
-                        or (not o.published and o.created_at<clock_timestamp()-interval '20 minutes')
-                        order by o.created_at limit 100
-                        """,
-                        UUID.class)) {
+                mapper.findExpiredObjects()) {
             try {
                 client.removeObject(
                         RemoveObjectArgs.builder().bucket(bucket).object("exports/" + id).build());
             } catch (Exception e) {
                 continue;
             }
-            db.update("delete from export_object where id=?", id);
+            mapper.deleteObjectRecord(id);
         }
-        db.update(
-                "update report_export x set cleaned_at=clock_timestamp() where state in"
-                    + " ('CANCELLED','EXPIRED') and cleaned_at is null and not exists(select from"
-                    + " export_object where export_id=x.id)");
+        mapper.markCleaned();
     }
 }
