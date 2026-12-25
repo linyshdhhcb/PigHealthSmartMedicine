@@ -17,6 +17,8 @@ import {
   field,
   describe,
   destination,
+  profile,
+  loadProfile,
 } from '../../core/session'
 type Reminders = {
   configured: boolean
@@ -24,6 +26,8 @@ type Reminders = {
   items?: { state: string; retries: number; id: string }[]
 }
 const reminders = ref<Reminders>()
+const profileAvatarFailed = ref(false)
+watch(() => profile.value?.avatarData, () => { profileAvatarFailed.value=false })
 const failures = computed(
   () => reminders.value?.items?.filter((r) => r.state === 'FAILED' && r.retries < 3) ?? [],
 )
@@ -105,6 +109,10 @@ async function run(action: () => Promise<void>) {
   }
 }
 async function load() {
+  if (me.value && (!enabled.value || tab.value === 3)) {
+    // Personal profile is account-scoped; request failure must not block dashboard or notifications.
+    try { await loadProfile() } catch {}
+  }
   if (!enabled.value) return
   loaded.value = false
   if (tab.value === 0) tasks.value = (await field<{ tasks: { items: Item[] } }>('/dashboard')).tasks.items
@@ -199,6 +207,9 @@ function leave(unlink: boolean) {
     )
       await logout(unlink)
   })
+}
+function openProfile() {
+  if (!busy.value && me.value) uni.navigateTo({url:'/pages/profile/index'})
 }
 function articles() {
   if (!busy.value && farm.value) uni.navigateTo({ url: '/pages/articles/index' })
@@ -299,6 +310,12 @@ onShow(() => {
         >
       </template>
       <template v-if="!enabled || tab === 3">
+        <view class="card line" @tap="openProfile">
+          <image v-if="profile?.avatarData && !profileAvatarFailed" class="account-avatar" :src="profile.avatarData" mode="aspectFill" @error="profileAvatarFailed=true" />
+          <view v-else class="account-avatar account-avatar-default">{{ (profile?.displayName || me.user.login).slice(0,1).toUpperCase() }}</view>
+          <view class="grow"><view class="heading">{{ profile?.displayName || me.user.login }}</view><view class="muted">个人资料 · 头像 · 邮箱验证</view></view>
+          <button size="mini" :disabled="busy" @tap.stop="openProfile">个人中心</button>
+        </view>
         <view class="card">
           <view class="line"
             ><view class="grow">外部待办提醒</view
@@ -360,3 +377,8 @@ onShow(() => {
     </template>
   </view>
 </template>
+
+<style scoped>
+.account-avatar{width:92rpx;height:92rpx;border-radius:50%;flex-shrink:0}
+.account-avatar-default{display:flex;align-items:center;justify-content:center;background:#007c60;color:white;font-size:34rpx}
+</style>

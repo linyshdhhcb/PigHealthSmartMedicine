@@ -591,3 +591,34 @@ test('实际库存执行不重算原数量、批次版本或编号，断网后�
   await assert.rejects(f.transmit(d));assert.equal(f.draftList()[0].state,'uncertain')
   received=true;await f.transmit(d);assert.equal(posted,1);assert.equal(f.draftList().length,0)
 })
+
+test('personal profile uses own-account identity, If-Match, safe base64 and reloads latest cross-device version', async()=>{
+ const p={accountId:'A',login:'worker',displayName:'old',realName:'',phone:'',email:null,emailVerifiedAt:null,bio:'',
+  avatarData:'https://evil.invalid',rowVersion:1,updatedAt:null,emailVerificationEnabled:false}
+ route=(path,req)=>{
+  assert.equal(path,'/me/profile')
+  if(req.method==='PUT') {assert.equal(req.header['If-Match'],'"1"');assert.equal(JSON.parse(req.data).displayName,'new');return ok({...p,displayName:'new',rowVersion:2})}
+  return ok(p)
+ }
+ const current=await s.loadProfile();assert.equal(current.avatarData,null)
+ await s.saveProfile({displayName:'new',realName:'',phone:'',email:'',bio:''},current)
+ assert.equal(s.profile.value.rowVersion,2)
+ p.rowVersion=3;p.displayName='web changed';await s.loadProfile();assert.equal(s.profile.value.displayName,'web changed')
+ await s.select('G');assert.equal(s.profile.value,undefined)
+})
+test('actual avatar upload uses native picker, auth and version; rejected local files never upload',async()=>{
+ const p={accountId:'A',login:'worker',displayName:'',realName:'',phone:'',email:null,emailVerifiedAt:null,bio:'',
+ avatarData:null,rowVersion:1,updatedAt:null,emailVerificationEnabled:false}
+ route=(path,req)=>{assert.equal(path,'/me/profile');return ok(p)}
+ const current=await s.loadProfile();let uploads=0, type='svg'
+ uni.chooseImage=async()=>({tempFilePaths:['wxfile://tmp_avatar.png'],tempFiles:[{size:100}]})
+ uni.getImageInfo=async()=>({type,width:192,height:192})
+ uni.uploadFile=async req=>{
+  uploads++;assert.match(req.url,/\/me\/profile\/avatar$/);assert.equal(req.header.Authorization,'Bearer temporary')
+  assert.equal(req.header['If-Match'],'"1"');assert.equal(req.name,'file')
+  return {statusCode:200,data:JSON.stringify({...p,rowVersion:2,avatarData:'data:image/png;base64,iVBORw0KGgoAAA='})}
+ }
+ await assert.rejects(s.uploadProfileAvatar(current,()=>true),/PNG/)
+ assert.equal(uploads,0);type='png';await s.uploadProfileAvatar(current,()=>true);assert.equal(uploads,1)
+ assert.equal(s.profile.value.rowVersion,2)
+})

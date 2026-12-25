@@ -1,12 +1,14 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { outbox, uuid, RequestError, requireIdentifier } from './outbox'
 import { articleId } from './article-id'
+import { safeAvatarData, normalizeProfile, validateAvatarFile, type UserProfile, type ProfileForm } from './profile'
 type Identity = {
   user: { id: string; sessionId: string; login: string; spaceId: string | null; contextVersion: number }
   spaces: { id: string; name: string }[]
   bindings: { role: string; houseId?: string; penId?: string }[]
 }
 export const me = ref<Identity>()
+export const profile = ref<UserProfile>()
 export const farm = computed(() => me.value?.spaces.find((row) => row.id === me.value?.user.spaceId))
 export const worker = computed(() => me.value?.bindings.some((row) => row.role === 'WORKER'))
 export const vet = computed(() => me.value?.bindings.some((row) => row.role === 'VET'))
@@ -20,6 +22,7 @@ function grants(data?: Identity) {
 export const scope = computed(() =>
   [me.value?.user.sessionId, farm.value?.id, me.value?.user.contextVersion, grants(me.value)].join(':'),
 )
+watch(scope, () => { profile.value = undefined }, { flush: 'sync' })
 export const box = outbox({
   get: (k) => uni.getStorageSync(k),
   set: (k, v) => uni.setStorageSync(k, v),
@@ -30,6 +33,7 @@ let token = ''
 function reset() {
   const id = me.value?.user.id
   token = ''
+  profile.value = undefined
   me.value = undefined
   if (id) box.clear(id)
 }
@@ -59,6 +63,17 @@ const messages: Record<string, string> = {
   KEY_REUSED: '编号已用于其他内容，请核对原记录后另建修订',
   DRAFT_EXPIRED: '草稿已过期或已移除',
   CONTEXT_CHANGED: '身份已变化，请刷新',
+  INVALID_AVATAR: '仅支持不超过2 MB的有效PNG、JPEG头像图片',
+  INVALID_PHONE: '请填写有效联系电话',
+  INVALID_EMAIL: '请填写有效邮箱地址',
+  DOMAIN_VALIDATION: '资料长度或内容不符合要求',
+  EMAIL_VERIFICATION_REQUIRED: '请通过邮箱验证码验证后绑定或更换邮箱',
+  EMAIL_VERIFICATION_DISABLED: '邮箱验证服务尚未启用',
+  EMAIL_DELIVERY_FAILED: '邮箱验证码未成功发送，请稍后重试',
+  EMAIL_RATE_LIMITED: '请求过于频繁或发送次数已达上限，请稍后重试',
+  EMAIL_CODE_INVALID: '验证码错误、已过期或已失效，请重新核对',
+  EMAIL_UNAVAILABLE: '该邮箱暂不能绑定，请使用其他邮箱',
+  VERSION_MISMATCH: '资料已在其他设备更新，请刷新后再编辑',
 }
 export function describe(e: unknown) {
   if (e instanceof RequestError)
@@ -182,6 +197,54 @@ export async function logout(unlink = false) {
       reset()
     }
   }
+}
+function acceptProfile(value: UserProfile) {
+  if (!me.value || value?.accountId !== me.value.user.id || !Number.isSafeInteger(value.rowVersion) || value.rowVersion < 1)
+    throw new RequestError(403, 'SCOPE_CHANGED')
+  if (profile.value?.accountId === value.accountId && profile.value.rowVersion > value.rowVersion) return profile.value
+  const clean = { ...value, avatarData: safeAvatarData(value.avatarData) }
+  profile.value = clean
+  return clean
+}
+export async function loadProfile() {
+  return acceptProfile(await api<UserProfile>('/me/profile'))
+}
+export async function saveProfile(form: ProfileForm, current: UserProfile) {
+  if (current.accountId !== me.value?.user.id) throw new RequestError(403, 'SCOPE_CHANGED')
+  return acceptProfile(await api<UserProfile>('/me/profile', 'PUT', normalizeProfile(form,current), current.rowVersion))
+}
+export async function uploadProfileAvatar(current: UserProfile, stillActive: () => boolean) {
+  const context = scope.value
+  const valid = () => scope.value === context && me.value?.user.id === current.accountId && stillActive()
+  if (!valid()) throw new RequestError(403, 'SCOPE_CHANGED')
+  const chosen = await uni.chooseImage({ count: 1, sizeType: ['original','compressed'], sourceType: ['album','camera'] })
+  if (!valid()) throw new RequestError(403, 'SCOPE_CHANGED')
+  const path = chosen.tempFilePaths[0]
+  if (!path || (/^https?:\/\//i.test(path) && !/^http:\/\/tmp\//.test(path))) throw Error('请选择本机图片')
+  const size = Array.isArray(chosen.tempFiles) ? chosen.tempFiles[0]?.size : undefined
+  const length = typeof size === 'number' ? size : (await uni.getFileInfo({ filePath: path })).size
+  if (length < 1 || length > 2 * 1024 * 1024) throw Error('头像图片不得超过2 MB')
+  const info = await uni.getImageInfo({ src: path })
+  validateAvatarFile(length,info)
+  if (!valid()) throw new RequestError(403, 'SCOPE_CHANGED')
+  const result = await uni.uploadFile({
+    url: url('/me/profile/avatar'), filePath: path, name: 'file',
+    header: headers(current.rowVersion), timeout: 30000,
+  })
+  if (!valid()) throw new RequestError(403, 'SCOPE_CHANGED')
+  if (result.statusCode === 401) reset()
+  let response
+  try { response = JSON.parse(result.data) } catch { throw Error('头像上传响应无效，请刷新资料核对') }
+  if (result.statusCode < 200 || result.statusCode >= 300)
+    throw new RequestError(result.statusCode, response?.code || 'INVALID_AVATAR')
+  return acceptProfile(response as UserProfile)
+}
+export async function removeProfileAvatar(current: UserProfile) {
+  if (current.accountId !== me.value?.user.id) throw new RequestError(403, 'SCOPE_CHANGED')
+  return acceptProfile(await api<UserProfile>('/me/profile/avatar','DELETE',undefined,current.rowVersion))
+}
+export async function verifyProfileEmail(email: string, code: string) {
+  return acceptProfile(await api<UserProfile>('/me/profile/email/verify','POST',{email,code}))
 }
 export async function upload() {
   const before = scope.value
