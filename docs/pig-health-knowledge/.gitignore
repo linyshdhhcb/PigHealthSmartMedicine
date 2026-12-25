@@ -11,3 +11,6 @@ review-hold/
 /literature-manifest.json
 /paper-pdf-manifest.csv
 /paper-pdf-manifest.json
+
+/expansion-batch3*.json
+/quality-summary-batch3.json

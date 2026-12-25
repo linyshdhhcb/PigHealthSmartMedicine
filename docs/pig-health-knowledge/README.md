@@ -68,3 +68,7 @@
 ## GitHub 提交版资料
 
 [可公开提交的资料包](github-ready/README.md)内含 46 份实际附件（29 篇论文 PDF、6 本手册、11 份官方法规/行政文件正文），按原许可分目录。`github-ready/PUBLIC-MANIFEST.csv` 与 `THIRD-PARTY-NOTICES.md`逐项记录授权、署名与文件校验。`github-ready/SOURCE-INDEX.csv`提供其余资料官方链接，不公开复制许可未明确的原件。本机 91 份 RAG 候选与完整原件仍保留，详细本机清单及未获公开许可的材料不提交 Git。GitHub 版不继承代码 MIT 许可；非商业/禁止改编文献需遵循其原许可。所有资料仍须专业审核方可入库或发布。
+
+## 第 03 批扩充结果
+
+新获取 66 份可公开再分发附件，其中 53 篇原版论文、8 本FAO手册、5 份官方法规。累计本地可复核语料 151 份，GitHub 可提交附件 112 份。超过8MiB且允许改编的原件，另在本地生成带物理页码文本；ND版只保留原PDF。见 `quality-summary-batch3.json` 和 `github-ready/PUBLIC-MANIFEST.csv`。
