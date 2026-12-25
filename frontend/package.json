@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc --noEmit && vite build"
+    "build": "vue-tsc --noEmit && vite build",
+    "test:session": "node --experimental-transform-types --test tests/session.test.mjs"
   },
   "dependencies": {
     "@hugeicons/core-free-icons": "4.5.1",

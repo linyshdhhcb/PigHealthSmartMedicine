@@ -387,6 +387,7 @@ watch(
     if (id) setTimeout(() => refresh(true), 0)
   },
 )
+void s.restore()
 function change(space: string) {
   s.run(async () => {
     clear()
@@ -430,7 +431,20 @@ function act(label: string, row?: Row) {
 </script>
 <template>
   <ElConfigProvider :locale="zhCn">
-    <LoginPanel v-if="!s.me" />
+    <main v-if="s.restoreState !== 'ready'" class="session-recovery" aria-live="polite">
+      <ElCard shadow="never" class="session-recovery-card">
+        <template v-if="s.restoreState === 'pending'">
+          <p>正在恢复登录状态…</p>
+          <ElSkeleton :rows="2" animated />
+        </template>
+        <template v-else>
+          <ElAlert type="warning" title="暂时无法验证登录状态，请检查网络或后端服务。" :closable="false" />
+          <ElButton type="primary" @click="s.restore()">重新验证</ElButton>
+          <ElButton @click="s.clear()">返回登录</ElButton>
+        </template>
+      </ElCard>
+    </main>
+    <LoginPanel v-else-if="!s.me" />
     <main v-else class="live">
       <header class="work-header">
         <strong class="work-brand"><img src="/brand/pig.jpg" alt="" width="38" />牧知 <small>MuZhi</small></strong>
@@ -653,6 +667,11 @@ function act(label: string, row?: Row) {
   </ElConfigProvider>
 </template>
 <style scoped>
+.session-recovery { min-height: 100dvh; display: grid; place-items: center; padding: 16px; background: var(--el-bg-color-page); }
+.session-recovery-card { width: min(400px, 100%); }
+.session-recovery-card p { margin-bottom: 16px; }
+.session-recovery-card .el-alert { margin-bottom: 16px; }
+
 .live {
   min-height: 100dvh;
   background: var(--mz-page);

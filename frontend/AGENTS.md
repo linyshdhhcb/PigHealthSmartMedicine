@@ -21,3 +21,8 @@
 - 修改 UI 前检查 [依赖](package.json)、已有组件与样式，遵循根目录图标规则。已安装 `@hugeicons/vue` 和 `@hugeicons/core-free-icons`，优先按需导入。不要引入旧版后台的图标包。
 - 业务请求使用相对路径 `/api`，本地代理见 [Vite 配置](vite.config.ts)。区分请求中、空数据、权限不足与网络失败。避免重复提交。菜单可见性与接口授权分别验证。
 - 从仓库根目录运行 `npm --prefix frontend ci` 安装锁定依赖，运行 `npm --prefix frontend run build` 检查类型并打包。页面改动用 `npm --prefix frontend run dev` 查看实际效果，检查窄屏、桌面、键盘焦点和错误状态。记录无法实际验证的场景。
+
+## 登录状态
+
+- 刷新必须先通过 GET /me 恢复实际服务端会话，再渲染业务内容；不从浏览器缓存恢复角色或猪场权限。仅当前标签页 sessionStorage 暂存现有令牌与到期时间，不保存密码、不使用 localStorage，不延长服务端 8 小时会话。401、到期或退出时清除，临时网络故障显示重试而非误判退出。
+- 身份/会话改动执行 `npm --prefix frontend run test:session`（Node.js 24）与前端构建；实际浏览器验证刷新、网络重试、退出及服务端失效。生产安全边界参考 [会话契约](../docs/api/workspace.md)。

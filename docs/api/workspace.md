@@ -21,7 +21,7 @@ V52 起，管理者先在本场核实受邀人的任职、责任范围及有效�
 
 ## 接口速查
 
-前缀 `/api/v1`，P 代表 `/platform`，F 代表 `/farms/{farmId}`。除登录与验证码设置密码外，以下请求均需 Bearer。登录返回 accessToken、sessionId、expiresAt。会话有效期 8 小时，Web 仅在内存保存令牌。平台与场内请求携带 `X-Context-Version`。每次切换后使用最新值，访问其他场时服务端返回 404。
+前缀 `/api/v1`，P 代表 `/platform`，F 代表 `/farms/{farmId}`。除登录与验证码设置密码外，以下请求均需 Bearer。登录返回 accessToken、sessionId、expiresAt。会话有效期固定 8 小时；Web 将同一令牌与到期时间暂存于当前标签页 sessionStorage，刷新后须通过 GET /me 核验；退出、401 或本地到期清除，网络故障可重试且不展示未经验证的数据。关闭标签页通常结束该本地会话，浏览器恢复标签页时仍须服务端核验。此方案不保存密码、不向 localStorage 写入凭据；同源脚本仍可读取 sessionStorage，生产高安全场景应迁移至 HttpOnly 安全 Cookie + CSRF 防护。平台与场内请求携带 `X-Context-Version`。每次切换后使用最新值，访问其他场时服务端返回 404。
 
 | 入口 | 请求或结果 |
 | --- | --- |
