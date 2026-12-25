@@ -47,7 +47,11 @@ test('断网不会标记成功，已收回执不重复写入', async () => {
   const seen = await submit(async (path, method) => {
     assert.equal(method, 'GET')
     assert.equal(path, '/submissions/key')
-    return { id: '11111111-1111-4111-8111-111111111111' }
+    return {
+      id: '11111111-1111-4111-8111-111111111111',
+      clientEventId: 'key',
+      submissionKind: 'INCIDENT',
+    }
   })
   assert.equal(seen.id, '11111111-1111-4111-8111-111111111111')
   assert.equal(box.list(owner).length, 0)
@@ -65,7 +69,11 @@ test('服务端无回执才沿用原编号和原正文，双击只发送一次',
     writes++
     assert.equal(id, 'key')
     assert.equal(body.clientEventId, id)
-    return { id: '11111111-1111-4111-8111-111111111111' }
+    return {
+      id: '11111111-1111-4111-8111-111111111111',
+      clientEventId: 'key',
+      submissionKind: 'INCIDENT',
+    }
   }
   const outcomes = await Promise.allSettled([submit(send), submit(send)])
   assert.equal(writes, 1)
@@ -170,7 +178,11 @@ test('网关空响应和无效回执不清空草稿，后续有效回执才确�
     )
     assert.equal(box.list(owner)[0].state, 'uncertain')
   }
-  await submit(async () => ({ id: '11111111-1111-4111-8111-111111111111' }))
+  await submit(async () => ({
+    id: '11111111-1111-4111-8111-111111111111',
+    clientEventId: 'key',
+    submissionKind: 'INCIDENT',
+  }))
   assert.equal(box.list(owner).length, 0)
 })
 test('编号与正文冲突后不使用其他提交的回执', async () => {
@@ -416,7 +428,13 @@ test('巡检嵌套照片过期只换指定图片，保留现场记录并以新�
   await submit(async (path, method) => {
     assert.equal(method, 'GET')
     assert.equal(path, '/submissions/' + changed.retryKey)
-    return { id: keep }
+    return {
+      id: keep,
+      clientEventId: changed.retryKey,
+      submissionKind: 'INSPECTION',
+      taskId: keep,
+      incidentIds: [expired, next],
+    }
   })
   assert.equal(box.list(owner).length, 0)
 })
@@ -471,4 +489,46 @@ test('处置反馈按原任务和动作核对回执，缺少任务详情不得�
     assert.equal(posts, 1)
     assert.equal(box.list(owner).length, 0)
   }
+})
+test('巡检回执核对提交编号、原任务及关联异常集合，回执错配时只读', async () => {
+  const { box, draft, submit } = setup()
+  const task = incidentId,
+    ids = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']
+  box.save({
+    ...draft,
+    path: '/inspection-tasks/' + task + '/submit',
+    payload: { ...draft.payload, incidents: [{}, {}] },
+  })
+  const receipt = {
+    id: '33333333-3333-4333-8333-333333333333',
+    taskId: task,
+    clientEventId: 'key',
+    submissionKind: 'INSPECTION',
+    incidentIds: ids,
+  }
+  let posts = 0
+  for (const invalid of [
+    { clientEventId: 'other' },
+    { submissionKind: 'INCIDENT' },
+    { taskId: ids[1] },
+    { incidentIds: [ids[0]] },
+    { incidentIds: [ids[0], ids[0]] },
+    { incidentIds: ['bad', ids[1]] },
+    { incidentIds: undefined },
+  ]) {
+    await assert.rejects(
+      submit(async (_, method) => {
+        if (method === 'POST') posts++
+        return { ...receipt, ...invalid }
+      }),
+      /INVALID_RECEIPT/,
+    )
+    assert.equal(box.list(owner)[0].state, 'uncertain')
+  }
+  await submit(async (_, method) => {
+    assert.equal(method, 'GET')
+    return receipt
+  })
+  assert.equal(posts, 1)
+  assert.equal(box.list(owner).length, 0)
 })

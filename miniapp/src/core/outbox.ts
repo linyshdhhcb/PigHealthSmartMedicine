@@ -54,6 +54,27 @@ function exclusiveTarget(r: Draft) {
 }
 async function verifyResult(r: Draft, result: unknown, send: Send, directCommand = false) {
   const id = requireIdentifier(result, directCommand)
+  if (r.kind === 'health') {
+    const receipt = result as Record<string, unknown>
+    const inspection = r.path !== '/incidents'
+    if (
+      receipt.clientEventId !== r.payload.clientEventId ||
+      receipt.submissionKind !== (inspection ? 'INSPECTION' : 'INCIDENT')
+    )
+      throw new RequestError(502, 'INVALID_RECEIPT')
+    if (inspection) {
+      const linked = receipt.incidentIds
+      const expected = Array.isArray(r.payload.incidents) ? r.payload.incidents.length : 0
+      if (
+        receipt.taskId !== r.path.split('/')[2] ||
+        !Array.isArray(linked) ||
+        linked.length !== expected ||
+        new Set(linked.map((value) => requireIdentifier({ id: value }).toLowerCase())).size !== expected
+      )
+        throw new RequestError(502, 'INVALID_RECEIPT')
+    }
+    return
+  }
   const target = exclusiveTarget(r)
   if (target?.[1] === 'care-tasks') {
     const expected =

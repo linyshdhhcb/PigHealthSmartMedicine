@@ -500,7 +500,7 @@ test('单一兽医可在服务区上报，不能代填巡检或补传区外草�
     }
     posts++
     assert.equal(path, '/farms/F/incidents')
-    return ok({ id })
+    return ok({ id, clientEventId: 'k', submissionKind: 'INCIDENT' })
   }
   s.box.save(d)
   assert.equal((await f.transmit(d)).id, id)
