@@ -14,11 +14,13 @@
 
 |用途|协议与校验|
 |---|---|
-|CHAT|OpenAI 兼容 messages，非流式，读取首个 message.content|
+|CHAT|OpenAI 兼容 messages，非流式，读取首个 message.content，检查结束原因与拒答标记|
 |EMBEDDING|OpenAI 兼容 input 数组，按 index 还原并验证数量、维度和数值|
 |RERANK|Cohere 兼容 query、documents、top_n，校验 results 的 index 与 relevance_score|
 
 对话测试发送一条固定样例。嵌入与重排各用两条样例检查批量响应，重排另带查询。每次测试单独发出一次请求，可能产生服务费用。响应必须是单个 JSON 对象，字段不能重名。结果索引必须为整数，完整覆盖本次输入且不重复。测试失败自动停用该版本，Web 打开最近调用记录，查看 PROBE 错误码和排查建议。PUBLIC 仅供公共资料，FARM 和 CLINICAL 分别限定指定猪场的私有资料和临床场景。平台只向猪场返回已启用且就绪的授权版本摘要。
+
+对话探测和正式调用共用结束校验。若服务返回 finish_reason，只接受 stop。显式 null、长度截断、工具调用和其他非正常结束记为 MODEL_INCOMPLETE。content_filter 或非空值的 message.refusal 记为 MODEL_FILTERED。两类结果即使包含正文也不会通过探测。为兼容旧服务，允许省略 finish_reason，此时无法从协议识别未声明的截断。服务应返回明确的结束原因。
 
 超时按单个 HTTP 请求计算，等待响应头和读取正文共享同一时限。嵌入或重排失败时使用剩余检索结果。生成超时或配置停用后，本轮不保存模型正文，已检索到且仍有权限的引用可继续查阅。用户可改选同范围可用版本后重新提问，或继续人工处理。
 
