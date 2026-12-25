@@ -59,6 +59,11 @@ public class HealthArticleEntity {
     @TableField("row_version")
     private Long rowVersion;
 
+    @TableField("cover_image_id")
+    private UUID coverImageId;
+    public UUID getCoverImageId() { return coverImageId; }
+    public void setCoverImageId(UUID coverImageId) { this.coverImageId = coverImageId; }
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
     public String getTitle() { return title; }

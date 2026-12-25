@@ -5719,7 +5719,78 @@ class FarmAccessTest {
         post(detail + "/restore", Map.of("reason", "QA restore"));
         assertThat(send("GET", detail, null, 200).path("status").asText()).isEqualTo("DRAFT");
         assertThat(db.queryForObject("select count(*) from audit_event where subject=?::uuid", Long.class, id)).isGreaterThanOrEqualTo(6L);
-        assertThat(db.queryForObject("select count(*) from pg_attribute where attrelid='health_article'::regclass and attnum>0 and not attisdropped and col_description(attrelid,attnum) is not null", Long.class)).isEqualTo(13L);
+        assertThat(db.queryForObject("select count(*) from pg_attribute where attrelid='health_article'::regclass and attnum>0 and not attisdropped and col_description(attrelid,attnum) is not null", Long.class)).isEqualTo(14L);
+    }
+
+    private String uploadArticleImage(byte[] bytes, String name, String mime, String command, int expected) throws Exception {
+        var request = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/v1/platform/articles/images")
+                .file(new org.springframework.mock.web.MockMultipartFile("file",name,mime,bytes))
+                .header("Authorization","Bearer "+token).header("X-Context-Version",epoch).header("Idempotency-Key",command);
+        var response = mvc.perform(request).andReturn().getResponse();
+        assertThat(response.getStatus()).isEqualTo(expected);
+        return expected == 201 ? json.readTree(response.getContentAsByteArray()).path("imageId").asText() : "";
+    }
+
+    private byte[] articleImageBytes(String path, int expected) throws Exception {
+        var response = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1"+path)
+                .header("Authorization","Bearer "+token).header("X-Context-Version",epoch)).andReturn().getResponse();
+        assertThat(response.getStatus()).as(path).isEqualTo(expected);
+        if (expected == 200) {
+            assertThat(response.getContentType()).startsWith("image/");
+            assertThat(response.getHeader("Cache-Control")).contains("no-store");
+            assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        }
+        return response.getContentAsByteArray();
+    }
+
+    @Test
+    void articleImagesUsePrivateStoragePublicationAuthorizationAndSafeRaster() throws Exception {
+        var f=fieldSetup();
+        String platform="/platform/articles", reader=f.path()+"/articles", command=UUID.randomUUID().toString();
+        var pngOut=new java.io.ByteArrayOutputStream();
+        var original=new java.awt.image.BufferedImage(48,32,java.awt.image.BufferedImage.TYPE_INT_RGB);
+        original.setRGB(0,0,0x4422aa);
+        javax.imageio.ImageIO.write(original,"PNG",pngOut);
+        var png=pngOut.toByteArray();
+        token=f.worker(); epoch=2;
+        uploadArticleImage(png,"cover.png","image/png",command,403);
+        sign("admin");
+        uploadArticleImage(png,"cover.svg","image/svg+xml",command,422);
+        uploadArticleImage(png,"cover.jpg","image/jpeg",command,422);
+        uploadArticleImage("<svg/>".getBytes(java.nio.charset.StandardCharsets.UTF_8),"cover.png","image/png",command,422);
+        String cover=uploadArticleImage(png,"cover.png","image/png",command,201);
+        assertThat(uploadArticleImage(png,"cover.png","image/png",command,201)).isEqualTo(cover);
+        String inline=uploadArticleImage(png,"body.png","image/png",UUID.randomUUID().toString(),201);
+        String unlinked=uploadArticleImage(png,"private.png","image/png",UUID.randomUUID().toString(),201);
+        assertThat(javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(articleImageBytes(platform+"/images/"+cover+"/content",200))).getWidth()).isEqualTo(48);
+        var fields=new HashMap<String,Object>(Map.of("title","QA media "+suffix,"category","生物安全","summary","synthetic", "body","![外链](https://example.test/a.png)","source","QA"));
+        send("POST",platform,fields,422);
+        fields.put("body","![内容](article-image:"+inline+")"); fields.put("coverImageId",UUID.randomUUID().toString());
+        send("POST",platform,fields,422);
+        fields.put("coverImageId",cover);
+        String article=send("POST",platform,fields,201).asText();
+        String detail=platform+"/"+article, farmDetail=reader+"/"+article;
+        assertThat(send("GET",detail,null,200).path("imageIds").get(0).asText()).isEqualTo(inline);
+        token=f.worker();epoch=2;
+        articleImageBytes(farmDetail+"/images/"+cover+"/content",404);
+        articleImageBytes(platform+"/images/"+cover+"/content",403);
+        sign("admin");
+        post(detail+"/publish",Map.of("reason","QA publish"));
+        for(String viewer:List.of(f.worker(),f.owner(),f.vet())) {
+            token=viewer;epoch=2;
+            assertThat(send("GET",farmDetail,null,200).path("coverImageId").asText()).isEqualTo(cover);
+            assertThat(articleImageBytes(farmDetail+"/images/"+cover+"/content",200)).isNotEmpty();
+            assertThat(articleImageBytes(farmDetail+"/images/"+inline+"/content",200)).isNotEmpty();
+            articleImageBytes(farmDetail+"/images/"+unlinked+"/content",404);
+            articleImageBytes("/farms/"+UUID.randomUUID()+"/articles/"+article+"/images/"+cover+"/content",404);
+        }
+        sign("admin");version=2;
+        post(detail+"/withdraw",Map.of("reason","QA withdrawal"));
+        token=f.worker();epoch=2;
+        articleImageBytes(farmDetail+"/images/"+inline+"/content",404);
+        sign("admin");
+        assertThat(articleImageBytes(platform+"/images/"+inline+"/content",200)).isNotEmpty();
+        assertThat(db.queryForObject("select count(*) from health_article_image where id in (?::uuid,?::uuid,?::uuid)",Long.class,cover,inline,unlinked)).isEqualTo(3L);
     }
 
     @Test

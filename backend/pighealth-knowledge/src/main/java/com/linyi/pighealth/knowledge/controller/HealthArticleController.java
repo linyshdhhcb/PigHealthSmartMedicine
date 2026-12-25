@@ -5,6 +5,9 @@ import com.linyi.pighealth.knowledge.dto.ArticleRequests.Transition;
 import com.linyi.pighealth.knowledge.service.HealthArticleService;
 import com.linyi.pighealth.knowledge.vo.ArticleViews.*;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.*;
 import java.util.UUID;
 
@@ -14,6 +17,24 @@ public class HealthArticleController {
     private final HealthArticleService service;
 
     public HealthArticleController(HealthArticleService service) { this.service = service; }
+
+    @PostMapping(value="/platform/articles/images", consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public HealthArticleService.Upload upload(@RequestParam("file") MultipartFile file) { return service.upload(file); }
+
+    @GetMapping("/platform/articles/images/{imageId}/content")
+    public ResponseEntity<byte[]> platformImage(@PathVariable UUID imageId) { return media(service.platformImage(imageId)); }
+
+    @GetMapping("/farms/{farm}/articles/{id}/images/{imageId}/content")
+    public ResponseEntity<byte[]> farmImage(@PathVariable UUID farm, @PathVariable UUID id, @PathVariable UUID imageId) {
+        return media(service.farmImage(farm,id,imageId));
+    }
+
+    private ResponseEntity<byte[]> media(HealthArticleService.Media media) {
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(media.contentType()))
+                .header("Cache-Control","private, no-store").header("X-Content-Type-Options","nosniff")
+                .header("Content-Security-Policy","default-src 'none'; sandbox").body(media.bytes());
+    }
 
     @GetMapping("/platform/articles")
     public Page platform(@RequestParam(defaultValue="") String query, @RequestParam(defaultValue="") String category,

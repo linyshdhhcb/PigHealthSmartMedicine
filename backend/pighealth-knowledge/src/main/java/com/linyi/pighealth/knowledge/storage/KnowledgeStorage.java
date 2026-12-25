@@ -68,12 +68,22 @@ public class KnowledgeStorage {
         }
     }
 
+    public static String articleImageKey(UUID image) { return "articles/images/" + image; }
+
+    public byte[] articleImage(UUID image, String digest) {
+        return verifiedObject(articleImageKey(image), digest);
+    }
+
     public byte[] original(UUID farm, UUID file, String digest) {
+        return verifiedObject(key(farm, file), digest);
+    }
+
+    private byte[] verifiedObject(String key, String digest) {
         require(client != null, 503, "STORAGE_OFFLINE");
         byte[] bytes;
         try (var in =
                 client.getObject(
-                        GetObjectArgs.builder().bucket(bucket).object(key(farm, file)).build())) {
+                        GetObjectArgs.builder().bucket(bucket).object(key).build())) {
             bytes = in.readNBytes(8388609);
         } catch (Exception e) {
             throw new ApiError(503, "STORAGE_OFFLINE");

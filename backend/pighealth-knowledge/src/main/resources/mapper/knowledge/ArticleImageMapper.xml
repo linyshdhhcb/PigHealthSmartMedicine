@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.knowledge.mapper.ArticleImageMapper">
+    <resultMap id="image" type="com.linyi.pighealth.knowledge.entity.HealthArticleImageEntity" autoMapping="false">
+        <id column="id" property="id"/>
+        <result column="uploaded_by" property="uploadedBy"/>
+        <result column="media_type" property="mediaType"/>
+        <result column="digest" property="digest"/>
+        <result column="byte_size" property="byteSize"/>
+        <result column="width" property="width"/>
+        <result column="height" property="height"/>
+        <result column="created_at" property="createdAt"/>
+    </resultMap>
+    <select id="find" resultMap="image">
+        select id,uploaded_by,media_type,digest,byte_size,width,height,created_at from health_article_image where id=#{id}
+    </select>
+    <insert id="insert">
+        insert into health_article_image(id,uploaded_by,media_type,digest,byte_size,width,height)
+        values(#{id},#{uploadedBy},#{mediaType},#{digest},#{byteSize},#{width},#{height})
+    </insert>
+</mapper>

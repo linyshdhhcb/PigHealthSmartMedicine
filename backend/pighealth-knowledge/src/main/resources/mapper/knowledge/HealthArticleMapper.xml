@@ -3,6 +3,7 @@
 <mapper namespace="com.linyi.pighealth.knowledge.mapper.HealthArticleMapper">
   <resultMap id="article" type="com.linyi.pighealth.knowledge.entity.HealthArticleEntity" autoMapping="false">
     <id column="id" property="id"/>
+    <result column="cover_image_id" property="coverImageId"/>
     <result column="title" property="title"/>
     <result column="category" property="category"/>
     <result column="summary" property="summary"/>
@@ -29,7 +30,7 @@
     </where>
   </sql>
   <select id="list" resultMap="article">
-    select id,title,category,summary,source,status,updated_at,published_at,row_version from health_article
+    select id,title,category,summary,source,status,updated_at,published_at,row_version,cover_image_id from health_article
     <include refid="filters"/>
     <choose><when test="publishedOnly">order by published_at desc,id</when><otherwise>order by updated_at desc,id</otherwise></choose>
     limit #{limit} offset #{offset}
@@ -45,12 +46,12 @@
     select * from health_article where id=#{id} for update
   </select>
   <insert id="insert">
-    insert into health_article(id,title,category,summary,body,source,created_by,updated_by)
-    values(#{id},#{input.title},#{input.category},#{input.summary},#{input.body},#{input.source},#{actor},#{actor})
+    insert into health_article(id,title,category,summary,body,source,created_by,updated_by,cover_image_id)
+    values(#{id},#{input.title},#{input.category},#{input.summary},#{input.body},#{input.source},#{actor},#{actor},#{input.coverImageId})
   </insert>
   <update id="edit">
     update health_article set title=#{input.title},category=#{input.category},summary=#{input.summary},body=#{input.body},
-      source=#{input.source},updated_by=#{actor},updated_at=clock_timestamp(),row_version=row_version+1
+      source=#{input.source},cover_image_id=#{input.coverImageId},updated_by=#{actor},updated_at=clock_timestamp(),row_version=row_version+1
     where id=#{id} and row_version=#{version} and status in ('DRAFT','WITHDRAWN')
   </update>
   <update id="transition">
