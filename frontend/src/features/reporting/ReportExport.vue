@@ -5,7 +5,7 @@ import { ref } from 'vue'
 import { ElButton, ElAlert, ElEmpty, ElTag } from 'element-plus'
 import { useSession } from '@/stores/session'
 import { err, time } from '@/shared/utils/format'
-const props = defineProps<{ filters?: object; permissions?: boolean }>()
+const props = defineProps<{ filters?: { advanced?: object; [key: string]: unknown }; permissions?: boolean }>()
 const s = useSession(),
   base = s.base + '/exports',
   auth = '/platform/report-permissions'
@@ -16,6 +16,7 @@ type FileRow = {
   createdAt: string
   expiresAt: string
   generatedAt: string | null
+  kind?: string
 }
 const open = ref(false),
   busy = ref(false),
@@ -75,7 +76,7 @@ async function download(row: FileRow) {
   const blob = await s.api<Blob>(base + '/' + row.id + '/content')
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = (s.platform ? '平台审计汇总' : '健康趋势') + '-' + row.id.slice(0, 8) + '.csv'
+  a.download = (s.platform ? '平台审计汇总' : row.kind === 'ADVANCED' ? '高级健康分析' : '健康趋势') + '-' + row.id.slice(0, 8) + '.csv'
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 30000)
 }
@@ -120,7 +121,7 @@ function submit() {
         {{
           s.platform
             ? '按已查询的筛选条件，仅导出 UTC 日期、操作结果与数量。'
-            : '按已查询的日期与场舍重新统计，仅导出每日汇总。'
+            : props.filters?.advanced ? '按已查询的日期、场舍与栏位重新统计，导出趋势、疾病登记分布与处置效率汇总（不含病例正文）。' : '按已查询的日期与场舍重新统计，仅导出每日汇总。'
         }}文件自申请起 15 分钟有效。
       </p>
       <ElButton v-if="enabled" type="primary" :loading="busy" @click="submit">申请并生成</ElButton>
@@ -131,7 +132,7 @@ function submit() {
         :closable="false"
       />
       <article v-for="r in items" :key="r.id">
-        <ElTag>{{ r.state === 'READY' ? '可下载' : '待生成' }}</ElTag> {{ time(r.createdAt) }} ·
+        <ElTag>{{ r.state === 'READY' ? '可下载' : '待生成' }}</ElTag> {{ r.kind === 'ADVANCED' ? '高级健康分析' : r.kind === 'AUDIT' ? '审计汇总' : '每日趋势' }} {{ time(r.createdAt) }} ·
         {{ r.id.slice(0, 8) }}
         <p>失效时间 {{ time(r.expiresAt) }}</p>
         <ElButton v-if="r.state === 'READY'" :disabled="busy" @click="perform(() => download(r))"

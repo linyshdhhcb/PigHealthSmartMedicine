@@ -1,0 +1,173 @@
+package com.linyi.pighealth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import com.fasterxml.jackson.databind.*;
+import java.time.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest(properties="jdocindex.directory=target/advanced-analytics-test-index")
+@AutoConfigureMockMvc
+@EnabledIfEnvironmentVariable(named="PIGHEALTH_DB_TEST",matches="true")
+class AdvancedAnalyticsTest {
+    @Autowired MockMvc mvc; @Autowired JdbcTemplate db; @Autowired ObjectMapper json;
+    @Autowired com.linyi.pighealth.health.service.InspectionDispatch dispatch;
+    FarmAccessTest client(){var c=new FarmAccessTest();c.mvc=mvc;c.db=db;c.json=json;c.dispatch=dispatch;return c;}
+    String open(FarmAccessTest c,FarmAccessTest.Field f)throws Exception {
+        c.epoch=2;String incident=c.claim(f);
+        c.post(incident+"/open-case",Map.of("reason","Synthetic QA"));
+        String id=incident.substring(incident.lastIndexOf('/')+1);
+        return f.path()+"/cases/"+db.queryForObject("select case_id from case_incident where incident_id=?::uuid and ended_at is null",UUID.class,id);
+    }
+    private UUID disease(FarmAccessTest c,FarmAccessTest.Field f) {
+        UUID owner=db.queryForObject("select id from account where login_norm=?",UUID.class,"owner"+c.suffix);
+        UUID reviewer=db.queryForObject("select id from account where login_norm=?",UUID.class,"admin"+c.suffix);
+        UUID grant=db.queryForObject("select id from role_grant where farm_id=?::uuid and role='VET' and membership_id=?::uuid",UUID.class,f.farm(),f.vetId());
+        UUID cat=db.queryForObject("insert into catalog_category(kind,name) values('DISEASE',?) returning id",UUID.class,"Synthetic category "+c.suffix);
+        UUID entry=db.queryForObject("insert into catalog_entry(kind,code) values('DISEASE',?) returning id",UUID.class,"QA"+c.suffix);
+        UUID disease=db.queryForObject("""
+            insert into catalog_revision(kind,entry_id,revision,category_id,title,aliases,summary,cautions,submitted_by,
+            reviewer_id,grant_id,expires_at,status)
+            values('DISEASE',?,1,?,'Synthetic disease','','Synthetic only','No clinical advice',?,?,?,now()+interval '1 day','PUBLISHED') returning id
+            """,UUID.class,entry,cat,owner,reviewer,grant);
+        // Synthetic evidence fixture satisfies the real catalog_origin view. Never creates actual clinical knowledge.
+        UUID base=db.queryForObject("insert into knowledge_base(code,title,audience,created_by) values(?,?,'ALL',?) returning id",UUID.class,"ANQA"+UUID.randomUUID().toString().substring(0,8),"Synthetic analytics QA",owner);
+        UUID src=db.queryForObject("insert into knowledge_source(base_id,source_key) values(?,?) returning id",UUID.class,base,"synthetic-disease-only");
+        UUID file=UUID.randomUUID();db.update("insert into knowledge_file(id,owner_id,digest,size_bytes,extension) values(?,?,?,1,'txt')",file,owner,"synthetic");
+        UUID rev=db.queryForObject("insert into document_revision(source_id,revision,title,original_file_id,content_digest,extraction_profile,submitted_by,status) values(?,1,'Synthetic QA source',?,'synthetic','test',?,'PUBLISHED') returning id",UUID.class,src,file,owner);
+        UUID job=db.queryForObject("insert into index_job(revision_id,state,stage) values(?,'SUCCEEDED','REVIEW') returning id",UUID.class,rev);
+        db.update("insert into document_artifact(revision_id,job_id,markdown,report,manifest,report_digest) values(?,?,'Synthetic only','{}'::jsonb,'{}'::jsonb,'synthetic')",rev,job);
+        UUID chunk=db.queryForObject("insert into knowledge_chunk(revision_id,ordinal,upstream_chunk_id,kind,heading_path,body,embedding_input,input_digest,source_ranges,estimated_tokens) values(?,0,'synthetic','TEXT','[]'::jsonb,'Synthetic only','Synthetic only','synthetic','[]'::jsonb,1) returning id",UUID.class,rev);
+        UUID assignment=db.queryForObject("""
+            insert into review_assignment(revision_id,reviewer_id,grant_id,assigned_by,expires_at,audience,report_digest,manifest_digest)
+            values(?,?,?,?,now()+interval '1 day','ALL','synthetic',encode(sha256(convert_to('{}'::jsonb::text,'UTF8')),'hex')) returning id
+            """,UUID.class,rev,reviewer,grant,owner);
+        UUID review=db.queryForObject("insert into document_review(assignment_id,revision_id,decision,reason) values(?,?,'APPROVE','Synthetic only') returning id",UUID.class,assignment,rev);
+        UUID build=db.queryForObject("insert into index_build(source_id,revision_id,review_id,generation,profile,expected_count,status,created_by) values(?,?,?,1,'KEYWORD',1,'PASSED',?) returning id",UUID.class,src,rev,review,owner);
+        db.update("insert into active_publication(source_id,revision_id,build_id,published_by) values(?,?,?,?)",src,rev,build,owner);
+        db.update("insert into catalog_evidence(catalog_id,revision_id,build_id,chunk_id) values(?,?,?,?)",disease,rev,build,chunk);
+        return disease;
+    }
+    Map<String,Object> classify(JsonNode state,int expected,String kind,UUID catalog,String note) {
+        var m=new HashMap<String,Object>();
+        m.put("roundId",state.path("roundId").asText());m.put("expectedRevision",expected);
+        m.put("classification",kind);m.put("catalogRevisionId",catalog);m.put("confirmationNoteId",note);
+        m.put("reason","Synthetic QA only");return m;
+    }
+    long sum(JsonNode points,String field) { long n=0;for(var row:points)n+=row.path(field).asLong();return n; }
+    @Test void actualMultiDimensionDiseaseAndExport() throws Exception {
+        assertThat(db.queryForObject("select current_database()",String.class)).startsWith("muzhi_qa_");
+        var c=client();
+        if(System.getenv("ANALYTICS_QA_SUFFIX")!=null)c.suffix=System.getenv("ANALYTICS_QA_SUFFIX");
+        if(System.getenv("ANALYTICS_QA_PASSWORD")!=null)c.password=System.getenv("ANALYTICS_QA_PASSWORD");
+        var f=c.fieldSetup();UUID catalog=disease(c,f);
+        String first=open(c,f), second=open(c,f), third=open(c,f), fourth=open(c,f), fifth=open(c,f);
+        c.token=f.vet();c.epoch=2;
+        var a=c.send("GET",first+"/disease-assessments",null,200);
+        assertThat(a.path("options").toString()).contains(catalog.toString());
+        var suspected=classify(a,0,"SUSPECTED",catalog,null);
+        c.key=UUID.randomUUID().toString();
+        assertThat(c.post(first+"/disease-assessments",suspected)).isEqualTo(c.post(first+"/disease-assessments",suspected));
+        c.key=null;c.send("POST",first+"/disease-assessments",suspected,412);
+        assertThat(c.send("GET",first+"/disease-assessments",null,200).path("history").size()).isOne();
+
+        var b=c.send("GET",second,null,200);c.version=b.path("rowVersion").asInt();
+        String confirmation=c.post(second+"/notes",Map.of("kind","CONFIRMATION","body","Synthetic professional record only")).asText();
+        var bState=c.send("GET",second+"/disease-assessments",null,200);
+        c.send("POST",second+"/disease-assessments",classify(bState,0,"CONFIRMED",catalog,UUID.randomUUID().toString()),409);
+        c.post(second+"/disease-assessments",classify(bState,0,"CONFIRMED",catalog,confirmation));
+
+        var d=c.send("GET",fourth+"/disease-assessments",null,200);
+        c.post(fourth+"/disease-assessments",classify(d,0,"SUSPECTED",catalog,null));
+        c.post(fourth+"/disease-assessments",classify(d,1,"WITHDRAWN",null,null));
+        assertThat(c.send("GET",fourth+"/disease-assessments",null,200).path("history").size()).isEqualTo(2);
+
+        var e=c.send("GET",fifth,null,200);c.version=e.path("rowVersion").asInt();
+        String eNote=c.post(fifth+"/notes",Map.of("kind","CONFIRMATION","body","Synthetic first confirmation")).asText();
+        var eState=c.send("GET",fifth+"/disease-assessments",null,200);
+        c.post(fifth+"/disease-assessments",classify(eState,0,"CONFIRMED",catalog,eNote));
+        c.version++;c.post(fifth+"/notes",Map.of("kind","CONFIRMATION","body","Synthetic replaced confirmation"));
+        c.token=f.owner();
+        c.send("GET",first+"/disease-assessments",null,404);
+        c.send("POST",first+"/disease-assessments",suspected,404);
+        String path=f.path()+"/reports/advanced";
+        c.version=1;String house2=c.post(f.path()+"/houses",Map.of("code","H2","name","Empty synthetic barn")).asText();
+        String pen2=c.post(f.path()+"/pens",Map.of("code","P2","name","Empty synthetic pen","houseId",house2)).asText();
+        // Real workflow paths for a closed incident, timely inspection and partial prevention.
+        String incident=c.claim(f);c.post(incident+"/close",Map.of("reason","Synthetic","feedback","Synthetic closed"));
+        c.token=f.owner();c.version=1;
+        String check=c.post(f.path()+"/inspection-plans",Map.of("name","Synthetic elapsed inspection","cadenceDays",0,
+            "deadlineMinutes",30,"memberId",f.workerId(),"batchId",f.batch(),"penId",f.pen(),"checklist",List.of("check"))).asText();
+        dispatch.tick();String task=c.send("GET",f.path()+"/inspection-tasks",null,200).get(0).path("id").asText();
+        c.token=f.worker();c.version=1;c.post(f.path()+"/inspection-tasks/"+task+"/start",Map.of());c.version=2;
+        c.post(f.path()+"/inspection-tasks/"+task+"/submit",Map.of("clientEventId",UUID.randomUUID(),
+            "observedAt",OffsetDateTime.now().toString(),"observedCount",10,"answers",List.of("NORMAL"),"outcome","NORMAL"));
+        db.update("update work_item set due_at=closed_at where kind='INSPECTION' and source_id=?::uuid",task);
+        // Shift the recorded synthetic target's deadline into the elapsed window after genuine feedback.
+        var clock=OffsetDateTime.now();String plans=f.path()+"/prevention-plans",targets=f.path()+"/prevention-targets";
+        c.token=f.vet();c.version=1;
+        String plan=c.post(plans,Map.of("title","Synthetic prevention","batchId",f.batch(),"code","ANQA",
+          "windowStart",clock.minusHours(1).toString(),"windowEnd",clock.plusHours(3).toString(),"reviewRequired","Synthetic only",
+          "medicated",false,"targets",List.of(Map.of("penId",f.pen(),"locationVersion",1,"count",12)))).asText();
+        c.post(plans+"/"+plan+"/confirm",Map.of());
+        String targetId=c.send("GET",targets,null,200).at("/0/id").asText(),target=targets+"/"+targetId;
+        c.token=f.owner();c.version=2;c.post(target+"/assign",Map.of("memberId",f.workerId()));
+        c.token=f.worker();c.version=3;c.post(target+"/feedback",Map.of("completed",5,"occurredAt",OffsetDateTime.now().toString(),"reason","Synthetic partial"));
+        db.update("update prevention_target set window_end=clock_timestamp()-interval '1 minute' where id=?::uuid",targetId);
+        c.token=f.owner();
+        var all=c.send("GET",path,null,200);
+        assertThat(all.path("daily").size()).isEqualTo(7);
+        assertThat(sum(all.path("daily"),"incidentReported")).isEqualTo(6);
+        assertThat(sum(all.path("daily"),"incidentClosed")).isOne();
+        assertThat(sum(all.path("daily"),"inspectionDue")).isOne();
+        assertThat(sum(all.path("daily"),"inspectionDone")).isOne();
+        assertThat(sum(all.path("daily"),"inspectionTimely")).isOne();
+        assertThat(sum(all.path("daily"),"preventionDue")).isEqualTo(12);
+        assertThat(sum(all.path("daily"),"preventionCompleted")).isEqualTo(5);
+        assertThat(sum(all.path("daily"),"roundOpened")).isEqualTo(5);
+        Map<String,Long> states=new HashMap<>();
+        for(var r:all.path("diseases"))states.merge(r.path("classification").asText(),r.path("count").asLong(),Long::sum);
+        assertThat(states).containsExactlyInAnyOrderEntriesOf(Map.of("SUSPECTED",1L,"CONFIRMED",1L,"UNREGISTERED",1L,"WITHDRAWN",1L,"STALE_CONFIRMATION",1L));
+        assertThat(all.at("/efficiency/0/population").asLong()).isEqualTo(6);
+        assertThat(all.at("/efficiency/0/completed").asLong()).isEqualTo(6);
+        assertThat(all.at("/efficiency/0/durationSamples").asLong()).isEqualTo(6);
+        assertThat(all.at("/efficiency/1/durationSamples").asLong()).isOne();
+        assertThat(all.at("/efficiency/1/medianSeconds").isNumber()).isTrue();
+        assertThat(all.toString()).doesNotContain("Synthetic professional record only","Synthetic QA only","authorId","caseNo");
+        var penScope=c.send("GET",path+"?penId="+f.pen()+"&houseId="+f.house(),null,200);
+        assertThat(sum(penScope.path("daily"),"roundOpened")).isEqualTo(5);
+        var zero=c.send("GET",path+"?penId="+pen2+"&houseId="+house2,null,200);
+        assertThat(sum(zero.path("daily"),"incidentReported")).isZero();assertThat(zero.path("diseases").size()).isZero();
+        assertThat(zero.at("/efficiency/0/medianSeconds").isNull()).isTrue();
+        c.send("GET",path+"?houseId="+house2+"&penId="+f.pen(),null,404);
+        c.send("GET",path+"?penId="+UUID.randomUUID(),null,404);
+        c.send("GET",path+"?from=2025-01-01&to=2026-12-26",null,422);
+        c.token=f.vet();c.send("GET",path,null,403);
+        c.token=f.worker();c.send("GET",path,null,403);c.send("GET",first+"/disease-assessments",null,404);
+        c.token=f.owner();String url=f.path()+"/exports";
+        var input=Map.of("advanced",Map.of("from",all.path("from").asText(),"to",all.path("to").asText(),"houseId",f.house(),"penId",f.pen()));
+        c.send("POST",url,input,403);
+        String admin=c.sign("admin"),grant=null;
+        for(var row:c.send("GET","/platform/report-permissions",null,200))if(row.path("login").asText().equals("owner"+c.suffix))grant=row.path("grantId").asText();
+        assertThat(grant).isNotNull();
+        String permission=c.post("/platform/report-permissions",Map.of("grantId",grant,"enable",true,"reason","Synthetic QA")).asText();
+        c.token=f.owner();c.epoch=2;
+        String report=url+"/"+c.post(url,input).asText();c.post(report+"/generate",Map.of());
+        String csv=c.reportCsv(report);assertThat(csv).contains("疾病分布","Synthetic disease","专业确认","疑似","处置效率","按日趋势")
+          .doesNotContain("Synthetic professional record only","Synthetic QA only",first,f.pen(),f.house());
+        c.token=admin;c.epoch=1;
+        c.post("/platform/report-permissions",Map.of("grantId",grant,"permissionId",permission,"enable",false,"reason","Synthetic revoke"));
+        c.token=f.owner();c.epoch=2;c.send("GET",report+"/content",null,403);
+        c.token="";c.send("GET",path,null,401);
+        c.token=f.owner();c.epoch=2;
+        db.update("update farm set status='FROZEN' where id=?::uuid",f.farm());
+        try{c.send("GET",path,null,404);}finally{db.update("update farm set status='ACTIVE' where id=?::uuid",f.farm());}
+        System.out.println("ANALYTICS_FIXTURE "+f.farm()+" owner"+c.suffix+" vet"+c.suffix);
+    }
+}

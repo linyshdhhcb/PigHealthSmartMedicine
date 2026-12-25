@@ -1,0 +1,169 @@
+openapi: 3.0.3
+info: { title: 牧知高级健康分析与主要疾病分类, version: 2.0.0 }
+servers: [{ url: /api/v1 }]
+security:
+  - Bearer: []
+paths:
+  /farms/{farm}/reports/advanced:
+    get:
+      summary: 当前猪场管理者的统计汇总（Web）
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - { in: query, name: from, schema: { type: string, format: date } }
+        - { in: query, name: to, schema: { type: string, format: date } }
+        - { in: query, name: houseId, schema: { type: string, format: uuid } }
+        - { in: query, name: penId, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 有日期连续序列与疾病、效率汇总；无有效时间样本为空
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Snapshot' }
+        '404': { description: 无关猪场、场舍栏位不匹配或冻结 }
+        '422': { description: 非法日期窗口 }
+        default: { description: 请求或权限校验失败 }
+  /farms/{farm}/cases/{id}/disease-assessments:
+    get:
+      summary: 责任兽医读取病例完整分类历史及本轮发布有效疾病选项
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200':
+          description: 当前轮次、专业确认、选项、全部轮次分类历史
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AssessmentView' }
+        default: { description: 请求或权限校验失败 }
+    post:
+      summary: 当前责任兽医登记、更正或撤回主要疾病分类（不改变诊疗事实）
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Register' }
+      responses:
+        '200':
+          description: 不可变登记 ID
+          content:
+            application/json:
+              schema: { type: string, format: uuid }
+        '409': { description: 轮次关闭或变更、目录变更、专业确认变更 }
+        '412': { description: 分类版本冲突 }
+        default: { description: 请求或权限校验失败 }
+components:
+  securitySchemes:
+    Bearer: { type: http, scheme: bearer }
+  parameters:
+    Farm: { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+    Id: { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+    Context: { in: header, name: X-Context-Version, required: true, schema: { type: integer } }
+    Key: { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    Snapshot:
+      type: object
+      required: [from, to, timezone, asOf, pens, daily, diseases, efficiency]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        timezone: { type: string }
+        asOf: { type: string, format: date-time }
+        houseId: { type: string, format: uuid, nullable: true }
+        penId: { type: string, format: uuid, nullable: true }
+        pens:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              houseId: { type: string, format: uuid }
+              house: { type: string }
+              name: { type: string }
+              code: { type: string }
+        daily:
+          type: array
+          items: { $ref: '#/components/schemas/Day' }
+        diseases:
+          type: array
+          items: { $ref: '#/components/schemas/Disease' }
+        efficiency:
+          type: array
+          items: { $ref: '#/components/schemas/Efficiency' }
+    Day:
+      type: object
+      properties:
+        day: { type: string, format: date }
+        incidentReported: { type: integer, format: int64 }
+        incidentAccepted: { type: integer, format: int64 }
+        incidentClosed: { type: integer, format: int64 }
+        inspectionDue: { type: integer, format: int64 }
+        inspectionDone: { type: integer, format: int64 }
+        inspectionTimely: { type: integer, format: int64 }
+        roundOpened: { type: integer, format: int64 }
+        roundClosed: { type: integer, format: int64 }
+        preventionDue: { type: integer, format: int64 }
+        preventionCompleted: { type: integer, format: int64 }
+    Disease:
+      type: object
+      properties:
+        category: { type: string, nullable: true }
+        disease: { type: string, nullable: true }
+        classification: { type: string, enum: [SUSPECTED, CONFIRMED, WITHDRAWN, UNREGISTERED, STALE_CONFIRMATION] }
+        count: { type: integer, format: int64 }
+    Efficiency:
+      type: object
+      properties:
+        metric: { type: string, enum: [ACCEPTANCE, INCIDENT_CLOSURE, ROUND_CLOSURE] }
+        population: { type: integer, format: int64 }
+        completed: { type: integer, format: int64 }
+        durationSamples: { type: integer, format: int64 }
+        medianSeconds: { type: number, nullable: true }
+        p90Seconds: { type: number, nullable: true }
+    Register:
+      type: object
+      required: [roundId, expectedRevision, classification, reason]
+      properties:
+        roundId: { type: string, format: uuid }
+        expectedRevision: { type: integer, minimum: 0 }
+        classification: { type: string, enum: [SUSPECTED, CONFIRMED, WITHDRAWN] }
+        catalogRevisionId: { type: string, format: uuid, nullable: true }
+        confirmationNoteId: { type: string, format: uuid, nullable: true }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    AssessmentView:
+      type: object
+      properties:
+        roundId: { type: string, format: uuid }
+        confirmationNoteId: { type: string, format: uuid, nullable: true }
+        options:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              title: { type: string }
+              category: { type: string }
+              code: { type: string }
+              revision: { type: integer }
+        history:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              roundId: { type: string, format: uuid }
+              roundNo: { type: integer }
+              revision: { type: integer }
+              classification: { type: string, enum: [SUSPECTED, CONFIRMED, WITHDRAWN] }
+              catalogRevisionId: { type: string, format: uuid, nullable: true }
+              title: { type: string, nullable: true }
+              category: { type: string, nullable: true }
+              confirmationNoteId: { type: string, format: uuid, nullable: true }
+              reason: { type: string }
+              createdAt: { type: string, format: date-time }

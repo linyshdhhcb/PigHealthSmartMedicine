@@ -35,7 +35,7 @@
   </select>
 
   <select id="findExports" resultType="map">
-    select id,state,created_at as "createdAt",expires_at as "expiresAt", generated_at as "generatedAt" from report_export where actor=#{actor} and farm_id is not distinct from #{farm}::uuid and expires_at&gt;clock_timestamp() and state in ('PENDING','READY') order by created_at desc limit 20
+    select id,state,created_at as "createdAt",expires_at as "expiresAt", generated_at as "generatedAt",case when farm_id is null then 'AUDIT' when filters-&gt;'advanced' is not null and filters-&gt;'advanced' &lt;&gt;'null'::jsonb then 'ADVANCED' else 'TRENDS' end as kind from report_export where actor=#{actor} and farm_id is not distinct from #{farm}::uuid and expires_at&gt;clock_timestamp() and state in ('PENDING','READY') order by created_at desc limit 20
   </select>
 
   <select id="insertExport" resultType="java.util.UUID" affectData="true" flushCache="true">

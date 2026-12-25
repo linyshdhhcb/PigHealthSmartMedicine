@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.clinical.mapper.CaseDiseaseMapper">
+  <select id="ownedCase" resultType="java.util.UUID">
+    select current_round_id from accessible_case k where k.farm_id=#{farm} and k.id=#{id} and k.owner_vet_id=#{actor}
+  </select>
+  <select id="lockOwnedCase" resultType="java.util.UUID">
+    select k.current_round_id from clinical_case k
+    where k.farm_id=#{farm} and k.id=#{id} and k.owner_vet_id=#{actor}
+    and exists(select from accessible_case a where a.id=k.id and a.farm_id=k.farm_id)
+    for update of k
+  </select>
+  <select id="isOpen" resultType="boolean">
+    select exists(select from accessible_case k join case_round r on r.farm_id=k.farm_id and r.id=k.current_round_id
+      where k.farm_id=#{farm} and k.id=#{id} and k.owner_vet_id=#{actor} and r.id=#{round} and r.closed_at is null)
+  </select>
+  <select id="currentConfirmation" resultType="java.util.UUID">
+    select id from case_note where round_id=#{round} and kind='CONFIRMATION'
+      order by created_at desc,id desc limit 1
+  </select>
+  <select id="options" resultType="com.linyi.pighealth.clinical.vo.CaseDiseaseView$Option">
+    select id,title,category,code,revision from catalog_state
+      where kind='DISEASE' and status='PUBLISHED' and valid order by category,title,id
+  </select>
+  <select id="available" resultType="boolean">
+    select exists(select from catalog_state where id=#{id} and kind='DISEASE' and status='PUBLISHED' and valid)
+  </select>
+  <select id="history" resultType="com.linyi.pighealth.clinical.vo.CaseDiseaseView$Assessment">
+    select d.id,d.round_id as "roundId",r.round_no as "roundNo",d.revision,d.classification,d.catalog_revision_id as "catalogRevisionId",
+      c.title,c.category,d.confirmation_note_id as "confirmationNoteId",d.reason,d.created_at as "createdAt"
+    from case_disease_assessment d join case_round r on r.farm_id=d.farm_id and r.id=d.round_id left join catalog_state c on c.id=d.catalog_revision_id
+    where d.farm_id=#{farm} and d.round_id=#{round} order by d.revision desc
+  </select>
+  <select id="caseHistory" resultType="com.linyi.pighealth.clinical.vo.CaseDiseaseView$Assessment">
+    select d.id,d.round_id as "roundId",r.round_no as "roundNo",d.revision,d.classification,d.catalog_revision_id as "catalogRevisionId",
+      c.title,c.category,d.confirmation_note_id as "confirmationNoteId",d.reason,d.created_at as "createdAt"
+    from case_disease_assessment d join case_round r on r.farm_id=d.farm_id and r.id=d.round_id
+      left join catalog_state c on c.id=d.catalog_revision_id
+    where d.farm_id=#{farm} and d.case_id=#{id} order by r.round_no desc,d.revision desc
+  </select>
+  <select id="insert" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into case_disease_assessment(farm_id,case_id,round_id,revision,classification,catalog_revision_id,
+      confirmation_note_id,author_id,reason)
+    values(#{farm},#{id},#{round},#{revision},#{classification},#{catalog},#{confirmation},#{actor},#{reason}) returning id
+  </select>
+</mapper>

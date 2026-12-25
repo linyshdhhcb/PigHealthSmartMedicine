@@ -22,10 +22,12 @@ import java.util.*;
 @org.springframework.stereotype.Service
 public class ReportExportService {
     private final org.springframework.transaction.support.TransactionTemplate tx;
+    private final org.springframework.transaction.support.TransactionTemplate generationTx;
     private final ReportExportsMapper persistence;
     private final Access access;
     private final ReportFiles files;
     private final DashboardService dashboard;
+    private final AdvancedAnalyticsService advanced;
     private final ObjectMapper mapper;
 
     public ReportExportService(
@@ -33,15 +35,19 @@ public class ReportExportService {
             Access access,
             ReportFiles files,
             DashboardService dashboard,
+            AdvancedAnalyticsService advanced,
             ObjectMapper mapper,
             HistoryService history,
             org.springframework.transaction.PlatformTransactionManager manager) {
         this.tx = new org.springframework.transaction.support.TransactionTemplate(manager);
+        this.generationTx = new org.springframework.transaction.support.TransactionTemplate(manager);
+        generationTx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
         this.history = history;
         this.persistence = persistence;
         this.access = access;
         this.files = files;
         this.dashboard = dashboard;
+        this.advanced = advanced;
         this.mapper = mapper;
     }
 
@@ -123,11 +129,12 @@ public class ReportExportService {
         var permission = allowed(farm, u);
         require(
                 farm == null
-                        ? input.audit() != null && input.trends() == null
-                        : input.audit() == null
-                                && input.trends() != null
-                                && input.trends().from() != null
-                                && input.trends().to() != null,
+                        ? input.audit() != null && input.trends() == null && input.advanced() == null
+                        : input.audit() == null && (
+                            input.trends() != null && input.advanced() == null
+                                && input.trends().from() != null && input.trends().to() != null
+                            || input.trends() == null && input.advanced() != null
+                                && input.advanced().from() != null && input.advanced().to() != null),
                 400,
                 "INVALID_REQUEST");
         return access.command(
@@ -136,7 +143,8 @@ public class ReportExportService {
                 input,
                 "申请脱敏导出",
                 () -> {
-                    if (farm != null) dashboard.load(farm, input.trends(), "trends", 1);
+                    if (farm != null && input.advanced() != null) advanced.load(farm, input.advanced());
+                    else if (farm != null) dashboard.load(farm, input.trends(), "trends", 1);
                     else
                         require(
                                 input.audit().from() == null
@@ -177,6 +185,8 @@ public class ReportExportService {
                         .append(',')
                         .append(row.get("total"))
                         .append("\r\n");
+        } else if (input.advanced() != null) {
+            return AdvancedAnalyticsCsv.encode(advanced.load(farm, input.advanced()));
         } else {
             var result = (Map<?, ?>) dashboard.load(farm, input.trends(), "trends", 1);
             out.append("场区当地日,到期巡检,按时完成,收到异常,已接诊,接诊中位秒,接诊P90秒,待复查,逾期复查\r\n");
@@ -203,7 +213,7 @@ public class ReportExportService {
     public UUID generate(UUID farm, UUID id) {
         record Attempt(UUID object, byte[] content) {}
         Attempt attempt =
-                tx.execute(
+                generationTx.execute(
                         status -> {
                             var user = actor(farm);
                             allowed(farm, user);

@@ -23,6 +23,7 @@ import {
 import { consultationGuard } from '../../../../shared/consultation'
 import { useSession } from '@/stores/session'
 import RichTextView from '@/shared/components/rich-text/RichTextView.vue'
+import CaseDiseasePanel from './components/CaseDiseasePanel.vue'
 import { time, err } from '@/shared/utils/format'
 const RichTextEditor = defineAsyncComponent(() => import('@/shared/components/rich-text/RichTextEditor.vue'))
 type Summary = {
@@ -624,6 +625,7 @@ async function submit() {
               title="引用来源已撤回，请重新核对本条记录"
             />
           </div>
+          <CaseDiseasePanel v-if="detail.owner" :read-only="detail.phase === 'CLOSED'" :key="detail.id+detail.roundId" :case-id="detail.id" :round-id="detail.roundId" :confirmation-id="confirmation?.id || null"/>
           <ElDivider />
           <div class="line">
             <img src="/icons/consultation.svg" width="32" height="32" alt="" />

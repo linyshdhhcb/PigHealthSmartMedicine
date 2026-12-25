@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.farm.mapper.AdvancedAnalyticsMapper">
+  <select id="pens" resultType="com.linyi.pighealth.farm.vo.AdvancedAnalyticsSnapshot$Pen">
+    select n.id,h.id as "houseId",h.name as house,n.name,n.code
+    from pen n join house h on h.farm_id=n.farm_id and h.id=n.house_id
+    where n.farm_id=#{farm} and (cast(#{house} as uuid) is null or h.id=#{house})
+    order by h.code,n.code,n.id
+  </select>
+  <select id="houseExists" resultType="boolean">
+    select exists(select from house where farm_id=#{farm} and id=#{house})
+  </select>
+  <sql id="incidents">
+    select i.* from incident i where i.farm_id=#{q.farm} and i.duplicate_of_id is null and i.status&lt;&gt;'DUPLICATE'
+      and (cast(#{q.house} as uuid) is null or i.house_id=#{q.house})
+      and (cast(#{q.pen} as uuid) is null or i.pen_id=#{q.pen})
+  </sql>
+  <!-- Case rounds do not have a measured location of their own. The geographic filter means a recorded linked incident
+       (historic or current). EXISTS avoids counting a case round twice if multiple incidents match. -->
+  <sql id="rounds">
+    select r.* from case_round r where r.farm_id=#{q.farm} and (
+      (cast(#{q.house} as uuid) is null and cast(#{q.pen} as uuid) is null)
+      or exists(select from case_incident l join incident i on i.farm_id=l.farm_id and i.id=l.incident_id
+        where l.farm_id=r.farm_id and l.case_id=r.case_id and l.linked_at&lt;=#{q.now}
+        and (cast(#{q.house} as uuid) is null or i.house_id=#{q.house})
+        and (cast(#{q.pen} as uuid) is null or i.pen_id=#{q.pen})))
+  </sql>
+  <sql id="checks">
+    select w.due_at, w.closed_at,t.status
+    from inspection_task t join inspection_plan p on p.farm_id=t.farm_id and p.id=t.plan_id
+    join pen n on n.farm_id=p.farm_id and n.id=p.pen_id
+    join work_item w on w.farm_id=t.farm_id and w.kind='INSPECTION' and w.source_id=t.id
+    where t.farm_id=#{q.farm} and t.status&lt;&gt;'CANCELLED' and w.status&lt;&gt;'CANCELLED'
+      and w.due_at&gt;=#{q.start} and w.due_at&lt;#{q.end} and w.due_at&lt;=#{q.now}
+      and (cast(#{q.house} as uuid) is null or n.house_id=#{q.house})
+      and (cast(#{q.pen} as uuid) is null or n.id=#{q.pen})
+  </sql>
+  <select id="daily" resultType="com.linyi.pighealth.farm.vo.AdvancedAnalyticsSnapshot$Day">
+    with days as (select cast(#{q.first} as date)+i as day from generate_series(0,cast(#{q.last} as date)-cast(#{q.first} as date)) i),
+    ir as (<include refid="incidents"/>), rr as (<include refid="rounds"/>),
+    reported as (select (received_at at time zone #{q.zone})::date as day,count(*) total,
+       count(*) filter(where first_accepted_at is not null and first_accepted_at&lt;=#{q.now}) accepted
+       from ir where received_at&gt;=#{q.start} and received_at&lt;#{q.end} and received_at&lt;=#{q.now} group by 1),
+    closed as (select (closed_at at time zone #{q.zone})::date as day,count(*) total from ir
+       where status='CLOSED' and closed_at&gt;=#{q.start} and closed_at&lt;#{q.end} and closed_at&lt;=#{q.now} group by 1),
+    inspections as (select (due_at at time zone #{q.zone})::date as day,count(*) due,
+       count(*) filter(where status='DONE' and closed_at&lt;=#{q.now}) done,
+       count(*) filter(where status='DONE' and closed_at&lt;=due_at) timely
+       from (<include refid="checks"/>) x group by 1),
+    opened as (select (opened_at at time zone #{q.zone})::date as day,count(*) total from rr
+       where opened_at&gt;=#{q.start} and opened_at&lt;#{q.end} and opened_at&lt;=#{q.now} group by 1),
+    rounds_closed as (select (closed_at at time zone #{q.zone})::date as day,count(*) total from rr
+       where closed_at&gt;=#{q.start} and closed_at&lt;#{q.end} and closed_at&lt;=#{q.now} group by 1),
+    prevention as (select (t.window_end at time zone #{q.zone})::date as day,sum(t.target_count)::bigint due,
+        sum(t.completed)::bigint completed
+      from prevention_target t join prevention_plan p on p.farm_id=t.farm_id and p.id=t.plan_id
+      join pen n on n.farm_id=t.farm_id and n.id=t.pen_id
+      where t.farm_id=#{q.farm} and p.status in ('CONFIRMED','CLOSED') and t.status not in ('DRAFT','CANCELLED')
+      and t.window_end&gt;=#{q.start} and t.window_end&lt;#{q.end} and t.window_end&lt;=#{q.now}
+      and (cast(#{q.house} as uuid) is null or n.house_id=#{q.house})
+      and (cast(#{q.pen} as uuid) is null or n.id=#{q.pen}) group by 1)
+    select d.day,coalesce(r.total,0) as "incidentReported",coalesce(r.accepted,0) as "incidentAccepted",
+      coalesce(c.total,0) as "incidentClosed",coalesce(i.due,0) as "inspectionDue",
+      coalesce(i.done,0) as "inspectionDone",coalesce(i.timely,0) as "inspectionTimely",
+      coalesce(o.total,0) as "roundOpened",coalesce(x.total,0) as "roundClosed",
+      coalesce(p.due,0) as "preventionDue",coalesce(p.completed,0) as "preventionCompleted"
+    from days d left join reported r using(day) left join closed c using(day)
+      left join inspections i using(day) left join opened o using(day)
+      left join rounds_closed x using(day) left join prevention p using(day) order by d.day
+  </select>
+  <select id="diseases" resultType="com.linyi.pighealth.farm.vo.AdvancedAnalyticsSnapshot$Disease">
+    with rr as (<include refid="rounds"/>),
+    cohort as (select * from rr where opened_at&gt;=#{q.start} and opened_at&lt;#{q.end} and opened_at&lt;=#{q.now}),
+    latest as (
+      select distinct on(d.round_id) d.round_id,d.classification,d.catalog_revision_id,d.confirmation_note_id
+      from case_disease_assessment d join cohort r on r.farm_id=d.farm_id and r.id=d.round_id
+      where d.created_at&lt;=#{q.now} order by d.round_id,d.revision desc
+    ), classified as (
+      select case when a.classification in ('SUSPECTED','CONFIRMED') then c.name end category,
+        case when a.classification in ('SUSPECTED','CONFIRMED') then v.title end disease,
+        case when a.classification is null then 'UNREGISTERED'
+             when a.classification='CONFIRMED' and a.confirmation_note_id is distinct from
+                (select n.id from case_note n where n.round_id=r.id and n.kind='CONFIRMATION' and n.created_at&lt;=#{q.now}
+                 order by n.created_at desc,n.id desc limit 1) then 'STALE_CONFIRMATION'
+             else a.classification end classification
+      from cohort r left join latest a on a.round_id=r.id
+      left join catalog_revision v on v.id=a.catalog_revision_id left join catalog_category c on c.id=v.category_id
+    )
+    select category,disease,classification,count(*) as count from classified group by 1,2,3 order by count(*) desc,category,disease,classification
+  </select>
+  <select id="efficiency" resultType="com.linyi.pighealth.farm.vo.AdvancedAnalyticsSnapshot$Efficiency">
+    with ir as (<include refid="incidents"/>), rr as (<include refid="rounds"/>),
+    cohorts as (
+      select 'ACCEPTANCE' as metric, case when first_accepted_at&lt;=#{q.now} and first_accepted_at&gt;=received_at
+          then extract(epoch from first_accepted_at-received_at) end seconds,
+          first_accepted_at is not null and first_accepted_at&lt;=#{q.now} as completed
+      from ir where received_at&gt;=#{q.start} and received_at&lt;#{q.end} and received_at&lt;=#{q.now}
+      union all
+      select 'INCIDENT_CLOSURE', case when status='CLOSED' and closed_at&lt;=#{q.now} and closed_at&gt;=received_at
+          then extract(epoch from closed_at-received_at) end,
+          status='CLOSED' and closed_at is not null and closed_at&lt;=#{q.now}
+      from ir where received_at&gt;=#{q.start} and received_at&lt;#{q.end} and received_at&lt;=#{q.now}
+      union all
+      select 'ROUND_CLOSURE',case when closed_at&lt;=#{q.now} and closed_at&gt;=opened_at
+          then extract(epoch from closed_at-opened_at) end, closed_at is not null and closed_at&lt;=#{q.now}
+      from rr where opened_at&gt;=#{q.start} and opened_at&lt;#{q.end} and opened_at&lt;=#{q.now}
+    ), metrics(metric,ord) as (values('ACCEPTANCE',1),('INCIDENT_CLOSURE',2),('ROUND_CLOSURE',3)),
+    grouped as (select metric,count(*) as population,count(*) filter(where completed) as completed,count(seconds) as samples,
+      round((percentile_cont(0.5) within group(order by seconds))::numeric,2) median,
+      round((percentile_cont(0.9) within group(order by seconds))::numeric,2) p90 from cohorts group by metric)
+    select m.metric,coalesce(g.population,0) as population,coalesce(g.completed,0) as completed,
+      coalesce(g.samples,0) as "durationSamples",g.median as "medianSeconds",g.p90 as "p90Seconds"
+    from metrics m left join grouped g using(metric) order by m.ord
+  </select>
+</mapper>

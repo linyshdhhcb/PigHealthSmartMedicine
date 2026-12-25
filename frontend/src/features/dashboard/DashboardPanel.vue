@@ -326,7 +326,7 @@ onMounted(load)
       </template>
       <template v-if="platform"><FailurePanel /><ReportExport permissions /></template>
       <ElButton v-else-if="s.manager" :disabled="busy" @click="trends = !trends">{{
-        trends ? '收起趋势' : '每日趋势'
+        trends ? '收起分析' : '高级数据分析'
       }}</ElButton>
       <ElButton type="primary" :loading="busy" @click="load">刷新概览</ElButton>
     </div>

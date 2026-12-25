@@ -147,7 +147,10 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/Trends' }
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/Trends'
+                - $ref: '#/components/schemas/Advanced'
       responses:
         '200':
           description: 申请报表
@@ -227,5 +230,18 @@ components:
           required: [from, to]
           properties:
             houseId: { $ref: '#/components/schemas/UUID' }
+            from: { type: string, format: date }
+            to: { type: string, format: date }
+
+    Advanced:
+      type: object
+      required: [advanced]
+      properties:
+        advanced:
+          type: object
+          required: [from, to]
+          properties:
+            houseId: { type: string, format: uuid, nullable: true }
+            penId: { type: string, format: uuid, nullable: true }
             from: { type: string, format: date }
             to: { type: string, format: date }
