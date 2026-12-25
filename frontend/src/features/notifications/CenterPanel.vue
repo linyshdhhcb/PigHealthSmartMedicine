@@ -550,7 +550,7 @@ async function submit() {
       >
       <template #empty
         ><ElEmpty
-          image="/brand/inbox-empty.png"
+          image="/brand/inbox-empty.webp"
           :image-size="150"
           :description="loading ? '正在加载' : error ? '未能加载，请重试' : '暂无符合条件的记录'"
       /></template>

@@ -51,6 +51,9 @@ public class IncidentService {
 
     public Object list(UUID farm) {
         var s = store.access.farm(farm, false);
+        // EXPLAIN showed hundreds of ms enumerating joins in this authorization projection.
+        // Keep the predicates and mandatory session/farm locks unchanged.
+        store.incidentServiceMapper.constrainReadPlanning();
         return store.incidentServiceMapper.findIncidents(s.user().id(), farm, s.manager());
     }
 

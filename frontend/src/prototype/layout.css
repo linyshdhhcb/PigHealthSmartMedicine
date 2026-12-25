@@ -168,7 +168,7 @@
   overflow: hidden;
   background-color: #e1f7ef;
   background-image:
-    linear-gradient(90deg, #dff6ee 0%, #e2f7ef 24%, transparent 55%), url('/brand/farm.png');
+    linear-gradient(90deg, #dff6ee 0%, #e2f7ef 24%, transparent 55%), url('/brand/farm.webp');
   background-position:
     center,
     right 64%;
@@ -481,7 +481,7 @@
   .welcome {
     background-size: cover, cover;
     background-image:
-      linear-gradient(90deg, #dff6ee 0%, #e2f7efdc 42%, transparent 90%), url('/brand/farm.png');
+      linear-gradient(90deg, #dff6ee 0%, #e2f7efdc 42%, transparent 90%), url('/brand/farm.webp');
   }
   .role-picker {
     width: 126px;

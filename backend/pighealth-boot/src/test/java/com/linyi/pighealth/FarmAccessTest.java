@@ -3265,6 +3265,56 @@ class FarmAccessTest {
         assertThat(send("GET", path, null, 200).toString()).contains("UNASSIGNED");
     }
 
+    @Autowired com.linyi.pighealth.health.mapper.IncidentServiceMapper perfIncidentMapper;
+    @Autowired com.linyi.pighealth.farm.mapper.DashboardMapper perfDashboardMapper;
+    @Autowired org.springframework.transaction.PlatformTransactionManager perfTransactions;
+
+    @Test
+    void boundedReadPlanningPreservesAuthorizedIncidentAndDashboardResults() throws Exception {
+        var f = fieldSetup();
+        claim(f); // Existing vetted fixture: real report, stock position, work queue, claim.
+        token = f.worker();
+        send("POST", f.path() + "/incidents", f.report(), 201);
+        UUID farm = UUID.fromString(f.farm());
+        java.time.OffsetDateTime now = java.time.OffsetDateTime.now();
+        var first = now.toLocalDate().minusDays(6);
+        var last = now.toLocalDate();
+        for (String name : List.of("owner", "staff", "admin", "no_authorization")) {
+            boolean manager = name.equals("owner");
+            UUID actor = name.equals("no_authorization") ? UUID.randomUUID()
+                    : db.queryForObject("select id from account where login_norm=?", UUID.class, name + suffix);
+            var q = new com.linyi.pighealth.farm.mapper.DashboardMapper.Parameters(
+                    farm, actor, manager, UUID.fromString(f.house()), now.minusDays(7),
+                    now.plusDays(1), now, "UTC", first, last);
+            db.execute("set local join_collapse_limit=8");
+            db.execute("set local from_collapse_limit=8");
+            var expectedRows = perfIncidentMapper.findIncidents(actor, farm, manager);
+            var expectedIncidents = perfDashboardMapper.incidentSummary(q);
+            var expectedAcceptance = perfDashboardMapper.acceptanceSummary(q);
+            assertThat(perfIncidentMapper.constrainReadPlanning()).isEqualTo("4/4");
+            assertThat(perfIncidentMapper.findIncidents(actor, farm, manager)).isEqualTo(expectedRows);
+            // Each bounded mapper call flushes the session-local MyBatis result cache, so
+            // the comparison executes again with the alternative join order.
+            assertThat(perfDashboardMapper.constrainReadPlanning()).isEqualTo("4/4");
+            assertThat(perfDashboardMapper.incidentSummary(q)).isEqualTo(expectedIncidents);
+            assertThat(perfDashboardMapper.acceptanceSummary(q)).isEqualTo(expectedAcceptance);
+            if (manager) assertThat(expectedRows).hasSize(2);
+            if (name.equals("no_authorization")) assertThat(expectedRows).isEmpty();
+        }
+        // A separate production-like transaction must not inherit SET LOCAL from a
+        // prior pooled request, even where the same physical backend is reused.
+        var tx = new org.springframework.transaction.support.TransactionTemplate(perfTransactions);
+        tx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        String baseline = tx.execute(status -> db.queryForObject(
+                "select current_setting('join_collapse_limit')||'/'||current_setting('from_collapse_limit')",
+                String.class));
+        tx.executeWithoutResult(status -> assertThat(perfIncidentMapper.constrainReadPlanning()).isEqualTo("4/4"));
+        String subsequent = tx.execute(status -> db.queryForObject(
+                "select current_setting('join_collapse_limit')||'/'||current_setting('from_collapse_limit')",
+                String.class));
+        assertThat(subsequent).isEqualTo(baseline);
+    }
+
     @Test
     void latestConfirmationControlsPlan() throws Exception {
         var f = fieldSetup();

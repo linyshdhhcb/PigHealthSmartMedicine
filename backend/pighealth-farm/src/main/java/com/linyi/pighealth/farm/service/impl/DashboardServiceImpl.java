@@ -58,6 +58,9 @@ public class DashboardServiceImpl implements DashboardService {
     @Override
     public Object load(UUID farm, Filter filter, String report, int page) {
         var s = access.farm(farm, false);
+        // Restrict only this report transaction: the expanded readable-incident views
+        // otherwise spend most of their latency searching equivalent join orders.
+        mapper.constrainReadPlanning();
         require(page > 0 && page <= 1000000, 422, "INVALID_PAGE");
         ZoneId zone = ZoneId.of(mapper.timezone(farm));
         OffsetDateTime now = mapper.statementTime();

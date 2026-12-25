@@ -100,7 +100,7 @@ function showMessages() {
     <div v-if="user && items.includes(page)" class="app-shell" :class="{ compact: collapsed }">
       <aside class="rail">
         <div class="brand">
-          <img src="/brand/pig.jpg" alt="牧知绿色小猪" /><strong v-if="!collapsed">牧知</strong
+          <img src="/brand/pig.webp" alt="牧知绿色小猪" /><strong v-if="!collapsed">牧知</strong
           ><span v-if="!collapsed">MuZhi</span>
         </div>
         <div class="rail-body">

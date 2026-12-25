@@ -29,7 +29,7 @@ function submit() {
 <template>
   <main class="sign-in">
     <section>
-      <img src="/brand/pig.jpg" width="60" alt="牧知" />
+      <img src="/brand/pig.webp" width="60" alt="牧知" />
       <h1>牧知 <small>MuZhi</small></h1>
       <p>生猪健康管理智慧医药系统</p>
     </section>
@@ -81,7 +81,7 @@ function submit() {
   padding: 6vw;
   background:
     linear-gradient(180deg, #ecfcf7 0%, #edfbf8aa 32%, transparent 85%),
-    url('/brand/farm.png') center bottom/cover;
+    url('/brand/farm.webp') center bottom/cover;
   color: #123f38;
 }
 section {

@@ -7,6 +7,8 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface DashboardMapper {
+    // Transaction-local only; restrict expensive join enumeration for the measured read path.
+    String constrainReadPlanning();
     record Parameters(UUID farm, UUID actor, boolean manager, UUID house, OffsetDateTime start,
             OffsetDateTime end, OffsetDateTime now, String zone, LocalDate first, LocalDate last) {}
     List<Map<String,Object>> farmStatuses();

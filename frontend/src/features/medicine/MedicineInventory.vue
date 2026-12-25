@@ -3,11 +3,12 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   ElAlert, ElButton, ElCard, ElDatePicker, ElDialog, ElEmpty, ElForm, ElFormItem,
   ElInput, ElMessage, ElMessageBox, ElOption, ElSelect, ElTable, ElTableColumn, ElTag,
-  ElDropdown, ElDropdownMenu, ElDropdownItem,
+  ElDropdown, ElDropdownMenu, ElDropdownItem, ElLoading,
 } from 'element-plus'
 import { ApiFailure } from '@/api/errors'
 import { useSession } from '@/stores/session'
 import { err, time } from '@/shared/utils/format'
+const vLoading = ElLoading.directive
 
 type Medicine = { id: string; title: string; code: string; revision: number; valid: boolean }
 type Lot = {

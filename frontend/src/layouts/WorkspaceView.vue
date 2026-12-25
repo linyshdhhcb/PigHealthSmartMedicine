@@ -343,20 +343,24 @@ const canAct = computed(
     page.value === 'handovers' ||
     ((s.manager || s.platform) && !['audit-events', 'balances'].includes(page.value)),
 )
-function clear() {
+function clear(preserveBadge = false) {
   historyBatch.value = undefined
-  counterGeneration++
-  counts.value = { pending: 0, unread: 0 }
+  if (!preserveBadge) {
+    counterGeneration++
+    counts.value = { pending: 0, unread: 0 }
+  }
   records.value = []
   bindings.value = []
   directory.value = {}
 }
-async function load(first = false) {
-  clear()
+async function load(first = false, preserveBadge = false) {
+  clear(preserveBadge)
   if (first) target.value = ''
   if (first || (!['center', 'profile'].includes(page.value) && !menu.value.includes(page.value))) page.value = menu.value[0]!
-  await recount()
-  if (page.value === 'profile') return
+  if (page.value === 'profile') {
+    if (!preserveBadge) await recount()
+    return
+  }
   if (
     page.value === 'dashboard' ||
     center.value ||
@@ -369,10 +373,16 @@ async function load(first = false) {
     page.value === 'care' ||
     ['assistant', 'catalogReviews', 'catalog', 'reviews', 'library', 'models', 'articleAdmin', 'articles'].includes(page.value)
   ) {
+    // Change the key before the first await. Vue batches this with the page
+    // change, so an already-loaded child mounts exactly once.
     revision.value++
+    if (!preserveBadge) await recount()
     return
   }
-  if (s.farm) directory.value = await s.api('/farms/' + s.farm.id + '/directory')
+  if (!preserveBadge) await recount()
+  // Personal device and handover pages do not use the farm directory.
+  if (s.farm && !['sessions', 'handovers'].includes(page.value))
+    directory.value = await s.api('/farms/' + s.farm.id + '/directory')
   if (page.value === 'sessions') bindings.value = await s.api('/me/wechat-bindings')
   if (s.manager && ['balances', 'stock-events'].includes(page.value))
     directory.value.animals = await s.api(s.base + '/animals')
@@ -419,7 +429,7 @@ function openProfile() {
   if (s.busy || page.value === 'profile') return
   profileReturn.value = page.value
   page.value = 'profile'
-  clear()
+  clear(true)
 }
 function backProfile() {
   navigate(menu.value.includes(profileReturn.value) || profileReturn.value === 'center' ? profileReturn.value : menu.value[0]!)
@@ -437,7 +447,9 @@ function navigate(key: string, source?: unknown) {
     s.run(async () => {
       page.value = key
       target.value = typeof source === 'string' ? source : ''
-      await load()
+      // Navigation does not change inbox state. Polling and successful
+      // commands still refresh the badge; preserve it when switching menus.
+      await load(false, true)
       if (key === 'stock-reviews' && target.value) {
         const item = records.value.find((r) => r.id === target.value)
         if (item) act(item.status === 'OPEN' ? '核查差异' : '查看核查', item)
@@ -479,7 +491,7 @@ function act(label: string, row?: Row) {
     <LoginPanel v-if="!s.me" v-show="s.restoreState === 'ready'" />
     <main v-if="s.me" v-show="s.restoreState === 'ready'" :key="verifiedScope" class="live">
       <header class="work-header">
-        <strong class="work-brand"><img src="/brand/pig.jpg" alt="" width="38" />牧知 <small>MuZhi</small></strong>
+        <strong class="work-brand"><img src="/brand/pig.webp" alt="" width="38" />牧知 <small>MuZhi</small></strong>
         <ElSelect
           class="work-space"
           aria-label="切换空间"

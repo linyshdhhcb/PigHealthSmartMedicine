@@ -418,6 +418,7 @@ onMounted(() => run(() => load(props.target)))
           ><ElDatePicker
             v-model="f.window"
             type="datetimerange"
+            :name="['prevention-start-time', 'prevention-end-time']"
             start-placeholder="开始时间"
             end-placeholder="结束时间"
             style="max-width: 100%"

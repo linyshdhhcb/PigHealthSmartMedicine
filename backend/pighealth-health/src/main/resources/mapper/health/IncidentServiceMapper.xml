@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.linyi.pighealth.health.mapper.IncidentServiceMapper">
+  <!-- SET LOCAL semantics avoid leaking the planner budget to another pooled request. -->
+  <select id="constrainReadPlanning" resultType="string" affectData="true" flushCache="true">
+    select concat(set_config('join_collapse_limit','4',true),'/',set_config('from_collapse_limit','4',true))
+  </select>
   <resultMap id="findFilesRow" type="com.linyi.pighealth.health.vo.IncidentFileVO" autoMapping="false">
     <result column="id" property="id"/>
     <result column="supplementId" property="supplementId"/>

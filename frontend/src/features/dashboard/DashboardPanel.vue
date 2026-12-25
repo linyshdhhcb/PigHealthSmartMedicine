@@ -302,6 +302,7 @@ onMounted(load)
         <ElDatePicker
           v-model="range"
           type="daterange"
+          :name="['dashboard-start-date', 'dashboard-end-date']"
           value-format="YYYY-MM-DD"
           range-separator="至"
           start-placeholder="起始日期"
@@ -378,7 +379,7 @@ onMounted(load)
         <ElEmpty
           v-if="!board.tasks.items.length"
           :image-size="80"
-          image="/brand/inbox-empty.png"
+          image="/brand/inbox-empty.webp"
           description="暂无待办"
         />
         <article v-for="t in board.tasks.items" :key="t.id">
@@ -444,7 +445,7 @@ header {
   border-radius: 16px;
   background:
     linear-gradient(90deg, #dff6ee 5%, #e2f7efee 32%, transparent 80%),
-    url('/brand/farm.png') center 61% / cover;
+    url('/brand/farm.webp') center 61% / cover;
 }
 header .line {
   max-width: 68%;
