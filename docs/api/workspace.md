@@ -43,6 +43,14 @@ V52 起，管理者先在本场核实受邀人的任职、责任范围及有效�
 
 状态变更及存栏命令携带 UUID 格式的 `Idempotency-Key`。有 rowVersion 的既有对象变更带 `If-Match: "1"` 等版本头。余额版本冲突返回 412，应刷新后重新确认。场内写入通过场行锁串行化，转出、转入、明细、回执在一个事务内完成。禁止负存栏、停用有存栏的栏位、停用有可用栏位的舍和归档非空批次。
 
+## 存栏轨迹
+
+场管理者在「猪群批次」打开「存栏轨迹」，已归档批次也能查询。Web 用设备时区展示，点击「查看此时全部栏位」携带原始 UTC 微秒时间，避免同秒内多次变动被合并。
+
+- `GET F/batches/{id}/locations?limit=30&cursor={eventId}` 按事件倒序，limit 为 1 至 100，首次请求省略 cursor。响应含 items、nextCursor。每笔流水的本批次所有分录在同一页，转栏时可出现两行。清栏后仍保留零余额分录。peerBatch 和 peerPen 标识另一端，correctsId 指向被更正的事件。
+- `GET F/batches/{id}/locations?at=2026-01-02T03:04:05.123456Z` 返回指定时刻该批次全部正存栏位置，不分页。不得传未来时间或同时传 cursor。count 是分录生效后的存栏，delta 是该次变动量。fromAt 包含在区间内，toAt 不包含，空值表示没有后续分录。空数组表示当时没有存栏。
+- 历史查询以服务端流水生效时间为准。调整在更正事件生效时反映，不反写原区间。跨场或无此批次返回 404，同场非管理者返回 403。
+
 ## 历史更正核查
 
 Web 场管理者在盘点更正遇到 STOCK_HISTORY_CONFLICT 后，勾选「已有后续记录，申请历史核查」，再次确认头数和原因。提交与结案均要求幂等键及版本头。
@@ -89,5 +97,5 @@ Web 场管理者在盘点更正遇到 STOCK_HISTORY_CONFLICT 后，勾选「已�
 ## 实现边界
 
 - 账号与会话由 [system](../../backend/pighealth-system/src/main/java/com/linyi/pighealth/system) 基于 PostgreSQL 校验，密码使用 BCrypt，随机凭据仅存摘要。登录限流按实例和请求来源计数。生产部署还需配置 HTTPS、可信代理与统一限流，分离迁移和应用数据库账号。
-- [farm](../../backend/pighealth-farm/src/main/java/com/linyi/pighealth/farm) 当前按场读取再裁剪目录，列表返回数组或目录对象。完整游标分页、数据库行级策略、群体历史位置区间及独立的跨人更正审批尚未接入。签发一次性凭据的接口不重放明文，丢失后应重新签发。
+- [farm](../../backend/pighealth-farm/src/main/java/com/linyi/pighealth/farm) 当前按场读取再裁剪目录，列表返回数组或目录对象。其他列表的完整游标分页、数据库行级策略及独立的跨人更正审批尚未接入。签发一次性凭据的接口不重放明文，丢失后应重新签发。
 - [巡检与异常](field.md)使用 INSPECTION、INCIDENT 和 INFO 来源待办，点击详情回到业务页面，禁止通过普通日常任务接口直接办结。站内通知、外部提醒、管理者任职核验和[微信绑定](wechat.md)已接入。演示路由不连接真实业务数据。
