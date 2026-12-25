@@ -374,3 +374,49 @@ test('处置开始回执与该任务的 START 记录逐一核对', async () => {
   const verified = await box.online(owner, path + '/start', 2, {}, relay, () => true)
   assert.equal(verified.id, incidentId)
 })
+test('巡检嵌套照片过期只换指定图片，保留现场记录并以新编号查回执', async () => {
+  const { box, draft, submit } = setup()
+  const [expired, keep, next] = [1, 2, 3].map((i) => '11111111-1111-4111-8111-11111111111' + i)
+  const report = { description: '记录', attachmentIds: [keep, expired] }
+  box.save({
+    ...draft,
+    path: '/inspection-tasks/' + keep + '/submit',
+    payload: { ...draft.payload, observedAt: '原时间', incidents: [{}, report] },
+  })
+  await assert.rejects(
+    submit(async () => {
+      throw new RequestError(410, 'UPLOAD_EXPIRED', undefined, expired)
+    }),
+    /UPLOAD_EXPIRED/,
+  )
+  const old = box.list(owner)[0]
+  assert.equal(old.state, 'photoExpired')
+  await assert.rejects(
+    submit(() => assert.fail()),
+    /UPLOAD_EXPIRED/,
+  )
+  const changed = box.replacePhoto(old, next)
+  assert.equal(changed.saved, old.saved)
+  assert.throws(() => box.replacePhoto(old, next))
+  assert.throws(() => box.save(draft))
+  box.discard(old)
+  assert.ok(changed.retryKey && changed.retryKey !== draft.key)
+  await assert.rejects(
+    submit(async (path, method, body, v, key) => {
+      assert.equal(key, changed.retryKey)
+      assert.deepEqual(body, {
+        clientEventId: key,
+        observedAt: '原时间',
+        incidents: [{}, { ...report, attachmentIds: [keep, next] }],
+      })
+      throw Error('offline')
+    }),
+    /offline/,
+  )
+  await submit(async (path, method) => {
+    assert.equal(method, 'GET')
+    assert.equal(path, '/submissions/' + changed.retryKey)
+    return { id: keep }
+  })
+  assert.equal(box.list(owner).length, 0)
+})

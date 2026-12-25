@@ -169,12 +169,14 @@ async function validate(
   }
   return consultationId ? { readOnly: false, consultationId } : { readOnly: false }
 }
-type Handle = Pick<Draft, 'account' | 'farm' | 'key' | 'lateKey'>
+type Handle = Pick<Draft, 'account' | 'farm' | 'key' | 'lateKey' | 'retryKey'>
 function guard(d: Handle) {
   const context = scope.value
   const o = owner(context)
   if (d.account !== o.account || d.farm !== o.farm) throw new RequestError(403, 'SCOPE_CHANGED')
-  if (box.list(o).find((x) => x.key === d.key)?.lateKey !== d.lateKey)
+  const latest = box.list(o).find((x) => x.key === d.key)
+  if (!latest) throw new RequestError(404, 'DRAFT_EXPIRED')
+  if (latest.lateKey !== d.lateKey || latest.retryKey !== d.retryKey)
     throw new RequestError(409, 'CHANGED')
   return () => scope.value === context
 }
@@ -190,12 +192,13 @@ export function onlineDecision(context: string, path: string, version: number, r
   )
 }
 export function draftList() {
-  return box.list(owner()).map(({ account, farm, key, saved, state, path, lateKey, kind }) => ({
+  return box.list(owner()).map(({ account, farm, key, saved, state, path, lateKey, retryKey, kind }) => ({
     account,
     farm,
     key,
     saved,
     state,
+    ...(retryKey ? { retryKey } : {}),
     ...(lateKey ? { lateKey } : {}),
     ...(kind === 'receipt' ? { decision: path.split('/')[3] } : {}),
     category: path.split('/')[1],
@@ -209,10 +212,32 @@ export async function previewDraft(handle: Handle) {
   const check = await validate(d, current, true)
   if (
     !current() ||
-    !box.list(owner()).some((x) => x.key === d.key && x.saved === d.saved && x.lateKey === d.lateKey)
+    !box
+      .list(owner())
+      .some(
+        (x) =>
+          x.key === d.key && x.saved === d.saved && x.lateKey === d.lateKey && x.retryKey === d.retryKey,
+      )
   )
     throw new RequestError(403, 'SCOPE_CHANGED')
   return { ...d, ...check }
+}
+export async function replaceDraftPhoto(
+  preview: Awaited<ReturnType<typeof previewDraft>>,
+  fileId: string,
+) {
+  const current = guard(preview)
+  const { readOnly, lateVersion, consultationId, ...original } = preview
+  const check = await validate(original, current, true)
+  if (
+    !current() ||
+    check.readOnly !== readOnly ||
+    check.consultationId !== consultationId ||
+    check.lateVersion !== lateVersion ||
+    (readOnly && lateVersion === undefined)
+  )
+    throw new RequestError(409, 'CHANGED')
+  return box.replacePhoto(original, fileId)
 }
 export async function convertToLate(
   preview: Awaited<ReturnType<typeof previewDraft>>,
@@ -225,7 +250,7 @@ export async function convertToLate(
   if (check.lateVersion !== lateVersion || !current() || !visible())
     throw new RequestError(409, 'CHANGED')
   try {
-    const receipt = await field('/command-receipts/' + original.key)
+    const receipt = await field('/command-receipts/' + (original.retryKey ?? original.key))
     requireIdentifier(receipt)
     throw new RequestError(409, 'ALREADY_RECEIVED')
   } catch (e) {

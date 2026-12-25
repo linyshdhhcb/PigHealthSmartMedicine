@@ -47,6 +47,7 @@ const messages: Record<string, string> = {
   VET_VERIFICATION_REQUIRED: '请联系本场管理者核验兽医任职后重新邀请',
   INVALID_RECEIPT: '未收到有效业务编号，请联网核对回执',
   ALREADY_RECEIVED: '原记录已送达，请核对回执，无需补录',
+  UPLOAD_EXPIRED: '照片已过期，已保留草稿，请在工作页核验后重新选图',
   KEY_REUSED: '编号已用于其他内容，请核对原记录后另建修订',
   DRAFT_EXPIRED: '草稿已过期或已移除',
   CONTEXT_CHANGED: '身份已变化，请刷新',
@@ -104,11 +105,12 @@ export async function api<T = unknown>(
   if (token !== current || scope.value !== context) throw new RequestError(403, 'SCOPE_CHANGED')
   if (res.statusCode < 200 || res.statusCode >= 300) {
     if (res.statusCode === 401 && current) reset()
-    const problem = res.data as { code?: string; vet?: string } | undefined
+    const problem = res.data as { code?: string; vet?: string; expiredFileId?: string } | undefined
     throw new RequestError(
       res.statusCode,
       problem?.code ?? 'FAILED',
       problem?.code === 'TRIAGE_CLAIMED' && typeof problem.vet === 'string' ? problem.vet : undefined,
+      typeof problem?.expiredFileId === 'string' ? problem.expiredFileId : undefined,
     )
   }
   return res.data as T

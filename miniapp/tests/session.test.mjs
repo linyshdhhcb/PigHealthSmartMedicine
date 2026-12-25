@@ -509,3 +509,31 @@ test('单一兽医可在服务区上报，不能代填巡检或补传区外草�
   await assert.rejects(f.transmit(outside), /MOVED/)
   assert.equal(posts, 1)
 })
+test('上报换图二次核对存栏，旧卡片不能提交新草稿', async () => {
+  const expired = '11111111-1111-4111-8111-111111111111',
+    next = '22222222-2222-4222-8222-222222222222'
+  const d = { ...draft(), position: { batchId: 'b', penId: 'p', version: 1 } }
+  d.payload.attachmentIds = [expired]
+  s.box.save(d)
+  let version = 1
+  route = (path) =>
+    path.endsWith('/directory')
+      ? ok({
+          houses: [{ id: 'h' }],
+          pens: [{ id: 'p', houseId: 'h' }],
+          balances: [{ count: 4, batchId: 'b', penId: 'p', version }],
+        })
+      : { statusCode: 410, data: { code: 'UPLOAD_EXPIRED', expiredFileId: expired } }
+  await assert.rejects(f.transmit(d), /UPLOAD_EXPIRED/)
+  const [old] = f.draftList()
+  assert.equal(old.state, 'photoExpired')
+  const preview = await f.previewDraft(old)
+  version = 2
+  await assert.rejects(f.replaceDraftPhoto(preview, next), /MOVED/)
+  version = 1
+  await f.replaceDraftPhoto(preview, next)
+  await assert.rejects(f.transmit(old), /CHANGED/)
+  const [current] = f.draftList()
+  assert.ok(current.retryKey)
+  assert.deepEqual((await f.previewDraft(current)).payload.attachmentIds, [next])
+})

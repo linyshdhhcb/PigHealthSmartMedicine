@@ -2,6 +2,8 @@ export type Owner = { account: string; farm: string }
 export type Draft = Owner & {
   key: string
   lateKey?: string
+  retryKey?: string
+  expiredFileId?: string
   title: string
   path: string
   preventionPenId?: string
@@ -11,7 +13,7 @@ export type Draft = Owner & {
   payload: Record<string, unknown>
   kind: 'health' | 'command' | 'receipt'
   saved: number
-  state: 'draft' | 'sending' | 'uncertain' | 'conflict' | 'reused'
+  state: 'draft' | 'sending' | 'uncertain' | 'conflict' | 'reused' | 'photoExpired'
 }
 type Store = {
   get: (key: string) => string
@@ -29,8 +31,10 @@ type Send = (
 export class RequestError extends Error {
   status: number
   readonly vet?: string
-  constructor(status: number, code: string, vet?: string) {
+  readonly expiredFileId?: string
+  constructor(status: number, code: string, vet?: string, expiredFileId?: string) {
     super(code)
+    this.expiredFileId = expiredFileId
     this.status = status
     this.vet = vet
   }
@@ -65,7 +69,24 @@ async function verifyResult(r: Draft, result: unknown, send: Send, directCommand
   }
   if (target && id !== target[2]) throw new RequestError(502, 'INVALID_RECEIPT')
 }
+export function expiredAttachment(r: Draft) {
+  const groups = [r.payload, ...(Array.isArray(r.payload.incidents) ? r.payload.incidents : [])]
+  if (!r.expiredFileId) return
+  for (const [index, group] of groups.entries()) {
+    const ids: unknown = group?.attachmentIds
+    if (Array.isArray(ids) && ids.includes(r.expiredFileId))
+      return { ids, index, position: ids.indexOf(r.expiredFileId) }
+  }
+}
 function allowed(r: Draft) {
+  if (
+    r.retryKey !== undefined &&
+    (r.kind === 'receipt' ||
+      !/^[a-f0-9-]{36}$/.test(r.retryKey) ||
+      r.retryKey === r.key ||
+      r.retryKey === r.lateKey)
+  )
+    return false
   if (!/^[a-zA-Z0-9-]+$/.test(r.key)) return false
   if (
     r.lateKey !== undefined &&
@@ -83,7 +104,7 @@ function allowed(r: Draft) {
     )
   if (r.kind === 'health')
     return (
-      r.payload.clientEventId === r.key &&
+      r.payload.clientEventId === (r.retryKey ?? r.key) &&
       (r.path === '/incidents' || /^\/inspection-tasks\/[a-f0-9-]{36}\/submit$/.test(r.path))
     )
   return (
@@ -150,10 +171,35 @@ export function outbox(store: Store, now = Date.now) {
     )
       throw new RequestError(409, 'PENDING_FEEDBACK')
     const existing = store.get(key)
-    if (existing && JSON.parse(existing).state !== 'draft') throw new RequestError(409, 'FROZEN')
+    const previous: Draft | undefined = existing ? JSON.parse(existing) : undefined
+    if (
+      previous &&
+      (previous.state !== 'draft' || previous.retryKey !== r.retryKey || previous.lateKey !== r.lateKey)
+    )
+      throw new RequestError(409, 'FROZEN')
     store.set(key, JSON.stringify(r))
   }
   // Keep one storage slot across conversion, but never reuse the original submission key.
+  function replacePhoto(original: Draft, fileId: string) {
+    const slot = address(original) + original.key
+    const latest = list(original).find((d) => d.key === original.key)
+    if (
+      locks.has(slot) ||
+      !latest ||
+      latest.state !== 'photoExpired' ||
+      JSON.stringify(latest) !== JSON.stringify(original)
+    )
+      throw new RequestError(409, 'CHANGED')
+    const part = expiredAttachment(latest)
+    if (!part || part.ids.includes(fileId)) throw new RequestError(400, 'INVALID_DRAFT')
+    part.ids[part.position] = requireIdentifier({ id: fileId })
+    delete latest.expiredFileId
+    latest.retryKey = uuid()
+    if (latest.kind === 'health') latest.payload.clientEventId = latest.retryKey
+    latest.state = 'draft'
+    store.set(slot, JSON.stringify(latest))
+    return latest
+  }
   function prepareLate(original: Draft, version: number) {
     const slot = address(original) + original.key
     const latest = list(original).find((d) => d.key === original.key)
@@ -162,10 +208,12 @@ export function outbox(store: Store, now = Date.now) {
       !latest ||
       latest.state === 'reused' ||
       latest.state === 'sending' ||
+      latest.state === 'photoExpired' ||
       !latest.path.endsWith('/executions') ||
       JSON.stringify(latest) !== JSON.stringify(original)
     )
       throw new RequestError(409, 'CHANGED')
+    delete latest.retryKey
     const next: Draft = {
       ...latest,
       lateKey: uuid(),
@@ -178,9 +226,11 @@ export function outbox(store: Store, now = Date.now) {
     store.set(slot, JSON.stringify(next))
     return next
   }
-  function discard(r: Pick<Draft, 'account' | 'farm' | 'key' | 'lateKey'>) {
+  function discard(r: Pick<Draft, 'account' | 'farm' | 'key' | 'lateKey' | 'retryKey'>) {
     const key = address(r) + r.key
-    if (!locks.has(key) && list(r).find((x) => x.key === r.key)?.lateKey === r.lateKey) store.remove(key)
+    const latest = list(r).find((x) => x.key === r.key)
+    if (!locks.has(key) && latest && latest.lateKey === r.lateKey && latest.retryKey === r.retryKey)
+      store.remove(key)
   }
   // Persist only correlation data before the online decision leaves the device.
   async function online(
@@ -239,7 +289,8 @@ export function outbox(store: Store, now = Date.now) {
     if (!r || !active()) throw new RequestError(403, 'SCOPE_CHANGED')
     if (locks.has(addressKey)) throw new RequestError(409, 'IN_PROGRESS')
     if (r.state === 'reused') throw new RequestError(409, 'KEY_REUSED')
-    const submissionKey = r.lateKey ?? id
+    if (r.state === 'photoExpired') throw new RequestError(410, 'UPLOAD_EXPIRED')
+    const submissionKey = r.retryKey ?? r.lateKey ?? id
     locks.add(addressKey)
     const check = () => {
       if (!active() || !store.get(addressKey)) throw new RequestError(403, 'SCOPE_CHANGED')
@@ -284,7 +335,17 @@ export function outbox(store: Store, now = Date.now) {
       if (active() && store.get(addressKey)) {
         if (e instanceof RequestError && [401, 403, 404].includes(e.status)) store.remove(addressKey)
         else if (r.kind === 'receipt') throw e
-        else if (e instanceof RequestError && e.status === 409 && e.message === 'KEY_REUSED')
+        else if (
+          r.state === 'sending' &&
+          e instanceof RequestError &&
+          e.status === 410 &&
+          e.message === 'UPLOAD_EXPIRED' &&
+          e.expiredFileId &&
+          expiredAttachment({ ...r, expiredFileId: e.expiredFileId })
+        ) {
+          r.expiredFileId = e.expiredFileId
+          mark('photoExpired')
+        } else if (e instanceof RequestError && e.status === 409 && e.message === 'KEY_REUSED')
           mark('reused')
         else if (e instanceof RequestError && [409, 412, 422].includes(e.status)) mark('conflict')
         else if (r.state === 'sending') mark('uncertain')
@@ -294,5 +355,5 @@ export function outbox(store: Store, now = Date.now) {
       locks.delete(addressKey)
     }
   }
-  return { list, save, online, discard, clear, submit, prepareLate }
+  return { list, save, online, discard, clear, submit, prepareLate, replacePhoto }
 }

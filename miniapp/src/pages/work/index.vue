@@ -16,7 +16,7 @@ import {
   refresh,
   upload,
 } from '../../core/session'
-import { type Draft, RequestError, uuid } from '../../core/outbox'
+import { expiredAttachment, type Draft, RequestError, uuid } from '../../core/outbox'
 import {
   type Row,
   type Position,
@@ -26,6 +26,7 @@ import {
   onlineDecision,
   draftList,
   previewDraft,
+  replaceDraftPhoto,
   convertToLate,
 } from '../../core/field'
 type Summary = ReturnType<typeof draftList>[number]
@@ -42,6 +43,19 @@ const categories: Record<string, string> = {
   'prevention-targets': '防疫反馈',
 }
 const preview = ref<Awaited<ReturnType<typeof previewDraft>>>()
+const expiredPhoto = computed(() =>
+  preview.value?.state === 'photoExpired' ? expiredAttachment(preview.value) : undefined,
+)
+function reselectPhoto() {
+  const record = preview.value
+  if (!record || record.state !== 'photoExpired') return
+  run(async () => {
+    const fileId = await upload()
+    if (!active.value) return
+    await replaceDraftPhoto(record, fileId)
+    uni.showToast({ title: '已替换，请核对后提交', icon: 'none' })
+  })
+}
 const previewLines = computed(() => {
   const p = preview.value?.payload
   if (!p) return []
@@ -140,6 +154,7 @@ const state: Record<string, string> = {
   uncertain: '待确认',
   sending: '发送中',
   conflict: '提交冲突',
+  photoExpired: '照片已过期，请核验并换图',
   reused: '编号冲突，请核对原记录后另建修订',
 }
 const context = scope.value
@@ -562,19 +577,32 @@ onShow(() => {
               · {{ state[d.state] }}</view
             >
             <view class="muted">{{ new Date(d.saved).toLocaleString() }}</view>
-            <view class="muted" selectable>{{ d.lateKey || d.key }}</view>
+            <view class="muted" selectable>{{ d.retryKey || d.lateKey || d.key }}</view>
             <view v-if="d.decision" class="muted">仅查询结果，不会重新提交操作。</view>
             <template v-else-if="preview && preview.key === d.key">
               <view>{{ preview.title }}</view>
               <view v-if="preview.readOnly" class="warning">原任务已变化，不能作为当前执行提交。</view>
               <view v-for="(line, i) in previewLines" :key="i">{{ line }}</view>
-              <button v-if="preview.lateVersion !== undefined" :disabled="busy" @tap="prepareLate">
+              <button
+                v-if="expiredPhoto && (!preview.readOnly || preview.lateVersion !== undefined)"
+                :disabled="busy"
+                @tap="reselectPhoto"
+              >
+                重新选择{{ expiredPhoto.index ? '异常 ' + expiredPhoto.index + ' 的' : '' }}第
+                {{ expiredPhoto.position + 1 }} 张照片
+              </button>
+              <button v-else-if="preview.lateVersion !== undefined" :disabled="busy" @tap="prepareLate">
                 转为历史补录草稿
               </button>
               <button @tap="clearPreview">收起内容</button>
             </template>
             <button v-else :disabled="busy" @tap="inspectDraft(d)">核验并查看</button>
-            <button v-if="d.state !== 'reused'" :disabled="busy" type="primary" @tap="run(() => send(d))">
+            <button
+              v-if="d.state !== 'reused' && d.state !== 'photoExpired'"
+              :disabled="busy"
+              type="primary"
+              @tap="run(() => send(d))"
+            >
               {{ d.decision ? '核对回执' : d.state === 'draft' ? '提交' : '核对回执并尝试补传' }}
             </button>
             <button :disabled="busy" @tap="remove(d)">移除本地记录</button>
