@@ -3178,6 +3178,82 @@ class FarmAccessTest {
     }
 
     @Test
+    void latestConfirmationControlsPlan() throws Exception {
+        var f = fieldSetup();
+        var incident = claim(f);
+        post(incident + "/open-case", Map.of("reason", "new"));
+        var path =
+                f.path()
+                        + "/cases/"
+                        + send("GET", f.path() + "/casebook", null, 200).at("/0/id").asText();
+        var first = prepareScopedPlan(f.path(), path);
+        version = 3;
+        var latest = post(path + "/notes", Map.of("kind", "CONFIRMATION", "body", "rechecked"));
+        var detail = send("GET", path, null, 200);
+        assertThat(detail.path("notes").size()).isEqualTo(2);
+        for (var note : detail.path("notes"))
+            assertThat(note.path("currentConfirmation").asBoolean())
+                    .isEqualTo(note.path("id").equals(latest));
+        assertThat(detail.at("/plans/0/confirmationId")).isNotEqualTo(latest);
+        version = 1;
+        assertThat(
+                        send("POST", first + "/sign", Map.of("caseVersion", 4), 409)
+                                .path("code")
+                                .asText())
+                .isEqualTo("RECHECK_PLAN");
+        assertThat(
+                        db.queryForObject(
+                                "select count(*) from execution_task where farm_id=?::uuid",
+                                Integer.class,
+                                f.farm()))
+                .isZero();
+        version = send("GET", path, null, 200).path("rowVersion").asInt();
+        var now = java.time.OffsetDateTime.now();
+        var source = detail.at("/sources/0");
+        var next =
+                post(
+                        path + "/plans",
+                        Map.of(
+                                "incidentId",
+                                source.path("id").asText(),
+                                "locationVersion",
+                                source.path("locationVersion").asLong(),
+                                "memberId",
+                                f.workerId(),
+                                "body",
+                                "updated",
+                                "feedbackRequired",
+                                "report",
+                                "dueAt",
+                                now.plusHours(1),
+                                "followUpDueAt",
+                                now.plusHours(2),
+                                "reason",
+                                "recheck"));
+        var newer = f.path() + "/plans/" + next.asText();
+        detail = send("GET", path, null, 200);
+        assertThat(detail.at("/plans/0/confirmationId")).isEqualTo(latest);
+        int current = detail.path("rowVersion").asInt();
+        version = 1;
+        post(newer + "/sign", Map.of("caseVersion", current));
+        version = 2;
+        post(newer + "/pause", Map.of("caseVersion", current + 1, "reason", "verify"));
+        version = current + 2;
+        post(path + "/notes", Map.of("kind", "CONFIRMATION", "body", "changed"));
+        version = 3;
+        assertThat(
+                        send(
+                                        "POST",
+                                        newer + "/resume",
+                                        Map.of("caseVersion", current + 3, "reason", "check"),
+                                        409)
+                                .path("code")
+                                .asText())
+                .isEqualTo("RECHECK_PLAN");
+        assertThat(send("GET", path, null, 200).at("/plans/0/status").asText()).isEqualTo("PAUSED");
+    }
+
+    @Test
     void triageCase() throws Exception {
         var f = fieldSetup();
         var path = claim(f);

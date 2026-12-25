@@ -124,7 +124,6 @@ public class PrescriptionService {
                                     'batch_code',hp.batch_code,'head_count',hp.head_count)::text as snapshot from accessible_case k
                                     join case_round r on r.id=k.current_round_id and r.closed_at is null
                                     join current_confirmation n on n.round_id=r.id and n.author_id=k.owner_vet_id and n.id=?
-                                    and n.id=(select id from case_note where round_id=r.id and kind='CONFIRMATION' order by created_at desc,id desc limit 1)
                                     join case_incident l on l.case_id=k.id and l.ended_at is null join incident i on i.id=l.incident_id
                                     join lateral plan_positions(k.id,k.owner_vet_id) hp on hp.incident_id=i.id
                                     and hp.pen_id=coalesce(?::uuid,i.pen_id) and hp.location_version=?
