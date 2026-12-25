@@ -627,6 +627,7 @@ paths:
   /farms/{farm}/cases/{id}/consultations:
     post:
       summary: 会诊邀请
+      description: 关联受邀人当前合格的兽医任职。原任职全部失效后重新授权不会恢复旧邀请。
       parameters:
         - $ref: '#/components/parameters/Farm'
         - $ref: '#/components/parameters/Context'

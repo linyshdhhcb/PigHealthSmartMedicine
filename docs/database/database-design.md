@@ -97,6 +97,7 @@ erDiagram
 | clinical_case / case_incident | case_no, owner_vet_id, status, current_round_id? / case_id, incident_id, linked_at, ended_at? | U(case_no)。每条异常只有一个未结束归属。重开沿用病例号 |
 | case_round / case_note | case_id, round_no, opened_at, closed_at?, conclusion? / round_id, kind, author_id, body, supersedes_id? | U(case_id,round_no)。至多一个开放轮次。意见、确认、更正分开 |
 | consultation | case_id, invited_vet_id, purpose, expires_at, revoked_at? | 限定病例，不能解锁其他批次、关联会话和签发动作 |
+| consultation_grant | consultation_id, grant_id | V68 联合主键，追加记录发出邀请时的合格任职。active_consultation 按原任职编号、本场和账号复核 |
 | care_plan | case_id, round_id, revision, incident_id, target_pen_id?, target_snapshot?, location_version, status, signed_by?, signed_at?, change_reason?, follow_up_due_at? | U(case_id,revision)。每病例最多一个现行版，暂停仍占现行位置 |
 | care_task | plan_id, line_no, batch_id, pen_id, location_version, assignee_id?, due_at, status, requirements, block_reason? | U(plan_id,line_no)。生成任务锁定对象位置版本。接收人为空时必须有派发队列 |
 | execution_record | task_id, request_id, occurred_at, actor_id, result, completed_items, quantity?, unit?, verification_status | U(request_id)。旧版补传标为待核实，不累计当前已执行量 |
