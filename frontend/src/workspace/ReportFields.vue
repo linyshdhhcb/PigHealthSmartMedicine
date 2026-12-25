@@ -14,7 +14,7 @@ import {
 import { ref } from 'vue'
 import { useSession } from './session'
 import { err, type ReportDraft } from './field'
-const props = defineProps<{ stock?: number; supplement: boolean }>()
+const props = defineProps<{ busy: boolean; stock?: number; supplement: boolean }>()
 const data = defineModel<ReportDraft>({ required: true })
 const emit = defineEmits<{ busy: [flag: boolean] }>()
 const error = ref(''),
@@ -89,9 +89,10 @@ async function upload(file: UploadRawFile) {
     <ElTag
       v-for="(id, i) in data.attachmentIds"
       :key="id"
-      closable
+      :closable="!busy && !uploading"
+      :disable-transitions="true"
       @close="data.attachmentIds.splice(i, 1)"
-      >图片 {{ i + 1 }}</ElTag
+      >图片 {{ i + 1 }} · {{ id.slice(0, 8) }}</ElTag
     >
     <ElAlert v-if="error" type="warning" :title="error + '。可先提交文字。'" :closable="false" />
   </ElFormItem>

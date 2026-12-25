@@ -16,7 +16,7 @@ import {
   ElRadioButton,
   ElDivider,
 } from 'element-plus'
-import { useSession } from './session'
+import { ExpiredUpload, useSession } from './session'
 import { type FieldRow, type Candidate, type Position, reportDraft, err } from './field'
 import ReportFields from './ReportFields.vue'
 const s = useSession()
@@ -238,6 +238,7 @@ async function save() {
     )
     emit('saved')
   } catch (e) {
+    if (e instanceof ExpiredUpload) form.key = crypto.randomUUID()
     error.value = err(e)
   } finally {
     busy.value = false
@@ -343,6 +344,7 @@ async function save() {
         <template v-for="(x, i) in form.reports" :key="i">
           <ElDivider v-if="mode === '填写巡检'">异常 {{ i + 1 }}</ElDivider>
           <ReportFields
+            :busy="busy"
             :model-value="x"
             @update:model-value="(v) => (form.reports[i] = v)"
             :supplement="mode === '补充材料'"

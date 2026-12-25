@@ -20,7 +20,7 @@ import {
   ElUpload,
   type UploadRawFile,
 } from 'element-plus'
-import { useSession } from './session'
+import { ExpiredUpload, useSession } from './session'
 import { err, time } from './field'
 type Task = {
   id: string
@@ -222,7 +222,7 @@ async function submit() {
     emit('changed')
     await load(t.id)
   } catch (e) {
-    failure.value = err(e) + '，请刷新并核对任务版本'
+    failure.value = e instanceof ExpiredUpload ? e.message : err(e) + '，请刷新并核对任务版本'
   } finally {
     busy.value = false
   }
@@ -380,10 +380,18 @@ async function submit() {
           accept="image/jpeg,image/png"
           :before-upload="upload"
           :show-file-list="false"
-          :disabled="uploading || form.attachmentIds.length >= 6"
+          :disabled="busy || uploading || form.attachmentIds.length >= 6"
           ><ElButton :loading="uploading"
             >上传图片（{{ form.attachmentIds.length }}/6）</ElButton
           ></ElUpload
+        >
+        <ElTag
+          v-for="(id, i) in form.attachmentIds"
+          :key="id"
+          :closable="!busy && !uploading"
+          :disable-transitions="true"
+          @close="form.attachmentIds.splice(i, 1)"
+          >图片 {{ i + 1 }} · {{ id.slice(0, 8) }}</ElTag
         >
       </template>
       <ElFormItem v-if="['BLOCK', 'ASSIGN', 'TERMINATE', 'VERIFY'].includes(action)" label="原因" required
