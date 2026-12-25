@@ -12,3 +12,6 @@
 !.env.example
 *.local
 .DS_Store
+
+# Synthetic LOG-format parser fixture only (not a runtime log).
+!/backend/pighealth-boot/src/test/resources/knowledge-formats/sample.log
