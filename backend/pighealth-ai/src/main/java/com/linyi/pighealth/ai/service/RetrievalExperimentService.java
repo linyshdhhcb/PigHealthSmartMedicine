@@ -53,11 +53,13 @@ public class RetrievalExperimentService {
         return scope.user();
     }
 
+    @Transactional
     public Object list(UUID farm) {
         manager(farm, false);
         return persistence.findExperiments(farm);
     }
 
+    @Transactional
     public Object labels(UUID farm) {
         manager(farm, false);
         return persistence.findLabels(farm);
@@ -74,6 +76,7 @@ public class RetrievalExperimentService {
         }
     }
 
+    @Transactional
     public Object detail(UUID farm, UUID id) {
         manager(farm, false);
         return Map.of(

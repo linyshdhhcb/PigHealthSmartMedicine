@@ -20,9 +20,12 @@ try {
     if (@($password).Count -ne 1) { throw 'Expected one DB_PASSWORD in deploy/.env' }
     $previousPassword = $env:DB_PASSWORD
     $previousStorage = $env:MINIO_PASSWORD
+    $previousEndpoints = $env:PIGHEALTH_MODEL_ENDPOINTS
+    $previousModelKey = $env:PIGHEALTH_MODEL_SILICONFLOW_KEY
     $env:MINIO_PASSWORD = ((Get-Content -LiteralPath deploy/.env | Select-String '^MINIO_PASSWORD=') -split '=', 2)[1]
     $env:DB_PASSWORD = ($password -split '=', 2)[1]
     try {
+        . (Join-Path $PSScriptRoot 'load-siliconflow-local.ps1')
         if (Get-Command docker-compose -ErrorAction SilentlyContinue) {
             docker-compose -f deploy/compose.yaml up -d --wait
         } else {
@@ -40,6 +43,8 @@ try {
     } finally {
         $env:DB_PASSWORD = $previousPassword
         $env:MINIO_PASSWORD = $previousStorage
+        $env:PIGHEALTH_MODEL_ENDPOINTS = $previousEndpoints
+        $env:PIGHEALTH_MODEL_SILICONFLOW_KEY = $previousModelKey
     }
 } finally {
     Pop-Location

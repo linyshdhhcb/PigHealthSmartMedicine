@@ -40,7 +40,7 @@ npm --prefix frontend run dev
 
 进入猪场后可使用[健康巡检与异常上报](docs/api/field.md)。管理者先配置责任区、批次存栏与兽医值班，再创建巡检计划。现场人员也可直接临时上报。附件使用本地 MinIO，开发脚本会传递存储凭据。兽医可进入[接诊队列](docs/api/triage.md)处理异常、退回补充或建案。详见 [OpenAPI](docs/api/field.openapi.yaml)。
 
-平台管理员和猪场管理者可进入[知识库](docs/api/knowledge.md)登记资料并核对质量报告。文档解析使用内嵌 JDocIndex，原件和产物使用 MinIO，处理成功后等待专业复核。
+平台管理员和猪场管理者可进入[知识库](docs/api/knowledge.md)登记资料并核对质量报告。文档解析使用内嵌 JDocIndex，原件和产物使用 MinIO，处理成功后等待专业复核。已下载语料可按[批量登记](docs/api/knowledge.md#已许可语料批量登记)导入。可使用[本机硅基流动配置](docs/api/models.md#本机硅基流动配置windows-开发环境)加载加密密钥。
 
 微信小程序使用独立的 uni-app 工程。构建后将 `miniapp/dist/build/mp-weixin` 导入微信开发者工具。项目微信 AppID 为 `wx54acde2424a69af2`。服务端设置同值的 `PIGHEALTH_WECHAT_APP_ID`，通过私有环境注入 `PIGHEALTH_WECHAT_SECRET`。在 `miniapp/.env.local` 配置 `VITE_API_ORIGIN` 为已登记的 HTTPS 服务源地址，不含 `/api/v1`。
 
@@ -86,7 +86,7 @@ pwsh -NoProfile -File scripts/seed-demo.ps1 -ConfirmLocalDemo
 | miniapp | uni-app 微信小程序启动页 |
 | deploy | 本机 PostgreSQL 17 + pgvector (15432)、Redis (16379)、MinIO (19000 / 19001) |
 
-[JDocIndex](https://github.com/linyshdhhcb/JDocIndex) 0.1.1 以 Spring Boot Starter 内嵌运行。DocumentProcessingService 将文档处理交给单线程有界队列，生成复核材料。每个本地索引目录只允许一个写入实例。Starter 的 LocalIndex 使用内存中的活动索引。Flyway 已覆盖 vector、身份权限、猪场与存栏表。审核发布、pgvector 写入和在线问答尚待实现。
+[JDocIndex](https://github.com/linyshdhhcb/JDocIndex) 0.1.1 以 Spring Boot Starter 内嵌运行。DocumentProcessingService 将文档处理交给单线程有界队列，生成复核材料。每个本地索引目录只允许一个写入实例。Starter 的 LocalIndex 使用内存中的活动索引。Flyway 已覆盖 vector、身份权限、猪场与存栏表。已有独立专业复核、发布、pgvector 向量写入、授权混合检索、重排、引用问答和检索实验；未经复核和发布的资料不参与线上检索。
 
 ## 验证
 

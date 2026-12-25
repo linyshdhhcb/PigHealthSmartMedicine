@@ -41,3 +41,25 @@
 ```json
 {"code":"GUIDE","title":"手册检索","purpose":"EMBEDDING","endpointRef":"LOCAL","modelName":"local-embed","modelRevision":"v1","permittedScope":"PUBLIC","farmId":null,"dimensions":768,"maxInputChars":16000,"timeoutSeconds":30}
 ```
+
+## 本机硅基流动配置（Windows 开发环境）
+
+如使用硅基流动，在 PowerShell 7.2+ 中运行以下命令，按提示录入临时 API Key（不回显）：
+
+```powershell
+pwsh -NoProfile -File scripts/configure-siliconflow-local.ps1
+# 轮换本机凭据时显式加 -Replace
+./scripts/dev.ps1
+```
+
+凭据使用当前 Windows 用户 DPAPI 加密保存在用户目录 `PigHealthSmartMedicine/siliconflow-key.dpapi`（LOCALAPPDATA 下），不进入仓库。启动脚本只在没有显式 `PIGHEALTH_MODEL_ENDPOINTS` 时加载该本机别名；部署系统预先提供的端点和密钥优先。其他系统继续使用环境变量配置。临时凭据到期后重新配置并重启，再进行模型探测。
+
+| 用途 | 模型 ID | 实际兼容结果 |
+| --- | --- | --- |
+| CHAT | deepseek-ai/DeepSeek-V4.1-Flash | HTTP 200，正常 stop 结束 |
+| EMBEDDING | Qwen/Qwen3-VL-Embedding-8B | HTTP 200，4096 维，2 条输入及索引回归 |
+| RERANK | Qwen/Qwen3-VL-Reranker-8B | HTTP 200，2 条索引与评分 |
+
+基础地址 `https://api.siliconflow.cn/v1`。2026-12-25 三个正式管理 API 探测均通过，主库启用的三项配置仅限 PUBLIC；无需修改 PostgreSQL 向量长度约束。未授权把本场私有资料或病例发送至该外部模型。模型配置记录不随 Git 复制，重新部署按管理 UI 创建、探测和启用。
+
+隔离环境可运行 `python scripts/verify-siliconflow-rag.py --confirm-isolated-demo` 复现真实端点验证。仅允许新建隔离 QA 库，端口 18081，专用 MinIO 知识桶、独立索引目录，明确合成演示账号；脚本遇到既有模型/资料即停止。使用已登记的三个端点，自动执行两个虚构文档的复核/发布、检索、模型回答和权限负向对照，不是临床复核或生产质量评估。每次实际模型调用可能计费。
