@@ -102,7 +102,7 @@ const lines = computed<
     cautions: string
   }[]
 >(() => JSON.parse(detail.value?.lines || '[]'))
-const history = computed<{ lots?: RecordedLot[]; consumptions?: { title: string; revision: number; lotNo: string; quantity: string | number; unit: string }[]; inventoryMode?: string; legacyUntrackedReason?: string; evidence: string; occurredAt: string }[]>(() =>
+const history = computed<{ lots?: RecordedLot[]; consumptions?: { title: string; revision: number; lotNo: string; quantity: string | number; unit: string }[]; inventoryMode?: string; inventoryCorrectionCount?: number; legacyUntrackedReason?: string; evidence: string; occurredAt: string }[]>(() =>
   JSON.parse(detail.value?.events || '[]'),
 )
 const labels: Record<string, string> = {
@@ -342,7 +342,10 @@ onUnload(hide)
             {{ lot.title }} · V{{ lot.revision }} · 批号 {{ lot.lotNo }}
           </view>
           <view v-for="(usage, j) in item.consumptions" :key="'stock-' + j">
-            库存扣减 · {{ usage.title }} · 批号 {{ usage.lotNo }} · {{ formatStockAmount(usage.quantity) }} {{ usage.unit }}
+            原执行库存扣减 · {{ usage.title }} · 批号 {{ usage.lotNo }} · {{ formatStockAmount(usage.quantity) }} {{ usage.unit }}
+          </view>
+          <view v-if="item.inventoryCorrectionCount" class="muted">
+            后续库存更正 {{ item.inventoryCorrectionCount }} 次 · 当前库存以管理者流水为准
           </view>
           <view v-if="item.inventoryMode === 'LEGACY_UNTRACKED' || item.inventoryMode === 'HISTORICAL_UNTRACKED'" class="muted">
             未关联库存扣减{{ item.legacyUntrackedReason ? ' · ' + item.legacyUntrackedReason : ' · 历史记录' }}

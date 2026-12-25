@@ -53,7 +53,7 @@ export function collectConsumptions(
   const result: StockUsage[] = []
   for (const entry of allocations) {
     const lot = options.lots.find(item => item.id === entry.stockLotId)
-    if (!lot || !required.has(lot.medicineRevisionId) || !lot.usable || !lot.unit || !Number.isSafeInteger(lot.rowVersion) || lot.rowVersion < 1)
+    if (!lot || !required.has(lot.medicineRevisionId) || !lot.usable || !lot.unit || !Number.isSafeInteger(lot.rowVersion) || lot.rowVersion < 0)
       throw Error('库存批次无效、已失效或非本处方药品，请重新核对')
     if (seenLots.has(lot.id)) throw Error('同一个库存批次不能重复登记')
     const quantity = stockAmount(entry.quantity), balance = stockAmount(lot.balance)
