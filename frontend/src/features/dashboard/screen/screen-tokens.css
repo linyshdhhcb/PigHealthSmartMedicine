@@ -1,35 +1,24 @@
-/* Hallmark app-screen · custom operational map · existing MuZhi brand; data: live authorized snapshots.
- * Palette: deep marine slate, silver-green architecture, jade action, amber risk. System sans, tabular figures. */
+/* MuZhi screen · cinematic deep blue · real farm operational data, no sensor fiction. */
 .digital-screen{
-  --ds-u:clamp(.85px,min(.05vw,.088888889vh),1.92px);
-  --ds-bg:#0a2027;--ds-surface:#112c34;--ds-surface-raised:#173942;
-  --ds-rule:#34555e;--ds-text:#e6f2ee;--ds-muted:#a4bcb9;--ds-heading:#f1f8f3;
-  --ds-accent:#72dab4;--ds-warning:#f2bd76;--ds-series-secondary:#88b0c7;--ds-focus:#b7f2db;
-  --ds-space:calc(16 * var(--ds-u));--ds-radius:calc(7 * var(--ds-u));--ds-small:calc(14 * var(--ds-u));
-  --ds-body:calc(16 * var(--ds-u));--ds-subhead:calc(20 * var(--ds-u));--ds-value:calc(38 * var(--ds-u));
-  --ds-duration:160ms;
-  --el-bg-color:var(--ds-surface);--el-bg-color-overlay:var(--ds-surface-raised);
-  --el-fill-color-blank:var(--ds-surface);--el-fill-color-light:#24434b;
-  --el-border-color:var(--ds-rule);--el-border-color-light:var(--ds-rule);--el-border-color-hover:var(--ds-muted);
-  --el-text-color-primary:var(--ds-text);--el-text-color-regular:var(--ds-text);--el-text-color-secondary:var(--ds-muted);
-  --el-text-color-placeholder:var(--ds-muted);--el-color-primary:var(--ds-accent);
-  --el-color-primary-light-3:#8ae5c5;--el-color-primary-light-5:#599b88;--el-color-primary-light-7:#325e55;--el-color-primary-light-9:#22433e;
-  --el-color-primary-dark-2:#4fbd96;--el-disabled-bg-color:#243d44;--el-disabled-text-color:#93aaa9;
-  color:var(--ds-text);background:var(--ds-bg);font-family:system-ui,"Microsoft YaHei","PingFang SC",sans-serif;
-  font-size:var(--ds-body);line-height:1.45;font-variant-numeric:tabular-nums;
+ --ds-u:clamp(.83px,min(.0484375vw,.086111111vh),1.86px);
+ --ds-bg:#040c1b;--ds-surface:#0a1b34;--ds-surface-raised:#112b48;--ds-rule:#23517c;
+ --ds-text:#d9edfa;--ds-muted:#91afca;--ds-heading:#edf9ff;--ds-accent:#55ccff;--ds-warning:#ffc578;
+ --ds-series-secondary:#7d9ccf;--ds-focus:#b8ebff;--ds-space:calc(15 * var(--ds-u));--ds-radius:calc(3 * var(--ds-u));
+ --ds-small:calc(14 * var(--ds-u));--ds-body:calc(16 * var(--ds-u));--ds-subhead:calc(20 * var(--ds-u));--ds-value:calc(37 * var(--ds-u));--ds-duration:150ms;
+ --el-bg-color:var(--ds-surface);--el-bg-color-overlay:var(--ds-surface-raised);--el-fill-color-blank:#0b203b;--el-fill-color-light:#173859;
+ --el-border-color:var(--ds-rule);--el-border-color-light:var(--ds-rule);--el-border-color-hover:#5d9ac5;
+ --el-text-color-primary:var(--ds-text);--el-text-color-regular:var(--ds-text);--el-text-color-secondary:var(--ds-muted);--el-text-color-placeholder:var(--ds-muted);
+ --el-color-primary:var(--ds-accent);--el-color-primary-light-3:#8cddff;--el-color-primary-light-5:#467eae;--el-color-primary-light-7:#265573;--el-color-primary-light-9:#18364e;--el-color-primary-dark-2:#3ca8f1;
+ --el-disabled-bg-color:#17314a;--el-disabled-text-color:#7895ad;
+ color:var(--ds-text);background:var(--ds-bg);font-family:system-ui,"Microsoft YaHei","PingFang SC",sans-serif;font-size:var(--ds-body);line-height:1.4;font-variant-numeric:tabular-nums;
 }
-.digital-screen *{box-sizing:border-box}
-.digital-screen h1,.digital-screen h2,.digital-screen strong,.digital-screen b{color:var(--ds-heading)}
-.digital-screen h1,.digital-screen h2,.digital-screen p{margin:0}
-.digital-screen :focus-visible{outline:2px solid var(--ds-focus);outline-offset:3px}
-.digital-screen .el-button{font-size:var(--ds-small);font-weight:500;min-height:calc(36 * var(--ds-u));border-color:var(--ds-rule);color:var(--ds-text);background:var(--ds-surface);gap:calc(6 * var(--ds-u));padding-inline:calc(12 * var(--ds-u))}
+.digital-screen *{box-sizing:border-box}.digital-screen h1,.digital-screen h2,.digital-screen strong,.digital-screen b{color:var(--ds-heading);margin:0}.digital-screen p{margin:0}.digital-screen :focus-visible{outline:2px solid var(--ds-focus);outline-offset:3px}
+.digital-screen .el-button{font-size:var(--ds-small);font-weight:500;min-height:calc(34 * var(--ds-u));border-color:#2b5e89;color:var(--ds-text);background:#0b203b;gap:calc(6 * var(--ds-u));padding-inline:calc(11 * var(--ds-u));border-radius:3px}
 .digital-screen .el-button svg{width:calc(18 * var(--ds-u));height:calc(18 * var(--ds-u));flex:none}
-.digital-screen .el-button:hover,.digital-screen .el-button:focus{background:#24474d;color:var(--ds-accent);border-color:var(--ds-accent)}
+.digital-screen .el-button:hover,.digital-screen .el-button:focus{background:#153b5b;color:#98e0ff;border-color:var(--ds-accent)}
 .digital-screen .el-button.is-link{padding:0;min-height:calc(26 * var(--ds-u));background:transparent;border-color:transparent;color:var(--ds-accent);white-space:normal;line-height:1.35;text-align:right}
-.digital-screen .el-button--primary{color:#092821;background:var(--ds-accent);border-color:var(--ds-accent)}
-.digital-screen .el-button--primary:hover{color:#092821;background:#9beccc}
-.digital-screen .el-select__wrapper{min-height:calc(36 * var(--ds-u));background:var(--ds-surface);font-size:var(--ds-small)}
+.digital-screen .el-button--primary{color:#03182e;background:var(--ds-accent);border-color:var(--ds-accent)}.digital-screen .el-button--primary:hover{color:#03182e;background:#95e6ff}
+.digital-screen .el-select__wrapper{min-height:calc(34 * var(--ds-u));background:#0b203b;font-size:var(--ds-small);box-shadow:0 0 0 1px #2a5b80 inset;border-radius:3px}
 .digital-screen .el-select-dropdown__item{height:auto;min-height:calc(36 * var(--ds-u));font-size:var(--ds-small);white-space:normal;line-height:1.4}
-.digital-screen .el-popper{font-size:var(--ds-small)}
-.digital-screen .attention{color:var(--ds-warning)}
+.digital-screen .el-popper{font-size:var(--ds-small)}.digital-screen .attention{color:var(--ds-warning)}
 @media(prefers-reduced-motion:reduce){.digital-screen *,.digital-screen *::before,.digital-screen *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

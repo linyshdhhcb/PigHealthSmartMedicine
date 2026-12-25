@@ -44,3 +44,13 @@ test('campus uses only real buildings with bounded marks; selected house remains
  assert.equal(visible.length,9);assert.equal(visible[0].id,'3');assert.ok(visible.some(h=>h.id==='19'));assert.ok(visible.every(h=>houses.includes(h)))
  assert.equal(selectVisibleHouses([],'').length,0)
 })
+
+test('real pen detail stays consistent with the house snapshot and unknown counts',()=>{
+ const x=sample();x.stock.houses[0].status='ENABLED';x.stock.houses[0].pens=[
+  {id:'p1',code:'P1',name:'Pen 1',status:'ENABLED',stockCount:12,stockState:'RECORDED',activeIncidentCount:1},
+  {id:'p2',code:'P2',name:'Pen 2',status:'ENABLED',stockCount:0,stockState:'RECORDED',activeIncidentCount:0}
+ ];x.stock.houses[1].status='ENABLED';x.stock.houses[1].pens=[{id:'p3',code:'P3',name:'Pen 3',status:'ENABLED',stockCount:0,stockState:'NOT_RECORDED',activeIncidentCount:0}]
+ assert.equal(validateScreen(x,'farm',7).stock.houses[1].pens[0].stockState,'NOT_RECORDED')
+ x.stock.houses[1].pens[0].id='p1';assert.throws(()=>validateScreen(x,'farm',7))
+ x.stock.houses[1].pens[0].id='p3';x.stock.houses[1].pens[0].stockCount=1;assert.throws(()=>validateScreen(x,'farm',7))
+})

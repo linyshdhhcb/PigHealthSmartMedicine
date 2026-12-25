@@ -13,7 +13,7 @@ const nodes=computed(()=>{
   return {h,x:420+(col-(rowCount-1)/2)*(n===2?355:260),y:rows===1?(n===1?202:158):rows===2?93+row*166:63+row*116,scale}
  })
 })
-const tone=(h:ScreenHouse)=>({alert:'#e3ad64',unknown:'#709496',empty:'#82b6d5',recorded:'#6bd9b3'})[houseStatus(h)]
+const tone=(h:ScreenHouse)=>({alert:'#e3ad64',disabled:'#637487',unknown:'#709496',empty:'#82b6d5',recorded:'#6bd9b3'})[houseStatus(h)]
 const choose=(id:string)=>emit('select',id)
 </script>
 <template>
