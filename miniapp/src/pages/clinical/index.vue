@@ -121,6 +121,11 @@ const body = ref(''),
   time = ref(''),
   files = ref<string[]>([])
 const locked = ref(false)
+const offlineSave = ref(false)
+const savedLocally = ref(false)
+function viewDrafts() {
+  uni.navigateTo({ url: '/pages/work/index?mode=drafts' })
+}
 let visible = true
 let resume = false
 function showPhoto(id: string) {
@@ -129,8 +134,9 @@ function showPhoto(id: string) {
   if (!source) return
   run(() => photo(id, () => active.value && view === generation && source === task.value))
 }
-function run(action: () => Promise<void>) {
-  if (busy.value || !active.value || locked.value) return
+function run(action: () => Promise<void>, localOnly = false) {
+  if (busy.value || !active.value || !visible || (locked.value && !(localOnly && offlineSave.value)))
+    return
   busy.value = true
   error.value = ''
   action()
@@ -188,6 +194,7 @@ function casePhoto(id: string) {
   })
 }
 async function list() {
+  savedLocally.value = false
   const start = ++generation
   guard.stop()
   task.value = undefined
@@ -229,6 +236,10 @@ function picture() {
   })
 }
 function submit(action: string, now: boolean) {
+  const offline = locked.value
+  if (offline && (now || clinical.value || !offlineSave.value || !task.value?.worker)) return
+  if (!actions.value.includes(action)) return
+  const view = generation
   run(async () => {
     const c = record.value,
       t = task.value
@@ -271,12 +282,22 @@ function submit(action: string, now: boolean) {
       !(
         await uni.showModal({
           title: labels[action],
-          content: subject.caseNo + (now ? '，确认提交？' : '，保存至本机 24 小时？'),
+          content: offline
+            ? '当前无法核对任务，仅按原版本保存至本机 24 小时。联网后请核对草稿，不会自动提交。'
+            : subject.caseNo + (now ? '，确认提交？' : '，保存至本机 24 小时？'),
         })
       ).confirm
     )
       return
-    if (locked.value || !active.value || c !== record.value || t !== task.value || (c && !guard.valid()))
+    if (
+      locked.value !== offline ||
+      view !== generation ||
+      !visible ||
+      !active.value ||
+      c !== record.value ||
+      t !== task.value ||
+      (c && !guard.valid())
+    )
       return
     const draft: Draft = {
       ...owner(initial),
@@ -303,9 +324,15 @@ function submit(action: string, now: boolean) {
         throw Error(describe(e) + '。请返回工作页，在草稿中核对提交结果。')
       }
     }
-    uni.showToast({ title: now ? '服务端已接收' : '草稿已保存' })
+    if (!now) {
+      offlineSave.value = false
+      savedLocally.value = true
+      error.value = ''
+      return
+    }
+    uni.showToast({ title: '服务端已接收' })
     await list()
-  })
+  }, offline)
 }
 const actions = computed(() => {
   if (record.value)
@@ -361,6 +388,7 @@ function retryResume() {
 async function resumePage() {
   if (!visible || !resume || busy.value || !active.value) return
   resume = false
+  offlineSave.value = false
   busy.value = true
   const start = generation
   const currentView = () => visible && active.value && start === generation
@@ -392,6 +420,8 @@ async function resumePage() {
   } catch (e) {
     if (!visible || resume) return
     error.value = describe(e)
+    offlineSave.value =
+      !clinical.value && !!task.value?.worker && (!(e instanceof RequestError) || e.status >= 500)
     if (e instanceof RequestError && [401, 403, 404].includes(e.status)) {
       task.value = undefined
       tasks.value = []
@@ -407,11 +437,22 @@ async function resumePage() {
 <template>
   <view class="screen">
     <view v-if="!active" class="warning">访问权限已变化，请返回首页</view>
+    <view v-else-if="savedLocally && !busy" class="card">
+      <view>已保存到本机，尚未提交。请在 24 小时内联网核对。</view>
+      <button @tap="viewDrafts">查看草稿与补传</button>
+      <button @tap="locked ? retryResume() : run(list)">重新加载列表</button>
+    </view>
     <view v-else-if="locked" class="card">
       <view v-if="busy" class="muted">正在核对当前权限和任务…</view>
       <template v-else>
         <view class="warning">{{ error || '请联网核对当前权限和任务' }}</view>
         <button @tap="retryResume">重新核对</button>
+        <template v-if="offlineSave && actions.length">
+          <view class="muted">仅保存此前已发生的事实，不能据此继续执行。请确认反馈类型。</view>
+          <button v-for="a in actions" :key="a" @tap="submit(a, false)">
+            仅存草稿 · {{ labels[a] }}
+          </button>
+        </template>
       </template>
     </view>
     <template v-else>
@@ -541,7 +582,7 @@ async function resumePage() {
         <view v-for="a in actions" :key="a" class="line"
           ><button class="grow" type="primary" :disabled="busy" @tap="submit(a, true)">
             {{ labels[a] }}</button
-          ><button :disabled="busy" @tap="submit(a, false)">存草稿</button></view
+          ><button :disabled="busy" @tap="submit(a, false)">草稿 · {{ labels[a] }}</button></view
         >
       </view>
     </template>

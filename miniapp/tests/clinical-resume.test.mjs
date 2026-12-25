@@ -136,3 +136,53 @@ test('切后台前的提交确认不能在返回后写入草稿', async (t) => {
   assert.equal(state.body.value, '现场记录')
   assert.equal(state.error.value, '')
 })
+test('断网只能按原任务保存反馈，不发送、不显示病例编号、不重复保存', async (t) => {
+  const { state, hooks, mock, picker, save, reads } = await execution(t)
+  const modal = t.mock.fn(async () => ({ confirm: true }))
+  globalThis.uni = { showModal: modal }
+  t.after(() => {
+    delete globalThis.uni
+  })
+  state.target.value = '现场栏位'
+  state.picture()
+  hooks.hide()
+  mock.refresh = async () => {
+    throw Error('offline')
+  }
+  hooks.show()
+  picker.resolve('photo')
+  await flush()
+  state.submit('COMPLETE', true)
+  state.submit('LATE', false)
+  assert.equal(modal.mock.callCount(), 0)
+  state.submit('PARTIAL', false)
+  await flush()
+  assert.equal(state.savedLocally.value, true)
+  assert.equal(modal.mock.callCount(), 1)
+  assert.doesNotMatch(modal.mock.calls[0].arguments[0].content, /C1|现场栏位/)
+  state.submit('PARTIAL', false)
+  assert.equal(save.mock.callCount(), 1)
+  const d = save.mock.calls[0].arguments[0]
+  assert.equal(d.path, '/care-tasks/task/executions')
+  assert.equal(d.version, 7)
+  assert.equal(d.payload.complete, false)
+  assert.equal(d.payload.result, '现场记录')
+  assert.deepEqual([...d.payload.attachmentIds], ['photo'])
+  assert.equal(state.task.value, undefined)
+  assert.equal(state.body.value, '')
+  assert.equal(reads.length, 2)
+})
+test('主动保存受阻草稿不依赖列表刷新', async (t) => {
+  const { state, save, reads } = await execution(t)
+  globalThis.uni = { showModal: async () => ({ confirm: true }) }
+  t.after(() => {
+    delete globalThis.uni
+  })
+  state.target.value = '现场栏位'
+  state.reason.value = '受阻事实'
+  state.submit('BLOCK', false)
+  await flush()
+  assert.equal(state.savedLocally.value, true)
+  assert.equal(save.mock.calls[0].arguments[0].path, '/care-tasks/task/block')
+  assert.equal(reads.length, 2)
+})
