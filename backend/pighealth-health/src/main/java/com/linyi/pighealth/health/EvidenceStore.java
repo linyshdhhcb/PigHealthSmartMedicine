@@ -47,6 +47,17 @@ public class EvidenceStore {
         return "incidents/" + farm + "/" + file;
     }
 
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NEVER)
+    boolean storageConfigured() {
+        return client != null;
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NEVER)
+    void removeRetired(UUID farm, UUID file) throws Exception {
+        client.removeObject(
+                RemoveObjectArgs.builder().bucket(bucket).object(key(farm, file)).build());
+    }
+
     private String media(byte[] bytes) {
         try (var stream = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
             var readers = ImageIO.getImageReaders(stream);
@@ -125,6 +136,18 @@ public class EvidenceStore {
                             }
                             return file;
                         });
+        // A replay of an expired upload must not hand out a dangling reference.
+        require(
+                !store.db
+                        .queryForList(
+                                "select id from health_file where farm_id=? and id=? and owner_id=?"
+                                    + " for share",
+                                farm,
+                                id,
+                                s.user().id())
+                        .isEmpty(),
+                410,
+                "UPLOAD_EXPIRED");
         return Map.of("id", id, "digest", digest, "state", "UPLOADED", "sizeBytes", bytes.length);
     }
 

@@ -102,7 +102,9 @@ public class WechatIdentity {
         return db
                 .queryForList(
                         "select subject as id,created_at as \"receivedAt\" from command_receipt"
-                                + " where actor=? and farm_id=? and key=?",
+                            + " where actor=? and farm_id=? and key=? and not exists(select from"
+                            + " evidence_retirement r where r.file_id=command_receipt.subject and"
+                            + " r.farm_id=command_receipt.farm_id)",
                         u.id(),
                         farm,
                         key)
