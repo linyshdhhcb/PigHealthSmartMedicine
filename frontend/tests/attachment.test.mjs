@@ -9,8 +9,11 @@ test('format allowlist distinguishes original types and fails closed on unsafe/u
   assert.equal(previewKind('md'),'markdown')
   assert.equal(previewKind('txt'),'text')
   assert.equal(previewKind('.docx'),'docx')
+  assert.equal(previewKind('html'),'text')
+  assert.equal(previewKind('xlsx'),'xlsx')
+  assert.equal(previewKind('pptx'),'pptx')
   assert.equal(previewKind('PNG'),'image')
-  for(const e of ['svg','html','docm','xls','xlsx','pptx','exe','__proto__','']) assert.equal(previewKind(e),'unsupported')
+  for(const e of ['svg','docm','xls','ppt','exe','__proto__','']) assert.equal(previewKind(e),'unsupported')
   assert.equal(attachmentName({name:'a/b\\c',extension:'pdf',path:'/ignored'}),'a_b_c.pdf')
 })
 test('signatures reject mislabeled active content; Chinese original text decodes unchanged',async()=>{
@@ -38,4 +41,27 @@ test('DOCX guard permits passive Office ZIP and rejects remote relationships, ma
     fixture({},'<Relationships/>','<!DOCTYPE w:document SYSTEM "https://example.invalid"><w:document/>'),
     fixture({},'<Relationships/>','<w:instrText>HYPERLINK</w:instrText>'),
   ]) await assert.rejects(validateDocx(blob))
+})
+
+import { parseDelimited, rtfText, readArchive } from '../src/shared/components/attachment-preview/structured.ts'
+test('CSV/TSV structured preview keeps quoted commas, multiline cells and formula strings inert',()=>{
+  const csv=parseDelimited('name,note\r\n"pig,1","line1\nline2"\r\n=HYPERLINK("x"),""',',')
+  assert.deepEqual(csv.headers,['A','B'])
+  assert.equal(csv.rows[1].A,'pig,1')
+  assert.equal(csv.rows[1].B,'line1\nline2')
+  assert.equal(csv.rows[2].A,'=HYPERLINK("x")')
+  const tsv=parseDelimited('a\tb\n1\t2','\t')
+  assert.equal(tsv.rows[1].B,'2')
+  assert.throws(()=>parseDelimited('"unclosed',','))
+})
+test('RTF original text extraction preserves Chinese Unicode and ignores embedded destinations',()=>{
+  assert.equal(rtfText(String.raw`{\rtf1\ansi\uc1 {\fonttbl{\f0 Arial;}}\f0 \u20013?\u25991?\par text}`),'中文\ntext')
+  assert.equal(rtfText(String.raw`{\rtf1\ansi\ansicpg936 \'d6\'d0}`),'中')
+  assert.equal(rtfText(String.raw`{\rtf1 visible{\*\objdata malicious} tail}`),'visible tail')
+})
+test('bounded structured archive rejects active embedded binaries and traversal',async()=>{
+  const archive=await readArchive(new Blob([zipSync({'word/document.xml':strToU8('<w:document/>')})]))
+  assert.ok(archive['word/document.xml'])
+  await assert.rejects(readArchive(new Blob([zipSync({'../evil.xml':strToU8('x')})])))
+  await assert.rejects(readArchive(new Blob([zipSync({'word/vbaProject.bin':strToU8('x')})])))
 })

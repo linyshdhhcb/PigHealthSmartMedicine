@@ -28,8 +28,10 @@ import Experiments from '@/features/knowledge/components/Experiments.vue'
 import PublicationPanel, { type Release } from '@/features/knowledge/components/PublicationPanel.vue'
 import { useSession } from '@/stores/session'
 import RichTextView from '@/shared/components/rich-text/RichTextView.vue'
-import { attachmentName, downloadAttachment, type AttachmentSource } from '@/shared/components/attachment-preview/attachment'
+import { attachmentName, downloadAttachment, extensionOf, type AttachmentSource } from '@/shared/components/attachment-preview/attachment'
+import { ApiFailure } from '@/api/errors'
 import { time, err } from '@/shared/utils/format'
+import { checkKnowledgeFormats, knowledgeOriginal, legacyKnowledgeFormats, type KnowledgeFormatManifest } from './components/formats'
 const AttachmentPreview = defineAsyncComponent(() => import('@/shared/components/attachment-preview/AttachmentPreview.vue'))
 const originalOpen = ref(false), original = ref<AttachmentSource>()
 const RichTextEditor = defineAsyncComponent(() => import('@/shared/components/rich-text/RichTextEditor.vue'))
@@ -72,6 +74,22 @@ const libraries = ref<Base[]>([]),
   search = ref(''),
   page = ref(1),
   tab = ref('quality')
+const formats = ref<KnowledgeFormatManifest>()
+const formatsLoading = ref(false), formatsError = ref(''), formatsLegacy = ref(false)
+const formatAccept = computed(()=>formats.value?.formats.map(f=>'.'+f.extension).join(',')??'')
+const formatLimit = computed(()=>formats.value ? formats.value.maxBytes / 1024 / 1024 : 0)
+async function loadFormats() {
+  if (formatsLoading.value) return
+  formatsLoading.value=true;formatsError.value='';formatsLegacy.value=false
+  try {
+    const result=checkKnowledgeFormats(await s.api<KnowledgeFormatManifest>(base+'/knowledge-formats'))
+    if(alive)formats.value=result
+  } catch(e) {
+    if (alive && e instanceof ApiFailure && e.status===404) { formats.value=legacyKnowledgeFormats;formatsLegacy.value=true }
+    else if(alive)formatsError.value=err(e)
+  }
+  finally { if(alive)formatsLoading.value=false }
+}
 const library = computed(() => libraries.value.find((b) => b.id === selected.value))
 const matches = computed(() =>
   rows.value.filter((r) =>
@@ -143,7 +161,7 @@ async function refresh(reset = true) {
     if (generation === sequence) error.value = err(e)
   }
 }
-onMounted(() => refresh())
+onMounted(() => { void refresh(); void loadFormats() })
 onUnmounted(() => {
   sequence++
   alive = false
@@ -170,10 +188,18 @@ function open(create: boolean, previous?: Job) {
     form.value.sourceKey = previous.sourceKey
   }
   visible.value = true
+  if (!create && (!formats.value || formatsLegacy.value)) void loadFormats()
 }
 function choose(raw: UploadRawFile) {
-  if (raw.size < 1 || raw.size > 8388608) {
-    message.value = '请选择不超过 8 MB 的非空文件'
+  file.value = undefined
+  form.value.fileId = ''
+  if (!formats.value) { message.value='尚未获取服务器格式清单，请重试'; return false }
+  if (raw.size < 1 || raw.size > formats.value.maxBytes) {
+    message.value = '请选择不超过 ' + formatLimit.value + ' MiB 的非空文件'
+    return false
+  }
+  if (!formats.value.formats.some(x=>x.extension===extensionOf(raw.name))) {
+    message.value = '该文件格式不受支持，请从下方已验证格式中选择'
     return false
   }
   file.value = raw
@@ -186,6 +212,7 @@ async function submit() {
   if (busy.value) return
   const f = form.value
   const manual = contentMode.value === 'manual'
+  if (!creating.value && !manual && (!formats.value || !file.value || file.value.size>formats.value.maxBytes || !formats.value.formats.some(x=>x.extension===extensionOf(file.value!.name)))) { message.value='请先获取服务器支持格式并选择有效原件'; return }
   if (!f.title || (creating.value ? !f.code : !f.sourceKey || (manual ? !manualBody.value.trim() || manualBody.value.length > 60000 : !file.value))) {
     message.value = '请填写必填项并选择文件或撰写正文，在线正文不超过 6 万字符'
     return
@@ -254,7 +281,7 @@ async function retry(r: Job) {
 }
 function originalSource(r: Job): AttachmentSource {
   const path = base + '/knowledge-files/' + r.fileId + '/content'
-  return { path, previewPath: path + '?preview=true', name: r.title, extension: r.profile.split('/').pop() ?? '' }
+  return knowledgeOriginal(path, r.title, r.profile.split('/').pop() ?? '', formats.value)
 }
 function previewOriginal(r: Job) {
   original.value = originalSource(r)
@@ -331,7 +358,7 @@ watch(drawer, (open) => { if (!open) { originalOpen.value = false; original.valu
   <ElDialog
     v-model="visible"
     :title="creating ? '新建知识库' : '登记文档'"
-    :width="creating || contentMode === 'file' ? 'min(480px,94vw)' : 'min(900px,96vw)'"
+    :width="creating ? 'min(480px,94vw)' : contentMode === 'file' ? 'min(680px,94vw)' : 'min(900px,96vw)'"
     :close-on-click-modal="false"
     :close-on-press-escape="!busy"
     :show-close="!busy"
@@ -360,10 +387,22 @@ watch(drawer, (open) => { if (!open) { originalOpen.value = false; original.valu
         </ElRadioGroup>
       </ElFormItem>
       <ElFormItem v-if="!creating && contentMode === 'file'" label="原件" required>
-        <ElUpload accept=".txt,.md,.pdf" :before-upload="choose" :show-file-list="false">
-          <ElButton>选择原件</ElButton>
-        </ElUpload>
-        <p>{{ file?.name || 'UTF-8 TXT、Markdown 或 PDF，最多 8 MB' }}</p>
+        <div class="format-picker">
+          <ElUpload :accept="formatAccept" :before-upload="choose" :show-file-list="false" :disabled="!formats || formatsLoading">
+            <ElButton :disabled="!formats || formatsLoading">选择原件</ElButton>
+          </ElUpload>
+          <p v-if="file">{{ file.name }} · {{ Math.max(1, Math.round(file.size/1024)) }} KiB</p>
+          <ElAlert v-if="formatsError" type="warning" :title="formatsError" :closable="false"/>
+          <ElButton v-if="formatsError" link type="primary" @click="loadFormats">重试格式清单</ElButton>
+          <p v-if="formatsLoading">正在读取服务器支持格式…</p>
+          <template v-if="formats">
+            <ElAlert v-if="formatsLegacy" type="info" :closable="false" title="服务器尚未提供新版清单，暂保留原有 PDF、Markdown、TXT 支持"/>
+            <p>已验证支持 {{ formats.formats.length }} 种扩展名 · 单文件最多 {{formatLimit}} MiB · 上传后统一解析、分块及独立复核</p>
+            <div class="format-tags" aria-label="支持上传的原件格式">
+              <ElTag v-for="f in formats.formats" :key="f.extension" effect="plain">{{f.label}} · .{{f.extension}}</ElTag>
+            </div>
+          </template>
+        </div>
       </ElFormItem>
       <template v-if="!creating && contentMode === 'manual'">
         <ElAlert type="info" title="在线正文将作为 Markdown 原件登记，依旧经过解析、审核及发布流程，不会直接进入问答索引。" :closable="false" />
@@ -374,7 +413,7 @@ watch(drawer, (open) => { if (!open) { originalOpen.value = false; original.valu
     </ElForm>
     <template #footer
       ><ElButton :disabled="busy" @click="visible = false">取消</ElButton
-      ><ElButton type="primary" :loading="busy" @click="submit">{{
+      ><ElButton type="primary" :loading="busy" :disabled="!creating && contentMode==='file' && !formats" @click="submit">{{
         creating ? '确认创建' : '提交入库'
       }}</ElButton></template
     >
@@ -460,6 +499,10 @@ watch(drawer, (open) => { if (!open) { originalOpen.value = false; original.valu
   <AttachmentPreview v-if="original && drawer" v-model="originalOpen" :source="original" />
 </template>
 <style scoped>
+.format-picker{width:100%;display:grid;gap:8px;}
+.format-picker p{margin:0;color:var(--el-text-color-secondary);line-height:1.6;}
+.format-tags{display:flex;flex-wrap:wrap;gap:6px;}
+.format-tags :deep(.el-tag){max-width:100%;white-space:normal;height:auto;min-height:24px;}
 .library {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

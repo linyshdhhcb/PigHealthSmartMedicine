@@ -15,6 +15,7 @@ import {
 import { useSession } from '@/stores/session'
 import RichTextView from '@/shared/components/rich-text/RichTextView.vue'
 import { attachmentName, downloadAttachment, type AttachmentSource } from '@/shared/components/attachment-preview/attachment'
+import { knowledgeOriginal } from './components/formats'
 const AttachmentPreview = defineAsyncComponent(() => import('@/shared/components/attachment-preview/AttachmentPreview.vue'))
 const originalOpen = ref(false), original = ref<AttachmentSource>()
 let alive = true
@@ -81,7 +82,7 @@ onMounted(() =>
 )
 function originalSource(task: Task): AttachmentSource {
   const originalPath = path + '/' + task.id + '/original'
-  return { path: originalPath, previewPath: originalPath + '?preview=true', name: task.title, extension: task.extension }
+  return knowledgeOriginal(originalPath, task.title, task.extension)
 }
 function previewOriginal(task: Task) {
   original.value = originalSource(task)

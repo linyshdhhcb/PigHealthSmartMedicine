@@ -1,6 +1,6 @@
 // Formats are preview capability, never upload permission.
-export type PreviewKind = 'pdf' | 'markdown' | 'text' | 'image' | 'docx' | 'unsupported'
-export interface AttachmentSource { path: string; previewPath?: string; previewRepresentation?: 'binary' | 'preview'; name: string; extension: string }
+export type PreviewKind = 'pdf' | 'markdown' | 'text' | 'image' | 'docx' | 'csv' | 'xlsx' | 'pptx' | 'epub' | 'odt' | 'rtf' | 'unsupported'
+export interface AttachmentSource { path: string; previewPath?: string; previewRepresentation?: 'binary' | 'preview'; kind?: PreviewKind; name: string; extension: string }
 
 const rasterTypes: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp',
@@ -12,7 +12,9 @@ export function previewKind(value: string): PreviewKind {
   const ext = extensionOf(value)
   if (ext === 'pdf') return 'pdf'
   if (ext === 'md' || ext === 'markdown') return 'markdown'
-  if (ext === 'txt') return 'text'
+  if (['txt','html','htm','xml','json','yaml','log'].includes(ext)) return 'text'
+  if (ext === 'csv' || ext === 'tsv') return 'csv'
+  if (ext === 'xlsx' || ext === 'pptx' || ext === 'epub' || ext === 'odt' || ext === 'rtf') return ext
   if (Object.hasOwn(rasterTypes, ext)) return 'image'
   if (ext === 'docx') return 'docx'
   return 'unsupported' // HTML, SVG, legacy Office, spreadsheets/slides, executables etc.
@@ -27,8 +29,8 @@ export async function validateSignature(blob: Blob, kind: PreviewKind, extension
   const bytes = new Uint8Array(await blob.slice(0, 16).arrayBuffer())
   const str = (s: number, n: number) => String.fromCharCode(...bytes.slice(s, s+n))
   if (kind === 'pdf' && str(0, 5) !== '%PDF-') throw new Error('文件不是有效的 PDF 原件')
-  if (kind === 'docx' && !(bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4))
-    throw new Error('文件不是有效的 DOCX 原件')
+  if (['docx','xlsx','pptx','epub','odt'].includes(kind) && !(bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4))
+    throw new Error('文件不是有效的压缩文档原件')
   if (kind === 'image') {
     const ext = extensionOf(extension)
     const valid = ({
