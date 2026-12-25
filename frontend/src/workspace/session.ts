@@ -94,6 +94,7 @@ const messages: Record<string, string> = {
   INVALID_ANIMALS: '请选择来源栏位的耳标，数量不能超过变动总数',
   ANIMAL_MOVED: '耳标已离开来源栏位，请刷新核对',
   PLAN_TARGET_CHANGED: '调整计划不能更换批次或栏位，请新建计划',
+  PLAN_DISPATCH_PENDING: '原计划有已到期的时段等待派发，请稍后刷新并核对任务后再调整',
   PLAN_SLOT_ISSUED: '该时段已派发任务，请选择晚于最后一次派单的时间',
   REVIEW_NOT_APPLICABLE: '仅未归档且存在后续记录的流水可申请核查',
   REVIEW_PENDING: '该流水已有待核查申请，请到历史更正核查查看',

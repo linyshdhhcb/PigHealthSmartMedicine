@@ -2415,6 +2415,44 @@ class FarmAccessTest {
     }
 
     @Test
+    void revisionCannotSkipDueInspection() throws Exception {
+        var f = fieldSetup();
+        var plans = f.path() + "/inspection-plans";
+        var input =
+                Map.of(
+                        "name",
+                        "daily",
+                        "cadenceDays",
+                        1,
+                        "deadlineMinutes",
+                        30,
+                        "memberId",
+                        f.workerId(),
+                        "batchId",
+                        f.batch(),
+                        "penId",
+                        f.pen(),
+                        "checklist",
+                        List.of("check"),
+                        "firstAt",
+                        java.time.OffsetDateTime.now().plusHours(1));
+        var id = post(plans, input).asText();
+        var path = plans + "/" + id + "/revisions";
+        db.update(
+                "update inspection_plan set next_at=now()-interval '1 minute' where id=?::uuid",
+                id);
+        var body = Map.of("plan", input, "reason", "reschedule");
+        assertThat(send("POST", path, body, 409).path("code").asText())
+                .isEqualTo("PLAN_DISPATCH_PENDING");
+        assertThat(send("GET", plans, null, 200).at("/0/status").asText()).isEqualTo("ACTIVE");
+        dispatch.tick();
+        post(path, body);
+        var tasks = send("GET", f.path() + "/inspection-tasks", null, 200);
+        assertThat(tasks.size()).isOne();
+        assertThat(tasks.at("/0/planRevision").asInt()).isOne();
+    }
+
+    @Test
     void inspectionRevisionPreservesIssuedTasks() throws Exception {
         var f = fieldSetup();
         var plans = f.path() + "/inspection-plans";

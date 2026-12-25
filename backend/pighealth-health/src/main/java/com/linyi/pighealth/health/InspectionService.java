@@ -122,8 +122,10 @@ public class InspectionService {
                 () -> {
                     var old =
                             store.one(
-                                    "select * from inspection_plan where farm_id=? and id=? for"
-                                        + " update",
+                                    """
+                                    select *, status='ACTIVE' and next_at<=clock_timestamp() as due
+                                    from inspection_plan where farm_id=? and id=? for update
+                                    """,
                                     farm,
                                     id);
                     require(
@@ -136,6 +138,9 @@ public class InspectionService {
                                     && old.get("pen_id").equals(body.penId()),
                             422,
                             "PLAN_TARGET_CHANGED");
+                    // A due slot belongs to the original version even if the scheduler
+                    // skipped this farm while another command held its row lock.
+                    require(!Boolean.TRUE.equals(old.get("due")), 409, "PLAN_DISPATCH_PENDING");
                     var checks = validate(farm, body);
                     UUID series = (UUID) old.get("series_id");
                     if (series == null) series = id;
@@ -162,7 +167,7 @@ public class InspectionService {
                             "PLAN_SLOT_ISSUED");
                     store.db.update(
                             "update inspection_plan set status='FINISHED',row_version=row_version+1"
-                                + " where id=?",
+                                    + " where id=?",
                             id);
                     UUID next =
                             store.db.queryForObject(
