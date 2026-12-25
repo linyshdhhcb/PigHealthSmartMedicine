@@ -9,6 +9,7 @@ export type Draft = Owner & {
   path: string
   preventionPenId?: string
   prescriptionTarget?: { penId: string; version: number }
+  prescriptionStockLabels?: Record<string, { lotNo: string; title: string }>
   position?: { batchId: string; penId: string; version: number }
   version?: number
   payload: Record<string, unknown>

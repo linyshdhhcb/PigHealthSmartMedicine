@@ -558,3 +558,36 @@ test('同一猪场离开原详情后丢弃迟到的图片预览', async (t) => {
   await s.photo(id, () => true)
   assert.equal(uni.previewImage.mock.callCount(), 1)
 })
+
+test('旧处方草稿先核对已收回执；未收旧草稿缺少实际库存不得重发', async () => {
+  const id='11111111-1111-4111-8111-111111111111'
+  const d={...note(),path:'/prescriptions/'+id+'/execute',prescriptionTarget:{penId:'p',version:2},state:'uncertain'}
+  s.box.save(d)
+  let received=false
+  route=(path,req)=>{
+    assert.equal(req.method,'GET')
+    if(path.endsWith('/command-receipts/k')) return received ? ok({id}) : {statusCode:404,data:{code:'NOT_FOUND'}}
+    assert.equal(path,'/farms/F/prescriptions/'+id)
+    return ok({worker:true,status:'ACTIVE',rowVersion:4,targetPenId:'p',locationVersion:2})
+  }
+  const preview=await f.previewDraft(d);assert.equal(preview.stockReview,true);assert.equal(preview.readOnly,true)
+  await assert.rejects(f.transmit(d),/STOCK_REQUIRED/)
+  assert.equal(f.draftList()[0].state,'conflict')
+  received=true;await f.transmit(d);assert.equal(f.draftList().length,0)
+})
+test('实际库存执行不重算原数量、批次版本或编号，断网后回执优先且不重复扣减', async()=>{
+  const id='11111111-1111-4111-8111-111111111111'
+  const consumptions=[{medicineRevisionId:'r',stockLotId:'l',quantity:'1.250',unit:'mL',lotVersion:7}]
+  const d={...note(),path:'/prescriptions/'+id+'/execute',prescriptionTarget:{penId:'p',version:2},payload:{consumptions,reason:'synthetic'}}
+  s.box.save(d);let posted=0,received=false
+  route=(path,req)=>{
+    if(path.endsWith('/command-receipts/k'))return received ? ok({id}) : {statusCode:404,data:{code:'NOT_FOUND'}}
+    if(req.method==='GET')return ok({worker:true,status:'ACTIVE',rowVersion:4,targetPenId:'p',locationVersion:2})
+    posted++;assert.equal(path,'/farms/F/prescriptions/'+id+'/execute')
+    assert.deepEqual(JSON.parse(req.data),d.payload)
+    assert.equal(req.header['Idempotency-Key'],'k')
+    throw Error('offline')
+  }
+  await assert.rejects(f.transmit(d));assert.equal(f.draftList()[0].state,'uncertain')
+  received=true;await f.transmit(d);assert.equal(posted,1);assert.equal(f.draftList().length,0)
+})

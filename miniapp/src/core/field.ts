@@ -57,7 +57,7 @@ async function validate(
   d: Draft,
   current: () => boolean,
   review = false,
-): Promise<{ readOnly: boolean; lateVersion?: number; consultationId?: string }> {
+): Promise<{ readOnly: boolean; lateVersion?: number; consultationId?: string; stockReview?: boolean }> {
   await refresh()
   if (!current()) throw new RequestError(403, 'SCOPE_CHANGED')
   if (d.kind === 'health' && !(d.path === '/incidents' ? canReport.value : worker.value))
@@ -164,6 +164,14 @@ async function validate(
         throw new RequestError(412, 'MOVED')
       if (rx.status !== 'ACTIVE' || (rx.blocked && d.path.endsWith('/execute')))
         throw new RequestError(412, 'RX_INVALID')
+      if (d.path.endsWith('/execute') &&
+          !(Array.isArray(d.payload.consumptions) && d.payload.consumptions.length) &&
+          !(typeof d.payload.legacyUntrackedReason === 'string' && d.payload.legacyUntrackedReason.trim())) {
+        // Replayed receipts are checked before validation by outbox; do not alter or
+        // resend pre-upgrade drafts that never specified actual stock usage.
+        if (review) return { readOnly: true, stockReview: true }
+        throw new RequestError(422, 'STOCK_REQUIRED')
+      }
     }
     if (item.rowVersion !== d.version) throw new RequestError(412, 'CHANGED')
   }

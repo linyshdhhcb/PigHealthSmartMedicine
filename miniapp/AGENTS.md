@@ -8,3 +8,5 @@
 - 从仓库根目录运行 `npm --prefix miniapp ci` 和 `npm --prefix miniapp run build`。开发时用 `npm --prefix miniapp run dev:mp-weixin`。生产编译产物为 `miniapp/dist/build/mp-weixin`，开发产物为 `miniapp/dist/dev/mp-weixin`。区分编译、微信开发者工具预览及真机验收。
 
 - 对共享的受限 Markdown 长文本仅使用 core/richText.ts 与 uni-app 原生 rich-text 只读展示。禁止直接传入 API 原始 HTML；现场操作和签发仍是原来的文本协议。
+
+- 处方执行仅使用本处方授权的 `stock-options`，必须人工选择实际批次及原库存单位的实际用量（正数、最多三位小数）。不得按处方要求推断剂量或由历史包装批号补造用量。真实库存扣减使用共享 `shared/medicine-stock.ts`（Web/小程序共用），受阻不带消耗；仅服务端允许的迁移前旧处方才可明确选择未追踪并填写原因。原草稿需回执优先、保留精确消耗/版本/幂等编号，不自动修改或重新执行；旧无用量草稿未收到回执时不能重发。

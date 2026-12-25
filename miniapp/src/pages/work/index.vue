@@ -89,6 +89,13 @@ const previewLines = computed(() => {
   if (Array.isArray(p.lots))
     for (const lot of p.lots)
       lines.push('药品版本 ' + String(lot.medicineRevisionId).slice(0, 8) + ' · 批号 ' + lot.lotNo)
+  if (Array.isArray(p.consumptions))
+    for (const use of p.consumptions) {
+      const label = preview.value?.prescriptionStockLabels?.[String(use.stockLotId)]
+      lines.push('实际库存用量 · ' + (label?.title || '药品版本 ' + String(use.medicineRevisionId).slice(0, 8)) +
+        ' · 批号 ' + (label?.lotNo || String(use.stockLotId).slice(0, 8)) + ' · ' + use.quantity + ' ' + use.unit)
+    }
+  if (typeof p.legacyUntrackedReason === 'string') lines.push('旧处方未追踪库存原因 · ' + p.legacyUntrackedReason)
   if (Array.isArray(p.incidents)) p.incidents.forEach(append)
   return lines
 })
@@ -716,7 +723,8 @@ async function resumePage() {
             <view v-if="d.decision" class="muted">仅查询结果，不会重新提交操作。</view>
             <template v-else-if="preview && preview.key === d.key">
               <view>{{ preview.title }}</view>
-              <view v-if="preview.readOnly" class="warning">原任务已变化，不能作为当前执行提交。</view>
+              <view v-if="preview.stockReview" class="warning">旧草稿缺少库存用量，只能核对回执；确认未送达后请联系管理者核对原记录，不得重复实际执行。</view>
+                <view v-else-if="preview.readOnly" class="warning">原任务已变化，不能作为当前执行提交。</view>
               <view v-for="(line, i) in previewLines" :key="i">{{ line }}</view>
               <button
                 v-if="expiredPhoto && (!preview.readOnly || preview.lateVersion !== undefined)"
