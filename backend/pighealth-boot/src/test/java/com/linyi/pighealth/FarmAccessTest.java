@@ -2415,6 +2415,100 @@ class FarmAccessTest {
     }
 
     @Test
+    void inspectionRevisionPreservesIssuedTasks() throws Exception {
+        var f = fieldSetup();
+        var plans = f.path() + "/inspection-plans";
+        var tasks = f.path() + "/inspection-tasks";
+        var now = java.time.OffsetDateTime.now();
+        var plan =
+                new HashMap<String, Object>(
+                        Map.of(
+                                "name",
+                                "daily",
+                                "cadenceDays",
+                                1,
+                                "deadlineMinutes",
+                                30,
+                                "memberId",
+                                f.workerId(),
+                                "batchId",
+                                f.batch(),
+                                "penId",
+                                f.pen(),
+                                "checklist",
+                                List.of("check"),
+                                "firstAt",
+                                now.minusMinutes(6)));
+        var first = post(plans, plan).asText();
+        var path = plans + "/" + first + "/revisions";
+        var task = send("GET", tasks, null, 200).get(0);
+        var revision = Map.of("plan", plan, "reason", "new checklist");
+        token = f.worker();
+        send("POST", path, revision, 403);
+        post(tasks + "/" + task.path("id").asText() + "/start", Map.of());
+        token = f.owner();
+        assertThat(send("POST", path, revision, 409).path("code").asText())
+                .isEqualTo("PLAN_SLOT_ISSUED");
+        plan.put("firstAt", now.minusMinutes(2));
+        plan.put("deadlineMinutes", 60);
+        plan.put("checklist", List.of("new", "extra"));
+        plan.put("penId", UUID.randomUUID());
+        send("POST", path, revision, 422);
+        plan.put("penId", f.pen());
+        key = UUID.randomUUID().toString();
+        var next = post(path, revision);
+        assertThat(post(path, revision)).isEqualTo(next);
+        key = null;
+        send("POST", path, revision, 412);
+        dispatch.tick();
+        var list = send("GET", tasks, null, 200);
+        assertThat(list.size()).isEqualTo(2);
+        for (var t : list) {
+            if (t.path("id").equals(task.path("id"))) {
+                assertThat(t.path("planRevision").asInt()).isOne();
+                assertThat(t.path("checklist")).isEqualTo(task.path("checklist"));
+                assertThat(t.path("dueAt")).isEqualTo(task.path("dueAt"));
+            } else {
+                assertThat(t.path("planRevision").asInt()).isEqualTo(2);
+                assertThat(t.path("checklist").asText()).contains("extra");
+            }
+        }
+        token = f.worker();
+        version = 2;
+        post(
+                tasks + "/" + task.path("id").asText() + "/submit",
+                Map.of(
+                        "clientEventId",
+                        UUID.randomUUID(),
+                        "observedAt",
+                        now,
+                        "observedCount",
+                        20,
+                        "answers",
+                        List.of("NORMAL"),
+                        "outcome",
+                        "NORMAL"));
+        token = f.owner();
+        version = 1;
+        post(plans + "/" + next.asText() + "/pause", Map.of("reason", "break"));
+        version = 2;
+        plan.remove("firstAt");
+        var third = post(plans + "/" + next.asText() + "/revisions", revision);
+        var history = send("GET", plans, null, 200);
+        assertThat(history.size()).isEqualTo(3);
+        for (var p : history) {
+            assertThat(p.path("seriesId").asText()).isEqualTo(first);
+            if (p.path("id").equals(third)) {
+                assertThat(p.path("planRevision").asInt()).isEqualTo(3);
+                assertThat(p.path("status").asText()).isEqualTo("PAUSED");
+            } else assertThat(p.path("status").asText()).isEqualTo("FINISHED");
+        }
+        assertThat(send("GET", tasks, null, 200).size()).isEqualTo(2);
+        assertThat(send("GET", f.path() + "/audit-events?action=revisions", null, 200).toString())
+                .contains("previous_id", "series_id");
+    }
+
+    @Test
     void batchLocationHistory() throws Exception {
         var f = fieldSetup();
         var base = f.path();

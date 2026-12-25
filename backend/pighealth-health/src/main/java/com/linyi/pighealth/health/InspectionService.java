@@ -35,7 +35,9 @@ public class InspectionService {
         store.access.farm(farm, false).manage();
         return store.db.queryForList(
                 """
-                select p.id,p.name,p.status,p.next_at as "nextAt",p.cadence_days as "cadenceDays",
+                select p.id,p.name,p.status,p.revision as "planRevision",p.previous_id as "previousId",
+                  coalesce(p.series_id,p.id) as "seriesId",p.revision_reason as "revisionReason",p.revised_at as "revisedAt",
+                  p.member_id as "memberId",p.pen_id as "penId",p.batch_id as "batchId",p.next_at as "nextAt",p.cadence_days as "cadenceDays",
                   p.deadline_minutes as "deadlineMinutes",p.row_version as "rowVersion",p.checklist::text as checklist,
                   a.login_norm as login,b.code as batch,h.name as house,n.name as pen
                 from inspection_plan p join membership m on p.member_id=m.id join account a on a.id=m.account_id
@@ -54,30 +56,7 @@ public class InspectionService {
                 store.encode(body),
                 null,
                 () -> {
-                    require(
-                            body.cadenceDays() >= 0
-                                    && body.cadenceDays() <= 365
-                                    && body.deadlineMinutes() > 0
-                                    && body.deadlineMinutes() <= 10080,
-                            422,
-                            "INVALID_DEADLINE");
-                    require(
-                            body.firstAt() == null
-                                    || body.firstAt()
-                                            .isAfter(OffsetDateTime.now().minusMinutes(10)),
-                            422,
-                            "INVALID_TIME");
-                    require(
-                            body.checklist() != null
-                                    && !body.checklist().isEmpty()
-                                    && body.checklist().size() <= 30,
-                            422,
-                            "INVALID_CHECKLIST");
-                    var checks =
-                            body.checklist().stream().map(x -> field(x, 80)).distinct().toList();
-                    require(checks.size() == body.checklist().size(), 422, "INVALID_CHECKLIST");
-                    store.position(farm, body.batchId(), body.penId(), null);
-                    store.candidate(farm, body.memberId(), body.penId(), "WORKER");
+                    var checks = validate(farm, body);
                     UUID id =
                             store.db.queryForObject(
                                     """
@@ -96,6 +75,121 @@ public class InspectionService {
                                     farm);
                     dispatch.dispatch(farm);
                     return id;
+                });
+    }
+
+    private List<String> validate(UUID farm, Plan body) {
+        require(
+                body.cadenceDays() >= 0
+                        && body.cadenceDays() <= 365
+                        && body.deadlineMinutes() > 0
+                        && body.deadlineMinutes() <= 10080,
+                422,
+                "INVALID_DEADLINE");
+        require(
+                body.firstAt() == null
+                        || body.firstAt().isAfter(OffsetDateTime.now().minusMinutes(10)),
+                422,
+                "INVALID_TIME");
+        require(
+                body.checklist() != null
+                        && !body.checklist().isEmpty()
+                        && body.checklist().size() <= 30,
+                422,
+                "INVALID_CHECKLIST");
+        var checks = body.checklist().stream().map(x -> field(x, 80)).distinct().toList();
+        require(checks.size() == body.checklist().size(), 422, "INVALID_CHECKLIST");
+        store.position(farm, body.batchId(), body.penId(), null);
+        store.candidate(farm, body.memberId(), body.penId(), "WORKER");
+
+        return checks;
+    }
+
+    record Revision(Plan plan, String reason) {}
+
+    public UUID revise(UUID farm, UUID id, Revision input) {
+        var s = store.access.farm(farm, true);
+        s.manage();
+        long expected = store.access.version();
+        var body = input.plan();
+        require(body != null, 422, "DOMAIN_VALIDATION");
+        var reason = field(input.reason(), 240);
+        return store.access.command(
+                s.user(),
+                farm,
+                List.of(expected, store.encode(body)),
+                reason,
+                () -> {
+                    var old =
+                            store.one(
+                                    "select * from inspection_plan where farm_id=? and id=? for"
+                                        + " update",
+                                    farm,
+                                    id);
+                    require(
+                            (long) old.get("row_version") == expected
+                                    && !"FINISHED".equals(old.get("status")),
+                            412,
+                            "VERSION_MISMATCH");
+                    require(
+                            old.get("batch_id").equals(body.batchId())
+                                    && old.get("pen_id").equals(body.penId()),
+                            422,
+                            "PLAN_TARGET_CHANGED");
+                    var checks = validate(farm, body);
+                    UUID series = (UUID) old.get("series_id");
+                    if (series == null) series = id;
+                    var slot =
+                            store.db.queryForObject(
+                                    """
+                                    select coalesce(?::timestamptz,next_at) from inspection_plan where id=?
+                                    """,
+                                    OffsetDateTime.class,
+                                    body.firstAt(),
+                                    id);
+                    require(
+                            store.db
+                                    .queryForList(
+                                            """
+                                            select 1 from inspection_plan p join inspection_task t on p.id=t.plan_id
+                                            where p.farm_id=? and coalesce(p.series_id,p.id)=? and t.slot_start>=? limit 1
+                                            """,
+                                            farm,
+                                            series,
+                                            slot)
+                                    .isEmpty(),
+                            409,
+                            "PLAN_SLOT_ISSUED");
+                    store.db.update(
+                            "update inspection_plan set status='FINISHED',row_version=row_version+1"
+                                + " where id=?",
+                            id);
+                    UUID next =
+                            store.db.queryForObject(
+                                    """
+                                    insert into inspection_plan(farm_id,name,batch_id,pen_id,member_id,checklist,timezone,cadence_days,deadline_minutes,next_at,
+                                      status,previous_id,series_id,revision,revision_reason,revised_by,revised_at)
+                                    values(?,?,?,?,?,?::jsonb,?,?,?,?,?,?,?,?,?,?,clock_timestamp()) returning id
+                                    """,
+                                    UUID.class,
+                                    farm,
+                                    field(body.name(), 60),
+                                    body.batchId(),
+                                    body.penId(),
+                                    body.memberId(),
+                                    store.encode(checks),
+                                    old.get("timezone"),
+                                    body.cadenceDays(),
+                                    body.deadlineMinutes(),
+                                    slot,
+                                    old.get("status"),
+                                    id,
+                                    series,
+                                    (int) old.get("revision") + 1,
+                                    reason,
+                                    s.user().id());
+                    if ("ACTIVE".equals(old.get("status"))) dispatch.dispatch(farm);
+                    return next;
                 });
     }
 
@@ -136,7 +230,7 @@ public class InspectionService {
         return store.db.queryForList(
                 """
                 select t.id,t.status,t.slot_start as "slotStart",w.due_at as "dueAt",w.row_version as "rowVersion",
-                  w.current_status as "workStatus",a.login_norm as login,p.name,p.checklist::text as checklist,
+                  w.current_status as "workStatus",a.login_norm as login,p.name,p.revision as "planRevision",p.checklist::text as checklist,
                   p.batch_id as "batchId",p.pen_id as "penId",n.house_id as "houseId",h.name as house,n.name as pen,
                   b.code as batch,z.head_count as stock
                 from inspection_task t join inspection_plan p on p.id=t.plan_id

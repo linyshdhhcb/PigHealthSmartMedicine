@@ -25,6 +25,11 @@ class InspectionController {
         return service.plan(farm, input);
     }
 
+    @PostMapping("/inspection-plans/{id}/revisions")
+    UUID revise(@PathVariable UUID farm, @PathVariable UUID id, @RequestBody Revision input) {
+        return service.revise(farm, id, input);
+    }
+
     @PostMapping("/inspection-plans/{id}/{action:pause|resume}")
     UUID state(
             @PathVariable UUID farm,
