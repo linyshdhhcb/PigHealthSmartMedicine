@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { setImmediate as flush } from 'node:timers/promises'
 import { compilePage } from './page-fixture.mjs'
 
-async function setup() {
+async function setup(saved = []) {
   const pending = Promise.withResolvers()
   const { page, hooks } = await compilePage('prescriptions', {
     '../../core/session': {
+      box: { save: (d) => saved.push(d) },
       worker: { value: true },
       farm: { value: {} },
       scope: { value: 'F' },
@@ -15,8 +16,13 @@ async function setup() {
       field: async (path) =>
         path === '/prescriptions' ? [{ id: 'new', worker: true }] : pending.promise,
     },
-    '../../core/outbox': {},
-    '../../core/field': {},
+    '../../core/outbox': { uuid: () => 'test-key' },
+    '../../core/field': {
+      owner: () => ({ farm: 'F' }),
+      transmit: async () => {
+        throw Error('offline')
+      },
+    },
   })
   return { state: page.setup({}, { expose() {} }), hooks, pending }
 }
@@ -66,3 +72,42 @@ test('在处方确认框期间过期时不保存也不提交', async (t) => {
   assert.match(prompt, /H · P · B · 存栏版本 3/)
   assert.match(state.error.value, /已过期/)
 })
+for (const block of [false, true])
+  test(block ? '受阻草稿不包含未执行的批号' : '离线执行草稿保留原版本下的多个药品批号', async (t) => {
+    const saved = []
+    const { state, hooks } = await setup(saved)
+    t.after(() => {
+      hooks.unload()
+      delete globalThis.uni
+    })
+    globalThis.uni = { showModal: async () => ({ confirm: true }) }
+    state.detail.value = {
+      id: 'rx',
+      caseNo: 'case',
+      revision: 1,
+      rowVersion: 4,
+      status: 'ACTIVE',
+      locationVersion: 3,
+      targetPenId: 'P',
+      validUntil: new Date(Date.now() + 60000).toISOString(),
+      lines: JSON.stringify([{ medicineRevisionId: 'r' }]),
+    }
+    state.reason.value = 'synthetic'
+    state.target.value = state.limits.value = true
+    state.lotInputs.value = { r: '001， 002' }
+    state.submit(block)
+    await flush()
+    assert.equal(saved.length, 1)
+    assert.equal(saved[0].version, 4)
+    assert.deepEqual(
+      saved[0].payload.lots,
+      block
+        ? undefined
+        : [
+            { medicineRevisionId: 'r', lotNo: '001' },
+            { medicineRevisionId: 'r', lotNo: '002' },
+          ],
+    )
+    assert.match(state.error.value, /offline/)
+    assert.deepEqual(state.lotInputs.value, {})
+  })

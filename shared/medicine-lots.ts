@@ -18,3 +18,12 @@ export function collectLots(lines: { medicineRevisionId: string }[], values: Rec
   }
   return lots
 }
+
+export function matchesLot(events: string | null, query: string) {
+  const exact = query.trim()
+  if (!exact) return true
+  const history: { action: string; lots?: RecordedLot[] }[] = JSON.parse(events || '[]')
+  return history.some(
+    (event) => event.action === 'EXECUTE' && event.lots?.some((lot) => lot.lotNo === exact),
+  )
+}

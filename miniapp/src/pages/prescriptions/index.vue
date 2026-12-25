@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { collectLots, type RecordedLot } from '../../../../shared/medicine-lots'
+import { matchesLot, collectLots, type RecordedLot } from '../../../../shared/medicine-lots'
 import { computed, ref } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { worker, farm, scope, box, field, refresh, describe } from '../../core/session'
@@ -39,6 +39,8 @@ const ready = computed(
     !detail.value.blocked &&
     Date.parse(detail.value.validUntil) > now.value,
 )
+const lotQuery = ref('')
+const matchingRows = computed(() => rows.value.filter((row) => matchesLot(row.events, lotQuery.value)))
 const lotInputs = ref<Record<string, string>>({})
 const lines = computed<
   {
@@ -153,6 +155,7 @@ let timer: ReturnType<typeof setInterval> | undefined,
   hidden = false
 function hide() {
   hidden = true
+  lotQuery.value = ''
   visibilityEpoch++
   busy.value = false
   target.value = limits.value = false
@@ -230,14 +233,21 @@ onUnload(hide)
         </template>
       </view>
       <template v-else>
-        <view v-for="r in rows" :key="r.id" class="card" @tap="run(() => load(r.id))">
+        <input
+          class="card"
+          v-model="lotQuery"
+          :maxlength="80"
+          placeholder="完整药品批号，区分大小写"
+        /><view v-for="r in matchingRows" :key="r.id" class="card" @tap="run(() => load(r.id))">
           <view class="heading">{{ r.caseNo }} · V{{ r.revision }}</view>
           <view>{{ r.house }} · {{ r.pen }} · {{ r.batch }}</view>
           <view class="muted">{{
             r.status === 'ACTIVE' && r.blocked ? '待核对' : labels[r.status]
           }}</view>
         </view>
-        <view v-if="!busy && !error && !rows.length" class="muted">暂无分派的用药任务</view>
+        <view v-if="!busy && !error && !matchingRows.length" class="muted">{{
+          lotQuery.trim() ? '可见处方中未查到该批号，未登记批号的记录不会匹配' : '暂无分派的用药任务'
+        }}</view>
       </template>
     </template>
   </view>

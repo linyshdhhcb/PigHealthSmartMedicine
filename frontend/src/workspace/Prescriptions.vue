@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { collectLots, type RecordedLot } from '../../../shared/medicine-lots'
+import { matchesLot, collectLots, type RecordedLot } from '../../../shared/medicine-lots'
 import { type CasePosition, positionLabel } from './casePosition'
 import { computed, onMounted, ref } from 'vue'
 import {
@@ -143,6 +143,8 @@ const workers = computed(() =>
   draft.value?.people.filter((x) => x.role === 'WORKER' && x.penId === source.value?.penId),
 )
 const notes = computed(() => draft.value?.notes.filter((x) => x.currentConfirmation).slice(0, 1))
+const lotQuery = ref('')
+const matchingRows = computed(() => rows.value.filter((row) => matchesLot(row.events, lotQuery.value)))
 const lotInputs = ref<Record<string, string>>({})
 const lines = computed<(Medicine & { requirements: string; medicineRevisionId: string })[]>(() =>
   JSON.parse(detail.value?.lines || '[]'),
@@ -286,7 +288,12 @@ onMounted(() => run(() => load(props.target)))
     <p>仅显示本人负责、受邀复核或已分派执行的处方。责任兽医可从病例的专业记录起草。</p>
     <ElAlert v-if="error && !visible" type="error" :title="error" :closable="false" />
     <ElCard shadow="never"
-      ><ElTable :data="rows" stripe>
+      ><ElInput
+        v-model="lotQuery"
+        clearable
+        class="mb-4"
+        aria-label="按实际药品批号查询"
+        placeholder="完整药品批号，区分大小写" /><ElTable :data="matchingRows" stripe>
         <ElTableColumn label="病例与版本" min-width="185"
           ><template #default="{ row }"
             ><ElButton link type="primary" @click="run(() => open(row.id))"
@@ -312,7 +319,12 @@ onMounted(() => run(() => load(props.target)))
         <ElTableColumn label="有效期至" min-width="175"
           ><template #default="{ row }">{{ time(row.validUntil) }}</template></ElTableColumn
         >
-        <template #empty><ElEmpty description="暂无关联处方" /></template> </ElTable
+        <template #empty
+          ><ElEmpty
+            :description="
+              lotQuery.trim() ? '可见处方中未查到该批号，未登记批号的记录不会匹配' : '暂无关联处方'
+            "
+        /></template> </ElTable
     ></ElCard>
     <ElDrawer
       v-model="visible"
