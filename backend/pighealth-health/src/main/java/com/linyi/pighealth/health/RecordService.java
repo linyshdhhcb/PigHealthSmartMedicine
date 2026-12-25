@@ -155,15 +155,23 @@ public class RecordService {
                                     t.get("work_id"));
                             return record;
                         });
-        return Map.of(
-                "id",
-                id,
+        return inspectionReceipt(farm, task, body.clientEventId(), id);
+    }
+
+    private Map<String, Object> inspectionReceipt(UUID farm, UUID task, UUID event, UUID id) {
+        var receipt = new LinkedHashMap<String, Object>();
+        receipt.put("id", id);
+        receipt.put("taskId", task);
+        receipt.put("submissionKind", "INSPECTION");
+        if (event != null) receipt.put("clientEventId", event);
+        receipt.put(
                 "incidentIds",
                 store.db.queryForList(
                         "select id from incident where farm_id=? and record_id=? order by id",
                         UUID.class,
                         farm,
                         id));
+        return receipt;
     }
 
     public UUID correct(UUID farm, UUID id, Correction body) {
@@ -208,11 +216,41 @@ public class RecordService {
 
     public Object result(UUID farm, UUID id) {
         var s = store.access.farm(farm, false);
-        return store.one(
-                "select subject as id from health_submission where farm_id=? and actor=? and"
-                        + " client_event_id=?",
-                farm,
-                s.user().id(),
-                id);
+        var receipt =
+                store.one(
+                        """
+                        select h.subject,r.task_id,coalesce(p.pen_id,i.pen_id) pen_id
+                        from health_submission h
+                        left join inspection_record r on r.id=h.subject and r.farm_id=h.farm_id and r.author=h.actor
+                        left join inspection_task t on t.id=r.task_id and t.farm_id=h.farm_id
+                        left join inspection_plan p on p.id=t.plan_id and p.farm_id=h.farm_id
+                        left join incident i on i.id=h.subject and i.farm_id=h.farm_id and i.reporter=h.actor and i.record_id is null
+                        where h.farm_id=? and h.actor=? and h.client_event_id=?
+                        """,
+                        farm,
+                        s.user().id(),
+                        id);
+        UUID subject = (UUID) receipt.get("subject"),
+                task = (UUID) receipt.get("task_id"),
+                pen = (UUID) receipt.get("pen_id");
+        // Only a genuinely missing receipt permits the offline client to replay a write.
+        require(pen != null, 409, "INVALID_RECEIPT");
+        if (!s.manager())
+            require(
+                    Boolean.TRUE.equals(
+                            store.db.queryForObject(
+                                    """
+                                    select exists(select from duty_candidate where farm_id=? and account_id=? and pen_id=? and (? or role='WORKER'))
+                                    """,
+                                    Boolean.class,
+                                    farm,
+                                    s.user().id(),
+                                    pen,
+                                    task == null)),
+                    403,
+                    "ACTION_FORBIDDEN");
+        return task == null
+                ? Map.of("id", subject, "clientEventId", id, "submissionKind", "INCIDENT")
+                : inspectionReceipt(farm, task, id, subject);
     }
 }

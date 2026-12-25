@@ -4229,14 +4229,14 @@ class FarmAccessTest {
                 assertThat(
                                 db.queryForObject(
                                         "select count(*) from consultation_grant where"
-                                            + " consultation_id=?::uuid",
+                                                + " consultation_id=?::uuid",
                                         Integer.class,
                                         q.asText()))
                         .isEqualTo(2);
                 assertThat(
                                 db.update(
                                         "update role_grant set revoked_at=clock_timestamp() where"
-                                            + " house_id=?::uuid and membership_id=?::uuid",
+                                                + " house_id=?::uuid and membership_id=?::uuid",
                                         extra,
                                         person.get("memberId").asText()))
                         .isOne();
@@ -4712,6 +4712,15 @@ class FarmAccessTest {
 
     @Test
     void inspectionAndIncidentsShareOneSubmission() throws Exception {
+        exerciseInspectionSubmission(false);
+    }
+
+    @Test
+    void inspectionReceiptScope() throws Exception {
+        exerciseInspectionSubmission(true);
+    }
+
+    private void exerciseInspectionSubmission(boolean multi) throws Exception {
         var f = fieldSetup();
         String path = f.path();
         String plan =
@@ -4751,10 +4760,32 @@ class FarmAccessTest {
         body.put("answers", List.of("ABNORMAL"));
         body.put("outcome", "ABNORMAL");
         send("POST", task + "/submit", body, 422);
-        body.put("incidents", List.of(f.report()));
+        body.put("incidents", multi ? List.of(f.report(), f.report()) : List.of(f.report()));
         var result = post(task + "/submit", body);
         assertThat(post(task + "/submit", body)).isEqualTo(result);
-        assertThat(result.get("incidentIds").size()).isOne();
+        assertThat(result.get("incidentIds").size()).isEqualTo(multi ? 2 : 1);
+        var receipt = path + "/submissions/" + body.get("clientEventId");
+        assertThat(result.path("submissionKind").asText()).isEqualTo("INSPECTION");
+        assertThat(result.path("taskId")).isEqualTo(tasks.at("/0/id"));
+        assertThat(send("GET", receipt, null, 200)).isEqualTo(result);
+        if (multi) {
+            assertThat(result.at("/incidentIds/0")).isNotEqualTo(result.at("/incidentIds/1"));
+            var report = f.report();
+            var incident = send("POST", path + "/incidents", report, 201);
+            var own = path + "/submissions/" + report.get("clientEventId");
+            var found = send("GET", own, null, 200);
+            assertThat(found.size()).isEqualTo(3);
+            for (var key : List.of("clientEventId", "submissionKind", "id"))
+                assertThat(found.get(key)).isEqualTo(incident.get(key));
+            token = f.owner();
+            send("GET", receipt, null, 404);
+            send("GET", own, null, 404);
+            token = f.worker();
+            db.update("update pen set enabled=false where id=?::uuid", f.pen());
+            send("GET", receipt, null, 403);
+            send("GET", own, null, 403);
+            return;
+        }
         var empty = send("GET", path + "/dashboard", null, 200);
         assertThat(empty.at("/inspections/total").asInt()).isZero();
         assertThat(empty.at("/acceptance/median").isNull()).isTrue();

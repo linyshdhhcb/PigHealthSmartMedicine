@@ -165,7 +165,10 @@ where farm_id=? and incident_id=? order by id desc
         UUID id =
                 store.submit(
                         s, "INCIDENT", body.clientEventId(), body, () -> register(s, null, body));
-        return visible(store, s, id, false);
+        var result = visible(store, s, id, false);
+        result.put("submissionKind", "INCIDENT");
+        if (body.clientEventId() != null) result.put("clientEventId", body.clientEventId());
+        return result;
     }
 
     UUID register(Scope s, UUID record, Report body) {
