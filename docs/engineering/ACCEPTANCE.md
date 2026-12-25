@@ -86,6 +86,10 @@ V52 专项覆盖管理与兽医权限不跨场或跨舍叠加、未核验邀请�
 
 V61 通过 stockReviewLifecycle、archiveChecksPendingWork、stockCorrections。核对无冲突拒绝申请、非管理者拒绝、幂等与重复、消息和待办、归档阻断、申请后出栏导致快照冲突、核实结案、审计及未追加更正流水。Web 构建通过。Chromium 模拟 API 在 390 px 下分别核对直接冲销、申请核查和提交核实，三次弹窗宽度与内容宽度均为 359 px。核查图标以 48 px 在浅深背景检查。
 
+提交 `035f57f` 在干净工作区通过 V66 完整验收。常规 59 项、隔离库集成 6 项通过，启动包逐字节核对 66 份迁移。Web 与小程序生产构建通过，小程序 65 项测试通过并核对 7 页和 AppID。
+
+latestConfirmationControlsPlan 验证同轮追加确认后只有最新一条生效，旧草稿签发失败且无任务，新版可签发，暂停后更新确认则无法恢复原方案。manualPlanLifecycle、caseSuccession、activePrescriptionHandover 回归通过。隔离库中 24 条当前确认按轮次分组无重复。Chromium 模拟响应验证旧草稿禁止签发、允许撤销和拟定新版，390 px 页面无横向溢出，48 px 病例图标浅深背景下与标题同行。
+
 V65 通过 consultationScope、triageCase、caseSuccession 及隔离库 CrossFarmIT。验证缺失编号、撤销后原键重试、到期、再次邀请后复用旧编号被拒，原邀请有效时重复提交只产生一条意见。Web 生产构建和 Chromium 合成响应提交验证通过，32 px 会诊图标已核对浅深背景。微信构建与小程序 65 项测试通过，覆盖保存原邀请编号及同版本不同邀请的预览、补传拦截。未进行微信真机验证。
 
 V64 通过 inspectionRevisionPreservesIssuedTasks、inspectionAndIncidentsShareOneSubmission 和 archiveChecksPendingWork。覆盖非管理者拒绝、派单时段冲突、目标变更拒绝、幂等与版本过期、旧任务截止时间和检查项、旧版回填、暂停改版及审计。Web 构建通过。Chromium 模拟接口下，390 px 视口的调整计划弹窗宽度与内容宽度均为 367 px。核对提交中的新检查项、原目标、执行人、时间继承、调整原因和 If-Match。52 px 巡检图标在浅深背景检查。field.openapi.yaml 的 55 条路径和 417 个本地引用解析通过。
@@ -124,6 +128,7 @@ python scripts/restore-drill.py --container pighealth-v2-postgres-1 --database m
 - 仅从指定联测库读取。使用源容器内的 pg_dump，备份暂存在内存。相同镜像启动无网络临时 PostgreSQL，数据目录为 512 MiB tmpfs。单事务还原后对照 public 下每张表的行数及排序后的行摘要，最后复查源库未发生数据变化。
 - 依据还原库读取照片、公共与私有知识原件、已发布导出对象。优先使用源对象版本号，未启用版本控制时按 ETag 条件读取当前对象。V50 起三类对象均核验库内长度和 SHA-256，再对照复制前后字节和媒体类型。
 - 临时桶中开启版本控制，每类首个对象模拟一次误覆盖，按首次写入版本号取回并重新写入。脚本退出时按本次写入的版本号清理临时对象，删除临时桶并停止自建容器。源桶版本策略保持不变。
+- V66 恢复演练核对 92 张表、49 张照片、22 份知识原件、1 个导出文件。源桶无版本，临时桶验证三类样本版本回滚。
 - V63 恢复演练核对 92 张表、46 张照片、20 份知识原件、1 个导出文件。源桶无版本，临时桶验证三类样本版本回滚。
 - V60 恢复演练核对 91 张表、44 张照片、18 份知识原件和 1 个导出文件。源桶无版本，临时桶验证三类样本版本回滚。
 - V57 实测 91 张表、42 张现场照片、16 份知识原件、2 个导出文件，临时桶按版本恢复 3 类样本。CrossFarmIT 与 reportExports 分别验证照片和 CSV 在等长篡改、截短、追加均返回 409，还原后重新下载与原件一致。

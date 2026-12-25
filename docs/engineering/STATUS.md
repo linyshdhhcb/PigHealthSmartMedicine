@@ -4,11 +4,13 @@
 
 ## 当前基线
 
+F11 V66 [专业确认](../api/cases.md)统一当前依据，旧草稿无法签发，旧暂停方案不能直接恢复。Web 与现场端区分当前和历史确认。
+
 F11 V65 [会诊意见](../api/cases.md)绑定原邀请，跨邀请重放、预览与补传均受限。Web 与微信生产构建通过，小程序 65 项测试通过。
 
 F08–F09 [改版与存栏依据](../api/field.md)已验证派单并发、改版前到期时段保护与补报时按事发流水核对。旧快照不回填。
 
-F08 V64 [巡检计划改版](../api/field.md)支持固定目标改版、暂停状态接续、旧任务按原检查项提交和跨版本时段核对。三项专项与 Web 构建通过，全量基线为 V63。
+F08 V64 [巡检计划改版](../api/field.md)支持固定目标改版、暂停状态接续、旧任务按原检查项提交和跨版本时段核对。三项专项与 Web 构建通过。
 
 F07 V63 [存栏轨迹](../api/workspace.md)支持场管理者查询在养和归档批次的历史区间、拆并去向及指定时刻各栏存栏，按事件翻页。隔离库迁移后已核对当前存栏与历史区间。
 
@@ -64,19 +66,19 @@ F11 在隔离 PostgreSQL 上通过 16 项后端测试与 Web 构建。Chromium �
 
 F10 在独立 PostgreSQL 库通过 14 项后端测试。两名值班兽医并发接诊仅一人成功。Chromium 验证兽医退回补充、报告人待办跳转与缺项展示，检查 1366 和 390 px 布局。Web 构建通过，仍有大分包提醒。
 
-核对基准为 `v2` 的 `c2d22dc`。开始工作时通过 `git log --oneline c2d22dc..HEAD` 查看之后的改动。工作区有未提交内容时也要检查差异。
+下表按当前功能归类。各阶段的测试数量仅代表当时的验收范围，完整回归以「验收进度」中的提交为准。
 
-| 范围 | 已有实现 | 待开发 |
+| 范围 | 已有实现 | 待验证或补齐 |
 | --- | --- | --- |
-| 业务后端 | [身份、交接、存栏、统一待办与站内通知](../api/workspace.md)、[审计与消息 API](../api/inbox.openapi.yaml)、[巡检与异常上报](../api/field.md)、[接诊分流与立案](../api/triage.md)、[病例与方案](../api/cases.md)、[执行与结案](../api/executions.md) | 专项处方复核 |
-| 数据 | [Flyway V1–V19](../../backend/pighealth-boot/src/main/resources/db/migration) | 分离数据库角色、行级策略、索引持久化、未绑定附件清理 |
-| 知识库 | [异步文档处理](../../backend/pighealth-knowledge/src/main/java/com/linyi/pighealth/knowledge/DocumentProcessingService.java) 生成待审核材料、[公共和私有文档库](../api/knowledge.md) | 审核、版本发布、检索、回答与引用 |
-| Web | [真实工作区](../../frontend/src/views/WorkspaceView.vue)、[四角色演示](../design/ui-ux.md)、[图标](../design/icons.md) | 知识审核发布与模型接入 |
-| 微信小程序 | [现场端](../../miniapp/src/pages/index/index.vue) | 真机与跨端验收 |
+| 业务后端 | [身份与存栏](../api/workspace.md)、[待办和通知](../api/inbox.openapi.yaml)、[巡检上报](../api/field.md)、[接诊](../api/triage.md)、[病例会诊](../api/cases.md)、[执行结案](../api/executions.md)、[处方复核](../api/prescriptions.md)、[防疫](../api/prevention.md) | 按角色矩阵继续核对跨场、交接与历史记录权限 |
+| 数据 | [Flyway V1–V66](../../backend/pighealth-boot/src/main/resources/db/migration)、[备份恢复演练](ACCEPTANCE.md) | 未绑定现场附件清理、生产数据库角色与行级策略 |
+| 知识库 | [资料处理、复核和索引发布](../api/knowledge.md)、[模型配置](../api/models.md)、[问答与引用](../api/answers.md)、[检索对照](../api/experiments.md) | 实际服务端点的可用性与质量评估 |
+| Web | [业务工作区](../../frontend/src/views/WorkspaceView.vue)、[四角色演示](../design/ui-ux.md)、[图标](../design/icons.md)、[趋势与导出](../api/exports.md) | 多角色实机验收与大数据量列表性能 |
+| 微信小程序 | [身份、现场操作和弱网补传](../api/wechat.md) | 微信真实换码、真机弱网和跨端验收 |
 
 ## 验收进度
 
-见[首版业务验收记录](ACCEPTANCE.md)。V63 [本地完整验收](ACCEPTANCE.md)常规回归 55 项通过，覆盖[多标注与可选重排对照](../api/experiments.md)、同文合并的[检索方式](../api/answers.md)，覆盖[已发布资料重建索引](../api/knowledge.md)，另在隔离库完成并发盘点、双兽医并发接诊、跨场隔离、移动端弱网补传和恢复样本读写五项集成测试。小程序 63 项测试和生产构建通过。MobileReplayIT 覆盖[防疫改期后的回执与累计核对](../api/prevention.md)。处方按目标栏核验，见[转栏后的处方对象](../api/prescriptions.md)。已联测部分执行、转栏换版、目标栏派发、旧版执行草稿转补录、核实、终止与复查结案。移动端实际请求模块通过本机 HTTP 联测，微信换码和设备端 API 使用模拟实现。
+见[首版业务验收记录](ACCEPTANCE.md)。V66 [本地完整验收](ACCEPTANCE.md)常规回归 59 项通过，覆盖[多标注与可选重排对照](../api/experiments.md)、同文合并的[检索方式](../api/answers.md)，覆盖[已发布资料重建索引](../api/knowledge.md)，另在隔离库完成巡检改版与派单竞争、并发盘点、双兽医并发接诊、跨场隔离、移动端弱网补传和恢复样本读写六项集成测试。小程序 65 项测试和生产构建通过。MobileReplayIT 覆盖[防疫改期后的回执与累计核对](../api/prevention.md)。处方按目标栏核验，见[转栏后的处方对象](../api/prescriptions.md)。已联测部分执行、转栏换版、目标栏派发、旧版执行草稿转补录、核实、终止与复查结案。移动端实际请求模块通过本机 HTTP 联测，微信换码和设备端 API 使用模拟实现。
 
 V52 [兽医任职核验](../api/workspace.md)已启用。存量无核验记录的兽医授权需其他管理者重新核验，旧邀请撤销后重发。其他岗位独立生效。
 
@@ -96,7 +98,7 @@ F11 [跨舍会诊授权](../api/cases.md) 补充验证通过。两端共用授�
 
 [V2 产品需求](../product/PRD.md) 已形成首版文档。一个账号可加入多个猪场，按场分配多个角色及责任区。平台管理员默认无权查看场内业务正文。授权必须同时满足同一条授权的动作与数据范围。具体用例见 [角色矩阵](../product/user-roles.md)。
 
-技术设计已覆盖 [系统边界](../architecture/system-design.md)、[数据库设计](../database/database-design.md)、[接口契约](../api/api-design.md) 和 [RAG 架构](../architecture/rag-design.md)。设计阶段用合成 TXT 核对了 JDocIndex 0.1.1 分块字段，在隔离 PostgreSQL 17 实例的最小测试表上验证了四个索引示例和唯一性冲突。迁移已覆盖到 V65，多端联调和检索质量评估待完成。
+技术设计已覆盖 [系统边界](../architecture/system-design.md)、[数据库设计](../database/database-design.md)、[接口契约](../api/api-design.md) 和 [RAG 架构](../architecture/rag-design.md)。设计阶段用合成 TXT 核对了 JDocIndex 0.1.1 分块字段，在隔离 PostgreSQL 17 实例的最小测试表上验证了四个索引示例和唯一性冲突。迁移已覆盖到 V66，多端联调和检索质量评估待完成。
 
 混合检索对照与知识授权审计已通过本地模型桩验收，下一步复核角色矩阵、模型停用和异常降级。F20 已接入消息跳转和图片回查，仍需真实设备联测。
 
