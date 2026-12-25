@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.health.mapper.EvidenceCleanupMapper">
+  <update id="retireUnbound">
+    with candidates as (
+    select id from health_file
+    where incident_id is null and supplement_id is null and execution_record_id is null
+    and created_at&lt;=statement_timestamp()-make_interval(hours=&gt;#{hours})
+    and (#{farm}::uuid is null or farm_id=#{farm})
+    order by created_at,id limit 50 for update skip locked
+    ), retired as (
+    delete from health_file f using candidates c
+    where c.id=f.id and f.incident_id is null and f.supplement_id is null and f.execution_record_id is null
+    returning f.id,f.farm_id,f.created_at
+    )
+    insert into evidence_retirement(file_id,farm_id,uploaded_at) select * from retired
+  </update>
+
+  <select id="claimRetired" resultType="map" affectData="true" flushCache="true">
+    with batch as (
+    select file_id from evidence_retirement where removed_at is null and retry_at&lt;=statement_timestamp()
+    and (#{farm}::uuid is null or farm_id=#{farm}) order by retry_at,file_id limit 50 for update skip locked
+    )
+    update evidence_retirement r set attempts=attempts+1,
+    retry_at=statement_timestamp()+make_interval(mins=&gt;least(360,5*(1&lt;&lt;least(attempts,7))))
+    from batch where r.file_id=batch.file_id returning r.file_id,r.farm_id
+  </select>
+
+  <update id="markRemoved">
+    update evidence_retirement set removed_at=clock_timestamp() where file_id=#{file} and removed_at is null
+  </update>
+</mapper>

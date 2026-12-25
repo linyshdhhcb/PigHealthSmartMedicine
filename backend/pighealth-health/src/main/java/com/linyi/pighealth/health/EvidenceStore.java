@@ -100,16 +100,7 @@ public class EvidenceStore {
                         null,
                         () -> {
                             UUID file = UUID.randomUUID();
-                            store.db.update(
-                                    """
-                                    insert into health_file(id,farm_id,owner_id,digest,size_bytes,media_type) values(?,?,?,?,?,?)
-                                    """,
-                                    file,
-                                    farm,
-                                    s.user().id(),
-                                    digest,
-                                    bytes.length,
-                                    type);
+                            store.evidenceStoreMapper.insertFile(file, farm, s.user().id(), digest, bytes.length, type);
                             try {
                                 if (!client.bucketExists(
                                         BucketExistsArgs.builder().bucket(bucket).build())) {
@@ -138,13 +129,7 @@ public class EvidenceStore {
                         });
         // A replay of an expired upload must not hand out a dangling reference.
         require(
-                !store.db
-                        .queryForList(
-                                "select id from health_file where farm_id=? and id=? and owner_id=?"
-                                        + " for share",
-                                farm,
-                                id,
-                                s.user().id())
+                !store.evidenceStoreMapper.findUploadedFile(farm, id, s.user().id())
                         .isEmpty(),
                 410,
                 "UPLOAD_EXPIRED");
@@ -160,34 +145,12 @@ public class EvidenceStore {
     public ResponseEntity<byte[]> content(UUID farm, UUID id) {
         var s = store.access.farm(farm, false);
         var row =
-                store.one(
-                        """
-                        select f.media_type,f.digest,f.size_bytes,f.incident_id,f.execution_record_id from health_file f
-                        where f.farm_id=? and f.id=?
-                        """,
-                        farm,
-                        id);
+                store.one(store.evidenceStoreMapper.findFile(farm, id));
         boolean invited =
-                store.db.queryForObject(
-                        """
-                        select exists(select from active_consultation q join accessible_case k on k.id=q.case_id
-                        join case_incident l on l.case_id=k.id where q.farm_id=? and q.invited_vet_id=? and l.incident_id=? and l.ended_at is null)
-                        """,
-                        Boolean.class,
-                        farm,
-                        s.user().id(),
-                        row.get("incident_id"));
+                store.evidenceStoreMapper.isConsultationFile(farm, s.user().id(), (UUID) row.get("incident_id"));
         if (row.get("execution_record_id") != null) {
             require(
-                    store.db.queryForObject(
-                            """
-                            select exists(select from execution_record r join care_task_actor c on c.id=r.task_id
-                            where r.id=? and c.farm_id=? and c.account_id=?)
-                            """,
-                            Boolean.class,
-                            row.get("execution_record_id"),
-                            farm,
-                            s.user().id()),
+                    store.evidenceStoreMapper.isExecutionActor((UUID) row.get("execution_record_id"), farm, s.user().id()),
                     404,
                     "NOT_FOUND");
         } else if (!invited) IncidentService.visible(store, s, (UUID) row.get("incident_id"), true);

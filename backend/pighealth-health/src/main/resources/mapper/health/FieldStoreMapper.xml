@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.health.mapper.FieldStoreMapper">
+  <select id="findArea" resultType="int">
+    select 1 from duty_candidate where farm_id=#{farm} and account_id=#{actor} and pen_id=#{pen}
+    and (role=#{role} or #{role}::text is null)
+  </select>
+
+  <select id="findObservedInterval" resultType="map">
+    select event_id,resulting_count from batch_location
+    where farm_id=#{farm} and batch_id=#{batch} and pen_id=#{pen} and from_at&lt;=#{observed} and (to_at is null or to_at&gt;#{observed})
+  </select>
+
+  <select id="findSubmission" resultType="map">
+    select subject,digest=encode(sha256(convert_to(#{payload},'UTF8')),'hex') as matches
+    from health_submission where farm_id=#{farm} and actor=#{actor} and client_event_id=#{clientId}
+  </select>
+
+  <insert id="insertSubmission">
+    insert into health_submission values(#{farm},#{actor},#{clientId},encode(sha256(convert_to(#{payload},'UTF8')),'hex'),#{id})
+  </insert>
+  <select id="findCandidate" resultType="map">
+    select account_id from duty_candidate where farm_id=#{farm} and member_id=#{member} and pen_id=#{pen} and role=#{role}
+  </select>
+  <select id="findPosition" resultType="map">
+    select * from health_position where farm_id=#{farm} and batch_id=#{batch} and pen_id=#{pen}
+  </select>
+</mapper>

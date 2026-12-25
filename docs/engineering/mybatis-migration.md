@@ -7,11 +7,11 @@
 | medicine | 1 | 1 | 通过库存 API 和并发测试 |
 | system | 12 | 12 | 122 条映射；专项回归 15/15 |
 | farm | 6 | 6 | 89 条映射；完整 53/53 业务回归 |
-| health | 7 | 0 | 包含 4 个通过 FieldStore 间接访问 JDBC 的类 |
+| health | 7 | 7 | 61 条映射；13/13 业务及证据清理测试 |
 | clinical | 7 | 0 | 待迁移 |
 | knowledge | 5 | 0 | 待迁移 |
 | ai | 6 | 0 | 待迁移 |
-| 合计 | 44 | 19 | 进行中 |
+| 合计 | 44 | 26 | 进行中 |
 
 ## 第一批验证
 
@@ -31,6 +31,11 @@
 - 6 对 Mapper.java / Mapper.xml，89 条映射 ID 全量配对；猪只、报表文件、存栏复核、驾驶舱、导出和场舍全部迁移。动态表选择使用固定 choose 分支，不接受任意表名；时间游标保留原事件排序及批次边界。
 - 前三类 6/6 专项，全部六类迁移后完整 FarmAccessTest 53/53 通过；均零失败、零跳过。
 - 扩展盘点：原 40 个为直接 JDBC import 类，health 另有 4 个通过 FieldStore.db / one 间接访问的业务类，总计调整为 44，确保不漏迁。
+
+## 第四批验证（health）
+
+- 7 对 Mapper.java / Mapper.xml，61 个 SQL 映射 ID 配对。移除 FieldStore 通用 JDBC 及字符串 SQL 接口，保留各领域具名 Mapper 与原角色授权、回执幂等和证据清理事务。
+- 12 个巡检、异常、记录、回执和报表业务测试，1 个 CrossFarmIT#retireOnlyAbandonedPhotos 真实证据清理故障与锁竞争测试，13/13 通过、零失败、零跳过。原 JDBC 独立断言保留；仅适配测试构造参数。
 
 ## 每批完成标准
 

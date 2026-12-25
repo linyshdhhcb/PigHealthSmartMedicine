@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.health.mapper.IncidentServiceMapper">
+  <select id="findVisibleIncident" resultType="map">
+    with actor as (select #{actor}::uuid uid), permitted as (
+    select i.*,w.id as work_id,w.due_at,w.row_version,w.assignee,w.queue,w.current_status,
+    i.reporter=uid as mine,
+    exists(select from triage_actor t where t.id=i.id and t.account_id=uid) as clinician,
+    exists(select from work_state r where r.kind='INFO' and r.source_id=i.id and r.assignee=uid and r.current_status='OPEN') as responder,
+    exists(select from duty_candidate c where c.farm_id=i.farm_id and c.account_id=#{actor} and c.pen_id=i.pen_id
+    and (i.reporter=c.account_id or (c.role='VET' and (w.assignee=c.account_id or
+    (w.queue='VET' and exists(select from on_call v where v.pen_id=i.pen_id and v.account_id=c.account_id)))))) as has_area
+    from actor,incident i join work_state w on w.farm_id=i.farm_id and w.source_id=i.id and w.kind='INCIDENT'
+    where i.farm_id=#{farm}
+    )
+    select x.id,x.record_id as "recordId",x.work_id as "workId",x.row_version as "rowVersion",
+    x.occurred_at as "occurredAt",x.received_at as "receivedAt",x.due_at as "dueAt",x.priority,
+    x.affected_count as "affectedCount",x.count_unknown as "countUnknown",x.attachment_pending as "attachmentPending",
+    x.pen_id as "penId",x.snapshot-&gt;&gt;'house_name' as house,x.snapshot-&gt;&gt;'pen_name' as pen,
+    x.snapshot-&gt;&gt;'batch_code' as batch,x.snapshot-&gt;&gt;'head_count' as stock,
+    case when #{manager} then x.snapshot-&gt;&gt;'stock_event_id' end as "stockEventId",
+    x.mine,x.clinician as "canTriage",x.responder as "canRespond",
+    x.first_accepted_at as "firstAcceptedAt",x.closed_at as "closedAt",
+    (select progress from triage_source where id=x.duplicate_of_id) as "originalStatus",
+    (select k.case_no from case_incident l join clinical_case k on k.id=l.case_id where l.incident_id=x.id and l.ended_at is null) as "caseNo",
+    (select p.phase from case_incident l join case_phase p on p.id=l.case_id where l.incident_id=x.id and l.ended_at is null) as "caseProgress",
+    (select p.public_summary from case_incident l join case_phase p on p.id=l.case_id where l.incident_id=x.id and l.ended_at is null) as "caseSummary",
+    exists(select from case_incident l join clinical_case k on k.id=l.case_id join case_note n on n.round_id=k.current_round_id where l.incident_id=x.id and l.ended_at is null and n.kind='CONFIRMATION') as "confirmed",
+    case when x.mine or x.clinician then x.feedback end feedback,
+    x.mine or x.has_area or x.responder as "canRead",a.login_norm as reporter,b.login_norm as vet,
+    case when x.current_status='UNASSIGNED' then 'UNASSIGNED' else x.status end status,
+    case when x.mine or x.has_area or x.responder then x.description end description,
+    case when x.mine or x.has_area or x.responder then x.discrepancy end discrepancy
+    from permitted x join account a on a.id=x.reporter left join account b on b.id=x.assignee
+    where (#{manager} or x.has_area or x.responder)  and x.id=#{id}
+  </select>
+
+  <select id="findIncidents" resultType="map">
+    with actor as (select #{actor}::uuid uid), permitted as (
+    select i.*,w.id as work_id,w.due_at,w.row_version,w.assignee,w.queue,w.current_status,
+    i.reporter=uid as mine,
+    exists(select from triage_actor t where t.id=i.id and t.account_id=uid) as clinician,
+    exists(select from work_state r where r.kind='INFO' and r.source_id=i.id and r.assignee=uid and r.current_status='OPEN') as responder,
+    exists(select from duty_candidate c where c.farm_id=i.farm_id and c.account_id=#{actor} and c.pen_id=i.pen_id
+    and (i.reporter=c.account_id or (c.role='VET' and (w.assignee=c.account_id or
+    (w.queue='VET' and exists(select from on_call v where v.pen_id=i.pen_id and v.account_id=c.account_id)))))) as has_area
+    from actor,incident i join work_state w on w.farm_id=i.farm_id and w.source_id=i.id and w.kind='INCIDENT'
+    where i.farm_id=#{farm}
+    )
+    select x.id,x.record_id as "recordId",x.work_id as "workId",x.row_version as "rowVersion",
+    x.occurred_at as "occurredAt",x.received_at as "receivedAt",x.due_at as "dueAt",x.priority,
+    x.affected_count as "affectedCount",x.count_unknown as "countUnknown",x.attachment_pending as "attachmentPending",
+    x.pen_id as "penId",x.snapshot-&gt;&gt;'house_name' as house,x.snapshot-&gt;&gt;'pen_name' as pen,
+    x.snapshot-&gt;&gt;'batch_code' as batch,x.snapshot-&gt;&gt;'head_count' as stock,
+    case when #{manager} then x.snapshot-&gt;&gt;'stock_event_id' end as "stockEventId",
+    x.mine,x.clinician as "canTriage",x.responder as "canRespond",
+    x.first_accepted_at as "firstAcceptedAt",x.closed_at as "closedAt",
+    (select progress from triage_source where id=x.duplicate_of_id) as "originalStatus",
+    (select k.case_no from case_incident l join clinical_case k on k.id=l.case_id where l.incident_id=x.id and l.ended_at is null) as "caseNo",
+    (select p.phase from case_incident l join case_phase p on p.id=l.case_id where l.incident_id=x.id and l.ended_at is null) as "caseProgress",
+    (select p.public_summary from case_incident l join case_phase p on p.id=l.case_id where l.incident_id=x.id and l.ended_at is null) as "caseSummary",
+    exists(select from case_incident l join clinical_case k on k.id=l.case_id join case_note n on n.round_id=k.current_round_id where l.incident_id=x.id and l.ended_at is null and n.kind='CONFIRMATION') as "confirmed",
+    case when x.mine or x.clinician then x.feedback end feedback,
+    x.mine or x.has_area or x.responder as "canRead",a.login_norm as reporter,b.login_norm as vet,
+    case when x.current_status='UNASSIGNED' then 'UNASSIGNED' else x.status end status,
+    case when x.mine or x.has_area or x.responder then x.description end description,
+    case when x.mine or x.has_area or x.responder then x.discrepancy end discrepancy
+    from permitted x join account a on a.id=x.reporter left join account b on b.id=x.assignee
+    where (#{manager} or x.has_area or x.responder)  order by x.priority='HIGH' desc,x.received_at desc,x.id
+  </select>
+
+  <select id="findEvents" resultType="map">
+    select action,happened_at as "happenedAt",case when #{canTriage} or action='REQUEST_INFO'
+    or (#{mine} and action='REQUEST_REVIEW') then note end note,case when #{mine} or #{canTriage} then feedback end feedback from incident_event
+    where farm_id=#{farm} and incident_id=#{id} order by id desc
+  </select>
+
+  <select id="findSupplements" resultType="map">
+    select b.id,b.description,a.login_norm as author,b.created_at as "createdAt"
+    from incident_supplement b join account a on b.author=a.id where b.farm_id=#{farm} and b.incident_id=#{id}
+    order by b.created_at
+  </select>
+
+  <select id="findFiles" resultType="map">
+    select id,supplement_id as "supplementId",size_bytes as "sizeBytes",media_type as "mediaType"
+    from health_file where farm_id=#{farm} and incident_id=#{id} order by created_at
+  </select>
+
+  <select id="insertIncident" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into incident(farm_id,record_id,reporter,batch_id,pen_id,house_id,snapshot,occurred_at,
+    affected_count,count_unknown,discrepancy,priority,description,attachment_pending)
+    values(#{farm},#{record},#{reporter},#{batch},#{pen},#{house},#{snapshot}::jsonb,#{occurredAt},#{affected},#{unknown},#{discrepancy},#{priority},#{description},#{pending}) returning id
+  </select>
+
+  <insert id="insertIncidentWork">
+    insert into work_item(farm_id,space,kind,source_id,title,queue,role,pen_id,priority,due_at)
+    values(#{farm},'FARM','INCIDENT',#{id},#{title},
+    case when exists(select from on_call where farm_id=#{farm} and pen_id=#{pen}) then 'VET' else 'MANAGER' end,
+    'VET',#{pen},#{priority},now()+make_interval(mins=&gt;#{minutes}))
+  </insert>
+
+  <update id="assignWork">
+    update work_item set assignee=#{who},queue=null,round_no=round_no+1,row_version=row_version+1
+    where id=#{work} and row_version=#{version} and status='OPEN'
+  </update>
+
+  <update id="advanceWorkVersion">
+    update work_item set row_version=row_version+1 where id=#{work} and row_version=#{version} and status='OPEN'
+  </update>
+
+  <select id="insertSupplement" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into incident_supplement(farm_id,incident_id,author,description) values(#{farm},#{id},#{author},#{description}) returning id
+  </select>
+
+  <update id="updatePendingAttachment">
+    update incident set attachment_pending=#{pending} where id=#{id}
+  </update>
+
+  <select id="notifySupplement" resultType="map" affectData="true" flushCache="true">
+    select deliver_work(w,#{event}) from work_item w where id=#{work}
+  </select>
+
+  <select id="findShifts" resultType="map">
+    select s.id,s.status,s.row_version as "rowVersion",s.starts_at as "startsAt",s.ends_at as "endsAt",a.login_norm as login
+    from vet_shift s join membership m on m.id=s.member_id join account a on a.id=m.account_id
+    where s.farm_id=#{farm} order by s.starts_at desc
+  </select>
+
+  <select id="findVetCandidate" resultType="map">
+    select member_id from duty_candidate where farm_id=#{farm} and member_id=#{member} and role='VET'
+  </select>
+
+  <select id="insertShift" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into vet_shift(farm_id,member_id,starts_at,ends_at) values(#{farm},#{member},#{start},#{end}) returning id
+  </select>
+
+  <update id="cancelShift">
+    update vet_shift set status='CANCELLED',row_version=row_version+1
+    where farm_id=#{farm} and id=#{id} and row_version=#{version} and status='ACTIVE'
+  </update>
+</mapper>

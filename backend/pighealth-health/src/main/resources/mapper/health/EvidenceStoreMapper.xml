@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.health.mapper.EvidenceStoreMapper">
+  <insert id="insertFile">
+    insert into health_file(id,farm_id,owner_id,digest,size_bytes,media_type) values(#{id},#{farm},#{owner},#{digest},#{size},#{type})
+  </insert>
+
+  <select id="findUploadedFile" resultType="java.util.UUID">
+    select id from health_file where farm_id=#{farm} and id=#{id} and owner_id=#{owner} for share
+  </select>
+
+  <select id="findFile" resultType="map">
+    select f.media_type,f.digest,f.size_bytes,f.incident_id,f.execution_record_id from health_file f
+    where f.farm_id=#{farm} and f.id=#{id}
+  </select>
+
+  <select id="isConsultationFile" resultType="boolean">
+    select exists(select from active_consultation q join accessible_case k on k.id=q.case_id
+    join case_incident l on l.case_id=k.id where q.farm_id=#{farm} and q.invited_vet_id=#{actor} and l.incident_id=#{incident} and l.ended_at is null)
+  </select>
+
+  <select id="isExecutionActor" resultType="boolean">
+    select exists(select from execution_record r join care_task_actor c on c.id=r.task_id
+    where r.id=#{execution} and c.farm_id=#{farm} and c.account_id=#{actor})
+  </select>
+</mapper>

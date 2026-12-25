@@ -41,6 +41,7 @@ class CrossFarmIT {
     String password;
 
     @Autowired com.linyi.pighealth.health.EvidenceCleanup cleanup;
+    @Autowired com.linyi.pighealth.health.mapper.EvidenceCleanupMapper cleanupMapper;
 
     private String uploadPhoto(FarmAccessTest.Field f, String key, int status) throws Exception {
         var tiny =
@@ -92,7 +93,7 @@ class CrossFarmIT {
                 hold.setString(1, locked);
                 assertThat(hold.executeQuery().next()).isTrue();
                 com.linyi.pighealth.health.EvidenceFailure.failRemoval(
-                        db, farm, UUID.fromString(expired));
+                        cleanupMapper, farm, UUID.fromString(expired));
                 assertThat(
                                 db.queryForList(
                                         "select id::text from health_file where farm_id=?",

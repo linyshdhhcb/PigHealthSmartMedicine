@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.health.mapper.InspectionServiceMapper">
+  <select id="findPlans" resultType="map">
+    select p.id,p.name,p.status,p.revision as "planRevision",p.previous_id as "previousId",
+    coalesce(p.series_id,p.id) as "seriesId",p.revision_reason as "revisionReason",p.revised_at as "revisedAt",
+    p.member_id as "memberId",p.pen_id as "penId",p.batch_id as "batchId",p.next_at as "nextAt",p.cadence_days as "cadenceDays",
+    p.deadline_minutes as "deadlineMinutes",p.row_version as "rowVersion",p.checklist::text as checklist,
+    a.login_norm as login,b.code as batch,h.name as house,n.name as pen
+    from inspection_plan p join membership m on p.member_id=m.id join account a on a.id=m.account_id
+    join herd_batch b on b.id=p.batch_id join pen n on n.id=p.pen_id join house h on h.id=n.house_id
+    where p.farm_id=#{farm} order by p.next_at,p.name
+  </select>
+
+  <select id="insertPlan" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into inspection_plan(farm_id,name,batch_id,pen_id,member_id,checklist,timezone,cadence_days,deadline_minutes,next_at)
+    select id,#{name},#{batch},#{pen},#{member},#{checks}::jsonb,timezone,#{cadence},#{deadline},coalesce(#{firstAt},now()) from farm where id=#{farm} returning id
+  </select>
+
+  <select id="lockPlan" resultType="map">
+    select *, status='ACTIVE' and next_at&lt;=clock_timestamp() as due
+    from inspection_plan where farm_id=#{farm} and id=#{id} for update
+  </select>
+
+  <select id="resolveSlot" resultType="java.time.OffsetDateTime">
+    select coalesce(#{firstAt}::timestamptz,next_at) from inspection_plan where id=#{id}
+  </select>
+
+  <select id="findIssuedSlots" resultType="int">
+    select 1 from inspection_plan p join inspection_task t on p.id=t.plan_id
+    where p.farm_id=#{farm} and coalesce(p.series_id,p.id)=#{series} and t.slot_start&gt;=#{slot} limit 1
+  </select>
+
+  <update id="finishPlan">
+    update inspection_plan set status='FINISHED',row_version=row_version+1 where id=#{id}
+  </update>
+
+  <select id="insertRevision" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into inspection_plan(farm_id,name,batch_id,pen_id,member_id,checklist,timezone,cadence_days,deadline_minutes,next_at,
+    status,previous_id,series_id,revision,revision_reason,revised_by,revised_at)
+    values(#{farm},#{name},#{batch},#{pen},#{member},#{checks}::jsonb,#{timezone},#{cadence},#{deadline},#{slot},#{status},#{previous},#{series},#{revision},#{reason},#{actor},clock_timestamp()) returning id
+  </select>
+
+  <select id="findPlan" resultType="map">
+    select id from inspection_plan where farm_id=#{farm} and id=#{id}
+  </select>
+
+  <update id="updatePlanState">
+    update inspection_plan set status=#{status},row_version=row_version+1,
+    next_at=case when #{pause} then next_at else greatest(next_at,now()) end
+    where id=#{id} and farm_id=#{farm} and status=#{previous} and row_version=#{version}
+  </update>
+
+  <select id="findTasks" resultType="map">
+    select t.id,t.status,t.slot_start as "slotStart",w.due_at as "dueAt",w.row_version as "rowVersion",
+    w.current_status as "workStatus",a.login_norm as login,p.name,p.revision as "planRevision",p.checklist::text as checklist,
+    p.batch_id as "batchId",p.pen_id as "penId",n.house_id as "houseId",h.name as house,n.name as pen,
+    b.code as batch,z.head_count as stock
+    from inspection_task t join inspection_plan p on p.id=t.plan_id
+    join work_state w on w.kind='INSPECTION' and w.source_id=t.id and t.farm_id=w.farm_id
+    left join account a on a.id=w.assignee join pen n on n.id=p.pen_id join house h on h.id=n.house_id
+    join herd_batch b on b.id=p.batch_id join batch_balance z on z.batch_id=b.id and z.pen_id=n.id
+    where t.farm_id=#{farm} and (#{manager} or (w.assignee=#{actor} and exists(select from duty_candidate c
+    where c.account_id=w.assignee and c.pen_id=w.pen_id and c.role='WORKER')))
+    order by w.status='OPEN' desc,w.due_at,t.id
+  </select>
+
+  <update id="resetTaskLocation">
+    update inspection_task set status='PENDING',location_version=#{version} where id=#{id}
+  </update>
+
+  <update id="reassignWork">
+    update work_item set assignee=#{next},queue=null,round_no=round_no+1,row_version=row_version+1 where id=#{work}
+  </update>
+
+  <update id="updateTaskState">
+    update inspection_task set status=#{status} where id=#{id}
+  </update>
+
+  <update id="bumpWorkVersion">
+    update work_item set row_version=row_version+1 where id=#{work}
+  </update>
+
+  <update id="cancelWork">
+    update work_item set status='CANCELLED',closed_at=now(),resolution=#{reason},row_version=row_version+1 where id=#{work}
+  </update>
+
+  <select id="lockTask" resultType="map">
+    select t.status,t.slot_start,t.location_version,p.batch_id,p.pen_id,p.checklist::text as checklist,
+    w.id as work_id,w.assignee,w.row_version
+    from inspection_task t join inspection_plan p on p.id=t.plan_id
+    join work_item w on w.kind='INSPECTION' and w.source_id=t.id and w.farm_id=t.farm_id
+    where t.farm_id=#{farm} and t.id=#{id} for update of t,w
+  </select>
+</mapper>

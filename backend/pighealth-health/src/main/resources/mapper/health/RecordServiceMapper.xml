@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.health.mapper.RecordServiceMapper">
+  <select id="findRecords" resultType="map">
+    select r.id,r.task_id as "taskId",r.observed_at as "observedAt",r.observed_count as "observedCount",
+    r.outcome,r.notes,r.row_version as "rowVersion",r.answers::text as answers,p.checklist::text as checklist,
+    r.snapshot-&gt;&gt;'house_name' as house,r.snapshot-&gt;&gt;'pen_name' as pen,r.snapshot-&gt;&gt;'batch_code' as batch,
+    (r.snapshot-&gt;&gt;'head_count')::int as stock,
+    case when #{manager} then r.snapshot-&gt;&gt;'stock_event_id' end as "stockEventId",
+    a.login_norm as login,p.name,p.revision as "planRevision",
+    (select jsonb_agg(jsonb_build_object('id',i.id,'priority',i.priority,'status',(select progress from triage_source where id=i.id)) order by i.id)::text
+    from incident i where i.record_id=r.id) as incidents,
+    (select jsonb_agg(jsonb_build_object('at',c.created_at,'reason',c.reason,'changes',c.changes)
+    order by c.created_at)::text from inspection_correction c where c.record_id=r.id) as corrections
+    from inspection_record r join inspection_task t on t.id=r.task_id join inspection_plan p on p.id=t.plan_id
+    join account a on a.id=r.author where r.farm_id=#{farm} and (#{manager} or (r.author=#{actor} and exists(select from duty_candidate
+    where account_id=r.author and pen_id=p.pen_id and role='WORKER'))) order by r.observed_at desc
+  </select>
+
+  <select id="checklistLength" resultType="int">
+    select jsonb_array_length(#{checklist}::jsonb)
+  </select>
+
+  <select id="insertRecord" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into inspection_record(farm_id,task_id,author,observed_at,observed_count,outcome,answers,notes,snapshot)
+    values(#{farm},#{task},#{author},#{observedAt},#{count},#{outcome},#{answers}::jsonb,#{notes},#{snapshot}::jsonb) returning id
+  </select>
+
+  <update id="completeTask">
+    update inspection_task set status='DONE' where id=#{task}
+  </update>
+
+  <update id="completeWork">
+    update work_item set status='DONE',closed_at=now(),row_version=row_version+1 where id=#{work}
+  </update>
+
+  <select id="findIncidentIds" resultType="java.util.UUID">
+    select id from incident where farm_id=#{farm} and record_id=#{id} order by id
+  </select>
+
+  <select id="findOwnedRecord" resultType="map">
+    select p.pen_id from inspection_record r join inspection_task t on r.task_id=t.id
+    join inspection_plan p on p.id=t.plan_id where r.farm_id=#{farm} and r.id=#{id} and r.author=#{author}
+  </select>
+
+  <update id="advanceRecordVersion">
+    update inspection_record set row_version=row_version+1 where id=#{id} and row_version=#{version}
+  </update>
+
+  <select id="insertCorrection" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into inspection_correction(farm_id,record_id,author,reason,changes) values(#{farm},#{id},#{author},#{reason},#{changes}) returning id
+  </select>
+
+  <select id="findReceipt" resultType="map">
+    select h.subject,r.task_id,coalesce(p.pen_id,i.pen_id) pen_id
+    from health_submission h
+    left join inspection_record r on r.id=h.subject and r.farm_id=h.farm_id and r.author=h.actor
+    left join inspection_task t on t.id=r.task_id and t.farm_id=h.farm_id
+    left join inspection_plan p on p.id=t.plan_id and p.farm_id=h.farm_id
+    left join incident i on i.id=h.subject and i.farm_id=h.farm_id and i.reporter=h.actor and i.record_id is null
+    where h.farm_id=#{farm} and h.actor=#{actor} and h.client_event_id=#{id}
+  </select>
+
+  <select id="canReadReceipt" resultType="boolean">
+    select exists(select from duty_candidate where farm_id=#{farm} and account_id=#{actor} and pen_id=#{pen} and (#{incident} or role='WORKER'))
+  </select>
+</mapper>

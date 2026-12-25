@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.linyi.pighealth.system.*;
 import com.linyi.pighealth.system.Access.Scope;
 
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.linyi.pighealth.health.mapper.*;
 import org.springframework.stereotype.Component;
 
 import java.time.OffsetDateTime;
@@ -15,72 +15,50 @@ import java.util.function.Supplier;
 
 @Component
 class FieldStore {
-    final JdbcTemplate db;
+    final FieldStoreMapper mapper;
+    final EvidenceStoreMapper evidenceStoreMapper;
+    final IncidentServiceMapper incidentServiceMapper;
+    final InspectionServiceMapper inspectionServiceMapper;
+    final RecordServiceMapper recordServiceMapper;
     final Access access;
     final ObjectMapper json;
 
-    FieldStore(JdbcTemplate db, Access access, ObjectMapper json) {
-        this.db = db;
+    FieldStore(FieldStoreMapper mapper, EvidenceStoreMapper evidenceStoreMapper,
+            IncidentServiceMapper incidentServiceMapper, InspectionServiceMapper inspectionServiceMapper,
+            RecordServiceMapper recordServiceMapper, Access access, ObjectMapper json) {
+        this.mapper = mapper;
+        this.evidenceStoreMapper = evidenceStoreMapper;
+        this.incidentServiceMapper = incidentServiceMapper;
+        this.inspectionServiceMapper = inspectionServiceMapper;
+        this.recordServiceMapper = recordServiceMapper;
         this.access = access;
         this.json = json;
     }
 
-    Map<String, Object> one(String sql, Object... params) {
-        var rows = db.queryForList(sql, params);
+    Map<String, Object> one(List<Map<String,Object>> rows) {
         require(!rows.isEmpty(), 404, "NOT_FOUND");
         return rows.getFirst();
     }
 
     UUID candidate(UUID farm, UUID member, UUID pen, String role) {
-        return (UUID)
-                one(
-                                "select account_id from duty_candidate where farm_id=? and"
-                                        + " member_id=? and pen_id=? and role=?",
-                                farm,
-                                member,
-                                pen,
-                                role)
-                        .get("account_id");
+        return (UUID) one(mapper.findCandidate(farm, member, pen, role)).get("account_id");
     }
 
     void area(Scope s, UUID pen, String role) {
         if (role == null && s.manager()) return;
         require(
-                !db.queryForList(
-                                """
-                                select 1 from duty_candidate where farm_id=? and account_id=? and pen_id=?
-                                and (role=? or ?::text is null)
-                                """,
-                                s.farmId(),
-                                s.user().id(),
-                                pen,
-                                role,
-                                role)
+                !mapper.findArea(s.farmId(), s.user().id(), pen, role)
                         .isEmpty(),
                 404,
                 "NOT_FOUND");
     }
 
     Map<String, Object> position(UUID farm, UUID batch, UUID pen, OffsetDateTime observed) {
-        var row =
-                one(
-                        "select * from health_position where farm_id=? and batch_id=? and pen_id=?",
-                        farm,
-                        batch,
-                        pen);
+        var row = one(mapper.findPosition(farm,batch,pen));
         if (observed != null) {
             require(!observed.isAfter(OffsetDateTime.now()), 422, "INVALID_TIME");
             var intervals =
-                    db.queryForList(
-                            """
-                            select event_id,resulting_count from batch_location
-                            where farm_id=? and batch_id=? and pen_id=? and from_at<=? and (to_at is null or to_at>?)
-                            """,
-                            farm,
-                            batch,
-                            pen,
-                            observed,
-                            observed);
+                    mapper.findObservedInterval(farm, batch, pen, observed);
             require(intervals.size() == 1, 422, "NO_STOCK_AT_TIME");
             // location_version guards the current task. The event identifies the observed balance.
             var interval = intervals.getFirst();
@@ -104,28 +82,13 @@ class FieldStore {
                 () -> {
                     if (clientId == null) return create.get();
                     var prior =
-                            db.queryForList(
-                                    """
-                                    select subject,digest=encode(sha256(convert_to(?,'UTF8')),'hex') as matches
-                                    from health_submission where farm_id=? and actor=? and client_event_id=?
-                                    """,
-                                    payload,
-                                    s.farmId(),
-                                    s.user().id(),
-                                    clientId);
+                            mapper.findSubmission(payload, s.farmId(), s.user().id(), clientId);
                     if (!prior.isEmpty()) {
                         require((boolean) prior.getFirst().get("matches"), 409, "KEY_REUSED");
                         return (UUID) prior.getFirst().get("subject");
                     }
                     UUID id = create.get();
-                    db.update(
-                            "insert into health_submission"
-                                    + " values(?,?,?,encode(sha256(convert_to(?,'UTF8')),'hex'),?)",
-                            s.farmId(),
-                            s.user().id(),
-                            clientId,
-                            payload,
-                            id);
+                    mapper.insertSubmission(s.farmId(), s.user().id(), clientId, payload, id);
                     return id;
                 });
     }
