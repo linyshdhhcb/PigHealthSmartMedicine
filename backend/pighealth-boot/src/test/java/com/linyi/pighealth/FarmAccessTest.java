@@ -4193,6 +4193,9 @@ class FarmAccessTest {
                 "staff" + suffix);
         token = f.owner();
         version = 1;
+        String extra =
+                post(f.path() + "/houses", Map.of("code", "EXTRA", "name", "extra")).asText();
+        post(f.path() + "/pens", Map.of("code", "EXTRA", "name", "extra", "houseId", extra));
         var invite =
                 post(
                         f.path() + "/invitations",
@@ -4202,7 +4205,9 @@ class FarmAccessTest {
                                 "vetVerified",
                                 true,
                                 "bindings",
-                                List.of(Map.of("role", "VET", "houseId", f.house()))));
+                                List.of(
+                                        Map.of("role", "VET", "houseId", f.house()),
+                                        Map.of("role", "VET", "houseId", extra))));
         var expert = sign("expert");
         accept(invite);
         select(f.farm());
@@ -4221,6 +4226,20 @@ class FarmAccessTest {
                                         "verify",
                                         "expiresAt",
                                         java.time.OffsetDateTime.now().plusHours(1).toString()));
+                assertThat(
+                                db.queryForObject(
+                                        "select count(*) from consultation_grant where"
+                                            + " consultation_id=?::uuid",
+                                        Integer.class,
+                                        q.asText()))
+                        .isEqualTo(2);
+                assertThat(
+                                db.update(
+                                        "update role_grant set revoked_at=clock_timestamp() where"
+                                            + " house_id=?::uuid and membership_id=?::uuid",
+                                        extra,
+                                        person.get("memberId").asText()))
+                        .isOne();
                 token = expert;
                 version = 2;
                 assertThat(send("GET", f.path() + "/work-items", null, 200).toString())

@@ -222,7 +222,7 @@ class CrossFarmIT {
         c.send("GET", f.path() + download, null, 404);
         String previous = null;
         String previousId = null;
-        for (boolean revoke : List.of(true, false)) {
+        for (String ending : List.of("revoke", "regrant", "expire")) {
             c.token = f.vet();
             var source = c.send("GET", root, null, 200);
             c.version = source.path("rowVersion").asInt();
@@ -293,7 +293,7 @@ class CrossFarmIT {
                         404);
             previousId = q;
             String receiptKey = UUID.randomUUID().toString();
-            if (revoke) {
+            if (ending.equals("revoke")) {
                 c.key = receiptKey;
                 var note = c.post(root + "/notes", opinion);
                 assertThat(c.post(root + "/notes", opinion)).isEqualTo(note);
@@ -309,6 +309,33 @@ class CrossFarmIT {
                 c.version++;
                 c.post(root + "/revoke", Map.of("consultationId", q));
                 c.token = guest;
+            } else if (ending.equals("regrant")) {
+                c.token = f.owner();
+                c.version =
+                        db.queryForObject(
+                                "select row_version from membership where id=?",
+                                Integer.class,
+                                member);
+                c.send(
+                        "PUT",
+                        f.path() + "/members/" + member + "/grants",
+                        Map.of(
+                                "vetVerified",
+                                true,
+                                "bindings",
+                                List.of(Map.of("role", "VET", "houseId", house))),
+                        200);
+                c.token = guest;
+                c.send("GET", root + check, null, 404);
+                c.send("GET", root, null, 404);
+                c.send("GET", f.path() + download, null, 404);
+                assertThat(
+                                db.queryForObject(
+                                        "select current_status from work_state where kind='CONSULT'"
+                                            + " and source_id=?::uuid",
+                                        String.class,
+                                        q))
+                        .isEqualTo("EXPIRED");
             } else
                 db.update(
                         "update consultation set expires_at=statement_timestamp()-interval '1"
