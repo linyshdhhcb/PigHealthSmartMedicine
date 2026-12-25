@@ -538,15 +538,21 @@ function act(label: string, row?: Row) {
         >
         <ElAlert v-if="s.error" :title="s.error" type="error" :closable="false" />
         <ElAlert
-          v-if="!s.farm && !s.platform"
+          v-if="!s.farm && !s.platform" class="workspace-entry-alert"
           type="info"
           :closable="false"
-          :title="
-            s.me.spaces.length
-              ? '请从顶部选择猪场进入工作区'
-              : '暂无可用猪场，请使用管理者提供的邀请码加入。'
-          "
-        />
+          :title="s.me.spaces.length ? '您当前位于个人空间，进入猪场后才可使用场内业务' : '暂无可用猪场，请使用管理者提供的邀请码加入。'"
+        >
+          <div v-if="s.me.spaces.length" class="workspace-entry-guide">
+            <span>3D 智慧猪场等管理功能，仅在具备管理者角色的猪场空间中显示。</span>
+            <ElButton v-if="s.me.spaces.length === 1" size="small" type="primary" :disabled="s.busy" @click="change(s.me.spaces[0]!.id)">
+              进入猪场：{{ s.me.spaces[0]!.name }}
+            </ElButton>
+            <span v-else>请使用顶部空间下拉框选择要进入的猪场。</span>
+          </div>
+        </ElAlert>
+        <ElAlert v-if="s.platform && page === 'dashboard'" class="workspace-entry-alert" type="info" :closable="false"
+          title="3D 智慧猪场是场内管理者功能，平台管理角色不代表猪场管理权限。" />
         <ProfilePanel v-if="page === 'profile'" :key="s.me.user.sessionId" @back="backProfile" />
         <DashboardPanel v-else-if="page === 'dashboard'" :key="s.base + revision" @open="navigate" />
         <SmartFarmPanel v-else-if="page === 'smart-farm' && s.farm && s.manager" :key="s.base + revision" @open="navigate" />
@@ -731,6 +737,9 @@ function act(label: string, row?: Row) {
   </ElConfigProvider>
 </template>
 <style scoped>
+.workspace-entry-alert :deep(.el-alert__title) { color:var(--mz-heading); font-weight:600; }
+.workspace-entry-guide { color:var(--mz-text); display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; }
+.workspace-entry-guide :deep(.el-button) { max-width:100%; white-space:normal; height:auto; min-height:28px; padding-block:5px; }
 :deep(.smart-farm-source-row) { --el-table-tr-bg-color: var(--mz-row-selected); }
 :deep(.smart-farm-source-row > td.el-table__cell) { background: var(--mz-row-selected) !important; }
 .session-recovery { min-height: 100dvh; display: grid; place-items: center; padding: 16px; background: var(--el-bg-color-page); }
