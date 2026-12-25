@@ -109,20 +109,14 @@ public class DocumentReviews {
         return row;
     }
 
-    public ResponseEntity<byte[]> original(UUID id) {
+    public ResponseEntity<?> original(UUID id, boolean preview, String encoding) {
         var u = access.current();
         access.requireWeb(u);
         var q = assigned(u, id);
         var farm = (UUID) q.get("farmId");
         var bytes = storage.original(farm, (UUID) q.get("fileId"), (String) q.get("digest"));
         access.audit(u, farm, "DOWNLOAD_REVIEW", id, null);
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
-                .contentType(MediaType.APPLICATION_OCTET_STREAM)
-                .header(
-                        "Content-Disposition",
-                        "attachment; filename=\"" + id + "." + q.get("extension") + "\"")
-                .body(bytes);
+        return OriginalFileResponse.build(id, (String) q.get("extension"), (String) q.get("digest"), bytes, preview, encoding);
     }
 
     public UUID decide(UUID id, Decision input) {

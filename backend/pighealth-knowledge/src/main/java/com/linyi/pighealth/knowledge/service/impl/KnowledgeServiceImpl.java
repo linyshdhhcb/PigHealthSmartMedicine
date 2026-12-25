@@ -1,6 +1,7 @@
 package com.linyi.pighealth.knowledge.service.impl;
 
 import com.linyi.pighealth.knowledge.service.KnowledgeService;
+import com.linyi.pighealth.knowledge.service.OriginalFileResponse;
 
 
 import com.linyi.pighealth.knowledge.dto.KnowledgeRequests.Base;
@@ -71,19 +72,13 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     }
 
     @Override
-    public ResponseEntity<byte[]> download(UUID farm, UUID id) {
+    public ResponseEntity<?> download(UUID farm, UUID id, boolean preview, String encoding) {
         var user = manager(farm, false);
         var file =
                 oneRows(mapper.findFile(farm, id));
         var bytes = storage.original(farm, id, (String) file.get("digest"));
         access.audit(user, farm, "DOWNLOAD_KNOWLEDGE_FILE", id, null);
-        return ResponseEntity.ok()
-                .contentType(MediaType.APPLICATION_OCTET_STREAM)
-                .header("X-Content-Type-Options", "nosniff")
-                .header(
-                        "Content-Disposition",
-                        "attachment; filename=\"" + id + "." + file.get("extension") + "\"")
-                .body(bytes);
+        return OriginalFileResponse.build(id, (String) file.get("extension"), (String) file.get("digest"), bytes, preview, encoding);
     }
 
     @Override

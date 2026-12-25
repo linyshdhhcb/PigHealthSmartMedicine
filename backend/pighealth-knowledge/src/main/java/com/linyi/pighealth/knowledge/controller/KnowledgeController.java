@@ -26,9 +26,11 @@ public class KnowledgeController {
     }
 
     @GetMapping("/knowledge-files/{id}/content")
-    public ResponseEntity<byte[]> content(
-            @PathVariable(required = false) UUID farm, @PathVariable UUID id) {
-        return service.download(farm, id);
+    public ResponseEntity<?> content(
+            @PathVariable(required = false) UUID farm, @PathVariable UUID id,
+            @RequestParam(defaultValue = "false") boolean preview,
+            @RequestParam(defaultValue = "binary") String encoding) {
+        return service.download(farm, id, preview, encoding);
     }
 
     @GetMapping("/knowledge-bases")

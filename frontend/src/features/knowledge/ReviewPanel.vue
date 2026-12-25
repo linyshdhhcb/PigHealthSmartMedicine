@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ElAlert,
   ElButton,
@@ -14,6 +14,11 @@ import {
 } from 'element-plus'
 import { useSession } from '@/stores/session'
 import RichTextView from '@/shared/components/rich-text/RichTextView.vue'
+import { attachmentName, downloadAttachment, type AttachmentSource } from '@/shared/components/attachment-preview/attachment'
+const AttachmentPreview = defineAsyncComponent(() => import('@/shared/components/attachment-preview/AttachmentPreview.vue'))
+const originalOpen = ref(false), original = ref<AttachmentSource>()
+let alive = true
+onUnmounted(() => { alive = false })
 import { time, err } from '@/shared/utils/format'
 type Task = {
   id: string
@@ -74,14 +79,19 @@ onMounted(() =>
     }
   }),
 )
+function originalSource(task: Task): AttachmentSource {
+  const originalPath = path + '/' + task.id + '/original'
+  return { path: originalPath, previewPath: originalPath + '?preview=true', name: task.title, extension: task.extension }
+}
+function previewOriginal(task: Task) {
+  original.value = originalSource(task)
+  originalOpen.value = true
+}
 function download(task: Task) {
   run(async () => {
-    const url = URL.createObjectURL(await s.api<Blob>(path + '/' + task.id + '/original'))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = '原件-' + task.id + '.' + task.extension
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 30000)
+    const source = originalSource(task)
+    const blob = await s.apiBlob(source.previewPath ?? source.path, undefined, source.previewRepresentation ?? 'binary')
+    if (alive) downloadAttachment(blob, attachmentName(source))
   })
 }
 function decide(task: Task, decision: string) {
@@ -104,6 +114,7 @@ function decide(task: Task, decision: string) {
     await refresh()
   })
 }
+watch(visible, (open) => { if (!open) { originalOpen.value = false; original.value = undefined } }, { flush: 'sync' })
 </script>
 <template>
   <ElCard shadow="never" class="mz-list-page mz-list-surface"
@@ -119,9 +130,10 @@ function decide(task: Task, decision: string) {
       <ElButton link type="primary" :disabled="busy" @click="run(() => open(r.id))">核对材料</ElButton>
     </article>
   </ElCard>
-  <ElDrawer v-model="visible" title="专业复核" size="min(720px,98vw)" destroy-on-close>
+  <ElDrawer v-model="visible" title="专业复核" size="min(720px,98vw)" :close-on-click-modal="false" destroy-on-close>
     <template v-if="detail">
       <h3>{{ detail.title }} · V{{ detail.revision }}</h3>
+      <ElButton type="primary" :disabled="busy" @click="previewOriginal(detail)">预览原件</ElButton>
       <ElButton :disabled="busy" @click="download(detail)">下载原件</ElButton>
       <p>请对照原件检查缺页、表格、单位和适用范围。通过后仍需管理员抽检发布。</p>
       <ElCollapse
@@ -158,6 +170,7 @@ function decide(task: Task, decision: string) {
       </article>
     </template></ElDrawer
   >
+  <AttachmentPreview v-if="original && visible" v-model="originalOpen" :source="original" />
 </template>
 <style scoped>
 article {

@@ -136,3 +136,60 @@ test('unavailable storage does not prevent cookie login',async()=>{
   const s=fresh();await s.restore();await s.login('demo','not-stored')
   assert.equal(s.me.user.login,'demo')
 })
+
+test('binary preview uses authenticated context and never parses PDF/Markdown as JSON',async()=>{
+  reset();const s=fresh()
+  globalThis.fetch=async(path,req)=>{
+    if(path.endsWith('/me'))return response(identity)
+    check(req,'session-1')
+    assert.equal(req.headers['X-Context-Version'],'7')
+    assert.equal(req.cache,'no-store')
+    return new Response('%PDF-1.7',{headers:{'Content-Type':'application/pdf'}})
+  }
+  await s.restore()
+  const blob=await s.apiBlob('/farm/original')
+  assert.equal(blob.type,'application/pdf')
+  assert.equal(await blob.text(),'%PDF-1.7')
+  globalThis.fetch=async()=>response({code:'FORBIDDEN'},403)
+  await assert.rejects(s.apiBlob('/farm/unauthorized'),e=>e.status===403)
+})
+test('attachment abort and stale identity discard late privileged bytes',async()=>{
+  reset();const s=fresh();let active=identity,finish,signal
+  globalThis.fetch=async(path,req)=>{
+    if(path.endsWith('/me'))return response(active)
+    if(path.endsWith('/me/context')){
+      active={...identity,user:{...identity.user,contextVersion:8,spaceId:null}}
+      return response(active)
+    }
+    signal=req.signal
+    return new Promise(resolve=>{finish=resolve})
+  }
+  await s.restore()
+  const controller=new AbortController()
+  const cancel=s.apiBlob('/file',controller.signal)
+  controller.abort();assert.equal(signal.aborted,true)
+  finish(new Response('late',{headers:{'Content-Type':'application/octet-stream'}}))
+  await assert.rejects(cancel,e=>e.name==='AbortError')
+  const old=s.apiBlob('/file')
+  await s.select(null);assert.equal(signal.aborted,true)
+  finish(new Response('old secret',{headers:{'Content-Type':'application/octet-stream'}}))
+  await assert.rejects(old,e=>e.code==='SESSION_CHANGED')
+})
+
+test('encoded preview reconstructs exact original bytes and rejects digest mismatch',async()=>{
+  reset();const s=fresh();const bytes=new Uint8Array([37,80,68,70,45,255,0,1])
+  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
+  const sha256=Array.from(hash,n=>n.toString(16).padStart(2,'0')).join('')
+  let actual=sha256
+  globalThis.fetch=async(path,req)=>{
+    if(path.endsWith('/me'))return response(identity)
+    check(req,'session-1')
+    return response({contentType:'application/pdf',sha256:actual,data:Buffer.from(bytes).toString('base64')})
+  }
+  await s.restore()
+  const blob=await s.apiBlob('/file?preview=true&encoding=base64',undefined,'preview')
+  assert.equal(blob.type,'application/pdf')
+  assert.deepEqual(new Uint8Array(await blob.arrayBuffer()),bytes)
+  actual='0'.repeat(64)
+  await assert.rejects(s.apiBlob('/file',undefined,'preview'),/原件摘要校验失败/)
+})

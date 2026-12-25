@@ -262,6 +262,87 @@ class FarmAccessTest {
 
     @Test
     @EnabledIfEnvironmentVariable(named = "PIGHEALTH_INGEST_TEST", matches = "true")
+    void originalPreviewRetainsManagerAndIndependentReviewerScope() throws Exception {
+        var f = fieldSetup();
+        token = f.owner();
+        epoch = 2;
+        var data = "# 原件核验\nsynthetic knowledge attachment".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "original.md", "text/markdown", data);
+        var upload = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .multipart("/api/v1" + f.path() + "/files").file(file).param("knowledge", "true")
+                .header("Authorization", "Bearer " + token)
+                .header("X-Context-Version", epoch).header("Idempotency-Key", UUID.randomUUID()))
+                .andReturn().getResponse();
+        assertThat(upload.getStatus()).isEqualTo(200);
+        var fileId = json.readTree(upload.getContentAsByteArray()).get("id").asText();
+        String path = f.path() + "/knowledge-files/" + fileId + "/content";
+        originalBytes(path, true, 200, data);
+        originalBytes(path, false, 200, data);
+        token = f.worker();
+        originalBytes(path, true, 403, null);
+        originalBytes(path, false, 403, null);
+        token = f.owner();
+        epoch = 999;
+        originalBytes(path, true, 409, null);
+        epoch = 2;
+        var base = post(f.path() + "/knowledge-bases", Map.of(
+                "code", "PREVIEW" + suffix, "title", "preview fixture", "audience", "VET")).asText();
+        var job = send("POST", f.path() + "/knowledge-bases/" + base + "/revisions", Map.of(
+                "fileId", fileId, "sourceKey", "preview", "title", "preview fixture"), 202);
+        indexWorker.tick();
+        var current = send("GET", f.path() + "/index-jobs/" + job.get("jobId").asText(), null, 200);
+        assertThat(current.get("state").asText()).isEqualTo("SUCCEEDED");
+        String revision = f.path() + "/revisions/" + current.get("revisionId").asText();
+        String reviewer = send("GET", revision + "/reviewers", null, 200).get(0).get("id").asText();
+        version = current.get("revisionVersion").asInt();
+        String assignment = "/review-assignments/" + post(revision + "/review-assignments", Map.of(
+                "reviewerId", reviewer, "expiresAt", java.time.OffsetDateTime.now().plusDays(1).toString())).asText();
+        token = f.worker();
+        originalBytes(assignment + "/original", true, 404, null);
+        token = f.vet();
+        originalBytes(assignment + "/original", true, 200, data);
+        originalBytes(assignment + "/original", false, 200, data);
+        originalBytes(path, true, 403, null);
+        epoch = 999;
+        originalBytes(assignment + "/original", true, 409, null);
+    }
+
+    private void originalBytes(String path, boolean preview, int expected, byte[] bytes) throws Exception {
+        var response = mvc.perform(request(HttpMethod.GET, "/api/v1" + path)
+                .param("preview", Boolean.toString(preview))
+                .param("encoding", "base64")
+                .header("Authorization", "Bearer " + token)
+                .header("X-Context-Version", epoch)).andReturn().getResponse();
+        assertThat(response.getStatus()).as(path).isEqualTo(expected);
+        if (expected == 200) {
+            if (preview) {
+                assertThat(response.getContentType()).startsWith("application/json");
+                assertThat(response.getHeader("Content-Disposition")).isNull();
+                var original = json.readTree(response.getContentAsByteArray());
+                assertThat(original.get("contentType").asText()).isEqualTo("text/plain");
+                assertThat(Base64.getDecoder().decode(original.get("data").asText())).isEqualTo(bytes);
+                assertThat(original.get("sha256").asText()).isEqualTo(java.util.HexFormat.of().formatHex(
+                        java.security.MessageDigest.getInstance("SHA-256").digest(bytes)));
+                var raw = mvc.perform(request(HttpMethod.GET, "/api/v1" + path)
+                        .param("preview", "true").header("Authorization", "Bearer " + token)
+                        .header("X-Context-Version", epoch)).andReturn().getResponse();
+                assertThat(raw.getStatus()).isEqualTo(200);
+                assertThat(raw.getContentType()).startsWith("text/plain");
+                assertThat(raw.getHeader("Content-Disposition")).isNull();
+                assertThat(raw.getContentAsByteArray()).isEqualTo(bytes);
+            } else {
+                assertThat(response.getContentAsByteArray()).isEqualTo(bytes);
+                assertThat(response.getContentType()).startsWith("application/octet-stream");
+                assertThat(response.getHeader("Content-Disposition")).startsWith("attachment");
+            }
+            assertThat(response.getHeader("Cache-Control")).contains("no-store");
+            assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+            assertThat(response.getHeader("Content-Security-Policy")).contains("sandbox", "default-src 'none'");
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "PIGHEALTH_INGEST_TEST", matches = "true")
     void documentLifecycle() throws Exception {
         setup();
         sign("admin");

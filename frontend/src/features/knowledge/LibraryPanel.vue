@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent, computed, onMounted, onUnmounted, ref } from 'vue'
+import { defineAsyncComponent, computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ElAlert,
   ElButton,
@@ -28,7 +28,10 @@ import Experiments from '@/features/knowledge/components/Experiments.vue'
 import PublicationPanel, { type Release } from '@/features/knowledge/components/PublicationPanel.vue'
 import { useSession } from '@/stores/session'
 import RichTextView from '@/shared/components/rich-text/RichTextView.vue'
+import { attachmentName, downloadAttachment, type AttachmentSource } from '@/shared/components/attachment-preview/attachment'
 import { time, err } from '@/shared/utils/format'
+const AttachmentPreview = defineAsyncComponent(() => import('@/shared/components/attachment-preview/AttachmentPreview.vue'))
+const originalOpen = ref(false), original = ref<AttachmentSource>()
 const RichTextEditor = defineAsyncComponent(() => import('@/shared/components/rich-text/RichTextEditor.vue'))
 type Base = { id: string; code: string; title: string; audience: string; sourceCount: number }
 type Attempt = { state: string; stage: string; attempt: number; errorCode: string }
@@ -249,20 +252,24 @@ async function retry(r: Job) {
     busy.value = false
   }
 }
+function originalSource(r: Job): AttachmentSource {
+  const path = base + '/knowledge-files/' + r.fileId + '/content'
+  return { path, previewPath: path + '?preview=true', name: r.title, extension: r.profile.split('/').pop() ?? '' }
+}
+function previewOriginal(r: Job) {
+  original.value = originalSource(r)
+  originalOpen.value = true
+}
 async function download(r: Job) {
   try {
-    const blob = await s.api<Blob>(base + '/knowledge-files/' + r.fileId + '/content')
-    if (!alive) return
-    const url = URL.createObjectURL(blob),
-      a = document.createElement('a')
-    a.href = url
-    a.download = r.fileId + '.' + r.profile.split('/').pop()
-    a.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 2000)
+    const source = originalSource(r)
+    const blob = await s.apiBlob(source.previewPath ?? source.path, undefined, source.previewRepresentation ?? 'binary')
+    if (alive) downloadAttachment(blob, attachmentName(source))
   } catch (e) {
     ElMessage.error(err(e))
   }
 }
+watch(drawer, (open) => { if (!open) { originalOpen.value = false; original.value = undefined } }, { flush: 'sync' })
 </script>
 <template>
   <div class="library mz-list-page">
@@ -372,13 +379,14 @@ async function download(r: Job) {
       }}</ElButton></template
     >
   </ElDialog>
-  <ElDrawer v-model="drawer" title="入库详情" size="min(94vw,760px)" destroy-on-close>
+  <ElDrawer v-model="drawer" title="入库详情" size="min(94vw,760px)" :close-on-click-modal="false" destroy-on-close>
     <section v-if="job">
       <h2>{{ job.title }} · V{{ job.revision }}</h2>
       <p>{{ job.sourceKey }} · 第 {{ job.attempt }} 次处理 · {{ status(job) }}</p>
       <div class="line">
+        <ElButton type="primary" @click="previewOriginal(job)">预览原件</ElButton>
         <ElButton @click="download(job)">下载原件</ElButton
-        ><ElButton v-if="job.retryable" :loading="busy" type="primary" @click="retry(job)"
+        ><ElButton v-if="job.retryable" :loading="busy" @click="retry(job)"
           >重新处理</ElButton
         >
       </div>
@@ -449,6 +457,7 @@ async function download(r: Job) {
       >
     </section>
   </ElDrawer>
+  <AttachmentPreview v-if="original && drawer" v-model="originalOpen" :source="original" />
 </template>
 <style scoped>
 .library {

@@ -45,8 +45,10 @@ public class DocumentReviewController {
     }
 
     @GetMapping("/review-assignments/{id}/original")
-    public ResponseEntity<byte[]> original(@PathVariable UUID id) {
-        return service.original(id);
+    public ResponseEntity<?> original(@PathVariable UUID id,
+            @RequestParam(defaultValue = "false") boolean preview,
+            @RequestParam(defaultValue = "binary") String encoding) {
+        return service.original(id, preview, encoding);
     }
 
     @PostMapping("/review-assignments/{id}/decisions")

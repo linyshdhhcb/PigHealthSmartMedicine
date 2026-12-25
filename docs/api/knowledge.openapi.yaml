@@ -54,16 +54,34 @@ paths:
         default: { description: 请求或权限校验失败 }
   /platform/knowledge-files/{id}/content:
     get:
-      summary: 下载原件
+      summary: 下载原件（可选在线预览）
       parameters:
         - $ref: '#/components/parameters/Context'
         - $ref: '#/components/parameters/Id'
+        - name: preview
+          in: query
+          schema: { type: boolean, default: false }
+        - name: encoding
+          in: query
+          schema: { type: string, enum: [binary, base64], default: binary }
       responses:
         '200':
           description: 下载原件
           content:
             application/octet-stream:
               schema: { $ref: '#/components/schemas/Download' }
+            application/pdf:
+              schema: { $ref: '#/components/schemas/Download' }
+            text/plain:
+              schema: { $ref: '#/components/schemas/Download' }
+            application/json:
+              schema:
+                type: object
+                required: [contentType, sha256, data]
+                properties:
+                  contentType: { type: string }
+                  sha256: { type: string }
+                  data: { type: string, format: byte }
         default: { description: 请求或权限校验失败 }
   /platform/knowledge-bases/{id}/revisions:
     get:
@@ -177,17 +195,35 @@ paths:
         default: { description: 请求或权限校验失败 }
   /farms/{farm}/knowledge-files/{id}/content:
     get:
-      summary: 下载原件
+      summary: 下载原件（可选在线预览）
       parameters:
         - $ref: '#/components/parameters/Context'
         - $ref: '#/components/parameters/Farm'
         - $ref: '#/components/parameters/Id'
+        - name: preview
+          in: query
+          schema: { type: boolean, default: false }
+        - name: encoding
+          in: query
+          schema: { type: string, enum: [binary, base64], default: binary }
       responses:
         '200':
           description: 下载原件
           content:
             application/octet-stream:
               schema: { $ref: '#/components/schemas/Download' }
+            application/pdf:
+              schema: { $ref: '#/components/schemas/Download' }
+            text/plain:
+              schema: { $ref: '#/components/schemas/Download' }
+            application/json:
+              schema:
+                type: object
+                required: [contentType, sha256, data]
+                properties:
+                  contentType: { type: string }
+                  sha256: { type: string }
+                  data: { type: string, format: byte }
         default: { description: 请求或权限校验失败 }
   /farms/{farm}/knowledge-bases/{id}/revisions:
     get:
@@ -577,16 +613,34 @@ paths:
         default: { description: 请求或权限校验失败 }
   /review-assignments/{id}/original:
     get:
-      summary: 核对原件
+      summary: 核对原件（可选在线预览）
       parameters:
         - $ref: '#/components/parameters/Context'
         - $ref: '#/components/parameters/Id'
+        - name: preview
+          in: query
+          schema: { type: boolean, default: false }
+        - name: encoding
+          in: query
+          schema: { type: string, enum: [binary, base64], default: binary }
       responses:
         '200':
           description: 核对原件
           content:
             application/octet-stream:
               schema: { $ref: '#/components/schemas/Download' }
+            application/pdf:
+              schema: { $ref: '#/components/schemas/Download' }
+            text/plain:
+              schema: { $ref: '#/components/schemas/Download' }
+            application/json:
+              schema:
+                type: object
+                required: [contentType, sha256, data]
+                properties:
+                  contentType: { type: string }
+                  sha256: { type: string }
+                  data: { type: string, format: byte }
         default: { description: 请求或权限校验失败 }
   /review-assignments/{id}/decisions:
     post:

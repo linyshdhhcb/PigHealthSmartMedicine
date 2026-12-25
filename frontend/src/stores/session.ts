@@ -92,6 +92,7 @@ export const useSession = defineStore('workspace', () => {
   async function request<T>(
     path: string, method: string, body: unknown, version: number | undefined,
     key: string, expectedSession: string | undefined, mode: RequestMode,
+    signal?: AbortSignal, asBlob = false,
   ): Promise<T> {
     const sent = generation
     const headers = headersFor(expectedSession)
@@ -102,15 +103,16 @@ export const useSession = defineStore('workspace', () => {
     if (multipart) delete headers['Content-Type']
     const response = await fetch('/api/v1' + path, {
       method, headers, body: multipart ? body : JSON.stringify(body),
-      credentials: 'same-origin', cache: 'no-store',
+      credentials: 'same-origin', cache: 'no-store', signal,
     })
     if (sent !== generation) throw changed()
     if (response.ok &&
-      (response.headers.get('content-type')?.startsWith('image/') ||
+      (asBlob || response.headers.get('content-type')?.startsWith('image/') ||
         response.headers.get('content-type')?.startsWith('text/csv') ||
         response.headers.get('content-type')?.startsWith('application/octet-stream'))) {
       const blob = await response.blob()
       if (sent !== generation) throw changed()
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
       return blob as T
     }
     const raw = await response.text()
@@ -140,6 +142,40 @@ export const useSession = defineStore('workspace', () => {
     path: string, method = 'GET', body?: unknown, version?: number, key = crypto.randomUUID(),
   ): Promise<T> {
     return request<T>(path, method, body, version, key, me.value?.user.sessionId, 'business')
+  }
+  // Explicit binary response without exposing the authenticated endpoint to a renderer.
+  // Request and body are cancelled on dialog close or any identity invalidation.
+  async function apiBlob(path: string, signal?: AbortSignal, representation: 'binary' | 'preview' = 'binary'): Promise<Blob> {
+    if (!me.value || restoreState.value !== 'ready') throw changed()
+    const sent = generation
+    const controller = new AbortController()
+    const abort = () => controller.abort()
+    streams.add(controller)
+    signal?.addEventListener('abort', abort, { once: true })
+    if (signal?.aborted) controller.abort()
+    try {
+      if (representation === 'binary')
+        return await request<Blob>(path, 'GET', undefined, undefined, crypto.randomUUID(),
+          me.value.user.sessionId, 'business', controller.signal, true)
+      const original = await request<{ contentType: string; sha256: string; data: string }>(
+        path, 'GET', undefined, undefined, crypto.randomUUID(),
+        me.value.user.sessionId, 'business', controller.signal)
+      if (!original || typeof original.data !== 'string' || original.data.length > 24 * 1024 * 1024 ||
+          typeof original.contentType !== 'string' || !/^[0-9a-f]{64}$/i.test(original.sha256))
+        throw new Error('原件预览数据无效')
+      const raw = atob(original.data)
+      const bytes = new Uint8Array(raw.length)
+      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+      const hex = Array.from(digest, n => n.toString(16).padStart(2, '0')).join('')
+      if (hex !== original.sha256.toLowerCase()) throw new Error('原件摘要校验失败')
+      if (sent !== generation) throw changed()
+      if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+      return new Blob([bytes], { type: original.contentType })
+    } finally {
+      signal?.removeEventListener('abort', abort)
+      streams.delete(controller)
+    }
   }
   async function events(
     path: string, signal: AbortSignal,
@@ -335,7 +371,7 @@ export const useSession = defineStore('workspace', () => {
     announce()
   }
   return { me, profile, acceptProfile, loadProfile, busy, error, farm, platform, manager, base,
-    api, events, run, refresh, restore, restoreState, login, select, logout,
+    api, apiBlob, events, run, refresh, restore, restoreState, login, select, logout,
     saveDraft: (key: string, value: string) => drafts.set(key, value),
     draft: (key: string) => drafts.get(key),
     discard: (key: string) => drafts.delete(key),

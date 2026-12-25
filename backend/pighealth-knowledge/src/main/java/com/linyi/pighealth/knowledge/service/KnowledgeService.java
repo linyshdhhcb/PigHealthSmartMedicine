@@ -14,7 +14,7 @@ public interface KnowledgeService {
 
     Object upload(UUID farm, MultipartFile file) throws java.io.IOException;
 
-    ResponseEntity<byte[]> download(UUID farm, UUID id);
+    ResponseEntity<?> download(UUID farm, UUID id, boolean preview, String encoding);
 
     Object bases(UUID farm);
 
