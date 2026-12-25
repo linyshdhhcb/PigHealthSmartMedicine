@@ -1641,6 +1641,48 @@ class FarmAccessTest {
                 assertThat(rerun.path("builds")).isEqualTo(report.path("builds"));
                 assertThat(rerun.path("reranker")).isEqualTo(report.path("reranker"));
                 assertThat(rerun.path("profile")).isEqualTo(report.path("profile"));
+                if (scenario == RxScenario.CATALOG_WITHDRAWAL) {
+                    var other = liveProfile("RERANK");
+                    for (var invalid : List.of(rank, embed)) {
+                        send(
+                                "POST",
+                                four + "/repeat",
+                                Map.of("synthetic", true, "compareRerankProfileId", invalid),
+                                invalid.equals(rank) ? 400 : 409);
+                    }
+                    var alternate = Map.of("synthetic", true, "compareRerankProfileId", other);
+                    var comparisonId = post(four + "/repeat", alternate).asText();
+                    var contrast = send("GET", url + "/" + comparisonId, null, 200).path("report");
+                    assertThat(contrast.path("reranker").path("id").asText()).isEqualTo(other);
+                    assertThat(contrast.at("/baseline/reranker"))
+                            .isEqualTo(report.path("reranker"));
+                    assertThat(contrast.path("builds")).isEqualTo(report.path("builds"));
+                    assertThat(contrast.at("/questions/0/candidateGroups").size()).isPositive();
+                    for (String key : List.of("candidateGroups", "query", "expectedIds"))
+                        assertThat(contrast.at("/questions/0/" + key))
+                                .isEqualTo(report.at("/questions/0/" + key));
+
+                    for (boolean legacy : List.of(true, false)) {
+                        var fixture =
+                                db.queryForObject(
+                                        """
+                                        insert into retrieval_experiment(actor,profile_id,build_ids,report)
+                                        select actor,profile_id,build_ids,case when ? then report #- '{questions,0,candidateGroups}' else jsonb_set(report,'{questions,0,candidateGroups}','[]') end
+                                        from retrieval_experiment where id=?::uuid returning id
+                                        """,
+                                        UUID.class,
+                                        legacy,
+                                        comparisonId);
+                        var error =
+                                send(
+                                        "POST",
+                                        url + "/" + fixture + "/repeat",
+                                        Map.of("synthetic", true, "compareRerankProfileId", rank),
+                                        409);
+                        assertThat(error.path("code").asText())
+                                .isEqualTo(legacy ? "MISSING_CANDIDATES" : "CANDIDATES_CHANGED");
+                    }
+                }
                 var rating =
                         Map.of(
                                 "question",

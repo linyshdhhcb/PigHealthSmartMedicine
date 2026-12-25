@@ -33,7 +33,7 @@ public class RetrievalExperiments {
 
     record Sample(int question, String method, int rank, UUID chunkId, Boolean supported) {}
 
-    record Repeat(boolean synthetic) {}
+    record Repeat(boolean synthetic, UUID compareRerankProfileId) {}
 
     private final Optional<GitProperties> git;
     private final Access access;
@@ -234,13 +234,24 @@ order by p.source_id,c.ordinal
         var profile =
                 db.queryForObject(
                         "select profile_id from retrieval_experiment where id=? and farm_id is not"
-                            + " distinct from ?::uuid",
+                                + " distinct from ?::uuid",
                         UUID.class,
                         id,
                         farm);
         var rank = original.at("/reranker/id");
+        var selectedRank = rank.isTextual() ? UUID.fromString(rank.asText()) : null;
+        if (confirmation.compareRerankProfileId() != null) {
+            require(
+                    selectedRank != null
+                            && !selectedRank.equals(confirmation.compareRerankProfileId()),
+                    400,
+                    "INVALID_EXPERIMENT");
+            selectedRank = confirmation.compareRerankProfileId();
+        }
         var labels = new ArrayList<Label>();
         for (var row : original.path("questions")) {
+            if (confirmation.compareRerankProfileId() != null)
+                require(row.path("candidateGroups").isArray(), 409, "MISSING_CANDIDATES");
             UUID primary = UUID.fromString(row.path("expected").asText());
             var additional = new ArrayList<UUID>();
             for (var item : row.path("expectedIds")) {
@@ -249,15 +260,7 @@ order by p.source_id,c.ordinal
             }
             labels.add(new Label(row.path("query").asText(), primary, additional));
         }
-        return execute(
-                farm,
-                new Run(
-                        profile,
-                        rank.isTextual() ? UUID.fromString(rank.asText()) : null,
-                        labels,
-                        true),
-                id,
-                original);
+        return execute(farm, new Run(profile, selectedRank, labels, true), id, original);
     }
 
     private Map<String, String> application() {
@@ -386,6 +389,29 @@ where p.farm_id is not distinct from ?::uuid and b.embedding_profile_id=? order 
                             checkBuilds(farm, builds);
                             start = System.nanoTime();
                             var pool = KnowledgeSearch.pool(chunks, lexical, nearest);
+                            var groups =
+                                    pool.stream()
+                                            .map(
+                                                    hit ->
+                                                            hit.sources().stream()
+                                                                    .map(
+                                                                            source ->
+                                                                                    source.chunkId()
+                                                                                            .toString())
+                                                                    .toList())
+                                            .toList();
+                            row.put("candidateGroups", groups);
+                            if (original != null
+                                    && !input.rerankProfileId
+                                            .toString()
+                                            .equals(original.at("/reranker/id").asText())) {
+                                var previous = original.path("questions").get(rows.size());
+                                require(
+                                        mapper.valueToTree(groups)
+                                                .equals(previous.path("candidateGroups")),
+                                        409,
+                                        "CANDIDATES_CHANGED");
+                            }
                             var order =
                                     models.rerank(
                                             input.rerankProfileId,
@@ -450,7 +476,9 @@ where p.farm_id is not distinct from ?::uuid and b.embedding_profile_id=? order 
                                                                 "id",
                                                                 baselineId,
                                                                 "application",
-                                                                original.path("application")),
+                                                                original.path("application"),
+                                                                "reranker",
+                                                                original.path("reranker")),
                                                 "profile",
                                                 profile,
                                                 "reranker",
