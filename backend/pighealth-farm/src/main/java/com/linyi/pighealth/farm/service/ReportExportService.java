@@ -253,7 +253,7 @@ public class ReportExportService {
     }
 
     public ResponseEntity<byte[]> download(
-            UUID farm, UUID id) {
+            UUID farm, UUID id, boolean blob) {
         record Artifact(UUID id, int size, String digest) {}
         Artifact object =
                 tx.execute(
@@ -271,11 +271,15 @@ public class ReportExportService {
                     lock(farm, user, id, "READY");
                     access.audit(user, farm, "EXPORT_DOWNLOAD", id, "下载脱敏报表");
                 });
-        return ResponseEntity.ok()
+        // A Web client retrieves authenticated bytes via fetch then creates its own Blob download.
+        // Some desktop download interceptors consume attachment responses before fetch can read them.
+        // Preserve the default attachment contract for direct/protocol consumers.
+        var response = ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .header("Content-Disposition", "attachment; filename=report-" + id + ".csv")
-                .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
-                .body(bytes);
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"));
+        if (!blob) response.header("Content-Disposition", "attachment; filename=report-" + id + ".csv");
+        return response.body(bytes);
     }
 
     private final HistoryService history;

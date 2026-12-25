@@ -40,5 +40,6 @@ public class ReportExportController {
 
     @GetMapping({FARM + "/{id}/content", PLATFORM + "/{id}/content"})
     public ResponseEntity<byte[]> download(
-            @PathVariable(required = false) UUID farm, @PathVariable UUID id) { return service.download(farm, id); }
+            @PathVariable(required = false) UUID farm, @PathVariable UUID id,
+            @RequestParam(defaultValue = "false") boolean blob) { return service.download(farm, id, blob); }
 }

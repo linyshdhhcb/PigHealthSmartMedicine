@@ -30,3 +30,4 @@ V50 起，猪场趋势和平台审计 CSV 在发布时登记生成字节的长�
 
 ## 高级健康分析导出
 10 新增高级数据分析及病例主要疾病分类，详细口径见 [高级健康分析接口](advanced-analytics.md)。猪场报表新增 `advanced` 请求（与 `trends`、`audit` 互斥），复用既有权限、生成、下载、撤权和完整性检查。列表新增 `kind` 区分 ADVANCED、TRENDS 与 AUDIT。
+Web 二进制读取：在相同授权下载路径传入 "blob=true" 时不发送 Content-Disposition attachment 头，以免本机下载拦截器过早消费 Fetch 响应；Web 仍使用 Blob 与安全自定义文件名完成本地下载。默认 attachment、私有存储、下载前后复核权限、SHA-256 校验、no-store 及 audit 均不变，两种响应明确 text/csv 与 nosniff。

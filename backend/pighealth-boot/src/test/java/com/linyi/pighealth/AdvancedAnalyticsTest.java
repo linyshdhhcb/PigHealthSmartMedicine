@@ -161,9 +161,21 @@ class AdvancedAnalyticsTest {
         String report=url+"/"+c.post(url,input).asText();c.post(report+"/generate",Map.of());
         String csv=c.reportCsv(report);assertThat(csv).contains("疾病分布","Synthetic disease","专业确认","疑似","处置效率","按日趋势")
           .doesNotContain("Synthetic professional record only","Synthetic QA only",first,f.pen(),f.house());
+        var downloaded=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1"+report+"/content?blob=true")
+          .header("Authorization","Bearer "+c.token).header("X-Context-Version",2)).andReturn().getResponse();
+        assertThat(downloaded.getStatus()).isEqualTo(200);
+        assertThat(downloaded.getContentType()).startsWith("text/csv");
+        assertThat(downloaded.getHeader("Content-Disposition")).isNull();
+        assertThat(downloaded.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(downloaded.getHeader("Cache-Control")).contains("no-store");
+        assertThat(downloaded.getContentAsByteArray()).isEqualTo(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var attachment=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1"+report+"/content")
+          .header("Authorization","Bearer "+c.token).header("X-Context-Version",2)).andReturn().getResponse();
+        assertThat(attachment.getHeader("Content-Disposition")).startsWith("attachment;");
+        assertThat(attachment.getContentAsByteArray()).isEqualTo(downloaded.getContentAsByteArray());
         c.token=admin;c.epoch=1;
         c.post("/platform/report-permissions",Map.of("grantId",grant,"permissionId",permission,"enable",false,"reason","Synthetic revoke"));
-        c.token=f.owner();c.epoch=2;c.send("GET",report+"/content",null,403);
+        c.token=f.owner();c.epoch=2;c.send("GET",report+"/content",null,403);c.send("GET",report+"/content?blob=true",null,403);
         c.token="";c.send("GET",path,null,401);
         c.token=f.owner();c.epoch=2;
         db.update("update farm set status='FROZEN' where id=?::uuid",f.farm());

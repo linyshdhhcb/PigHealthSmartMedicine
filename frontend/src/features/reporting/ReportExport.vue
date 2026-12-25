@@ -73,7 +73,7 @@ async function permit(g: Grant) {
     )
 }
 async function download(row: FileRow) {
-  const blob = await s.api<Blob>(base + '/' + row.id + '/content')
+  const blob = await s.apiBlob(base + '/' + row.id + '/content?blob=true')
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   a.download = (s.platform ? '平台审计汇总' : row.kind === 'ADVANCED' ? '高级健康分析' : '健康趋势') + '-' + row.id.slice(0, 8) + '.csv'

@@ -114,6 +114,7 @@ paths:
     get:
       summary: 核权并下载
       parameters:
+        - { in: query, name: blob, schema: { type: boolean, default: false }, description: Web BlobFetch 模式不发送 attachment 头，其余核权及校验不变 }
         - $ref: '#/components/parameters/Context'
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -177,6 +178,7 @@ paths:
     get:
       summary: 核权并下载
       parameters:
+        - { in: query, name: blob, schema: { type: boolean, default: false }, description: Web BlobFetch 模式不发送 attachment 头，其余核权及校验不变 }
         - $ref: '#/components/parameters/Context'
         - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
