@@ -83,6 +83,18 @@ function show(action: string, record?: FieldRow) {
     : ''
   const stored = s.draft(draftKey.value)
   const data = initial()
+  if (action === '调整计划' && record) {
+    data.name = record.name
+    data.days = record.cadenceDays
+    data.minutes = record.deadlineMinutes
+    data.location = record.batchId + '/' + record.penId
+    data.checklist = checks.value.join('\n')
+    data.memberId = props.candidates.some(
+      (c) => c.memberId === record.memberId && c.role === 'WORKER' && c.penId === record.penId,
+    )
+      ? (record.memberId ?? '')
+      : ''
+  }
   data.version = record?.rowVersion ?? 0
   data.answers = checks.value.map(() => '')
   if (record?.stock) data.count = record.stock
@@ -121,6 +133,7 @@ function payload() {
   let path = '',
     body: unknown = change
   switch (a) {
+    case '调整计划':
     case '新建计划':
       path = 'inspection-plans'
       body = {
@@ -134,6 +147,10 @@ function payload() {
         cadenceDays: form.days,
         deadlineMinutes: form.minutes,
         memberId: form.memberId || null,
+      }
+      if (a === '调整计划') {
+        path += '/' + r!.id + '/revisions'
+        body = { plan: body, reason: form.reason }
       }
       break
     case '安排值班':
@@ -194,7 +211,9 @@ async function save() {
   busy.value = true
   error.value = ''
   try {
-    if (['新建计划', '临时上报'].includes(mode.value) && !pos.value)
+    if (mode.value === '调整计划' && (!form.reason || !form.memberId))
+      throw new Error('请确认执行人并填写调整原因')
+    if (['调整计划', '新建计划', '临时上报'].includes(mode.value) && !pos.value)
       throw new Error('请选择有存栏的批次和栏位')
     if (reporting.value && form.reports.some((x) => !x.description.trim()))
       throw new Error('请填写现场描述')
@@ -246,7 +265,7 @@ async function save() {
       <p v-if="row">
         {{ [row.name, row.house, row.pen, row.batch, row.login].filter(Boolean).join(' · ') }}
       </p>
-      <ElFormItem v-if="mode === '新建计划'" label="计划名称"
+      <ElFormItem v-if="['新建计划', '调整计划'].includes(mode)" label="计划名称"
         ><ElInput v-model.trim="form.name" maxlength="60"
       /></ElFormItem>
       <ElFormItem v-if="['临时上报', '新建计划'].includes(mode)" label="场舍 / 栏位 / 批次">
@@ -264,7 +283,7 @@ async function save() {
         /></ElSelect>
       </ElFormItem>
       <ElFormItem
-        v-if="['新建计划', '重新分派', '分派兽医', '安排值班'].includes(mode)"
+        v-if="['新建计划', '调整计划', '重新分派', '分派兽医', '安排值班'].includes(mode)"
         :label="['分派兽医', '安排值班'].includes(mode) ? '兽医' : '执行人'"
         ><ElSelect v-model="form.memberId" no-data-text="暂无合资格成员，请检查责任区">
           <ElOption
@@ -273,9 +292,21 @@ async function save() {
             :label="c.login"
             :value="c.memberId" /></ElSelect
       ></ElFormItem>
-      <template v-if="mode === '新建计划'">
+      <template v-if="['新建计划', '调整计划'].includes(mode)">
+        <ElAlert
+          v-if="mode === '调整计划'"
+          :closable="false"
+          type="info"
+          :title="
+            '已派任务沿用旧版。' +
+            (row?.status === 'PAUSED' ? '新版仍暂停，恢复后派发。' : '新版将接替当前计划。')
+          "
+        />
         <ElFormItem label="首次派单时间"
-          ><ElDatePicker type="datetime" v-model="form.firstAt" placeholder="留空立即派发"
+          ><ElDatePicker
+            type="datetime"
+            v-model="form.firstAt"
+            :placeholder="mode === '调整计划' ? '留空沿用下次派单时间' : '留空立即派发'"
         /></ElFormItem>
         <ElFormItem label="间隔天数（0 表示仅一次）"
           ><ElInputNumber v-model="form.days" :min="0" :max="365" :precision="0"
@@ -335,9 +366,16 @@ async function save() {
       /></ElFormItem>
       <ElFormItem
         v-if="
-          ['撤销任务', '暂停计划', '恢复计划', '重新分派', '追加更正', '取消值班', '分派兽医'].includes(
-            mode,
-          )
+          [
+            '调整计划',
+            '撤销任务',
+            '暂停计划',
+            '恢复计划',
+            '重新分派',
+            '追加更正',
+            '取消值班',
+            '分派兽医',
+          ].includes(mode)
         "
         label="操作原因"
         ><ElInput type="textarea" v-model.trim="form.reason" maxlength="240"

@@ -93,6 +93,8 @@ const messages: Record<string, string> = {
   TAG_EXISTS: '本场已有此耳标，请核对历史档案',
   INVALID_ANIMALS: '请选择来源栏位的耳标，数量不能超过变动总数',
   ANIMAL_MOVED: '耳标已离开来源栏位，请刷新核对',
+  PLAN_TARGET_CHANGED: '调整计划不能更换批次或栏位，请新建计划',
+  PLAN_SLOT_ISSUED: '该时段已派发任务，请选择晚于最后一次派单的时间',
   REVIEW_NOT_APPLICABLE: '仅未归档且存在后续记录的流水可申请核查',
   REVIEW_PENDING: '该流水已有待核查申请，请到历史更正核查查看',
   STOCK_HISTORY_CONFLICT: '已有后续流水或现场记录，不能直接更正，请勾选申请历史核查并提交',

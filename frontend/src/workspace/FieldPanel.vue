@@ -156,7 +156,7 @@ function actions(r: FieldRow) {
     if (s.manager && ['PENDING', 'MOVED'].includes(r.status)) out.push('重新分派', '撤销任务')
     if (s.manager && r.status === 'STARTED' && r.workStatus === 'UNASSIGNED') out.push('重新分派')
   } else if (plans.value && r.status !== 'FINISHED')
-    out.push(r.status === 'ACTIVE' ? '暂停计划' : '恢复计划')
+    out.push('调整计划', r.status === 'ACTIVE' ? '暂停计划' : '恢复计划')
   else if (records.value && mine) out.push('追加更正')
   else if (reports.value) {
     if (s.manager && ['WAITING', 'UNASSIGNED'].includes(r.status)) out.push('分派兽医')
@@ -308,13 +308,18 @@ onUnmounted(() => small.removeEventListener('change', responsive))
           <template #default="{ row }">
             <ElTag v-if="row.priority === 'HIGH'" type="danger" size="small">紧急</ElTag>
             {{ reports ? row.id.slice(0, 8).toUpperCase() : row.name || row.login }}
+            <ElTag v-if="row.planRevision" size="small" type="info">第 {{ row.planRevision }} 版</ElTag>
             <p v-if="row.batch">{{ row.house }} / {{ row.pen }} · {{ row.batch }}</p>
             <p v-if="triage && ['WAITING', 'IN_TRIAGE', 'NEEDS_INFO', 'REVIEW'].includes(row.status)">
               截止 {{ time(row.dueAt) }}
             </p>
             <p v-if="focus">
               {{ state(row as FieldRow) }} ·
-              {{ time(row.occurredAt || row.observedAt || row.dueAt || row.nextAt || row.startsAt) }}
+              {{
+                plans && row.status === 'FINISHED'
+                  ? '—'
+                  : time(row.occurredAt || row.observedAt || row.dueAt || row.nextAt || row.startsAt)
+              }}
             </p>
           </template></ElTableColumn
         >
@@ -340,7 +345,11 @@ onUnmounted(() => small.removeEventListener('change', responsive))
             "
             min-width="175"
             ><template #default="{ row }">
-              {{ time(row.occurredAt || row.observedAt || row.dueAt || row.nextAt || row.startsAt) }}
+              {{
+                plans && row.status === 'FINISHED'
+                  ? '—'
+                  : time(row.occurredAt || row.observedAt || row.dueAt || row.nextAt || row.startsAt)
+              }}
               <p v-if="row.endsAt">至 {{ time(row.endsAt) }}</p>
               <ElTag
                 v-if="
@@ -402,6 +411,15 @@ onUnmounted(() => small.removeEventListener('change', responsive))
         >
         <ElDescriptionsItem v-if="detail.login" label="人员">{{ detail.login }}</ElDescriptionsItem>
         <ElDescriptionsItem v-if="detail.name" label="计划">{{ detail.name }}</ElDescriptionsItem>
+        <ElDescriptionsItem v-if="detail.planRevision" label="计划版本"
+          >第 {{ detail.planRevision }} 版</ElDescriptionsItem
+        >
+        <ElDescriptionsItem v-if="plans && detail.seriesId" label="计划编号">{{
+          detail.seriesId
+        }}</ElDescriptionsItem>
+        <ElDescriptionsItem v-if="plans && detail.revisionReason" label="调整原因"
+          >{{ time(detail.revisedAt || '') }} · {{ detail.revisionReason }}</ElDescriptionsItem
+        >
         <ElDescriptionsItem v-if="detail.slotStart" label="派单时间">{{
           time(detail.slotStart)
         }}</ElDescriptionsItem>

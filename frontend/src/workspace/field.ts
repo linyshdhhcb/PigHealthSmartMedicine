@@ -1,4 +1,9 @@
 export interface FieldRow {
+  planRevision?: number
+  memberId?: string
+  revisionReason?: string
+  seriesId?: string
+  revisedAt?: string
   id: string
   rowVersion: number
   name: string
