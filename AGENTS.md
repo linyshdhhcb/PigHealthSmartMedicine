@@ -42,6 +42,8 @@ Web 前端统一使用 **Element Plus**，禁止自定义基础 UI 组件或引�
 
 ## 提交与交接
 
+- **Git 提交身份固定为 `linyi <jingshuihuayue@qq.com>`。** 在本仓库使用 `git config --local user.name linyi` 与 `git config --local user.email jingshuihuayue@qq.com`；所有新提交、作者及提交者均使用该身份，不使用 Codex 或其他代理默认身份。若执行环境注入不同身份，提交前显式设置当前进程的 `GIT_AUTHOR_NAME`、`GIT_AUTHOR_EMAIL`、`GIT_COMMITTER_NAME`、`GIT_COMMITTER_EMAIL` 为上述值，并用 `git var GIT_AUTHOR_IDENT`、`git var GIT_COMMITTER_IDENT` 核验；提交后用 `git log -1 --format="%an <%ae> | %cn <%ce>"` 再核验。除非用户明确授权，不重写已发布历史。
+
 - 按独立功能分批本地提交，使用中文 Conventional Commits，如 `feat(system): 增加当前用户查询`。每批保持可理解、可验证。不要使用全量暂存夹带其他工作。用户明确要求暂不提交时遵从该要求。
 - 每批检查 `git diff --cached --stat` 和实际差异，完成后检查工作区。未经明确要求不推送、不改写已发布历史。
 - 改变运行方式时更新 README，改变长期架构时补充决策记录。阶段完成或中断时按交接页说明更新状态。避免把临时进度写到本文件。
