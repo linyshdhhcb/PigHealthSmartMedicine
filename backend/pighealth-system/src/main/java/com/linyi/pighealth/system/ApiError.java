@@ -18,6 +18,19 @@ public class ApiError extends RuntimeException {
         this.code = code;
     }
 
+    public static final class ExpiredUpload extends ApiError {
+        private final java.util.UUID file;
+
+        ExpiredUpload(java.util.UUID file) {
+            super(410, "UPLOAD_EXPIRED");
+            this.file = file;
+        }
+
+        java.util.UUID file() {
+            return file;
+        }
+    }
+
     public static final class ClaimConflict extends ApiError {
         private final String vet;
 
@@ -76,6 +89,8 @@ class ApiErrors {
         body.setProperty("code", error.code);
         if (error instanceof ApiError.ClaimConflict conflict)
             body.setProperty("vet", conflict.vet());
+        if (error instanceof ApiError.ExpiredUpload expired)
+            body.setProperty("expiredFileId", expired.file());
         body.setProperty("requestId", request.getAttribute("requestId"));
         return ResponseEntity.status(error.status)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)

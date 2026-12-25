@@ -141,7 +141,7 @@ public class EvidenceStore {
                 !store.db
                         .queryForList(
                                 "select id from health_file where farm_id=? and id=? and owner_id=?"
-                                    + " for share",
+                                        + " for share",
                                 farm,
                                 id,
                                 s.user().id())
@@ -154,20 +154,7 @@ public class EvidenceStore {
     void bind(Scope s, UUID incident, UUID supplement, List<UUID> files) {
         if (files == null) return;
         require(files.size() <= 6, 422, "TOO_MANY_FILES");
-        for (UUID id : files)
-            require(
-                    store.db.update(
-                                    """
-                                    update health_file set incident_id=?,supplement_id=? where id=? and farm_id=? and owner_id=? and incident_id is null and execution_record_id is null
-                                    """,
-                                    incident,
-                                    supplement,
-                                    id,
-                                    s.farmId(),
-                                    s.user().id())
-                            == 1,
-                    404,
-                    "NOT_FOUND");
+        for (UUID id : files) store.access.bindEvidence(s, id, incident, supplement, null);
     }
 
     public ResponseEntity<byte[]> content(UUID farm, UUID id) {

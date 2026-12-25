@@ -159,6 +159,35 @@ public class Access {
                 "WEB_REQUIRED");
     }
 
+    public void bindEvidence(
+            Scope scope, UUID file, UUID incident, UUID supplement, UUID execution) {
+        if (db.update(
+                        """
+                        update health_file set incident_id=?,supplement_id=?,execution_record_id=?
+                        where farm_id=? and id=? and owner_id=? and incident_id is null and execution_record_id is null
+                        """,
+                        incident,
+                        supplement,
+                        execution,
+                        scope.farmId(),
+                        file,
+                        scope.user().id())
+                == 1) return;
+        // Only the uploader can distinguish an expired upload from an unknown object.
+        if (Boolean.TRUE.equals(
+                db.queryForObject(
+                        """
+                        select exists(select from evidence_retirement r join command_receipt c
+                          on c.subject=r.file_id and c.farm_id=r.farm_id
+                          where r.farm_id=? and r.file_id=? and c.actor=?)
+                        """,
+                        Boolean.class,
+                        scope.farmId(),
+                        file,
+                        scope.user().id()))) throw new ApiError.ExpiredUpload(file);
+        throw new ApiError(404, "NOT_FOUND");
+    }
+
     public long version() {
         String value = request.getHeader("If-Match");
         require(value != null && value.matches("\"[0-9]{1,18}\""), 428, "VERSION_REQUIRED");

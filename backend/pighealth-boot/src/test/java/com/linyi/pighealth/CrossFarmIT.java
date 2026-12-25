@@ -127,7 +127,18 @@ class CrossFarmIT {
         c.send("GET", f.path() + "/command-receipts/" + key, null, 404);
         report = f.report();
         report.put("attachmentIds", List.of(expired));
-        c.send("POST", f.path() + "/incidents", report, 404);
+        var gone = c.send("POST", f.path() + "/incidents", report, 410);
+        assertThat(gone.path("code").asText()).isEqualTo("UPLOAD_EXPIRED");
+        assertThat(gone.path("expiredFileId").asText()).isEqualTo(expired);
+        c.token = f.vet();
+        assertThat(c.send("POST", f.path() + "/incidents", report, 404).has("expiredFileId"))
+                .isFalse();
+        c.token = f.worker();
+        report.put("attachmentIds", List.of(recent, expired));
+        c.send("POST", f.path() + "/incidents", report, 410);
+        report.put("attachmentIds", List.of(recent));
+        report.put("clientEventId", UUID.randomUUID());
+        c.send("POST", f.path() + "/incidents", report, 201);
         try (var client =
                 MinioClient.builder().endpoint(endpoint).credentials(user, password).build()) {
             var remaining = new ArrayList<String>();

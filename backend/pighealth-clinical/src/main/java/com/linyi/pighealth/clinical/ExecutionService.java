@@ -235,18 +235,7 @@ case when ? then v.note end as verification,
                                 422,
                                 "TOO_MANY_FILES");
                         for (UUID file : body.attachmentIds())
-                            require(
-                                    db.update(
-                                                    """
-                                                    update health_file set execution_record_id=? where farm_id=? and id=? and owner_id=? and incident_id is null and execution_record_id is null
-                                                    """,
-                                                    record,
-                                                    farm,
-                                                    file,
-                                                    actor)
-                                            == 1,
-                                    404,
-                                    "NOT_FOUND");
+                            access.bindEvidence(s, file, null, null, record);
                     }
                     if (!late) advance(t, event, body.memberId());
                     if (!assign && !event.equals("START")) {
