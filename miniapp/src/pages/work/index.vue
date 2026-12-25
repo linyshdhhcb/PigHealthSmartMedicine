@@ -102,6 +102,9 @@ function clearPreview() {
   preview.value = undefined
 }
 onUnload(() => {
+  visible = false
+  resume = false
+  locked.value = true
   viewGeneration++
   clearPreview()
 })
@@ -195,8 +198,10 @@ function showPhoto(id: string) {
   if (!source) return
   run(() => photo(id, () => active.value && view === viewGeneration && source === detail.value))
 }
+const locked = ref(false)
+let visible = true
 function run(action: () => Promise<void>) {
-  if (busy.value || !active.value) return
+  if (busy.value || locked.value || !active.value) return
   busy.value = true
   error.value = ''
   clearPreview()
@@ -205,6 +210,7 @@ function run(action: () => Promise<void>) {
     .finally(() => {
       busy.value = false
       if (active.value) drafts.value = draftList()
+      void resumePage()
     })
 }
 async function list(i: number) {
@@ -392,6 +398,7 @@ function save(now: boolean) {
   })
 }
 function remove(d: Summary) {
+  const generation = viewGeneration
   run(async () => {
     if (
       (
@@ -399,7 +406,9 @@ function remove(d: Summary) {
           title: '移除本地记录',
           content: '不会撤销已送达的业务。待确认记录请先核对回执，避免重复上报。',
         })
-      ).confirm
+      ).confirm &&
+      generation === viewGeneration &&
+      active.value
     )
       box.discard(d)
   })
@@ -408,11 +417,7 @@ function choose(e: { detail: { value: string | number } }) {
   index.value = Number(e.detail.value)
 }
 function back() {
-  if (!busy.value) {
-    detail.value = undefined
-    form.value = ''
-    error.value = ''
-  }
+  run(() => list(mode.value))
 }
 let resume = false
 onLoad((q) =>
@@ -429,6 +434,8 @@ onLoad((q) =>
   }),
 )
 onHide(() => {
+  visible = false
+  locked.value = true
   viewGeneration++
   if (deciding) {
     detail.value = undefined
@@ -440,13 +447,108 @@ onHide(() => {
   resume = true
 })
 onShow(() => {
-  if (resume && !busy.value) run(refresh)
-  resume = false
+  visible = true
+  void resumePage()
 })
+function retryResume() {
+  error.value = ''
+  resume = true
+  void resumePage()
+}
+function clearEntry() {
+  detail.value = undefined
+  rows.value = []
+  places.value = []
+  form.value = notes.value = observed.value = desc.value = number.value = difference.value = ''
+  checks.value = []
+  answers.value = []
+  files.value = []
+  index.value = -1
+}
+async function resumePage() {
+  if (!visible || !resume || busy.value || !active.value) return
+  resume = false
+  busy.value = true
+  const generation = viewGeneration
+  const current = () => visible && generation === viewGeneration && active.value
+  try {
+    await refresh()
+    if (!current()) return
+    const old = detail.value
+    const selected = pos.value
+    if (!old && !form.value) {
+      await list(mode.value)
+    } else {
+      if (form.value === '临时上报' && !canReport.value) throw new RequestError(403, 'ACTION_FORBIDDEN')
+      if (old) {
+        const latest =
+          mode.value === 1
+            ? (await field<Row[]>('/inspection-tasks')).find((r) => r.id === old.id)
+            : await field<Row>('/incidents/' + old.id)
+        if (!current()) return
+        if (
+          !latest ||
+          latest.id !== old.id ||
+          latest.rowVersion !== old.rowVersion ||
+          latest.status !== old.status
+        )
+          throw new RequestError(412, 'CHANGED')
+        if (
+          form.value === '填写巡检' &&
+          (!worker.value ||
+            latest.login !== me.value?.user.login ||
+            latest.status !== 'STARTED' ||
+            latest.checklist !== old.checklist ||
+            latest.batchId !== old.batchId ||
+            latest.penId !== old.penId)
+        )
+          throw new RequestError(403, 'ACTION_FORBIDDEN')
+        detail.value = latest
+        if (form.value === '补充材料' && !supplement.value)
+          throw new RequestError(403, 'ACTION_FORBIDDEN')
+      }
+      if (form.value && form.value !== '补充材料') {
+        const fresh = await positions()
+        if (!current()) return
+        const match = selected
+          ? fresh.findIndex(
+              (p) =>
+                p.batchId === selected.batchId &&
+                p.penId === selected.penId &&
+                p.houseId === selected.houseId &&
+                p.version === selected.version,
+            )
+          : -1
+        if (match < 0 && (selected || form.value === '填写巡检')) throw new RequestError(412, 'MOVED')
+        places.value = fresh
+        index.value = match
+      }
+      rows.value = []
+    }
+    if (current()) locked.value = false
+  } catch (e) {
+    if (!current()) return
+    error.value = describe(e)
+    if (e instanceof RequestError && [401, 403, 404, 412].includes(e.status)) {
+      clearEntry()
+      locked.value = false
+    }
+  } finally {
+    busy.value = false
+    if (visible && resume) void resumePage()
+  }
+}
 </script>
 <template>
   <view class="screen">
     <view v-if="!active" class="warning">身份或权限发生变化，请返回首页重新进入。</view>
+    <view v-else-if="locked" class="card">
+      <view v-if="busy" class="muted">正在核对授权和现场记录…</view>
+      <template v-else
+        ><view class="warning">{{ error || '请联网核对现场记录' }}</view
+        ><button @tap="retryResume">重新核对</button></template
+      >
+    </view>
     <template v-else>
       <view class="line"
         ><view class="heading grow">{{ farm?.name }}</view
@@ -457,9 +559,14 @@ onShow(() => {
       <view v-if="form" class="card">
         <view class="heading">{{ form }}</view>
         <view class="muted">{{ new Date(when).toLocaleString() }}</view>
-        <picker v-if="form === '临时上报'" :range="places" range-key="label" @change="choose">{{
-          pos?.label || '选择舍栏与批次'
-        }}</picker>
+        <picker
+          v-if="form === '临时上报'"
+          :value="index"
+          :range="places"
+          range-key="label"
+          @change="choose"
+          >{{ pos?.label || '选择舍栏与批次' }}</picker
+        >
         <view v-else>{{ detail?.house }} · {{ detail?.pen }} · {{ detail?.batch }}</view>
         <template v-if="form === '填写巡检'">
           <input v-model="observed" type="number" placeholder="观察头数" />
