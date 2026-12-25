@@ -96,6 +96,8 @@ const shortcuts = computed(() =>
           : []),
         ...(s.manager
           ? [
+              ['智慧养殖大屏', 'digital-screen'],
+              ['3D 智慧猪场', 'smart-farm'],
               ['成员管理', 'members'],
               ['管理交接', 'handovers'],
               ['存栏流水', 'stock-events'],

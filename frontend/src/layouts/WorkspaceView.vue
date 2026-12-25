@@ -41,6 +41,7 @@ const historyBatch = ref<Row>()
 const ProfilePanel = lazyPanel(() => import('@/features/profile/ProfilePanel.vue'))
 const DashboardPanel = lazyPanel(() => import('@/features/dashboard/DashboardPanel.vue'))
 const SmartFarmPanel = lazyPanel(() => import('@/features/farm/smart-farm/SmartFarmPanel.vue'))
+const DigitalScreenPanel = lazyPanel(() => import('@/features/dashboard/screen/DigitalScreenPanel.vue'))
 const CenterPanel = lazyPanel(() => import('@/features/notifications/CenterPanel.vue'))
 const AssistantPanel = lazyPanel(() => import('@/features/ai/AssistantPanel.vue'))
 const ArticlePanel = lazyPanel(() => import('@/features/knowledge/ArticlePanel.vue'))
@@ -101,6 +102,7 @@ const dialog = ref<InstanceType<typeof CommandDialog>>()
 const labels: Record<string, string> = {
   dashboard: '工作台',
   'smart-farm': '3D 智慧猪场',
+  'digital-screen': '智慧养殖大屏',
   inspection: '健康巡检',
   incidents: '异常上报',
   triage: '接诊队列',
@@ -152,7 +154,7 @@ const icons: Record<string, string> = {
 }
 const menu = computed(() => [
   ...(s.farm || s.platform ? ['dashboard'] : []),
-  ...(s.farm && s.manager ? ['smart-farm'] : []),
+  ...(s.farm && s.manager ? ['smart-farm', 'digital-screen'] : []),
   ...(s.farm && s.me?.bindings.some((b) => ['WORKER', 'VET'].includes(b.role)) ? ['prescriptions'] : []),
   ...(s.farm ? ['inspection', 'incidents', 'care', 'prevention'] : []),
   ...(s.farm && s.me?.bindings.some((b) => b.role === 'VET') ? ['triage', 'casebook'] : []),
@@ -369,6 +371,7 @@ async function load(first = false, preserveBadge = false) {
   if (
     page.value === 'dashboard' ||
     page.value === 'smart-farm' ||
+    page.value === 'digital-screen' ||
     center.value ||
     fieldPage.value ||
     page.value === 'casebook' ||
@@ -499,7 +502,8 @@ function act(label: string, row?: Row) {
       </ElCard>
     </main>
     <LoginPanel v-if="!s.me" v-show="s.restoreState === 'ready'" />
-    <main v-if="s.me" v-show="s.restoreState === 'ready'" :key="verifiedScope" class="live">
+    <DigitalScreenPanel v-if="s.me && s.restoreState === 'ready' && page === 'digital-screen' && s.farm && s.manager" :key="verifiedScope" @open="navigate" />
+    <main v-else-if="s.me" v-show="s.restoreState === 'ready'" :key="verifiedScope" class="live">
       <header class="work-header">
         <strong class="work-brand"><img src="/brand/pig.webp" alt="" width="38" />牧知 <small>MuZhi</small></strong>
         <ElSelect
@@ -544,7 +548,7 @@ function act(label: string, row?: Row) {
           :title="s.me.spaces.length ? '您当前位于个人空间，进入猪场后才可使用场内业务' : '暂无可用猪场，请使用管理者提供的邀请码加入。'"
         >
           <div v-if="s.me.spaces.length" class="workspace-entry-guide">
-            <span>3D 智慧猪场等管理功能，仅在具备管理者角色的猪场空间中显示。</span>
+            <span>3D 智慧猪场、智慧养殖大屏等管理功能，仅在具备管理者角色的猪场空间中显示。</span>
             <ElButton v-if="s.me.spaces.length === 1" size="small" type="primary" :disabled="s.busy" @click="change(s.me.spaces[0]!.id)">
               进入猪场：{{ s.me.spaces[0]!.name }}
             </ElButton>
@@ -552,7 +556,7 @@ function act(label: string, row?: Row) {
           </div>
         </ElAlert>
         <ElAlert v-if="s.platform && page === 'dashboard'" class="workspace-entry-alert" type="info" :closable="false"
-          title="3D 智慧猪场是场内管理者功能，平台管理角色不代表猪场管理权限。" />
+          title="3D 智慧猪场和智慧养殖大屏是场内管理者功能，平台管理角色不代表猪场管理权限。" />
         <ProfilePanel v-if="page === 'profile'" :key="s.me.user.sessionId" @back="backProfile" />
         <DashboardPanel v-else-if="page === 'dashboard'" :key="s.base + revision" @open="navigate" />
         <SmartFarmPanel v-else-if="page === 'smart-farm' && s.farm && s.manager" :key="s.base + revision" @open="navigate" />
