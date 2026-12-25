@@ -6,6 +6,8 @@ import { Markdown } from '@tiptap/markdown'
 import { TableKit } from '@tiptap/extension-table'
 import { ElButton, ElMessage } from 'element-plus'
 import { richHtml } from './richText'
+import { trustedImageHtml, trustedPasteHtml, imageAlt, imageIdPattern, type TrustedImages } from './trustedImages'
+import { TrustedImageNodeExtension } from './trustedImageNode'
 
 const props = withDefaults(defineProps<{
   modelValue: string
@@ -14,15 +16,17 @@ const props = withDefaults(defineProps<{
   placeholder?: string
   disabled?: boolean
   compact?: boolean
+  trustedImages?: TrustedImages
 }>(), { label: '正文', placeholder: '输入正文，可使用工具栏排版', disabled: false, compact: false })
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const tick = ref(0)
 const focused = ref(false)
 let lastEmitted = props.modelValue
+const safeHtml = (value: string) => props.trustedImages ? trustedImageHtml(value, props.trustedImages, true) : richHtml(value)
 const editor = useEditor({
   // Rendering input first escapes all embedded HTML and omits network-loading
   // elements before Tiptap's restricted schema sees the result.
-  content: richHtml(props.modelValue),
+  content: safeHtml(props.modelValue),
   contentType: 'html',
   editable: !props.disabled,
   extensions: [
@@ -32,15 +36,17 @@ const editor = useEditor({
     }),
     TableKit.configure({ table: { resizable: false } }),
     Markdown,
+    ...(props.trustedImages ? [TrustedImageNodeExtension(props.trustedImages)] : []),
   ],
   editorProps: {
+    ...(props.trustedImages ? { transformPastedHTML: (html: string) => trustedPasteHtml(html, props.trustedImages!) } : {}),
     attributes: { class: 'mz-rich-content mz-rich-input', role: 'textbox', 'aria-multiline': 'true', 'aria-label': props.label },
   },
   onUpdate({ editor }) {
     tick.value++
     // Leave an unmodified legacy string exactly as it was. Once the user edits,
     // serialize visual formatting as Markdown, not raw HTML or editor JSON.
-    const value = editor.getText().trim() ? editor.getMarkdown().trim() : ''
+    const value = props.trustedImages || editor.getText().trim() ? editor.getMarkdown().trim() : ''
     lastEmitted = value
     emit('update:modelValue', value)
   },
@@ -50,7 +56,7 @@ const editor = useEditor({
 watch(() => props.modelValue, (value) => {
   if (value === lastEmitted) return
   lastEmitted = value
-  editor.value?.commands.setContent(richHtml(value), { contentType: 'html', emitUpdate: false })
+  editor.value?.commands.setContent(safeHtml(value), { contentType: 'html', emitUpdate: false })
   tick.value++
 })
 watch(() => props.disabled, value => editor.value?.setEditable(!value))
@@ -88,6 +94,13 @@ function click(action: string) {
     case 'redo': chain.redo().run(); break
   }
 }
+function insertTrustedImage(id: string, alt: string) {
+  if (!props.disabled && imageIdPattern.test(id) && props.trustedImages?.allowed(id)) {
+    return editor.value?.chain().focus().insertContent({ type: 'trustedArticleImage', attrs: { id, alt: imageAlt(alt) } }).run() ?? false
+  }
+  return false
+}
+defineExpose({ insertTrustedImage })
 const tools = [
   { action: 'paragraph', label: '正文', mark: 'paragraph' },
   { action: 'h2', label: '标题 2', mark: 'heading', attrs: { level: 2 } },
@@ -125,7 +138,7 @@ const tools = [
       <EditorContent :editor="editor" />
     </div>
     <footer class="mz-rich-footer">
-      <span>{{ count > maxlength ? '超出长度限制，请删减内容后保存' : '支持标题、列表、引用、表格；自动保留排版' }}</span>
+      <span>{{ count > maxlength ? '超出长度限制，请删减内容后保存' : trustedImages ? '支持标题、列表、引用、表格和授权文章配图' : '支持标题、列表、引用、表格；自动保留排版' }}</span>
       <span :class="{ 'is-over': count > maxlength }" aria-live="polite">{{ count }}/{{ maxlength }}</span>
     </footer>
   </section>

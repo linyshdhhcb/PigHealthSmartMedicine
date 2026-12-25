@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
-import { defineAsyncComponent, computed, onMounted, ref } from 'vue'
-import { ElAlert, ElButton, ElCard, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElOption, ElPagination, ElSelect, ElSkeleton, ElTag } from 'element-plus'
+import { defineAsyncComponent, computed, onMounted, ref, watch } from 'vue'
+import { ElAlert, ElButton, ElCard, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElOption, ElPagination, ElSelect, ElSkeleton, ElTag, ElUpload, type UploadRawFile } from 'element-plus'
 import { useSession } from '@/stores/session'
-import RichTextView from '@/shared/components/rich-text/RichTextView.vue'
+import ArticlePicture from './components/ArticlePicture.vue'
+import { useArticleImages } from './components/useArticleImages'
+import { trustedImageHtml, imageIdPattern, imageAlt } from '@/shared/components/rich-text/trustedImages'
 import { err, time } from '@/shared/utils/format'
 const RichTextEditor = defineAsyncComponent(() => import('@/shared/components/rich-text/RichTextEditor.vue'))
 
 type Status = 'DRAFT' | 'PUBLISHED' | 'WITHDRAWN' | 'ARCHIVED'
-type Article = { id: string; title: string; category: string; summary: string; source: string; status: Status; updatedAt: string; publishedAt: string | null; rowVersion: number }
-type Detail = Article & { body: string }
-type Form = Pick<Detail, 'title' | 'category' | 'summary' | 'body' | 'source'>
+type Article = { id: string; title: string; category: string; summary: string; source: string; status: Status; updatedAt: string; publishedAt: string | null; rowVersion: number; coverImageId?: string | null }
+type Detail = Article & { body: string; imageIds?: string[] }
+type Form = Pick<Detail, 'title' | 'category' | 'summary' | 'body' | 'source' | 'coverImageId'>
 type Action = 'publish' | 'withdraw' | 'archive' | 'restore'
 const s = useSession()
 const admin = computed(() => !!s.platform)
@@ -24,9 +26,41 @@ const query = ref(''), category = ref(''), status = ref('')
 const applied = ref({ query: '', category: '', status: '' })
 const busy = ref(false), problem = ref(''), editorProblem = ref('')
 const drawer = ref(false), editor = ref(false), detail = ref<Detail>(), prior = ref<Detail>()
-const emptyForm = (): Form => ({ title: '', category: '', summary: '', body: '', source: '' })
+const emptyForm = (): Form => ({ title: '', category: '', summary: '', body: '', source: '', coverImageId: null })
 const form = ref<Form>(emptyForm())
-const valid = computed(() => Object.values(form.value).every(v => v.trim()) && form.value.body.length <= 30000)
+const valid = computed(() => [form.value.title,form.value.category,form.value.summary,form.value.body,form.value.source].every(v => v.trim()) && imageCount.value <= 20 && !imageBusy.value && form.value.body.length <= 30000)
+const readingImages = useArticleImages(), editingImages = useArticleImages()
+const viewerHtml = computed(() => trustedImageHtml(detail.value?.body, readingImages.trusted))
+const imageBusy = ref(false), imageProblem = ref(''), imageDescription = ref('')
+const richEditor = ref<{insertTrustedImage:(id:string,alt:string)=>boolean}>()
+const imageCount = computed(() => new Set([form.value.coverImageId, ...Array.from(form.value.body.matchAll(/article-image:([0-9a-f-]{36})/gi), m => m[1])].filter(Boolean)).size)
+let pendingUpload: {file: UploadRawFile; key: ReturnType<typeof crypto.randomUUID>; kind:'cover'|'body'} | undefined
+let editorEpoch = 0
+function articleIds(article?: Detail) { const refs = new Set(Array.from((article?.body ?? '').matchAll(/article-image:([0-9a-f-]{36})/gi), m => m[1]!.toLowerCase())); return [...new Set((article?.imageIds ?? []).filter(id => imageIdPattern.test(id) && refs.has(id.toLowerCase())))] }
+watch([drawer,detail], ([open,value]) => { if (!open) readingImages.clear(); else if (value) void readingImages.load(articleIds(value), value.id) })
+watch(editor, value => { if (!value) { editorEpoch++; editingImages.clear(); pendingUpload=undefined; imageProblem.value=''; imageDescription.value=''; imageBusy.value=false } })
+async function upload(file: UploadRawFile, kind: 'cover'|'body', key = crypto.randomUUID()) {
+  if (!admin.value || !editor.value || imageBusy.value || busy.value) return
+  if (!['image/png','image/jpeg'].includes(file.type) || !file.size || file.size>4*1024*1024) { imageProblem.value='请选择不超过4 MiB的 PNG 或 JPEG 图片'; return }
+  if (imageCount.value >= 20 && !(kind==='cover' && form.value.coverImageId)) { imageProblem.value='封面与正文合计最多20张不同图片'; return }
+  const epoch=editorEpoch
+  imageBusy.value=true; imageProblem.value=''; pendingUpload={file,key,kind}
+  try {
+    const body=new FormData(); body.append('file',file)
+    const response=await s.api<{imageId:string}>('/platform/articles/images','POST',body,undefined,key)
+    if (!editor.value || epoch!==editorEpoch) return
+    if (!imageIdPattern.test(response.imageId)) throw Error('未取得有效图片标识')
+    if(kind==='body') await editingImages.add(response.imageId)
+    if (!editor.value || epoch!==editorEpoch) return
+    if (kind==='cover') form.value.coverImageId=response.imageId
+    else if (!richEditor.value?.insertTrustedImage(response.imageId,imageAlt(imageDescription.value) || '文章配图')) throw Error('正文编辑器尚未就绪，请原编号重试')
+    imageDescription.value=''; pendingUpload=undefined; ElMessage.success(kind==='cover'?'封面已更新':'配图已插入')
+  } catch(e) { if (epoch===editorEpoch) imageProblem.value=err(e) }
+  finally { if (epoch===editorEpoch) imageBusy.value=false }
+}
+function chooseCover(file:UploadRawFile){void upload(file,'cover');return false}
+function chooseBody(file:UploadRawFile){void upload(file,'body');return false}
+function retryImage(){const p=pendingUpload;if(p)void upload(p.file,p.kind,p.key)}
 let requestSignature = ''
 let requestKey: ReturnType<typeof crypto.randomUUID> | undefined
 async function run(work: () => Promise<void>) {
@@ -69,11 +103,12 @@ function open(row: Article) {
 function begin(article?: Detail) {
   if (busy.value) return
   prior.value = article
-  form.value = article ? { title: article.title, category: article.category, summary: article.summary, body: article.body, source: article.source } : emptyForm()
+  form.value = article ? { title: article.title, category: article.category, summary: article.summary, body: article.body, source: article.source, coverImageId: article.coverImageId ?? null } : emptyForm()
   editorProblem.value = ''
   requestSignature = ''
   requestKey = undefined
   editor.value = true
+  void editingImages.load(articleIds(article))
   drawer.value = false
 }
 function save() {
@@ -158,6 +193,7 @@ onMounted(() => run(load))
         <ElButton v-else-if="applied.query || applied.category || applied.status" @click="search(true)">清除筛选</ElButton>
       </ElEmpty>
       <article v-for="row in rows" :key="row.id" class="article-row">
+        <ArticlePicture class="article-row-cover" :class="{'no-cover':!row.coverImageId}" :id="row.coverImageId" :article-id="row.id" :alt="row.title + '封面'" />
         <div class="article-copy">
           <div class="article-labels">
             <ElTag size="small" effect="light">{{ row.category }}</ElTag>
@@ -179,8 +215,12 @@ onMounted(() => run(load))
           </div>
           <h2>{{ detail.title }}</h2>
           <p class="article-byline">来源：{{ detail.source }}<br />{{ detail.publishedAt ? '最近发布：' + time(detail.publishedAt) : '未发布' }}</p>
+          <ArticlePicture v-if="detail.coverImageId" class="article-reading-cover" :id="detail.coverImageId" :article-id="detail.id" :alt="detail.title + '封面'" eager contain />
           <p class="article-summary">{{ detail.summary }}</p>
-          <RichTextView :value="detail.body" />
+          <div v-if="readingImages.loading.value" class="article-image-status" aria-live="polite">正在加载正文图片…</div>
+          <ElAlert v-if="readingImages.failed.size" title="部分配图暂不可用，正文仍可阅读" type="warning" :closable="false"><ElButton text @click="readingImages.retry(detail.id)">重新加载图片</ElButton></ElAlert>
+          <!-- Restricted Markdown renderer; only authorized UUIDs resolve to local Blob URLs. -->
+          <div class="mz-rich-content article-body" v-html="viewerHtml"></div>
           <ElAlert type="info" title="本文仅作科普参考，不能替代兽医专业诊断和处置。" :closable="false" />
         </div>
         <div v-if="admin" class="mz-form-actions article-drawer-actions">
@@ -194,16 +234,25 @@ onMounted(() => run(load))
         </div>
       </template>
     </MzDrawer>
-    <MzDrawer v-model="editor" :title="prior ? '编辑文章' : '新建文章'" size="min(740px, 100vw)" :close-on-click-modal="false" destroy-on-close>
+    <MzDrawer v-model="editor" :title="prior ? '编辑文章' : '新建文章'" size="min(820px, 100vw)" :close-on-click-modal="false" :before-close="(done:()=>void)=>{if(!imageBusy && !busy)done()}" destroy-on-close>
       <ElForm label-position="top" @submit.prevent="save">
         <ElAlert v-if="editorProblem" type="error" :title="editorProblem" :closable="false" />
+        <ElFormItem label="文章封面">
+          <div class="article-cover-editor">
+            <ArticlePicture :id="form.coverImageId" alt="封面预览" eager contain />
+            <div class="article-cover-controls"><ElUpload accept="image/png,image/jpeg" :show-file-list="false" :before-upload="chooseCover" :disabled="busy || imageBusy"><ElButton :loading="imageBusy" :disabled="busy">{{form.coverImageId?'替换封面':'上传封面'}}</ElButton></ElUpload><ElButton v-if="form.coverImageId" text :disabled="busy || imageBusy" @click="form.coverImageId=null">移除封面</ElButton><p>推荐横向 16:9，PNG/JPEG ≤4 MiB，封面可选。</p></div>
+          </div>
+        </ElFormItem>
         <ElFormItem label="标题" required><ElInput v-model="form.title" placeholder="请输入文章标题" maxlength="120" show-word-limit /></ElFormItem>
         <ElFormItem label="分类" required><ElSelect v-model="form.category" placeholder="选择分类"><ElOption v-for="item in categories" :key="item" :value="item" :label="item" /></ElSelect></ElFormItem>
         <ElFormItem label="摘要" required><ElInput v-model="form.summary" type="textarea" :rows="3" maxlength="300" show-word-limit placeholder="概括文章内容" /></ElFormItem>
-        <ElFormItem label="正文" required><RichTextEditor v-model="form.body" label="文章正文" :maxlength="30000" :disabled="busy" placeholder="输入科普正文，使用工具栏排版" /></ElFormItem>
+        <ElFormItem label="正文" required><div class="article-editor-image-tools"><ElInput v-model="imageDescription" placeholder="配图说明（建议填写，便于阅读）" maxlength="240" :disabled="busy || imageBusy" /><ElUpload accept="image/png,image/jpeg" :show-file-list="false" :before-upload="chooseBody" :disabled="busy || imageBusy || !richEditor"><ElButton :loading="imageBusy" :disabled="busy || !richEditor">插入正文图片</ElButton></ElUpload></div>
+          <p class="article-image-status">图片将插入当前正文光标，封面与正文最多20张不同图片（已使用 {{imageCount}} 张）。</p>
+          <ElAlert v-if="imageProblem" type="warning" :title="imageProblem" :closable="false"><ElButton v-if="pendingUpload" text :disabled="imageBusy" @click="retryImage">原编号重试上传</ElButton></ElAlert>
+          <RichTextEditor ref="richEditor" :trusted-images="editingImages.trusted" v-model="form.body" label="文章正文" :maxlength="30000" :disabled="busy" placeholder="输入科普正文，使用工具栏排版" /></ElFormItem>
         <ElFormItem label="资料来源" required><ElInput v-model="form.source" maxlength="300" show-word-limit placeholder="资料名称、作者或出处" /></ElFormItem>
         <div class="mz-form-actions">
-          <ElButton :disabled="busy" @click="editor = false">取消</ElButton>
+          <ElButton :disabled="busy || imageBusy" @click="editor = false">取消</ElButton>
           <ElButton type="primary" native-type="submit" :disabled="!valid" :loading="busy">保存文章</ElButton>
         </div>
       </ElForm>
@@ -216,7 +265,8 @@ onMounted(() => run(load))
 .article-select-field { flex: 0 1 180px; width: min(180px, 100%); }
 .article-select-field :deep(.el-select) { width: 100%; }
 .article-row { display: flex; align-items: center; gap: 16px; justify-content: space-between; padding: 18px 4px; border-bottom: 1px solid var(--mz-row-line); }
-.article-copy { min-width: 0; }
+.article-copy { min-width: 0; flex:1; }
+.article-row-cover{flex:0 0 150px;width:150px}.article-reading-cover{max-height:340px;width:100%;aspect-ratio: 16/9}.article-cover-editor{display:grid;grid-template-columns:minmax(140px,220px) 1fr;gap:16px;width:100%;align-items:center}.article-cover-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.article-cover-controls p,.article-image-status{color:var(--mz-muted);font-size:12px;line-height:18px;margin:4px 0;overflow-wrap:anywhere}.article-editor-image-tools{display:flex;gap:8px;width:100%;margin-bottom:6px;align-items:center}.article-editor-image-tools .el-input{flex:1;min-width:0}.article-body :deep(.mz-article-image){display:block;margin:18px auto;text-align:center}.article-body :deep(.mz-article-image img){display:block;max-width:100%;max-height:520px;object-fit:contain;margin:0 auto;border-radius:8px}.article-body :deep(.mz-article-image span){display:block;color:var(--mz-muted);font-size:12px;margin-top:6px}.article-body :deep(.mz-article-image-missing){display:block;color:var(--mz-muted);background:var(--mz-page);padding:16px;text-align:center;overflow-wrap:anywhere}.article-reading{max-width:780px;margin:auto}.article-reading :deep(.mz-rich-content){font-size:16px;line-height:1.9}.article-reading h2{margin:0}.article-byline{margin:0}.article-summary{margin:0}.article-editor-image-tools+.article-image-status{width:100%}
 .article-labels { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
 .article-row h2 { font-size: 18px; line-height: 24px; font-weight: 500; color: var(--mz-heading); overflow-wrap: anywhere; margin: 0; }
 .article-row p { margin: 6px 0; overflow-wrap: anywhere; }
@@ -228,7 +278,7 @@ onMounted(() => run(load))
 .article-drawer-actions { margin-top: 24px; flex-wrap: wrap; }
 .article-page :deep(.el-pagination) { justify-content: end; margin-top: 16px; }
 @media(max-width:760px) {
-  .article-row { align-items: flex-start; flex-direction: column; gap: 8px; padding: 16px 0; }
+  .article-row { align-items: flex-start; flex-direction: column; gap: 8px; padding: 16px 0; } .article-row-cover{flex:auto;width:100%;max-height:180px}.article-row-cover.no-cover{display:none}.article-cover-editor{grid-template-columns:minmax(0,1fr)} .article-editor-image-tools{flex-wrap:wrap}.article-editor-image-tools .el-input{flex-basis:100%}
   .article-row .el-button { min-height: 44px; }
   .article-page :deep(.el-form-item) { margin-bottom: 16px; }
 }
