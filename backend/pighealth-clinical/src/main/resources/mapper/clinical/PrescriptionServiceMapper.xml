@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.clinical.mapper.PrescriptionServiceMapper">
+  <select id="findVisiblePrescriptions" resultType="map">
+    with visible as (
+    select s.*,exists(select from rx_custodian x where x.id=s.id and x.responsible_id=#{actor}) responsible,author_id=#{actor} and exists(select from duty_candidate c where c.account_id=s.author_id and c.role='VET' and c.pen_id=s.pen_id) as author,
+    reviewer_id=#{actor} and reviewer_ok as reviewer,
+    worker_id=#{actor} and worker_ok and status in ('ACTIVE','PAUSED','EXECUTED','RELEASED','WITHDRAWN')
+    and exists(select from prescription_review v where v.prescription_id=s.id and v.decision='APPROVE') as worker
+    from rx_state s where s.farm_id=#{farm} and (#{id}::uuid is null or s.id=#{id}))
+    select id,case_no as "caseNo",case_id as "caseId",revision,status,row_version as "rowVersion",valid_until as "validUntil",
+    author,responsible,coalesce(reviewer,false) reviewer,worker,house,pen,batch,blocked,
+    pen_id as "targetPenId",location_version as "locationVersion",
+    (select login_norm from account where id=r.worker_id) as assignee,
+    (select login_norm from account where id=r.reviewer_id) as "reviewerName",
+    case when author or reviewer or responsible then basis end as basis,
+    case when author or reviewer or responsible then (select body from case_note where id=r.confirmation_id) end as confirmation,
+    case when author or reviewer or responsible then reason end reason,restrictions,
+    case when author or reviewer or responsible or (status='ACTIVE' and blocked is null) then
+    (select jsonb_agg(jsonb_build_object('title',m.title,'revision',m.revision,'medicineRevisionId',m.id,
+    'requirements',l.requirements,'cautions',m.cautions) order by m.title,m.id)::text
+    from prescription_line l join catalog_revision m on m.id=l.medicine_revision_id where l.prescription_id=r.id) end as lines,
+    (select v.reason from prescription_review v where v.prescription_id=r.id and (r.author or r.reviewer or r.responsible)) as "reviewReason",
+    (select jsonb_agg(jsonb_build_object('action',e.action,'evidence',e.evidence,'occurredAt',e.occurred_at,'actor',a.login_norm,
+    'lots',coalesce((select jsonb_agg(jsonb_build_object('medicineRevisionId',l.medicine_revision_id,
+    'title',m.title,'revision',m.revision,'lotNo',l.lot_no) order by m.title,m.id,l.lot_no)
+    from prescription_lot l join catalog_revision m on m.id=l.medicine_revision_id
+    where l.prescription_id=e.prescription_id and l.action=e.action),'[]'::jsonb))
+    order by e.created_at)::text from prescription_event e join account a on a.id=e.actor where e.prescription_id=r.id) as events
+    from visible r where author or reviewer or responsible or worker order by created_at desc
+  </select>
+
+  <select id="findReviewerCandidates" resultType="map">
+    select c.member_id as "memberId",c.login_norm login from duty_candidate c join rx_scope p on p.pen_id=c.pen_id and p.farm_id=c.farm_id
+    where p.id=#{id} and c.role='VET' and c.account_id&lt;&gt;p.author_id order by c.login_norm
+  </select>
+
+  <select id="findDraftTarget" resultType="map">
+    select k.current_round_id,k.row_version,c.account_id,hp.pen_id,
+    jsonb_build_object('house_name',hp.house_name,'pen_name',hp.pen_name,
+    'batch_code',hp.batch_code,'head_count',hp.head_count)::text as snapshot from accessible_case k
+    join case_round r on r.id=k.current_round_id and r.closed_at is null
+    join current_confirmation n on n.round_id=r.id and n.author_id=k.owner_vet_id and n.id=#{confirmation}
+    join case_incident l on l.case_id=k.id and l.ended_at is null join incident i on i.id=l.incident_id
+    join lateral plan_positions(k.id,k.owner_vet_id) hp on hp.incident_id=i.id
+    and hp.pen_id=coalesce(#{pen}::uuid,i.pen_id) and hp.location_version=#{version}
+    join duty_candidate c on c.farm_id=k.farm_id and c.role='WORKER' and c.pen_id=hp.pen_id and c.member_id=#{member}
+    where k.farm_id=#{farm} and k.id=#{caseId} and k.owner_vet_id=#{actor} and i.id=#{incident}
+  </select>
+
+  <select id="noOpenPrescription" resultType="boolean">
+    select not exists(select from prescription where case_id=#{caseId} and incident_id=#{incident} and status in ('DRAFT','PENDING','ACTIVE','PAUSED','EXECUTED'))
+  </select>
+
+  <select id="insertPrescription" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into prescription(farm_id,case_id,round_id,incident_id,confirmation_id,location_version,revision,author_id,worker_id,basis,restrictions,valid_until,target_pen_id,target_snapshot)
+    values(#{farm},#{caseId},#{round},#{incident},#{confirmation},#{version},(select coalesce(max(revision),0)+1 from prescription where case_id=#{caseId}),#{author},#{worker},#{basis},#{restrictions},#{validUntil},#{pen},#{snapshot}::jsonb) returning id
+  </select>
+
+  <insert id="insertLine">
+    insert into prescription_line(farm_id,prescription_id,medicine_revision_id,requirements)
+    select #{farm},#{id},id,#{requirements} from catalog_state where id=#{medicine} and kind='MEDICINE' and status='PUBLISHED' and valid
+  </insert>
+
+  <update id="bumpCaseVersion">
+    update clinical_case set row_version=row_version+1,updated_at=clock_timestamp() where id=#{caseId}
+  </update>
+
+  <select id="notifyCase" resultType="map" affectData="true" flushCache="true">
+    select deliver_work(w,#{event}) from work_item w where w.kind='CASE' and w.source_id=#{caseId}
+  </select>
+
+  <insert id="upsertPrescriptionWork">
+    insert into work_item(farm_id,space,kind,source_id,title,assignee,role,pen_id,due_at)
+    values(#{farm},'FARM',#{kind},#{id},#{title},#{actor},#{role},#{pen},#{due})
+    on conflict(kind,source_id) do update set assignee=excluded.assignee,round_no=work_item.round_no+1,row_version=work_item.row_version+1
+  </insert>
+
+  <update id="finishWork">
+    update work_item set status=#{status},closed_at=clock_timestamp(),row_version=row_version+1 where source_id=#{id} and kind in ('RX_REVIEW','RX_EXECUTION') and status='OPEN'
+  </update>
+
+  <select id="findMedicineIds" resultType="java.util.UUID">
+    select medicine_revision_id from prescription_line where prescription_id=#{prescription}
+  </select>
+
+  <insert id="insertLot">
+    insert into prescription_lot(prescription_id,medicine_revision_id,lot_no) values(#{prescription},#{medicine},#{lot})
+  </insert>
+
+  <select id="lockMedicines" resultType="java.util.UUID">
+    select m.id from prescription_line l join catalog_revision m on m.id=l.medicine_revision_id where l.farm_id=#{farm} and l.prescription_id=#{id} order by m.id for share of m
+  </select>
+
+  <select id="lockPrescription" resultType="map">
+    select id from prescription where farm_id=#{farm} and id=#{id} for update
+  </select>
+
+  <select id="findPrescriptionState" resultType="map">
+    select * from rx_state where farm_id=#{farm} and id=#{id}
+  </select>
+
+  <select id="findCustodian" resultType="java.util.UUID">
+    select id from rx_custodian where id=#{id} and responsible_id=#{actor}
+  </select>
+
+  <select id="findReviewer" resultType="map">
+    select account_id from duty_candidate where farm_id=#{farm} and member_id=#{member} and pen_id=#{pen} and role='VET'
+  </select>
+
+  <insert id="insertReview">
+    insert into prescription_review(farm_id,prescription_id,author_id,reviewer_id,decision,reason) values(#{farm},#{id},#{author},#{reviewer},#{decision},#{reason})
+  </insert>
+
+  <select id="checkReviewTime" resultType="boolean">
+    select created_at&lt;=#{time} from prescription_review where prescription_id=#{id} and decision='APPROVE'
+  </select>
+
+  <insert id="insertEvent">
+    insert into prescription_event(farm_id,prescription_id,actor,action,evidence,occurred_at) values(#{farm},#{id},#{actor},#{action},#{evidence},#{time})
+  </insert>
+
+  <update id="transitionPrescription">
+    update prescription set status=#{next},reviewer_id=#{reviewer},reason=#{reason},row_version=row_version+1 where id=#{id}
+  </update>
+</mapper>

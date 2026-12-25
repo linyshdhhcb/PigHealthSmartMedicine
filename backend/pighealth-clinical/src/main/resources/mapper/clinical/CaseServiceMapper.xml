@@ -1,0 +1,329 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.clinical.mapper.CaseServiceMapper">
+  <select id="findCases" resultType="map">
+    with actor as (select #{actor}::uuid uid)
+    select phase.phase,phase.round_no as "roundNo",k.id,k.case_no as "caseNo",k.row_version as "rowVersion",k.current_round_id as "roundId",
+    k.owner_vet_id=uid as owner,k.updated_at as "updatedAt",a.login_norm as vet,
+    (select p.status from care_plan p where p.case_id=k.id and p.status in ('ACTIVE','PAUSED')) as "planStatus",
+    (select q.id from active_consultation q where q.case_id=k.id and q.invited_vet_id=uid limit 1) as "consultationId"
+    from actor,accessible_case k join case_phase phase on phase.id=k.id join account a on a.id=k.owner_vet_id
+    where k.farm_id=#{farm} and (k.owner_vet_id=uid or exists(select from active_consultation q where q.case_id=k.id and q.invited_vet_id=uid))  order by k.updated_at desc
+  </select>
+
+  <select id="findOwnerAccess" resultType="map">
+    select k.id as "caseId",30000 as "remainingMs" from accessible_case k
+    where k.farm_id=#{farm} and k.id=#{id} and k.owner_vet_id=#{actor}
+  </select>
+
+  <select id="findConsultAccess" resultType="map">
+    select q.id as "consultationId",
+    floor(extract(epoch from (q.expires_at-statement_timestamp()))*1000)::bigint as "remainingMs"
+    from active_consultation q join accessible_case k on k.id=q.case_id and k.farm_id=q.farm_id
+    where q.farm_id=#{farm} and q.case_id=#{id} and q.id=#{invitation} and q.invited_vet_id=#{actor}
+  </select>
+
+  <select id="findCaseDetail" resultType="map">
+    with actor as (select #{actor}::uuid uid)
+    select phase.phase,phase.round_no as "roundNo",k.id,k.case_no as "caseNo",k.row_version as "rowVersion",k.current_round_id as "roundId",
+    k.owner_vet_id=uid as owner,k.updated_at as "updatedAt",a.login_norm as vet,
+    (select p.status from care_plan p where p.case_id=k.id and p.status in ('ACTIVE','PAUSED')) as "planStatus",
+    (select q.id from active_consultation q where q.case_id=k.id and q.invited_vet_id=uid limit 1) as "consultationId"
+    from actor,accessible_case k join case_phase phase on phase.id=k.id join account a on a.id=k.owner_vet_id
+    where k.farm_id=#{farm} and (k.owner_vet_id=uid or exists(select from active_consultation q where q.case_id=k.id and q.invited_vet_id=uid))  and k.id=#{id}
+  </select>
+
+  <select id="findRounds" resultType="map">
+    select round_no as "roundNo",opened_at as "openedAt",closed_at as "closedAt",conclusion,public_summary as summary,reopened_reason as reason
+    from case_round where case_id=#{id} order by round_no desc
+  </select>
+
+  <select id="findReviews" resultType="map">
+    select u.id,r.round_no as "roundNo",findings,remaining,next_steps as "nextSteps",decision,reviewed_at as "reviewedAt"
+    from case_follow_up u join case_round r on r.id=u.round_id where u.case_id=#{id} order by u.reviewed_at desc
+  </select>
+
+  <select id="findTasks" resultType="map">
+    select t.id,t.revision,t.ordinal,t.due_at as "dueAt",t.status,t.login_norm as worker,t.current_status as "workStatus",
+    t.plan_status as "planStatus",
+    (select count(*) from execution_record e where e.task_id=t.id and e.action='LATE'
+    and not exists(select from execution_verification v where v.record_id=e.id)) as "pendingVerifications"
+    from care_task_scope t
+    where t.case_id=#{id} order by t.revision desc,t.ordinal
+  </select>
+
+  <select id="findSources" resultType="map">
+    select i.id,i.record_id as "recordId",i.description,i.occurred_at as "occurredAt",i.pen_id as "penId",
+    i.snapshot-&gt;&gt;'batch_code' batch,i.snapshot-&gt;&gt;'pen_name' pen,i.snapshot-&gt;&gt;'house_name' house,
+    h.location_version as "locationVersion",h.head_count as stock,r.observed_count as "observedCount",r.notes as "inspectionNotes",
+    (select string_agg(x.changes,E'\n' order by x.created_at) from inspection_correction x where x.record_id=r.id) corrections,
+    (select string_agg(s.description,E'\n' order by s.created_at) from incident_supplement s where s.incident_id=i.id) supplements
+    from case_incident l join incident i on i.id=l.incident_id
+    left join inspection_record r on r.id=i.record_id left join health_position h on h.farm_id=l.farm_id and h.pen_id=i.pen_id and h.batch_id=i.batch_id
+    where l.case_id=#{id} and l.ended_at is null order by l.linked_at
+  </select>
+
+  <select id="findFiles" resultType="map">
+    select f.id,f.incident_id as "incidentId" from health_file f join case_incident l on l.incident_id=f.incident_id
+    where l.case_id=#{id} and l.ended_at is null order by f.created_at
+  </select>
+
+  <select id="findAnimals" resultType="map">
+    select distinct h.id,h.ear_tag as "earTag",ac.incident_id as "incidentId" from animal_case ac
+    join animal_history h on h.id=ac.animal_id and h.to_at is null
+    join duty_candidate c on c.pen_id=h.pen_id and c.role='VET' and c.account_id=#{actor}
+    where ac.case_id=#{id} and ac.farm_id=#{farm} order by "earTag"
+  </select>
+
+  <select id="findNotes" resultType="map">
+    select n.id,n.round_id as "roundId",case when #{owner} or n.author_id=#{actor} then n.consultation_id end as "consultationId",n.kind,n.body,a.login_norm author,n.created_at as "createdAt",
+    exists(select from current_confirmation cc where cc.id=n.id) as "currentConfirmation",
+    w.adoption_id is not null as "needsReview",array_to_string(b.selected_evidence,',') as evidence
+    from case_note n join account a on a.id=n.author_id
+    left join case_adoption b on b.note_id=n.id left join adoption_warning w on w.adoption_id=b.id
+    where n.case_id=#{id} order by n.created_at desc,n.id desc
+  </select>
+
+  <select id="findConsultations" resultType="map">
+    select q.id,q.purpose,a.login_norm vet,q.expires_at as "expiresAt",q.revoked_at as "revokedAt",
+    exists(select from active_consultation v where v.id=q.id) active
+    from consultation q join account a on a.id=q.invited_vet_id where q.case_id=#{id} and (#{owner} or q.invited_vet_id=#{actor}) order by q.created_at desc
+  </select>
+
+  <select id="findPlans" resultType="map">
+    select p.id,p.revision,p.status,p.content,p.row_version as "rowVersion",p.change_reason as reason,p.feedback_required as "feedbackRequired",
+    p.due_at as "dueAt",p.follow_up_due_at as "followUpDueAt",p.incident_id as "incidentId",p.signed_at as "signedAt",
+    coalesce(p.target_pen_id,i.pen_id) as "targetPenId",p.location_version as "locationVersion",
+    coalesce(p.target_snapshot,i.snapshot)-&gt;&gt;'house_name' as "targetHouse",
+    coalesce(p.target_snapshot,i.snapshot)-&gt;&gt;'pen_name' as "targetPen",
+    p.confirmation_id as "confirmationId",a.login_norm worker from care_plan p join incident i on i.id=p.incident_id left join account a on a.id=p.worker_id
+    where p.case_id=#{id} and (#{owner} or p.signed_at is not null) order by p.revision desc
+  </select>
+
+  <select id="findPlanSteps" resultType="map">
+    select t.plan_id as "planId",t.ordinal,t.content,t.feedback_required as "feedbackRequired",
+    t.due_at as "dueAt",a.login_norm worker from plan_step t join care_plan p on p.id=t.plan_id
+    left join account a on a.id=t.worker_id where p.case_id=#{id} and t.ordinal&gt;1 and (#{owner} or p.signed_at is not null) order by t.ordinal
+  </select>
+
+  <select id="findPositions" resultType="map">
+    select incident_id as "incidentId",pen_id as "penId",house_name as house,pen_name as pen,
+    batch_code as batch,head_count as stock,location_version as "locationVersion",original
+    from plan_positions(#{id},#{actor}) order by original desc,house_name,pen_name,pen_id
+  </select>
+
+  <select id="findPeople" resultType="map">
+    select distinct c.member_id as "memberId",c.login_norm login,c.role,case when c.role='WORKER' then c.pen_id end as "penId"
+    from duty_candidate c where c.farm_id=#{farm} and ((c.role='VET' and c.account_id&lt;&gt;#{actor}) or
+    (c.role='WORKER' and exists(select from plan_positions(#{id},#{actor}) h where h.pen_id=c.pen_id)))
+  </select>
+
+  <select id="findCaseForAdoption" resultType="map">
+    with actor as (select #{actor}::uuid uid)
+    select phase.phase,phase.round_no as "roundNo",k.id,k.case_no as "caseNo",k.row_version as "rowVersion",k.current_round_id as "roundId",
+    k.owner_vet_id=uid as owner,k.updated_at as "updatedAt",a.login_norm as vet,
+    (select p.status from care_plan p where p.case_id=k.id and p.status in ('ACTIVE','PAUSED')) as "planStatus",
+    (select q.id from active_consultation q where q.case_id=k.id and q.invited_vet_id=uid limit 1) as "consultationId"
+    from actor,accessible_case k join case_phase phase on phase.id=k.id join account a on a.id=k.owner_vet_id
+    where k.farm_id=#{farm} and (k.owner_vet_id=uid or exists(select from active_consultation q where q.case_id=k.id and q.invited_vet_id=uid))  and k.id=#{id}
+  </select>
+
+  <select id="findAdoptableSource" resultType="map">
+    select b.case_version from readable_facts b join answer_run r on r.message_id=b.message_id
+    where b.message_id=#{message} and b.case_id=#{id} and b.round_id=#{round} and b.owner_id=#{owner} and b.farm_id=#{farm}
+    and r.status='COMPLETED' and r.chat_id is not null
+  </select>
+
+  <select id="lockCitationDocuments" resultType="java.util.UUID">
+    select d.id from document_revision d join message_citation k on k.revision_id=d.id
+    where k.message_id=#{message} order by d.id for share of d
+  </select>
+
+  <select id="findVisibleCitations" resultType="string">
+    select v.key from visible_citations(#{session},#{actor},#{farm},#{context},#{message}) v where not v.archived
+  </select>
+
+  <select id="countCitations" resultType="int">
+    select count(*) from message_citation where message_id=#{message}
+  </select>
+
+  <select id="insertAiNote" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into case_note(farm_id,case_id,round_id,kind,author_id,body) values(#{farm},#{id},#{round},'AI_DRAFT',#{actor},#{body}) returning id
+  </select>
+
+  <select id="insertAdoption" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into case_adoption(farm_id,case_id,round_id,note_id,message_id,selected_evidence,confirmed_by)
+    values(#{farm},#{id},#{round},#{note},#{message},#{evidence,jdbcType=ARRAY,typeHandler=org.apache.ibatis.type.ArrayTypeHandler}::text[],#{actor}) returning id
+  </select>
+
+  <update id="bumpCaseVersion">
+    update clinical_case set row_version=row_version+1,updated_at=clock_timestamp() where id=#{id} and row_version=#{version}
+  </update>
+
+  <select id="findOriginalConsultation" resultType="map">
+    select q.id from active_consultation q join accessible_case k on k.id=q.case_id and k.farm_id=q.farm_id
+    where q.farm_id=#{farm} and q.case_id=#{id} and q.id=#{invitation} and q.invited_vet_id=#{actor}
+  </select>
+
+  <select id="findCaseForChange" resultType="map">
+    with actor as (select #{actor}::uuid uid)
+    select phase.phase,phase.round_no as "roundNo",k.id,k.case_no as "caseNo",k.row_version as "rowVersion",k.current_round_id as "roundId",
+    k.owner_vet_id=uid as owner,k.updated_at as "updatedAt",a.login_norm as vet,
+    (select p.status from care_plan p where p.case_id=k.id and p.status in ('ACTIVE','PAUSED')) as "planStatus",
+    (select q.id from active_consultation q where q.case_id=k.id and q.invited_vet_id=uid limit 1) as "consultationId"
+    from actor,accessible_case k join case_phase phase on phase.id=k.id join account a on a.id=k.owner_vet_id
+    where k.farm_id=#{farm} and (k.owner_vet_id=uid or exists(select from active_consultation q where q.case_id=k.id and q.invited_vet_id=uid))  and k.id=#{id}
+  </select>
+
+  <select id="insertNote" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into case_note(farm_id,case_id,round_id,kind,author_id,body,consultation_id)
+    values(#{farm},#{id},#{round},#{kind},#{actor},#{body},#{consult}) returning id
+  </select>
+
+  <update id="completeConsultWork">
+    update work_item set status='DONE',closed_at=now(),row_version=row_version+1 where kind='CONSULT' and source_id=#{consult} and status='OPEN'
+  </update>
+
+  <select id="notifyCaseOpinion" resultType="map" affectData="true" flushCache="true">
+    select deliver_work(w,#{event}) from work_item w where kind='CASE' and source_id=#{id}
+  </select>
+
+  <select id="findConsultCandidate" resultType="map">
+    select account_id from duty_candidate where farm_id=#{farm} and member_id=#{member} and role='VET' and account_id&lt;&gt;#{actor}
+  </select>
+
+  <select id="noActiveConsult" resultType="boolean">
+    select not exists(select from active_consultation where case_id=#{id} and invited_vet_id=#{vet})
+  </select>
+
+  <select id="insertConsultation" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into consultation(farm_id,case_id,invited_vet_id,purpose,expires_at) values(#{farm},#{id},#{vet},#{purpose},#{expires}) returning id
+  </select>
+
+  <insert id="insertConsultGrants">
+    insert into consultation_grant(consultation_id,grant_id)
+    select #{consult},grant_id from consultation_candidate where farm_id=#{farm} and account_id=#{vet}
+  </insert>
+
+  <insert id="insertConsultWork">
+    insert into work_item(space,farm_id,kind,source_id,title,assignee,due_at) values('FARM',#{farm},'CONSULT',#{consult},'病例会诊',#{vet},#{expires})
+  </insert>
+
+  <update id="revokeConsult">
+    update consultation set revoked_at=clock_timestamp() where id=#{consult} and case_id=#{id} and revoked_at is null
+  </update>
+
+  <update id="cancelConsultWork">
+    update work_item set status='CANCELLED',closed_at=now(),row_version=row_version+1 where kind='CONSULT' and source_id=#{consult} and status='OPEN'
+  </update>
+
+  <select id="findPlanSource" resultType="map">
+    select h.pen_id,jsonb_build_object('house_name',h.house_name,'pen_name',h.pen_name,
+    'batch_code',h.batch_code,'head_count',h.head_count)::text as snapshot
+    from plan_positions(#{id},#{actor}) h join incident i on i.id=h.incident_id
+    where h.incident_id=#{incident} and h.pen_id=coalesce(#{pen}::uuid,i.pen_id) and h.location_version=#{version}
+  </select>
+
+  <select id="findWorker" resultType="map">
+    select account_id from duty_candidate where farm_id=#{farm} and role='WORKER' and pen_id=#{pen} and member_id=#{member}
+  </select>
+
+  <select id="findAdditionalWorker" resultType="map">
+    select account_id from duty_candidate where farm_id=#{farm} and role='WORKER' and pen_id=#{pen} and member_id=#{member}
+  </select>
+
+  <select id="findConfirmation" resultType="map">
+    select id from current_confirmation where round_id=#{round}
+  </select>
+
+  <select id="nextRevision" resultType="int">
+    select coalesce(max(revision),0)+1 from care_plan where case_id=#{id}
+  </select>
+
+  <update id="supersedeDraft">
+    update care_plan set status='SUPERSEDED',row_version=row_version+1 where case_id=#{id} and status='DRAFT'
+  </update>
+
+  <select id="insertPlan" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into care_plan(farm_id,case_id,round_id,revision,incident_id,location_version,confirmation_id,content,feedback_required,worker_id,due_at,follow_up_due_at,change_reason,target_pen_id,target_snapshot)
+    values(#{farm},#{id},#{round},#{revision},#{incident},#{locationVersion},#{confirmation},#{content},#{feedback},#{worker},#{due},#{followUp},#{reason},#{targetPen},#{snapshot}::jsonb) returning id
+  </select>
+
+  <insert id="insertFirstStep">
+    insert into plan_step select farm_id,id,1,content,feedback_required,worker_id,due_at from care_plan where id=#{plan}
+  </insert>
+
+  <insert id="insertAdditionalStep">
+    insert into plan_step(farm_id,plan_id,ordinal,content,feedback_required,worker_id,due_at) values(#{farm},#{plan},#{ordinal},#{content},#{feedback},#{executor},#{due})
+  </insert>
+
+  <select id="lockCarePlan" resultType="map">
+    select p.*,coalesce(p.target_pen_id,i.pen_id) pen_id,k.case_no from care_plan p join open_clinical_case k on k.id=p.case_id and k.current_round_id=p.round_id
+    join incident i on i.id=p.incident_id where p.farm_id=#{farm} and p.id=#{plan} and k.owner_vet_id=#{actor} for update of p
+  </select>
+
+  <update id="discardDraft">
+    update care_plan set status='SUPERSEDED',row_version=row_version+1 where id=#{plan} and status='DRAFT'
+  </update>
+
+  <select id="checkPlan" resultType="boolean">
+    select exists(select from care_plan p join case_incident l on l.case_id=p.case_id and l.incident_id=p.incident_id and l.ended_at is null
+    join incident i on i.id=l.incident_id join health_position h on h.farm_id=p.farm_id and h.batch_id=i.batch_id and h.pen_id=coalesce(p.target_pen_id,i.pen_id)
+    where p.id=#{plan} and exists(select from duty_candidate v where v.farm_id=p.farm_id and v.role='VET' and v.account_id=#{actor} and v.pen_id=h.pen_id) and p.location_version=h.location_version
+    and p.confirmation_id=(select id from current_confirmation where round_id=p.round_id)
+    and exists(select from plan_step s where s.plan_id=p.id)
+    and not exists(select from plan_step s left join care_task_scope t on t.plan_id=s.plan_id and t.ordinal=s.ordinal
+    where s.plan_id=p.id and (t.id is null or t.status not in ('DONE','CANCELLED')) and
+    (s.due_at&lt;=clock_timestamp() or (coalesce(t.assignee,s.worker_id) is not null and not exists(
+    select from duty_candidate c where c.farm_id=p.farm_id and c.role='WORKER' and c.account_id=coalesce(t.assignee,s.worker_id) and c.pen_id=h.pen_id)))))
+  </select>
+
+  <update id="setPlanStatus">
+    update care_plan set status=#{status},row_version=row_version+1 where id=#{plan}
+  </update>
+
+  <update id="resumeTasks">
+    update execution_task set status='PENDING' where plan_id=#{plan} and status='PAUSED'
+  </update>
+
+  <update id="reopenTaskWork">
+    update work_item set status='OPEN',closed_at=null,round_no=round_no+1,row_version=row_version+1
+    where kind='EXECUTION' and source_id in(select id from execution_task where plan_id=#{plan} and status='PENDING')
+  </update>
+
+  <select id="findActivePlans" resultType="java.util.UUID">
+    select id from care_plan where case_id=#{id} and status in ('ACTIVE','PAUSED')
+  </select>
+
+  <update id="supersedePrevious">
+    update care_plan set status='SUPERSEDED',row_version=row_version+1 where id=#{id}
+  </update>
+
+  <update id="signPlan">
+    update care_plan set status='ACTIVE',signed_at=clock_timestamp(),signed_by=#{actor},row_version=row_version+1 where id=#{plan}
+  </update>
+
+  <update id="insertTasksAndWork">
+    with tasks as (
+    insert into execution_task(farm_id,plan_id,ordinal,status)
+    select farm_id,plan_id,ordinal,'PENDING' from plan_step where plan_id=#{plan} order by ordinal
+    returning id,plan_id,ordinal)
+    insert into work_item(space,farm_id,kind,source_id,title,assignee,queue,role,pen_id,due_at)
+    select 'FARM',s.farm_id,'EXECUTION',t.id,#{title}||' · '||t.ordinal,s.worker_id,
+    case when s.worker_id is null then 'MANAGER' end,'WORKER',#{pen},s.due_at from tasks t
+    join plan_step s on s.plan_id=t.plan_id and s.ordinal=t.ordinal
+  </update>
+
+  <update id="updateCaseWork">
+    update work_item set title=#{title},due_at=#{due},round_no=round_no+1,row_version=row_version+1 where kind='CASE' and source_id=#{id}
+  </update>
+
+  <update id="stopExecution">
+    update execution_task set status=case when #{replace} and status='PENDING' then 'CANCELLED' else 'PAUSED' end where plan_id=#{plan} and status in ('PENDING','STARTED','BLOCKED')
+  </update>
+
+  <update id="stopExecutionWork">
+    update work_item set status='CANCELLED',closed_at=now(),row_version=row_version+1
+    where kind='EXECUTION' and status='OPEN' and source_id in(select id from execution_task where plan_id=#{plan})
+  </update>
+</mapper>

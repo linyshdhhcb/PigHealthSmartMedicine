@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.clinical.mapper.ExecutionServiceMapper">
+  <select id="findTasks" resultType="map">
+    with actor as (select #{actor}::uuid uid,#{manager}::boolean manager), allowed as (
+    select t.*,manager,
+    exists(select from care_task_actor c where c.id=t.id and c.account_id=uid and c.role='WORKER') as worker,
+    exists(select from care_task_actor c where c.id=t.id and c.account_id=uid and c.role='VET') as vet
+    from care_task_scope t,actor where t.farm_id=#{farm})
+    select id,worker,vet,manager,case_no as "caseNo",revision,ordinal,status,plan_status as "planStatus",
+    row_version as "rowVersion",pen_id as "penId",valid_position as "validPosition",batch,house,pen,
+    due_at as "dueAt",current_status as "workStatus",login_norm as assignee,
+    case when worker or vet then content end content,case when worker or vet then feedback_required end as "feedbackRequired"
+    from allowed where (worker or vet or manager)  order by status='BLOCKED' desc,due_at,id
+  </select>
+
+  <select id="findTask" resultType="map">
+    with actor as (select #{actor}::uuid uid,#{manager}::boolean manager), allowed as (
+    select t.*,manager,
+    exists(select from care_task_actor c where c.id=t.id and c.account_id=uid and c.role='WORKER') as worker,
+    exists(select from care_task_actor c where c.id=t.id and c.account_id=uid and c.role='VET') as vet
+    from care_task_scope t,actor where t.farm_id=#{farm})
+    select id,worker,vet,manager,case_no as "caseNo",revision,ordinal,status,plan_status as "planStatus",
+    row_version as "rowVersion",pen_id as "penId",valid_position as "validPosition",batch,house,pen,
+    due_at as "dueAt",current_status as "workStatus",login_norm as assignee,
+    case when worker or vet then content end content,case when worker or vet then feedback_required end as "feedbackRequired"
+    from allowed where (worker or vet or manager)  and id=#{id}
+  </select>
+
+  <select id="findRecords" resultType="map">
+    select r.id,r.action,a.login_norm as author,r.occurred_at as "occurredAt",case when v.id is null then r.verification_status else 'VERIFIED' end as "verificationStatus",
+    case when #{clinical} then v.note end as verification,
+    case when #{clinical} or action in ('ASSIGN','BLOCK') then result end result,
+    case when #{clinical} then completed_items end as "completedItems",case when #{clinical} then actual_target end as "actualTarget"
+    from execution_record r left join execution_verification v on v.record_id=r.id join account a on a.id=r.actor_id where r.task_id=#{id} order by r.created_at desc
+  </select>
+
+  <select id="findFiles" resultType="map">
+    select f.id,f.execution_record_id as "recordId" from health_file f join execution_record r on r.id=f.execution_record_id
+    where r.task_id=#{id} order by f.created_at
+  </select>
+
+  <select id="findWorkerCandidates" resultType="map">
+    select member_id as "memberId",login_norm login from duty_candidate where farm_id=#{farm} and pen_id=#{pen} and role='WORKER'
+  </select>
+
+  <select id="lockTask" resultType="map">
+    select t.* from care_task_scope t join work_item w on t.work_id=w.id where t.id=#{id} for update of w
+  </select>
+
+  <insert id="verifyRecord">
+    insert into execution_verification(farm_id,record_id,verified_by,note)
+    select farm_id,id,#{actor},#{note} from execution_record where task_id=#{task} and id=#{record} and action='LATE'
+    on conflict do nothing
+  </insert>
+
+  <select id="insertExecutionRecord" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into execution_record(farm_id,task_id,actor_id,action,occurred_at,result,completed_items,actual_target,verification_status)
+    values(#{farm},#{id},#{actor},#{event},#{occurred},#{result},#{completed},#{actual},#{verification}) returning id
+  </select>
+
+  <select id="deliverCaseWork" resultType="map" affectData="true" flushCache="true">
+    select deliver_work(w,#{event}) from work_item w where kind='CASE' and source_id=#{caseId}
+  </select>
+
+  <insert id="notifySupervisor">
+    insert into notification(work_id,recipient,event,round_no)
+    select w.id,m.account_id,#{event},w.round_no from work_item w join farm_supervisor m on m.farm_id=w.farm_id where w.id=#{work} on conflict do nothing
+  </insert>
+
+  <update id="updateTaskStatus">
+    update execution_task set status=#{status} where id=#{id}
+  </update>
+
+  <update id="assignWork">
+    update work_item w set assignee=c.account_id,queue=null,round_no=round_no+1,row_version=row_version+1 from duty_candidate c
+    where w.id=#{work} and c.member_id=#{member} and c.farm_id=w.farm_id and c.pen_id=w.pen_id and c.role='WORKER'
+  </update>
+
+  <update id="closeWork">
+    update work_item set status=#{status},closed_at=now(),row_version=row_version+1 where id=#{work}
+  </update>
+
+  <update id="finishPlan">
+    update care_plan set status='FINISHED',row_version=row_version+1 where id=#{plan} and status in ('ACTIVE','PAUSED') and not exists(select from execution_task where plan_id=care_plan.id and status not in ('DONE','CANCELLED'))
+  </update>
+
+  <update id="bumpWorkVersion">
+    update work_item set row_version=row_version+1 where id=#{work}
+  </update>
+
+  <update id="bumpCaseVersion">
+    update clinical_case set row_version=row_version+1,updated_at=clock_timestamp() where id=#{caseId}
+  </update>
+</mapper>

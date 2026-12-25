@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.clinical.mapper.PreventionServiceMapper">
+  <select id="findTargets" resultType="map">
+    with v as (select t.*,owner_vet_id=#{actor} and vet_ok as vet,#{manager} as manager,
+    coalesce(assignee_id=#{actor} and exists(select from duty_candidate c where c.pen_id=t.pen_id and c.role='WORKER' and c.account_id=t.assignee_id),false) worker
+    from prevention_state t where farm_id=#{farm} and (#{id}::uuid is null or id=#{id}))
+    select id,plan_id as "planId",plan_version as "planVersion",row_version as "rowVersion",revision,vet,manager,worker,
+    title,code,batch_id as "batchId",batch,pen_id as "penId",pen,house,assignee,status,
+    review_required as "reviewRequired",reason,review_note as "reviewNote",target_count as "targetCount",completed,
+    window_start as "windowStart",window_end as "windowEnd",medicated,
+    case when vet or worker then prescription_id end as "prescriptionId",
+    case when status in ('READY','ASSIGNED','DRAFT') then blocked end blocked,
+    case when not vet_ok then false else true end as "ownerActive"
+    from v where vet or (manager and status&lt;&gt;'DRAFT') or worker order by window_end,id
+  </select>
+
+  <select id="findTargetHistory" resultType="map">
+    select r.revision,r.remaining,r.window_start as "windowStart",r.window_end as "windowEnd",r.reason as change,
+    n.name pen,q.assigned_at as "assignedAt",w.login_norm as assignee,e.completed,e.reason,e.occurred_at as "occurredAt",a.login_norm actor
+    from prevention_revision r join pen n on n.id=r.pen_id
+    left join prevention_assignment q on q.target_id=r.target_id and q.revision=r.revision left join account w on w.id=q.assignee_id
+    left join prevention_execution e on e.target_id=r.target_id and e.revision=r.revision
+    left join account a on a.id=e.actor where r.target_id=#{id} and (#{privileged} or e.actor=#{actor} or r.revision=#{revision}) order by r.revision
+  </select>
+
+  <select id="findEligiblePens" resultType="java.util.UUID">
+    select pen_id from prevention_positions(#{id},#{actor})
+  </select>
+
+  <select id="findWorkers" resultType="map">
+    select c.member_id as "memberId",c.login_norm login from duty_candidate c join prevention_target t on t.pen_id=c.pen_id
+    where t.id=#{id} and c.role='WORKER' and (t.prescription_id is null or exists(select from prescription p where p.id=t.prescription_id and p.worker_id=c.account_id)) order by login
+  </select>
+
+  <select id="findSuccessors" resultType="map">
+    select member_id as "memberId",login_norm login from prevention_successor
+    where plan_id=#{plan} and account_id&lt;&gt;#{actor} order by login_norm
+  </select>
+
+  <select id="lockPlan" resultType="map">
+    select * from prevention_plan where farm_id=#{farm} and id=#{id} and status='CONFIRMED' for update
+  </select>
+
+  <select id="lockOpenTargets" resultType="map">
+    select id,row_version from prevention_target where plan_id=#{id} and status not in ('CLOSED','CANCELLED')
+    order by id for update
+  </select>
+
+  <select id="findSuccessorCandidate" resultType="java.util.UUID">
+    select account_id from prevention_successor where farm_id=#{farm} and plan_id=#{id} and member_id=#{member} and account_id&lt;&gt;#{manager}
+  </select>
+
+  <insert id="insertHandover">
+    insert into prevention_handover(farm_id,plan_id,previous_vet,next_vet,manager,reason,plan_version)
+    values(#{farm},#{id},#{previous},#{next},#{manager},#{reason},#{version})
+  </insert>
+
+  <update id="transferOwner">
+    update prevention_plan set owner_vet_id=#{next},row_version=row_version+1 where id=#{id}
+  </update>
+
+  <update id="holdTargets">
+    update prevention_target set status=case when status='REVIEW' then 'REVIEW' else 'HOLD' end,
+    reason=case when status in ('ASSIGNED','READY') then 'VET_HANDOVER' else reason end,
+    assignee_id=null,row_version=row_version+1
+    where plan_id=#{id} and status not in ('CLOSED','CANCELLED')
+  </update>
+
+  <select id="hasVetArea" resultType="boolean">
+    select exists(select from duty_candidate where farm_id=#{farm} and pen_id=#{pen} and role='VET' and account_id=#{actor})
+  </select>
+
+  <select id="hasCurrentPosition" resultType="boolean">
+    select exists(select from health_position where farm_id=#{farm} and batch_id=#{batch} and pen_id=#{pen} and head_count&gt;=#{count} and location_version=#{version})
+  </select>
+
+  <select id="hasOverlappingTarget" resultType="boolean">
+    select exists(select from prevention_state where farm_id=#{farm} and batch_id=#{batch} and pen_id=#{pen} and lower(title)=lower(#{title}) and status not in ('CANCELLED','CLOSED')
+    and window_start&lt;#{end} and window_end&gt;#{start} and id is distinct from #{current})
+  </select>
+
+  <select id="hasValidPrescription" resultType="boolean">
+    select exists(select from rx_state where id=#{prescription} and farm_id=#{farm} and batch_id=#{batch} and pen_id=#{pen} and author_id=#{actor} and location_version=#{version}
+    and status='ACTIVE' and blocked is null and valid_until&gt;=#{end})
+  </select>
+
+  <select id="hasUsedPrescription" resultType="boolean">
+    select exists(select from prevention_revision where prescription_id=#{prescription})
+  </select>
+
+  <select id="hasPlanCode" resultType="boolean">
+    select exists(select from prevention_plan where farm_id=#{farm} and batch_id=#{batch} and code=#{code})
+  </select>
+
+  <select id="insertPlan" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into prevention_plan(farm_id,batch_id,code,title,review_required,owner_vet_id,medicated) values(#{farm},#{batch},#{code},#{title},#{review},#{actor},#{medicated}) returning id
+  </select>
+
+  <insert id="insertTarget">
+    insert into prevention_target(farm_id,plan_id,pen_id,location_version,target_count,window_start,window_end,prescription_id)
+    values(#{farm},#{id},#{pen},#{version},#{count},#{start},#{end},#{prescription})
+  </insert>
+
+  <insert id="routeWork">
+    insert into work_item(kind,space,farm_id,source_id,pen_id,role,title,assignee,queue,due_at)
+    select 'PREVENTION','FARM',farm_id,id,pen_id,#{role},left('防疫 · '||title,100),#{actor},case when #{actor}::uuid is null then 'MANAGER' end,window_end
+    from prevention_state where id=#{id}
+    on conflict(kind,source_id) do update set role=excluded.role,assignee=excluded.assignee,queue=excluded.queue,pen_id=excluded.pen_id,
+    due_at=excluded.due_at,round_no=work_item.round_no+1,row_version=work_item.row_version+1,reminded_round=0
+  </insert>
+
+  <select id="findOwnedPlan" resultType="map">
+    select * from prevention_plan where farm_id=#{farm} and id=#{id} and owner_vet_id=#{actor}
+  </select>
+
+  <select id="findPlanTargets" resultType="map">
+    select * from prevention_state where plan_id=#{id}
+  </select>
+
+  <update id="updatePlanStatus">
+    update prevention_plan set status=#{status},row_version=row_version+1 where id=#{id}
+  </update>
+
+  <update id="updatePlanTargets">
+    update prevention_target set status=#{status},reason=#{reason},row_version=row_version+1 where plan_id=#{id}
+  </update>
+
+  <select id="lockTarget" resultType="map">
+    select id from prevention_target where farm_id=#{farm} and id=#{id} for update
+  </select>
+
+  <select id="findTargetState" resultType="map">
+    select * from prevention_state where farm_id=#{farm} and id=#{id}
+  </select>
+
+  <select id="hasWorkerArea" resultType="boolean">
+    select exists(select from duty_candidate where account_id=#{actor} and role='WORKER' and pen_id=#{pen})
+  </select>
+
+  <select id="findWorker" resultType="map">
+    select account_id from duty_candidate where farm_id=#{farm} and member_id=#{member} and pen_id=#{pen} and role='WORKER'
+  </select>
+
+  <select id="hasWorkerPrescription" resultType="boolean">
+    select exists(select from prescription where id=#{prescription} and worker_id=#{worker} and status='ACTIVE')
+  </select>
+
+  <update id="assignTarget">
+    update prevention_target set assignee_id=#{worker},status='ASSIGNED',row_version=row_version+1 where id=#{id}
+  </update>
+
+  <insert id="insertAssignment">
+    insert into prevention_assignment(farm_id,target_id,revision,dispatcher,assignee_id) values(#{farm},#{id},#{revision},#{actor},#{worker})
+  </insert>
+
+  <select id="hasAssignmentTime" resultType="boolean">
+    select exists(select from prevention_target t join prevention_assignment q on t.id=q.target_id and t.revision=q.revision
+    where t.id=#{id} and q.assignee_id=t.assignee_id and q.assigned_at&lt;=#{when} and t.window_start&lt;=#{when} and t.window_end&gt;#{when})
+  </select>
+
+  <select id="hasPrescriptionExecution" resultType="boolean">
+    select exists(select from prescription p join prescription_event e on e.prescription_id=p.id where p.id=#{prescription} and p.status in ('EXECUTED','RELEASED')
+    and e.action='EXECUTE' and e.actor=#{actor} and e.occurred_at&lt;=#{when})
+  </select>
+
+  <insert id="insertExecution">
+    insert into prevention_execution(farm_id,target_id,revision,actor,completed,reason,occurred_at) values(#{farm},#{id},#{revision},#{actor},#{completed},#{reason},#{when})
+  </insert>
+
+  <update id="updateCompletion">
+    update prevention_target set completed=completed+#{completed},status=#{status},reason=#{reason},row_version=row_version+1 where id=#{id}
+  </update>
+
+  <select id="hasEligiblePosition" resultType="boolean">
+    select exists(select from prevention_positions(#{id},#{actor}) where pen_id=#{pen})
+  </select>
+
+  <update id="rescheduleTarget">
+    update prevention_target set pen_id=#{pen},location_version=#{version},window_start=#{start},window_end=#{end},prescription_id=#{prescription},assignee_id=null,
+    revision=revision+1,status='READY',reason=#{reason},row_version=row_version+1 where id=#{id}
+  </update>
+
+  <update id="reviewTarget">
+    update prevention_target set status=#{status},review_note=#{note},reason=case when #{cancel} then #{note} else reason end,row_version=row_version+1 where id=#{id}
+  </update>
+
+  <update id="closeWork">
+    update work_item set status=#{status},closed_at=clock_timestamp(),row_version=row_version+1 where kind='PREVENTION' and source_id=#{id} and status='OPEN'
+  </update>
+
+  <update id="closePlanWhenFinished">
+    update prevention_plan set status='CLOSED',row_version=row_version+1 where id=#{plan} and not exists(select from prevention_target where plan_id=#{plan} and status not in ('CLOSED','CANCELLED'))
+  </update>
+
+  <select id="setTrace" resultType="string" affectData="true" flushCache="true">
+    select set_config('muzhi.trace',#{trace},true)
+  </select>
+
+  <select id="lockBlockedTargets" resultType="map">
+    select t.id,t.farm_id,t.status,case when v.vet_ok then v.owner_vet_id end owner_vet_id,
+    case when v.vet_ok then v.blocked else 'VET_INACTIVE' end blocked
+    from prevention_target t join prevention_state v on t.id=v.id
+    join work_item w on w.kind='PREVENTION' and w.source_id=t.id and w.status='OPEN'
+    join farm f on f.id=t.farm_id and f.status='ACTIVE'
+    where t.status in ('ASSIGNED','READY') and (v.blocked is not null or not v.vet_ok)
+    or (t.status in ('HOLD','REVIEW') and w.assignee is distinct from
+    (case when v.vet_ok then v.owner_vet_id end))
+    order by t.window_end,t.id limit 100 for update of t,w skip locked for share of f skip locked
+  </select>
+
+  <update id="holdTarget">
+    update prevention_target set status='HOLD',reason=#{reason},row_version=row_version+1 where id=#{id}
+  </update>
+
+  <insert id="insertHoldAudit">
+    insert into audit_event(farm_id,action,subject,reason,request_id) values(#{farm},'PREVENTION_HOLD',#{id},#{reason},#{trace})
+  </insert>
+</mapper>

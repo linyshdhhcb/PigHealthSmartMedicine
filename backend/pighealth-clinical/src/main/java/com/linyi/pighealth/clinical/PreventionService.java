@@ -5,7 +5,7 @@ import static com.linyi.pighealth.system.ApiError.*;
 import com.linyi.pighealth.system.Access;
 import com.linyi.pighealth.system.ApiError;
 
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.linyi.pighealth.clinical.mapper.PreventionServiceMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,92 +39,42 @@ public class PreventionService {
             OffsetDateTime windowEnd) {}
 
     private final Access access;
-    private final JdbcTemplate db;
+    private final PreventionServiceMapper mapper;
 
-    PreventionService(Access access, JdbcTemplate db) {
+    PreventionService(Access access, PreventionServiceMapper mapper) {
         this.access = access;
-        this.db = db;
+        this.mapper = mapper;
     }
 
-    private Map<String, Object> one(String sql, Object... args) {
-        return db.queryForList(sql, args).stream()
-                .findFirst()
-                .orElseThrow(() -> new ApiError(404, "NOT_FOUND"));
-    }
-
-    private boolean exists(String sql, Object... args) {
-        return Boolean.TRUE.equals(
-                db.queryForObject("select exists(" + sql + ")", Boolean.class, args));
+    private Map<String,Object> oneRows(List<Map<String,Object>> rows) {
+        return rows.stream().findFirst().orElseThrow(() -> new ApiError(404, "NOT_FOUND"));
     }
 
     public Object list(UUID farm, UUID id) {
         var scope = access.farm(farm, false);
         var actor = scope.user().id();
         var rows =
-                db.queryForList(
-                        """
-                        with v as (select t.*,owner_vet_id=? and vet_ok as vet,? as manager,
-                        coalesce(assignee_id=? and exists(select from duty_candidate c where c.pen_id=t.pen_id and c.role='WORKER' and c.account_id=t.assignee_id),false) worker
-                        from prevention_state t where farm_id=? and (?::uuid is null or id=?))
-                        select id,plan_id as "planId",plan_version as "planVersion",row_version as "rowVersion",revision,vet,manager,worker,
-                        title,code,batch_id as "batchId",batch,pen_id as "penId",pen,house,assignee,status,
-                        review_required as "reviewRequired",reason,review_note as "reviewNote",target_count as "targetCount",completed,
-                        window_start as "windowStart",window_end as "windowEnd",medicated,
-                        case when vet or worker then prescription_id end as "prescriptionId",
-                        case when status in ('READY','ASSIGNED','DRAFT') then blocked end blocked,
-                        case when not vet_ok then false else true end as "ownerActive"
-                        from v where vet or (manager and status<>'DRAFT') or worker order by window_end,id
-                        """,
-                        actor,
-                        scope.manager(),
-                        actor,
-                        farm,
-                        id,
-                        id);
+                mapper.findTargets(actor, scope.manager(), farm, id);
         if (id == null) return rows;
         require(!rows.isEmpty(), 404, "NOT_FOUND");
         var row = rows.getFirst();
         row.put(
                 "history",
-                db.queryForList(
-                        """
-                        select r.revision,r.remaining,r.window_start as "windowStart",r.window_end as "windowEnd",r.reason as change,
-                        n.name pen,q.assigned_at as "assignedAt",w.login_norm as assignee,e.completed,e.reason,e.occurred_at as "occurredAt",a.login_norm actor
-                        from prevention_revision r join pen n on n.id=r.pen_id
-                        left join prevention_assignment q on q.target_id=r.target_id and q.revision=r.revision left join account w on w.id=q.assignee_id
-                        left join prevention_execution e on e.target_id=r.target_id and e.revision=r.revision
-                        left join account a on a.id=e.actor where r.target_id=? and (? or e.actor=? or r.revision=?) order by r.revision
-                        """,
-                        id,
-                        scope.manager() || Boolean.TRUE.equals(row.get("vet")),
-                        actor,
-                        row.get("revision")));
+                mapper.findTargetHistory(id, scope.manager() || Boolean.TRUE.equals(row.get("vet")), actor, (int) row.get("revision")));
         if (Boolean.TRUE.equals(row.get("vet")))
             row.put(
                     "eligiblePenIds",
-                    db.queryForList(
-                            "select pen_id from prevention_positions(?,?)", UUID.class, id, actor));
+                    mapper.findEligiblePens(id, actor));
         if (scope.manager())
             row.put(
                     "workers",
-                    db.queryForList(
-                            """
-                            select c.member_id as "memberId",c.login_norm login from duty_candidate c join prevention_target t on t.pen_id=c.pen_id
-                            where t.id=? and c.role='WORKER' and (t.prescription_id is null or exists(select from prescription p where p.id=t.prescription_id and p.worker_id=c.account_id)) order by login
-                            """,
-                            id));
+                    mapper.findWorkers(id));
         if (scope.manager()
                 && Boolean.FALSE.equals(row.get("ownerActive"))
                 && !Set.of("DRAFT", "CLOSED", "CANCELLED").contains(row.get("status"))) {
             row.put(
                     "successors",
-                    db.queryForList(
-                            """
-                            select member_id as "memberId",login_norm login from prevention_successor
-                            where plan_id=? and account_id<>? order by login_norm
-                            """,
-                            row.get("planId"),
-                            actor));
+                    mapper.findSuccessors((UUID) row.get("planId"), actor));
         }
         return row;
     }
@@ -144,22 +94,13 @@ public class PreventionService {
                 reason,
                 () -> {
                     var plan =
-                            one(
-                                    "select * from prevention_plan where farm_id=? and id=? and"
-                                            + " status='CONFIRMED' for update",
-                                    farm,
-                                    id);
+                            oneRows(mapper.lockPlan(farm, id));
                     require(
                             (long) plan.get("row_version") == access.version(),
                             412,
                             "VERSION_MISMATCH");
                     var targets =
-                            db.queryForList(
-                                    """
-                                    select id,row_version from prevention_target where plan_id=? and status not in ('CLOSED','CANCELLED')
-                                    order by id for update
-                                    """,
-                                    id);
+                            mapper.lockOpenTargets(id);
                     require(
                             !targets.isEmpty()
                                     && input.versions() != null
@@ -176,42 +117,12 @@ public class PreventionService {
                             412,
                             "VERSION_MISMATCH");
                     var candidates =
-                            db.queryForList(
-                                    """
-                                    select account_id from prevention_successor where farm_id=? and plan_id=? and member_id=? and account_id<>?
-                                    """,
-                                    UUID.class,
-                                    farm,
-                                    id,
-                                    input.memberId(),
-                                    manager);
+                            mapper.findSuccessorCandidate(farm, id, input.memberId(), manager);
                     require(candidates.size() == 1, 409, "PREVENTION_HANDOVER_UNAVAILABLE");
                     var next = candidates.getFirst();
-                    db.update(
-                            """
-                            insert into prevention_handover(farm_id,plan_id,previous_vet,next_vet,manager,reason,plan_version)
-                            values(?,?,?,?,?,?,?)
-                            """,
-                            farm,
-                            id,
-                            plan.get("owner_vet_id"),
-                            next,
-                            manager,
-                            reason,
-                            access.version());
-                    db.update(
-                            "update prevention_plan set owner_vet_id=?,row_version=row_version+1"
-                                    + " where id=?",
-                            next,
-                            id);
-                    db.update(
-                            """
-                            update prevention_target set status=case when status='REVIEW' then 'REVIEW' else 'HOLD' end,
-                            reason=case when status in ('ASSIGNED','READY') then 'VET_HANDOVER' else reason end,
-                            assignee_id=null,row_version=row_version+1
-                            where plan_id=? and status not in ('CLOSED','CANCELLED')
-                            """,
-                            id);
+                    mapper.insertHandover(farm, id, (UUID) plan.get("owner_vet_id"), next, manager, reason, access.version());
+                    mapper.transferOwner(next, id);
+                    mapper.holdTargets(id);
                     for (var target : targets) route((UUID) target.get("id"), next, "VET");
                     return id;
                 });
@@ -245,60 +156,24 @@ public class PreventionService {
                 422,
                 "INVALID_TARGET");
         require(
-                exists(
-                        "select from duty_candidate where farm_id=? and pen_id=? and role='VET' and"
-                                + " account_id=?",
-                        farm,
-                        t.penId(),
-                        actor),
+                mapper.hasVetArea(farm, t.penId(), actor),
                 403,
                 "ACTION_FORBIDDEN");
         require(
-                exists(
-                        "select from health_position where farm_id=? and batch_id=? and pen_id=?"
-                                + " and head_count>=? and location_version=?",
-                        farm,
-                        batch,
-                        t.penId(),
-                        t.count(),
-                        t.locationVersion()),
+                mapper.hasCurrentPosition(farm, batch, t.penId(), t.count(), t.locationVersion()),
                 409,
                 "POSITION_CHANGED");
         require(
-                !exists(
-                        """
-                        select from prevention_state where farm_id=? and batch_id=? and pen_id=? and lower(title)=lower(?) and status not in ('CANCELLED','CLOSED')
-                        and window_start<? and window_end>? and id is distinct from ?
-                        """,
-                        farm,
-                        batch,
-                        t.penId(),
-                        title,
-                        end,
-                        start,
-                        current),
+                !mapper.hasOverlappingTarget(farm, batch, t.penId(), title, end, start, current),
                 409,
                 "PREVENTION_CONFLICT");
         if (medicated) {
             require(
-                    exists(
-                            """
-                            select from rx_state where id=? and farm_id=? and batch_id=? and pen_id=? and author_id=? and location_version=?
-                            and status='ACTIVE' and blocked is null and valid_until>=?
-                            """,
-                            t.prescriptionId(),
-                            farm,
-                            batch,
-                            t.penId(),
-                            actor,
-                            t.locationVersion(),
-                            end),
+                    mapper.hasValidPrescription(t.prescriptionId(), farm, batch, t.penId(), actor, t.locationVersion(), end),
                     409,
                     "RX_INVALID");
             require(
-                    !exists(
-                            "select from prevention_revision where prescription_id=?",
-                            t.prescriptionId()),
+                    !mapper.hasUsedPrescription(t.prescriptionId()),
                     409,
                     "PREVENTION_CONFLICT");
         }
@@ -322,12 +197,7 @@ public class PreventionService {
                             422,
                             "INVALID_TARGET");
                     require(
-                            !exists(
-                                    "select from prevention_plan where farm_id=? and batch_id=? and"
-                                            + " code=?",
-                                    farm,
-                                    p.batchId(),
-                                    code(p.code())),
+                            !mapper.hasPlanCode(farm, p.batchId(), code(p.code())),
                             409,
                             "PREVENTION_CONFLICT");
                     Set<UUID> pens = new HashSet<>();
@@ -345,50 +215,16 @@ public class PreventionService {
                                 null);
                     }
                     UUID id =
-                            db.queryForObject(
-                                    """
-                                    insert into prevention_plan(farm_id,batch_id,code,title,review_required,owner_vet_id,medicated) values(?,?,?,?,?,?,?) returning id
-                                    """,
-                                    UUID.class,
-                                    farm,
-                                    p.batchId(),
-                                    code(p.code()),
-                                    title,
-                                    field(p.reviewRequired(), 500),
-                                    user.id(),
-                                    p.medicated());
+                            mapper.insertPlan(farm, p.batchId(), code(p.code()), title, field(p.reviewRequired(), 500), user.id(), p.medicated());
                     for (var t : p.targets()) {
-                        db.update(
-                                """
-                                insert into prevention_target(farm_id,plan_id,pen_id,location_version,target_count,window_start,window_end,prescription_id)
-                                values(?,?,?,?,?,?,?,?)
-                                """,
-                                farm,
-                                id,
-                                t.penId(),
-                                t.locationVersion(),
-                                t.count(),
-                                p.windowStart(),
-                                p.windowEnd(),
-                                t.prescriptionId());
+                        mapper.insertTarget(farm, id, t.penId(), t.locationVersion(), t.count(), p.windowStart(), p.windowEnd(), t.prescriptionId());
                     }
                     return id;
                 });
     }
 
     private void route(UUID id, UUID actor, String role) {
-        db.update(
-                """
-                insert into work_item(kind,space,farm_id,source_id,pen_id,role,title,assignee,queue,due_at)
-                select 'PREVENTION','FARM',farm_id,id,pen_id,?,left('防疫 · '||title,100),?,case when ?::uuid is null then 'MANAGER' end,window_end
-                from prevention_state where id=?
-                on conflict(kind,source_id) do update set role=excluded.role,assignee=excluded.assignee,queue=excluded.queue,pen_id=excluded.pen_id,
-                due_at=excluded.due_at,round_no=work_item.round_no+1,row_version=work_item.row_version+1,reminded_round=0
-                """,
-                role,
-                actor,
-                actor,
-                id);
+        mapper.routeWork(role, actor, id);
     }
 
     public UUID confirm(UUID farm, UUID id, boolean cancel) {
@@ -401,34 +237,20 @@ public class PreventionService {
                 null,
                 () -> {
                     var p =
-                            one(
-                                    "select * from prevention_plan where farm_id=? and id=? and"
-                                            + " owner_vet_id=?",
-                                    farm,
-                                    id,
-                                    u.id());
+                            oneRows(mapper.findOwnedPlan(farm, id, u.id()));
                     require(
                             (long) p.get("row_version") == access.version(),
                             412,
                             "VERSION_MISMATCH");
                     require("DRAFT".equals(p.get("status")), 409, "INVALID_TRANSITION");
                     var targets =
-                            db.queryForList("select * from prevention_state where plan_id=?", id);
+                            mapper.findPlanTargets(id);
                     for (var t : targets) {
                         require((boolean) t.get("vet_ok"), 403, "ACTION_FORBIDDEN");
                         if (!cancel) require(t.get("blocked") == null, 409, "PREVENTION_CONFLICT");
                     }
-                    db.update(
-                            "update prevention_plan set status=?,row_version=row_version+1 where"
-                                    + " id=?",
-                            cancel ? "CANCELLED" : "CONFIRMED",
-                            id);
-                    db.update(
-                            "update prevention_target set"
-                                + " status=?,reason=?,row_version=row_version+1 where plan_id=?",
-                            cancel ? "CANCELLED" : "READY",
-                            cancel ? "DRAFT_CANCELLED" : null,
-                            id);
+                    mapper.updatePlanStatus(cancel ? "CANCELLED" : "CONFIRMED", id);
+                    mapper.updatePlanTargets(cancel ? "CANCELLED" : "READY", cancel ? "DRAFT_CANCELLED" : null, id);
                     if (!cancel) for (var t : targets) route((UUID) t.get("id"), null, "WORKER");
                     return id;
                 });
@@ -444,15 +266,9 @@ public class PreventionService {
                 a,
                 null,
                 () -> {
-                    one(
-                            "select id from prevention_target where farm_id=? and id=? for update",
-                            farm,
-                            id);
+                    oneRows(mapper.lockTarget(farm, id));
                     var t =
-                            one(
-                                    "select * from prevention_state where farm_id=? and id=?",
-                                    farm,
-                                    id);
+                            oneRows(mapper.findTargetState(farm, id));
                     var actor = u.id();
                     var vet = (UUID) t.get("owner_vet_id");
                     var status = (String) t.get("status");
@@ -463,11 +279,7 @@ public class PreventionService {
                     else if (action.equals("feedback"))
                         require(
                                 actor.equals(t.get("assignee_id"))
-                                        && exists(
-                                                "select from duty_candidate where account_id=? and"
-                                                        + " role='WORKER' and pen_id=?",
-                                                actor,
-                                                t.get("pen_id")),
+                                        && mapper.hasWorkerArea(actor, (UUID) t.get("pen_id")),
                                 403,
                                 "ACTION_FORBIDDEN");
                     else
@@ -494,38 +306,15 @@ public class PreventionService {
                                     "PREVENTION_CONFLICT");
                             UUID worker =
                                     (UUID)
-                                            one(
-                                                            "select account_id from duty_candidate"
-                                                                + " where farm_id=? and member_id=?"
-                                                                + " and pen_id=? and role='WORKER'",
-                                                            farm,
-                                                            a.memberId(),
-                                                            t.get("pen_id"))
+                                            oneRows(mapper.findWorker(farm, a.memberId(), (UUID) t.get("pen_id")))
                                                     .get("account_id");
                             if (medicated)
                                 require(
-                                        exists(
-                                                "select from prescription where id=? and"
-                                                        + " worker_id=? and status='ACTIVE'",
-                                                t.get("prescription_id"),
-                                                worker),
+                                        mapper.hasWorkerPrescription((UUID) t.get("prescription_id"), worker),
                                         409,
                                         "RX_INVALID");
-                            db.update(
-                                    "update prevention_target set"
-                                        + " assignee_id=?,status='ASSIGNED',row_version=row_version+1"
-                                        + " where id=?",
-                                    worker,
-                                    id);
-                            db.update(
-                                    "insert into"
-                                        + " prevention_assignment(farm_id,target_id,revision,dispatcher,assignee_id)"
-                                        + " values(?,?,?,?,?)",
-                                    farm,
-                                    id,
-                                    t.get("revision"),
-                                    actor,
-                                    worker);
+                            mapper.assignTarget(worker, id);
+                            mapper.insertAssignment(farm, id, (int) t.get("revision"), actor, worker);
                             route(id, worker, "WORKER");
                         }
                         case "feedback" -> {
@@ -545,27 +334,12 @@ public class PreventionService {
                             require(
                                     when != null
                                             && !when.isAfter(OffsetDateTime.now())
-                                            && exists(
-                                                    """
-                                                    select from prevention_target t join prevention_assignment q on t.id=q.target_id and t.revision=q.revision
-                                                    where t.id=? and q.assignee_id=t.assignee_id and q.assigned_at<=? and t.window_start<=? and t.window_end>?
-                                                    """,
-                                                    id,
-                                                    when,
-                                                    when,
-                                                    when),
+                                            && mapper.hasAssignmentTime(id, when),
                                     422,
                                     "INVALID_TIME");
                             if (medicated && a.completed() > 0)
                                 require(
-                                        exists(
-                                                """
-                                                select from prescription p join prescription_event e on e.prescription_id=p.id where p.id=? and p.status in ('EXECUTED','RELEASED')
-                                                and e.action='EXECUTE' and e.actor=? and e.occurred_at<=?
-                                                """,
-                                                t.get("prescription_id"),
-                                                actor,
-                                                when),
+                                        mapper.hasPrescriptionExecution((UUID) t.get("prescription_id"), actor, when),
                                         409,
                                         "RX_EXECUTION_REQUIRED");
                             boolean done = a.completed() == remaining;
@@ -573,25 +347,8 @@ public class PreventionService {
                                     done && (a.reason() == null || a.reason().isBlank())
                                             ? null
                                             : field(a.reason(), 500);
-                            db.update(
-                                    "insert into"
-                                        + " prevention_execution(farm_id,target_id,revision,actor,completed,reason,occurred_at)"
-                                        + " values(?,?,?,?,?,?,?)",
-                                    farm,
-                                    id,
-                                    t.get("revision"),
-                                    actor,
-                                    a.completed(),
-                                    reason,
-                                    when);
-                            db.update(
-                                    "update prevention_target set"
-                                        + " completed=completed+?,status=?,reason=?,row_version=row_version+1"
-                                        + " where id=?",
-                                    a.completed(),
-                                    done ? "REVIEW" : "HOLD",
-                                    reason,
-                                    id);
+                            mapper.insertExecution(farm, id, (int) t.get("revision"), actor, a.completed(), reason, when);
+                            mapper.updateCompletion(a.completed(), done ? "REVIEW" : "HOLD", reason, id);
                             route(id, vet, "VET");
                         }
                         case "reschedule" -> {
@@ -612,25 +369,10 @@ public class PreventionService {
                                     (String) t.get("title"),
                                     id);
                             require(
-                                    exists(
-                                            "select from prevention_positions(?,?) where pen_id=?",
-                                            id,
-                                            actor,
-                                            a.penId()),
+                                    mapper.hasEligiblePosition(id, actor, a.penId()),
                                     409,
                                     "PREVENTION_CONFLICT");
-                            db.update(
-                                    """
-                                    update prevention_target set pen_id=?,location_version=?,window_start=?,window_end=?,prescription_id=?,assignee_id=null,
-                                    revision=revision+1,status='READY',reason=?,row_version=row_version+1 where id=?
-                                    """,
-                                    a.penId(),
-                                    a.locationVersion(),
-                                    a.windowStart(),
-                                    a.windowEnd(),
-                                    a.prescriptionId(),
-                                    field(a.reason(), 500),
-                                    id);
+                            mapper.rescheduleTarget(a.penId(), a.locationVersion(), a.windowStart(), a.windowEnd(), a.prescriptionId(), field(a.reason(), 500), id);
                             route(id, null, "WORKER");
                         }
                         case "review", "cancel" -> {
@@ -642,29 +384,9 @@ public class PreventionService {
                                     409,
                                     "INVALID_TRANSITION");
                             String note = field(a.reason(), 500);
-                            db.update(
-                                    "update prevention_target set"
-                                        + " status=?,review_note=?,reason=case when ? then ? else"
-                                        + " reason end,row_version=row_version+1 where id=?",
-                                    cancel ? "CANCELLED" : "CLOSED",
-                                    note,
-                                    cancel,
-                                    note,
-                                    id);
-                            db.update(
-                                    "update work_item set"
-                                        + " status=?,closed_at=clock_timestamp(),row_version=row_version+1"
-                                        + " where kind='PREVENTION' and source_id=? and"
-                                        + " status='OPEN'",
-                                    cancel ? "CANCELLED" : "DONE",
-                                    id);
-                            db.update(
-                                    "update prevention_plan set"
-                                        + " status='CLOSED',row_version=row_version+1 where id=?"
-                                        + " and not exists(select from prevention_target where"
-                                        + " plan_id=? and status not in ('CLOSED','CANCELLED'))",
-                                    plan,
-                                    plan);
+                            mapper.reviewTarget(cancel ? "CANCELLED" : "CLOSED", note, cancel, id);
+                            mapper.closeWork(cancel ? "CANCELLED" : "DONE", id);
+                            mapper.closePlanWhenFinished(plan);
                         }
                         default -> throw new ApiError(400, "INVALID_REQUEST");
                     }
@@ -677,39 +399,17 @@ public class PreventionService {
             initialDelay = 12000)
     public void tick() {
         var trace = UUID.randomUUID();
-        db.queryForObject(
-                "select set_config('muzhi.trace',?,true)", String.class, trace.toString());
+        mapper.setTrace(trace.toString());
         for (var row :
-                db.queryForList(
-                        """
-                        select t.id,t.farm_id,t.status,case when v.vet_ok then v.owner_vet_id end owner_vet_id,
-                        case when v.vet_ok then v.blocked else 'VET_INACTIVE' end blocked
-                        from prevention_target t join prevention_state v on t.id=v.id
-                        join work_item w on w.kind='PREVENTION' and w.source_id=t.id and w.status='OPEN'
-                        join farm f on f.id=t.farm_id and f.status='ACTIVE'
-                        where t.status in ('ASSIGNED','READY') and (v.blocked is not null or not v.vet_ok)
-                        or (t.status in ('HOLD','REVIEW') and w.assignee is distinct from
-                            (case when v.vet_ok then v.owner_vet_id end))
-                        order by t.window_end,t.id limit 100 for update of t,w skip locked for share of f skip locked
-                        """)) {
+                mapper.lockBlockedTargets()) {
             UUID id = (UUID) row.get("id");
             if (Set.of("HOLD", "REVIEW").contains(row.get("status"))) {
                 route(id, (UUID) row.get("owner_vet_id"), "VET");
                 continue;
             }
-            db.update(
-                    "update prevention_target set status='HOLD',reason=?,row_version=row_version+1"
-                            + " where id=?",
-                    row.get("blocked"),
-                    id);
+            mapper.holdTarget((String) row.get("blocked"), id);
             route(id, (UUID) row.get("owner_vet_id"), "VET");
-            db.update(
-                    "insert into audit_event(farm_id,action,subject,reason,request_id)"
-                            + " values(?,'PREVENTION_HOLD',?,?,?)",
-                    row.get("farm_id"),
-                    id,
-                    row.get("blocked"),
-                    trace);
+            mapper.insertHoldAudit((UUID) row.get("farm_id"), id, (String) row.get("blocked"), trace);
         }
     }
 }

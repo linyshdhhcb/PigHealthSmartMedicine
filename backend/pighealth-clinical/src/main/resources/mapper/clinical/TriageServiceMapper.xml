@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.clinical.mapper.TriageServiceMapper">
+  <select id="findOpenCases" resultType="map">
+    select id,case_no as "caseNo",created_at as "createdAt" from open_clinical_case
+    where farm_id=#{farm} and owner_vet_id=#{user} order by updated_at desc
+  </select>
+
+  <select id="lockIncidentWork" resultType="java.util.UUID">
+    select id from work_item where farm_id=#{farm} and source_id=#{id} and kind='INCIDENT' for update
+  </select>
+
+  <select id="findTriageSource" resultType="map">
+    select t.* from triage_source t
+    where t.farm_id=#{farm} and t.id=#{id}
+  </select>
+
+  <select id="findConflictWinner" resultType="string">
+    select a.login_norm from triage_conflict c
+    join on_call v on v.account_id=c.candidate and v.farm_id=#{farm} and v.pen_id=#{pen}
+    join account a on a.id=#{assignee}
+    where c.work_id=#{work} and c.candidate=#{actor} and c.previous_version=#{version}
+  </select>
+
+  <select id="findDutyActor" resultType="java.util.UUID">
+    select account_id from duty_candidate where farm_id=#{farm} and pen_id=#{pen} and account_id=#{actor}
+  </select>
+
+  <select id="findTriageActor" resultType="java.util.UUID">
+    select id from triage_actor where farm_id=#{farm} and id=#{id} and account_id=#{actor}
+  </select>
+
+  <select id="findDuplicateTarget" resultType="java.util.UUID">
+    select t.id from triage_source t join triage_actor a on a.id=t.id
+    where t.farm_id=#{farm} and t.id=#{target} and a.account_id=#{actor} and t.id&lt;&gt;#{id}
+    and t.stage in ('IN_TRIAGE','NEEDS_INFO','IN_CASE')
+  </select>
+
+  <select id="hasNoDuplicates" resultType="boolean">
+    select not exists(select from incident where duplicate_of_id=#{id})
+  </select>
+
+  <update id="transitionIncident">
+    update incident set status=#{status},duplicate_of_id=#{target},feedback=#{feedback},
+    first_accepted_at=case when #{claim} then coalesce(first_accepted_at,clock_timestamp()) else first_accepted_at end,
+    closed_at=case when #{done} then clock_timestamp() end where id=#{id}
+  </update>
+
+  <update id="cancelInfoWork">
+    update work_item set status='CANCELLED',closed_at=now(),row_version=row_version+1 where kind='INFO' and source_id=#{id} and status='OPEN'
+  </update>
+
+  <update id="routeWork">
+    update work_item set status=#{status},closed_at=case when #{done} then now() end,
+    assignee=#{assignee},queue=#{queue},row_version=row_version+1,round_no=round_no+#{round} where id=#{work}
+  </update>
+
+  <insert id="insertEvent">
+    insert into incident_event(farm_id,incident_id,actor_id,action,note,feedback) values(#{farm},#{id},#{actor},#{action},#{note},#{feedback})
+  </insert>
+
+  <select id="findReplyCandidates" resultType="map">
+    select account_id,role from duty_candidate where farm_id=#{farm} and pen_id=#{pen} and
+    ((#{replace} and member_id=#{member} and role='WORKER') or (not #{replace} and account_id=#{reporter})) order by role desc
+  </select>
+
+  <select id="isSupervisor" resultType="boolean">
+    select exists(select from farm_supervisor where farm_id=#{farm} and account_id=#{reporter})
+  </select>
+
+  <insert id="createInfoWork">
+    insert into work_item(farm_id,space,kind,source_id,title,assignee,queue,role,pen_id,priority,due_at)
+    select farm_id,space,'INFO',source_id,'补充异常信息',#{assignee},#{queue},#{role},#{pen},priority,due_at from work_item
+    where kind='INCIDENT' and source_id=#{id}
+    on conflict(kind,source_id) do update set assignee=excluded.assignee,queue=excluded.queue,
+    role=excluded.role,status='OPEN',closed_at=null,row_version=work_item.row_version+1,round_no=work_item.round_no+1
+  </insert>
+
+  <select id="insertCase" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into clinical_case(farm_id,owner_vet_id) values(#{farm},#{actor}) returning id
+  </select>
+
+  <select id="insertRound" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into case_round(farm_id,case_id,round_no) values(#{farm},#{caseId},1) returning id
+  </select>
+
+  <update id="setRound">
+    update clinical_case set current_round_id=#{round} where id=#{caseId}
+  </update>
+
+  <select id="findOwnedOpenCase" resultType="java.util.UUID">
+    select id from open_clinical_case where farm_id=#{farm} and id=#{caseId} and owner_vet_id=#{actor}
+  </select>
+
+  <update id="touchCase">
+    update clinical_case set updated_at=now(),row_version=row_version+1 where id=#{caseId}
+  </update>
+
+  <insert id="insertCaseIncident">
+    insert into case_incident(farm_id,case_id,incident_id) values(#{farm},#{caseId},#{id})
+  </insert>
+</mapper>

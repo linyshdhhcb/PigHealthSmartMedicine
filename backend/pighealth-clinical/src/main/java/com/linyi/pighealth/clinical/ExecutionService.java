@@ -5,7 +5,7 @@ import static com.linyi.pighealth.system.ApiError.*;
 import com.linyi.pighealth.system.Access;
 import com.linyi.pighealth.system.ApiError;
 
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.linyi.pighealth.clinical.mapper.ExecutionServiceMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,39 +27,20 @@ public class ExecutionService {
             List<UUID> attachmentIds) {}
 
     private final Access access;
-    private final JdbcTemplate db;
+    private final ExecutionServiceMapper mapper;
 
-    ExecutionService(Access access, JdbcTemplate db) {
+    ExecutionService(Access access, ExecutionServiceMapper mapper) {
         this.access = access;
-        this.db = db;
+        this.mapper = mapper;
     }
-
-    private static final String SELECT =
-            """
-            with actor as (select ?::uuid uid,?::boolean manager), allowed as (
-            select t.*,manager,
-            exists(select from care_task_actor c where c.id=t.id and c.account_id=uid and c.role='WORKER') as worker,
-            exists(select from care_task_actor c where c.id=t.id and c.account_id=uid and c.role='VET') as vet
-            from care_task_scope t,actor where t.farm_id=?)
-            select id,worker,vet,manager,case_no as "caseNo",revision,ordinal,status,plan_status as "planStatus",
-            row_version as "rowVersion",pen_id as "penId",valid_position as "validPosition",batch,house,pen,
-            due_at as "dueAt",current_status as "workStatus",login_norm as assignee,
-            case when worker or vet then content end content,case when worker or vet then feedback_required end as "feedbackRequired"
-            from allowed where (worker or vet or manager)
-            """;
 
     public Object list(UUID farm) {
         var s = access.farm(farm, false);
-        return db.queryForList(
-                SELECT + " order by status='BLOCKED' desc,due_at,id",
-                s.user().id(),
-                s.manager(),
-                farm);
+        return mapper.findTasks(s.user().id(), s.manager(), farm);
     }
 
     private Map<String, Object> get(Access.Scope s, UUID id) {
-        return db
-                .queryForList(SELECT + " and id=?", s.user().id(), s.manager(), s.farmId(), id)
+        return mapper.findTask(s.user().id(), s.manager(), s.farmId(), id)
                 .stream()
                 .findFirst()
                 .orElseThrow(() -> new ApiError(404, "NOT_FOUND"));
@@ -71,36 +52,15 @@ public class ExecutionService {
         boolean clinical = (boolean) row.get("vet") || (boolean) row.get("worker");
         row.put(
                 "records",
-                db.queryForList(
-"""
-                        select r.id,r.action,a.login_norm as author,r.occurred_at as "occurredAt",case when v.id is null then r.verification_status else 'VERIFIED' end as "verificationStatus",
-case when ? then v.note end as verification,
-                        case when ? or action in ('ASSIGN','BLOCK') then result end result,
-                        case when ? then completed_items end as "completedItems",case when ? then actual_target end as "actualTarget"
-                        from execution_record r left join execution_verification v on v.record_id=r.id join account a on a.id=r.actor_id where r.task_id=? order by r.created_at desc
-""",
-                        clinical,
-                        clinical,
-                        clinical,
-                        clinical,
-                        id));
+                mapper.findRecords(clinical, id));
         if (clinical)
             row.put(
                     "files",
-                    db.queryForList(
-                            """
-                            select f.id,f.execution_record_id as "recordId" from health_file f join execution_record r on r.id=f.execution_record_id
-                            where r.task_id=? order by f.created_at
-                            """,
-                            id));
+                    mapper.findFiles(id));
         if (s.manager())
             row.put(
                     "people",
-                    db.queryForList(
-                            "select member_id as \"memberId\",login_norm login from duty_candidate"
-                                    + " where farm_id=? and pen_id=? and role='WORKER'",
-                            farm,
-                            row.get("penId")));
+                    mapper.findWorkerCandidates(farm, (UUID) row.get("penId")));
         return row;
     }
 
@@ -128,25 +88,13 @@ case when ? then v.note end as verification,
                                 403,
                                 "ACTION_FORBIDDEN");
                     var t =
-                            db.queryForMap(
-                                    "select t.* from care_task_scope t join work_item w on"
-                                            + " t.work_id=w.id where t.id=? for update of w",
-                                    id);
+                            mapper.lockTask(id);
                     long version = access.version();
                     if (!late)
                         require((long) t.get("row_version") == version, 412, "VERSION_MISMATCH");
                     if (action.equals("verify")) {
                         require(
-                                db.update(
-                                                """
-                                                insert into execution_verification(farm_id,record_id,verified_by,note)
-                                                select farm_id,id,?,? from execution_record where task_id=? and id=? and action='LATE'
-                                                on conflict do nothing
-                                                """,
-                                                actor,
-                                                field(body.reason(), 240),
-                                                id,
-                                                body.recordId())
+                                mapper.verifyRecord(actor, field(body.reason(), 240), id, body.recordId())
                                         == 1,
                                 409,
                                 "NOT_PENDING");
@@ -204,29 +152,7 @@ case when ? then v.note end as verification,
                             422,
                             "INVALID_TIME");
                     UUID record =
-                            db.queryForObject(
-                                    """
-                                    insert into execution_record(farm_id,task_id,actor_id,action,occurred_at,result,completed_items,actual_target,verification_status)
-                                    values(?,?,?,?,?,?,?,?,?) returning id
-                                    """,
-                                    UUID.class,
-                                    farm,
-                                    id,
-                                    actor,
-                                    event,
-                                    occurred,
-                                    feedback
-                                            ? field(body.result(), 1000)
-                                            : event.equals("START")
-                                                    ? null
-                                                    : field(body.reason(), 240),
-                                    feedback || event.equals("BLOCK")
-                                            ? field(body.completedItems(), 1000)
-                                            : null,
-                                    feedback || event.equals("BLOCK")
-                                            ? field(body.actualTarget(), 240)
-                                            : null,
-                                    late ? "PENDING" : "RECORDED");
+                            mapper.insertExecutionRecord(farm, id, actor, event, occurred, feedback ? field(body.result(), 1000) : event.equals("START") ? null : field(body.reason(), 240), feedback || event.equals("BLOCK") ? field(body.completedItems(), 1000) : null, feedback || event.equals("BLOCK") ? field(body.actualTarget(), 240) : null, late ? "PENDING" : "RECORDED");
                     if (body.attachmentIds() != null) {
                         require(
                                 body.attachmentIds().isEmpty()
@@ -239,19 +165,9 @@ case when ? then v.note end as verification,
                     }
                     if (!late) advance(t, event, body.memberId());
                     if (!assign && !event.equals("START")) {
-                        db.queryForList(
-                                "select deliver_work(w,?) from work_item w where kind='CASE' and"
-                                        + " source_id=?",
-                                "CARE_" + event + "_" + record,
-                                t.get("case_id"));
+                        mapper.deliverCaseWork("CARE_" + event + "_" + record, (UUID) t.get("case_id"));
                         if (event.equals("BLOCK"))
-                            db.update(
-                                    """
-                                    insert into notification(work_id,recipient,event,round_no)
-                                    select w.id,m.account_id,?,w.round_no from work_item w join farm_supervisor m on m.farm_id=w.farm_id where w.id=? on conflict do nothing
-                                    """,
-                                    "CARE_BLOCK_" + record,
-                                    t.get("work_id"));
+                            mapper.notifySupervisor("CARE_BLOCK_" + record, (UUID) t.get("work_id"));
                     }
                     return record;
                 });
@@ -266,37 +182,18 @@ case when ? then v.note end as verification,
                     case "BLOCK" -> "BLOCKED";
                     default -> "STARTED";
                 };
-        db.update("update execution_task set status=? where id=?", next, t.get("id"));
+        mapper.updateTaskStatus(next, (UUID) t.get("id"));
         if (event.equals("ASSIGN")) {
             require(
-                    db.update(
-                                    """
-                                    update work_item w set assignee=c.account_id,queue=null,round_no=round_no+1,row_version=row_version+1 from duty_candidate c
-                                    where w.id=? and c.member_id=? and c.farm_id=w.farm_id and c.pen_id=w.pen_id and c.role='WORKER'
-                                    """,
-                                    t.get("work_id"),
-                                    member)
+                    mapper.assignWork((UUID) t.get("work_id"), member)
                             == 1,
                     422,
                     "INVALID_ASSIGNEE");
         } else if (next.equals("CANCELLED") || next.equals("DONE")) {
-            db.update(
-                    "update work_item set status=?,closed_at=now(),row_version=row_version+1 where"
-                            + " id=?",
-                    next,
-                    t.get("work_id"));
-            db.update(
-                    "update care_plan set status='FINISHED',row_version=row_version+1 where id=?"
-                            + " and status in ('ACTIVE','PAUSED') and not exists(select from"
-                            + " execution_task where plan_id=care_plan.id and status not in"
-                            + " ('DONE','CANCELLED'))",
-                    t.get("plan_id"));
+            mapper.closeWork(next, (UUID) t.get("work_id"));
+            mapper.finishPlan((UUID) t.get("plan_id"));
         } else
-            db.update(
-                    "update work_item set row_version=row_version+1 where id=?", t.get("work_id"));
-        db.update(
-                "update clinical_case set row_version=row_version+1,updated_at=clock_timestamp()"
-                        + " where id=?",
-                t.get("case_id"));
+            mapper.bumpWorkVersion((UUID) t.get("work_id"));
+        mapper.bumpCaseVersion((UUID) t.get("case_id"));
     }
 }

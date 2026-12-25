@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.clinical.mapper.FollowUpServiceMapper">
+  <select id="findOwnedCase" resultType="map">
+    select p.* from accessible_case k join case_phase p on p.id=k.id
+    where k.farm_id=#{farm} and k.id=#{id} and k.owner_vet_id=#{owner}
+  </select>
+
+  <update id="bumpCaseVersion">
+    update clinical_case set row_version=row_version+1,updated_at=clock_timestamp() where id=#{id} and row_version=#{version}
+  </update>
+
+  <select id="insertRound" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into case_round(farm_id,case_id,round_no,reopened_reason) values(#{farm},#{id},#{round},#{reason}) returning id
+  </select>
+
+  <update id="switchRound">
+    update clinical_case set current_round_id=#{round} where id=#{id}
+  </update>
+
+  <select id="noOpenPrescription" resultType="boolean">
+    select not exists(select from prescription where case_id=#{id} and status in ('DRAFT','PENDING','ACTIVE','PAUSED','EXECUTED'))
+  </select>
+
+  <select id="noRemainingTasks" resultType="boolean">
+    select not exists(select from care_plan p left join execution_task t on t.plan_id=p.id
+    where p.case_id=#{id} and (p.status in ('ACTIVE','PAUSED','DRAFT') or t.status not in ('DONE','CANCELLED')))
+  </select>
+
+  <select id="noPendingHistory" resultType="boolean">
+    select not exists(select from execution_record r join care_task_scope t on t.id=r.task_id
+    where t.case_id=#{id} and r.action='LATE' and not exists(select from execution_verification v where v.record_id=r.id))
+  </select>
+
+  <select id="insertFollowUp" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into case_follow_up(farm_id,case_id,round_id,author_id,findings,remaining,next_steps,decision,case_version)
+    values(#{farm},#{id},#{round},#{author},#{findings},#{remaining},#{steps},#{decision},#{version}) returning id
+  </select>
+
+  <update id="closeRound">
+    update case_round set closed_at=clock_timestamp(),conclusion=#{conclusion},public_summary=#{summary} where id=#{round}
+  </update>
+
+  <update id="closeCaseWork">
+    update work_item set status='DONE',closed_at=now(),row_version=row_version+1 where kind='CASE' and source_id=#{id}
+  </update>
+
+  <update id="cancelConsultWork">
+    update work_item set status='CANCELLED',closed_at=now(),row_version=row_version+1
+    where kind='CONSULT' and status='OPEN' and source_id in(select id from consultation where case_id=#{id})
+  </update>
+
+  <update id="revokeConsults">
+    update consultation set revoked_at=clock_timestamp() where case_id=#{id} and revoked_at is null
+  </update>
+
+  <update id="reopenAssessment">
+    update work_item set status='OPEN',closed_at=null,title='病例重新评估',due_at=now()+interval '24 hours',
+    round_no=round_no+1,row_version=row_version+1 where kind='CASE' and source_id=#{id}
+  </update>
+
+  <insert id="notifyReporters">
+    insert into notification(work_id,recipient,event,round_no)
+    select w.id,i.reporter,#{event},w.round_no from case_incident l join incident i on i.id=l.incident_id
+    join work_item w on w.kind='INCIDENT' and w.source_id=i.id where l.case_id=#{id} and l.ended_at is null
+    on conflict do nothing
+  </insert>
+</mapper>

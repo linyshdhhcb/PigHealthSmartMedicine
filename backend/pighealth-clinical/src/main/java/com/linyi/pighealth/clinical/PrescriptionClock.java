@@ -1,16 +1,16 @@
 package com.linyi.pighealth.clinical;
 
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.linyi.pighealth.clinical.mapper.PrescriptionClockMapper;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PrescriptionClock {
-    private final JdbcTemplate db;
+    private final PrescriptionClockMapper mapper;
 
-    PrescriptionClock(JdbcTemplate db) {
-        this.db = db;
+    PrescriptionClock(PrescriptionClockMapper mapper) {
+        this.mapper = mapper;
     }
 
     @Scheduled(
@@ -18,6 +18,6 @@ public class PrescriptionClock {
             initialDelay = 10000)
     @Transactional
     public void tick() {
-        db.queryForObject("select pause_invalid_rx()", Integer.class);
+        mapper.pauseInvalidPrescriptions();
     }
 }
