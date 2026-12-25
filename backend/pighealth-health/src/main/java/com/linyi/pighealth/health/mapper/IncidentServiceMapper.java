@@ -1,5 +1,7 @@
 package com.linyi.pighealth.health.mapper;
 
+import com.linyi.pighealth.health.vo.IncidentFileVO;
+
 import java.util.*;
 import java.time.OffsetDateTime;
 import org.apache.ibatis.annotations.Mapper;
@@ -11,7 +13,7 @@ public interface IncidentServiceMapper {
     List<Map<String,Object>> findIncidents(@Param("actor") UUID actor, @Param("farm") UUID farm, @Param("manager") boolean manager);
     List<Map<String,Object>> findEvents(@Param("canTriage") boolean canTriage, @Param("mine") boolean mine, @Param("farm") UUID farm, @Param("id") UUID id);
     List<Map<String,Object>> findSupplements(@Param("farm") UUID farm, @Param("id") UUID id);
-    List<Map<String,Object>> findFiles(@Param("farm") UUID farm, @Param("id") UUID id);
+    List<IncidentFileVO> findFiles(@Param("farm") UUID farm, @Param("id") UUID id);
     UUID insertIncident(@Param("farm") UUID farm, @Param("record") UUID record, @Param("reporter") UUID reporter, @Param("batch") UUID batch, @Param("pen") UUID pen, @Param("house") UUID house, @Param("snapshot") String snapshot, @Param("occurredAt") OffsetDateTime occurredAt, @Param("affected") Integer affected, @Param("unknown") boolean unknown, @Param("discrepancy") String discrepancy, @Param("priority") String priority, @Param("description") String description, @Param("pending") boolean pending);
     int insertIncidentWork(@Param("farm") UUID farm, @Param("id") UUID id, @Param("title") String title, @Param("pen") UUID pen, @Param("priority") String priority, @Param("minutes") int minutes);
     int assignWork(@Param("who") UUID who, @Param("work") UUID work, @Param("version") long version);

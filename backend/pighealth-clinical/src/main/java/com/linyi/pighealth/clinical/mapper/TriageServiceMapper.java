@@ -1,14 +1,15 @@
 package com.linyi.pighealth.clinical.mapper;
 
+import com.linyi.pighealth.clinical.vo.OpenCaseVO;
+
 import java.util.*;
 import java.time.*;
-import java.math.BigDecimal;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface TriageServiceMapper {
-    List<Map<String,Object>> findOpenCases(@Param("farm") UUID farm, @Param("user") UUID user);
+    List<OpenCaseVO> findOpenCases(@Param("farm") UUID farm, @Param("user") UUID user);
     List<UUID> lockIncidentWork(@Param("farm") UUID farm, @Param("id") UUID id);
     List<Map<String,Object>> findTriageSource(@Param("farm") UUID farm, @Param("id") UUID id);
     List<String> findConflictWinner(@Param("farm") UUID farm, @Param("pen") UUID pen, @Param("assignee") UUID assignee, @Param("work") UUID work, @Param("actor") UUID actor, @Param("version") long version);

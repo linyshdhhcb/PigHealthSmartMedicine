@@ -1,5 +1,7 @@
 package com.linyi.pighealth.farm;
 
+import com.linyi.pighealth.farm.service.ReportFiles;
+
 import java.util.UUID;
 
 /** Overwrites only the object created by the current isolated export test. */

@@ -1,5 +1,8 @@
 package com.linyi.pighealth.health;
 
+import com.linyi.pighealth.health.service.EvidenceCleanup;
+import com.linyi.pighealth.health.service.EvidenceStore;
+
 import static org.mockito.Mockito.*;
 
 import com.linyi.pighealth.health.mapper.EvidenceCleanupMapper;

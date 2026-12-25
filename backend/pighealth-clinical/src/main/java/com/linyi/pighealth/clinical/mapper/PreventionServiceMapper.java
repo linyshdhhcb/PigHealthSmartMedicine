@@ -1,8 +1,9 @@
 package com.linyi.pighealth.clinical.mapper;
 
+import com.linyi.pighealth.clinical.entity.PreventionTargetEntity;
+
 import java.util.*;
 import java.time.*;
-import java.math.BigDecimal;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -14,7 +15,7 @@ public interface PreventionServiceMapper {
     List<Map<String,Object>> findWorkers(@Param("id") UUID id);
     List<Map<String,Object>> findSuccessors(@Param("plan") UUID plan, @Param("actor") UUID actor);
     List<Map<String,Object>> lockPlan(@Param("farm") UUID farm, @Param("id") UUID id);
-    List<Map<String,Object>> lockOpenTargets(@Param("id") UUID id);
+    List<PreventionTargetEntity> lockOpenTargets(@Param("id") UUID id);
     List<UUID> findSuccessorCandidate(@Param("farm") UUID farm, @Param("id") UUID id, @Param("member") UUID member, @Param("manager") UUID manager);
     int insertHandover(@Param("farm") UUID farm, @Param("id") UUID id, @Param("previous") UUID previous, @Param("next") UUID next, @Param("manager") UUID manager, @Param("reason") String reason, @Param("version") long version);
     int transferOwner(@Param("next") UUID next, @Param("id") UUID id);

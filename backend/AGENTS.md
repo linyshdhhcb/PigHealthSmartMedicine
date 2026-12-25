@@ -7,7 +7,11 @@
 - 使用 `mvn -v` 核对 Maven 实际运行于 JDK 25。沿用 `com.linyi.pighealth` 包前缀、构造器注入和 Spring Boot 3.5。
 - boot 负责启动、配置与集成测试。common 仅放跨领域通用代码。system 负责身份与权限，farm 负责猪场与猪群，health 负责巡检异常，clinical 负责接诊病例，medicine 负责疾病兽药。
 - knowledge 负责 JDocIndex 内嵌处理与知识生命周期，ai 负责在线编排。保持 ai 到 knowledge 的单向依赖。跨业务模块调用公开服务，避免直接读取其他模块的 Mapper。
-- 添加业务接口时区分输入输出与持久化实体。写操作在服务层定义事务边界。授权覆盖按 ID 查询、列表、导出与写入路径。
+- 模块内部统一 `controller/` → `service/`（有真实业务契约时使用 `service/impl/`）→ `mapper/`。Controller 仅处理 HTTP、参数绑定、协议返回，不直接依赖 Mapper、SQL、数据源或事务；服务实现负责业务规则、授权和事务。
+- `entity/` 与业务物理表一一对应，新增表/字段时同步更新实体的 MyBatis-Plus 显式映射及中文注释；复合主键及需要行级权限的 SQL 不使用不受限的通用 CRUD。实体不可直接作为 API 响应。
+- API 请求使用 `dto/` 中明确命名的 record/类；固定结构响应或关联查询使用 `vo/` 强类型投影。复杂动态聚合、兼容旧接口可以暂留必要 Map，新增固定字段不得使用裸 Map 替代 DTO/VO；禁止为填目录创建无调用的接口/类。
+- 按实际职责设 `config/`、`exception/`、`security/`、`filter/`、`worker/`、`integration/`、`storage/`、`enums/`。不要为每个模块强行创建空包。跨业务模块调用公开服务或已有授权端口，禁止跨模块直接复用 Mapper。
+- 写操作在服务层定义事务边界。授权覆盖按 ID 查询、列表、导出与写入路径。架构变更必须执行 `ArchitectureContractTest`、`MapperContractTest` 及对应真实数据库回归。
 
 ## 持久层规范（MyBatis-Plus）
 
@@ -19,7 +23,7 @@
 
 - 新增迁移放在 [Flyway 目录](pighealth-boot/src/main/resources/db/migration)，检查已有最大版本号后递增。保留已经应用的历史脚本。涉及存量数据时检查升级路径与回退方案。
 - 每次新增业务表和字段，必须在同一 Flyway 迁移中使用 PostgreSQL `COMMENT ON TABLE` / `COMMENT ON COLUMN` 添加简洁、准确的中文注释（新表及其全部字段、新增字段均不可遗漏）；字段含义变化同步更新注释。不得改动已应用迁移，使用新迁移修补。验收时通过 `obj_description`、`col_description` 检查受影响业务表和字段的非空中文注释，排除 Flyway 与扩展内部对象。详见 [数据库设计](../docs/database/database-design.md)。
-- 使用 [DocumentProcessingService](pighealth-knowledge/src/main/java/com/linyi/pighealth/knowledge/DocumentProcessingService.java) 和专用执行器。保留有界队列、同目录单写入者约束。不要将请求参数直接当作本地文件路径。
+- 使用 [DocumentProcessingService](pighealth-knowledge/src/main/java/com/linyi/pighealth/knowledge/service/DocumentProcessingService.java) 和专用执行器。保留有界队列、同目录单写入者约束。不要将请求参数直接当作本地文件路径。
 - 解析、审核、发布分开验证。测试使用临时目录和合成文档。修改检索时覆盖无命中、未发布、越权、版本变更与引用回查。详见 [决策 0001](../docs/engineering/decisions/0001-embedded-index.md)。
 
 ## 验证

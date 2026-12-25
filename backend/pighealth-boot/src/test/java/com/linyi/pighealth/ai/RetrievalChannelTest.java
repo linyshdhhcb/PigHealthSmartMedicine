@@ -1,5 +1,10 @@
 package com.linyi.pighealth.ai;
 
+import com.linyi.pighealth.ai.vo.KnowledgeSearchResponses;
+
+import com.linyi.pighealth.ai.service.KnowledgeSearch;
+import com.linyi.pighealth.ai.service.RetrievalExperimentService;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
@@ -10,7 +15,7 @@ import java.util.UUID;
 class RetrievalChannelTest {
     private KnowledgeSearch.Chunk chunk(String text) {
         UUID id = UUID.randomUUID();
-        var source = new KnowledgeSearch.Source(id, id, id, id, "sample", 1, 0, "[]", null);
+        var source = new KnowledgeSearchResponses.Source(id, id, id, id, "sample", 1, 0, "[]", null);
         return new KnowledgeSearch.Chunk(source, text, text, null);
     }
 
@@ -47,17 +52,17 @@ class RetrievalChannelTest {
         var second = chunk("b").source();
         var other = chunk("c").source();
         var absent = chunk("unseen").source();
-        var miss = new KnowledgeSearch.Hit("other", List.of(other));
+        var miss = new KnowledgeSearchResponses.Hit("other", List.of(other));
         var hits =
                 List.of(
                         miss,
-                        new KnowledgeSearch.Hit("merged", List.of(first, second)),
-                        new KnowledgeSearch.Hit("duplicate", List.of(first)),
+                        new KnowledgeSearchResponses.Hit("merged", List.of(first, second)),
+                        new KnowledgeSearchResponses.Hit("duplicate", List.of(first)),
                         miss,
                         miss,
-                        new KnowledgeSearch.Hit("late", List.of(absent)));
+                        new KnowledgeSearchResponses.Hit("late", List.of(absent)));
         assertThat(
-                        RetrievalExperiments.metric(
+                        RetrievalExperimentService.metric(
                                 hits,
                                 List.of(first.chunkId(), second.chunkId(), absent.chunkId()),
                                 System.nanoTime()))
@@ -65,7 +70,7 @@ class RetrievalChannelTest {
                 .containsEntry("matched", 2)
                 .containsEntry("recallAt5", 2d / 3)
                 .containsEntry("reciprocalRank", 0.5d);
-        assertThat(RetrievalExperiments.metric(hits, List.of(absent.chunkId()), System.nanoTime()))
+        assertThat(RetrievalExperimentService.metric(hits, List.of(absent.chunkId()), System.nanoTime()))
                 .containsEntry("rank", 0)
                 .containsEntry("recallAt5", 0d)
                 .containsEntry("reciprocalRank", 0d);

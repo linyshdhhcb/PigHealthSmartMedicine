@@ -1,6 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.linyi.pighealth.knowledge.mapper.CatalogMapper">
+  <resultMap id="findReviewersRow" type="com.linyi.pighealth.knowledge.vo.CatalogReviewerVO" autoMapping="false">
+    <result column="id" property="id"/>
+    <result column="login" property="login"/>
+  </resultMap>
+
+  <resultMap id="lockRevisionRow" type="com.linyi.pighealth.knowledge.entity.CatalogRevisionEntity" autoMapping="false">
+    <result column="status" property="status"/>
+    <result column="row_version" property="rowVersion"/>
+  </resultMap>
+
   <select id="findPlatformCatalog" resultType="map">
     select r.id,r.entry_id as "entryId",r.kind,r.code,r.title,r.category,r.revision,r.status,r.valid,
     case when r.valid then r.aliases end as aliases  ,case when r.valid then r.summary end as summary,case when r.valid then r.cautions end as cautions,
@@ -28,7 +38,7 @@
     where b.catalog_id=r.id) end as evidence  from catalog_state r where r.status='PUBLISHED' and r.kind=#{kind}  and r.id=#{id}
   </select>
 
-  <select id="findReviewers" resultType="map">
+  <select id="findReviewers" resultMap="findReviewersRow">
     select distinct account_id id,login_norm login from qualified_reviewer where account_id&lt;&gt;#{actor} order by login
   </select>
 
@@ -96,7 +106,7 @@
     select e.id from catalog_entry e join catalog_revision r on r.entry_id=e.id where r.id=#{id} for update of e
   </select>
 
-  <select id="lockRevision" resultType="map">
+  <select id="lockRevision" resultMap="lockRevisionRow">
     select status,row_version from catalog_revision where id=#{id} for update
   </select>
 

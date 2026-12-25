@@ -23,7 +23,7 @@ import java.util.*;
 @AutoConfigureMockMvc
 @EnabledIfEnvironmentVariable(named = "PIGHEALTH_INGEST_TEST", matches = "true")
 class CrossFarmIT {
-    @Autowired com.linyi.pighealth.system.InboxClock inboxClock;
+    @Autowired com.linyi.pighealth.system.service.InboxClock inboxClock;
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper mapper;
@@ -40,7 +40,7 @@ class CrossFarmIT {
     @Value("${MINIO_PASSWORD}")
     String password;
 
-    @Autowired com.linyi.pighealth.health.EvidenceCleanup cleanup;
+    @Autowired com.linyi.pighealth.health.service.EvidenceCleanup cleanup;
     @Autowired com.linyi.pighealth.health.mapper.EvidenceCleanupMapper cleanupMapper;
 
     private String uploadPhoto(FarmAccessTest.Field f, String key, int status) throws Exception {

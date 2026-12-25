@@ -1,0 +1,45 @@
+package com.linyi.pighealth.medicine.controller;
+
+import com.linyi.pighealth.medicine.dto.InventoryRequests;
+
+import com.linyi.pighealth.medicine.service.InventoryService;
+
+import org.springframework.web.bind.annotation.*;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/farms/{farm}/medicine-stock")
+public class InventoryController {
+    private final InventoryService inventory;
+
+    public InventoryController(InventoryService inventory) {
+        this.inventory = inventory;
+    }
+
+    @GetMapping("/medicines")
+    Object medicines(@PathVariable UUID farm) {
+        return inventory.medicines(farm);
+    }
+
+    @GetMapping("/lots")
+    public Object lots(@PathVariable UUID farm) {
+        return inventory.lots(farm);
+    }
+
+    @GetMapping("/lots/{lot}/events")
+    Object events(@PathVariable UUID farm, @PathVariable UUID lot,
+            @RequestParam(defaultValue = "0") long before) {
+        return inventory.events(farm, lot, before);
+    }
+
+    @PostMapping("/lots")
+    UUID receive(@PathVariable UUID farm, @RequestBody InventoryRequests.NewLot input) {
+        return inventory.receive(farm, input);
+    }
+
+    @PostMapping("/lots/{lot}/events")
+    public UUID move(@PathVariable UUID farm, @PathVariable UUID lot,
+            @RequestBody InventoryRequests.Movement input) {
+        return inventory.move(farm, lot, input);
+    }
+}

@@ -1,9 +1,12 @@
 package com.linyi.pighealth.ai;
 
+import com.linyi.pighealth.ai.integration.ModelEndpoints;
+import com.linyi.pighealth.ai.integration.ModelTransport;
+
 import static org.assertj.core.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.linyi.pighealth.system.ApiError;
+import com.linyi.pighealth.system.exception.ApiError;
 import com.sun.net.httpserver.HttpServer;
 
 import org.junit.jupiter.api.Test;

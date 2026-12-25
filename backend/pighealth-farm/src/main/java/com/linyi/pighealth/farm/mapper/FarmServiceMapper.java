@@ -1,5 +1,9 @@
 package com.linyi.pighealth.farm.mapper;
 
+import com.linyi.pighealth.farm.vo.HouseVO;
+
+import com.linyi.pighealth.farm.entity.BatchBalanceEntity;
+
 import java.util.*;
 import java.time.OffsetDateTime;
 import org.apache.ibatis.annotations.Mapper;
@@ -7,7 +11,7 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface FarmServiceMapper {
-    List<Map<String,Object>> findHouses(@Param("farm") UUID farm);
+    List<HouseVO> findHouses(@Param("farm") UUID farm);
     List<Map<String,Object>> findPens(@Param("farm") UUID farm);
     List<Map<String,Object>> findBalances(@Param("farm") UUID farm);
     List<Map<String,Object>> findBatches(@Param("farm") UUID farm);
@@ -40,7 +44,7 @@ public interface FarmServiceMapper {
     int restoreAnimals(@Param("original") UUID original);
     List<UUID> findValidPosition(@Param("farm") UUID farm, @Param("batch") UUID batch, @Param("pen") UUID pen);
     int initializeBalance(@Param("farm") UUID farm, @Param("batch") UUID batch, @Param("pen") UUID pen);
-    Map<String,Object> lockBalance(@Param("farm") UUID farm, @Param("batch") UUID batch, @Param("pen") UUID pen);
+    BatchBalanceEntity lockBalance(@Param("farm") UUID farm, @Param("batch") UUID batch, @Param("pen") UUID pen);
     int updateBalance(@Param("next") long next, @Param("farm") UUID farm, @Param("batch") UUID batch, @Param("pen") UUID pen);
     int insertStockEntry(@Param("farm") UUID farm, @Param("event") UUID event, @Param("batch") UUID batch, @Param("pen") UUID pen, @Param("delta") int delta, @Param("next") long next);
     List<Map<String,Object>> findLocations(@Param("farm") UUID farm, @Param("batch") UUID batch,

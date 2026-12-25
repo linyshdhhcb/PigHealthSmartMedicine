@@ -1,6 +1,6 @@
 package com.linyi.pighealth.system.mapper;
 
-import com.linyi.pighealth.system.HistoryService.Filter;
+import com.linyi.pighealth.system.dto.HistoryRequests.Filter;
 import java.util.*;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;

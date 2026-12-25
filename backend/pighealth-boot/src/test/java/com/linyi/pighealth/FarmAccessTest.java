@@ -22,9 +22,9 @@ import java.util.*;
 @EnabledIfEnvironmentVariable(named = "PIGHEALTH_DB_TEST", matches = "true")
 @Transactional
 class FarmAccessTest {
-    @Autowired com.linyi.pighealth.health.InspectionDispatch dispatch;
+    @Autowired com.linyi.pighealth.health.service.InspectionDispatch dispatch;
 
-    @Autowired com.linyi.pighealth.knowledge.IndexWorker indexWorker;
+    @Autowired com.linyi.pighealth.knowledge.worker.IndexWorker indexWorker;
 
     static com.sun.net.httpserver.HttpServer provider;
     static final String providerKey = UUID.randomUUID().toString();
@@ -153,8 +153,8 @@ class FarmAccessTest {
         if (provider != null) provider.stop(0);
     }
 
-    @Autowired com.linyi.pighealth.ai.ModelRegistry registry;
-    @Autowired com.linyi.pighealth.ai.AnswerWorker answerWorker;
+    @Autowired com.linyi.pighealth.ai.service.ModelRegistry registry;
+    @Autowired com.linyi.pighealth.ai.worker.AnswerWorker answerWorker;
 
     @Test
     void customProfiles() throws Exception {
@@ -2124,7 +2124,7 @@ class FarmAccessTest {
         return path;
     }
 
-    @Autowired com.linyi.pighealth.clinical.PreventionService prevention;
+    @Autowired com.linyi.pighealth.clinical.service.PreventionService prevention;
 
     @Test
     void preventionLifecycle() throws Exception {
@@ -3399,7 +3399,7 @@ class FarmAccessTest {
         var f = fieldSetup();
         String auth = "/auth/wechat-sessions", bindings = "/me/wechat-bindings";
         var subject =
-                new com.linyi.pighealth.system.WechatGateway.Subject("demo", "synthetic-identity");
+                new com.linyi.pighealth.system.integration.WechatGateway.Subject("demo", "synthetic-identity");
         org.mockito.Mockito.when(wechat.exchange(org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn(subject);
         var login = Map.of("code", "code");
@@ -3457,7 +3457,7 @@ class FarmAccessTest {
     }
 
     @org.springframework.test.context.bean.override.mockito.MockitoBean
-    com.linyi.pighealth.system.WechatGateway wechat;
+    com.linyi.pighealth.system.integration.WechatGateway wechat;
 
     @Test
     void businessAdoption() throws Exception {
@@ -4521,7 +4521,7 @@ class FarmAccessTest {
     }
 
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
-    com.linyi.pighealth.farm.ReportFiles reportFiles;
+    com.linyi.pighealth.farm.service.ReportFiles reportFiles;
 
     String reportCsv(String path) throws Exception {
         var res =
@@ -4723,7 +4723,7 @@ class FarmAccessTest {
                 .isZero();
     }
 
-    @Autowired com.linyi.pighealth.system.ReminderWorker reminderWorker;
+    @Autowired com.linyi.pighealth.system.worker.ReminderWorker reminderWorker;
     static volatile int reminderCode = 503;
     static final List<String> reminderKeys = new java.util.concurrent.CopyOnWriteArrayList<>();
     static final List<String> reminderBodies = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -4904,7 +4904,7 @@ class FarmAccessTest {
                 .contains("URGENT", id);
     }
 
-    @Autowired com.linyi.pighealth.system.InboxClock clock;
+    @Autowired com.linyi.pighealth.system.service.InboxClock clock;
 
     @Test
     void personalInboxAndHistory() throws Exception {
@@ -5450,7 +5450,12 @@ class FarmAccessTest {
         var events=path+"/lots/"+lot+"/events";
         assertThat(send("GET",events,null,200).size()).isOne();
         version=1;
-        send("POST",events,Map.of("kind","ISSUE","quantity","11","reason","too many"),409);
+        var denied = send("POST",events,Map.of("kind","ISSUE","quantity","11","reason","too many"),409);
+        assertThat(denied.path("code").asText()).isEqualTo("INVALID_STOCK_BALANCE");
+        assertThat(db.queryForObject("select count(*) from medicine_stock_event where lot_id=?::uuid",
+                Long.class, lot)).isEqualTo(1L);
+        assertThat(db.queryForObject("select balance from medicine_stock_lot where id=?::uuid",
+                java.math.BigDecimal.class, lot)).isEqualByComparingTo("10.500");
         send("POST",events,Map.of("kind","ISSUE","quantity","0.0001","reason","fraction"),422);
         var issue=Map.of("kind","ISSUE","quantity","2.500","reason","actual test issue");
         key=UUID.randomUUID().toString();
@@ -5471,10 +5476,27 @@ class FarmAccessTest {
         assertThat(list.size()).isOne();
         assertThat(list.get(0).path("balance").decimalValue()).isEqualByComparingTo("9.250");
         assertThat(list.get(0).path("rowVersion").asInt()).isEqualTo(5);
+        var lotView = list.get(0);
+        Set<String> lotKeys = new HashSet<>();
+        lotView.fieldNames().forEachRemaining(lotKeys::add);
+        assertThat(lotKeys).containsExactlyInAnyOrder("id","medicineRevisionId","title","code",
+                "revision","catalogStatus","valid","lotNo","unit","expiresOn","balance","rowVersion","createdAt");
+        assertThat(lotView.path("balance").isNumber()).isTrue();
+        assertThat(lotView.path("valid").isBoolean()).isTrue();
+        assertThat(lotView.path("expiresOn").isNull()).isTrue();
+        assertThat(lotView.path("id").asText()).isEqualTo(lot);
+
         var history=send("GET",events,null,200);
         assertThat(history.size()).isEqualTo(5);
         assertThat(history.get(1).path("kind").asText()).isEqualTo("REVERSAL");
         assertThat(history.get(2).path("reversed").asBoolean()).isTrue();
+        Set<String> eventKeys = new HashSet<>();
+        history.get(0).fieldNames().forEachRemaining(eventKeys::add);
+        assertThat(eventKeys).containsExactlyInAnyOrder("id","kind","delta","balance","version",
+                "reason","happenedAt","actor","reversedEventId","reversed");
+        assertThat(history.get(0).path("reversedEventId").isNull()).isTrue();
+        assertThat(history.get(0).path("delta").isNumber()).isTrue();
+
         assertThat(send("GET",events+"?before=3",null,200).size()).isEqualTo(2);
         assertThat(db.queryForObject("select sum(delta) from medicine_stock_event where lot_id=?::uuid",
                 java.math.BigDecimal.class,lot)).isEqualByComparingTo("9.250");

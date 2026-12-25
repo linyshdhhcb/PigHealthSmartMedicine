@@ -1,8 +1,11 @@
 package com.linyi.pighealth.knowledge.mapper;
 
+import com.linyi.pighealth.knowledge.vo.CatalogReviewerVO;
+
+import com.linyi.pighealth.knowledge.entity.CatalogRevisionEntity;
+
 import java.util.*;
 import java.time.*;
-import java.math.BigDecimal;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -11,7 +14,7 @@ public interface CatalogMapper {
     List<Map<String,Object>> findPlatformCatalog();
     List<Map<String,Object>> findPublishedCatalog(@Param("kind") String kind);
     List<Map<String,Object>> findPublishedDetail(@Param("kind") String kind, @Param("id") UUID id);
-    List<Map<String,Object>> findReviewers(@Param("actor") UUID actor);
+    List<CatalogReviewerVO> findReviewers(@Param("actor") UUID actor);
     List<Map<String,Object>> findEvidence(@Param("term") String term);
     List<Map<String,Object>> findTasks(@Param("user") UUID user);
     List<Map<String,Object>> findReviewerGrant(@Param("reviewer") UUID reviewer);
@@ -25,7 +28,7 @@ public interface CatalogMapper {
     int insertEvidence(@Param("id") UUID id, @Param("build") UUID build, @Param("chunk") UUID chunk);
     int insertReviewWork(@Param("id") UUID id, @Param("reviewer") UUID reviewer, @Param("expiry") OffsetDateTime expiry);
     List<Map<String,Object>> lockRevisionEntry(@Param("id") UUID id);
-    List<Map<String,Object>> lockRevision(@Param("id") UUID id);
+    List<CatalogRevisionEntity> lockRevision(@Param("id") UUID id);
     List<Map<String,Object>> findAuthorizedReview(@Param("id") UUID id, @Param("actor") UUID actor);
     int recordReview(@Param("status") String status, @Param("reason") String reason, @Param("id") UUID id);
     int completeReviewWork(@Param("id") UUID id);

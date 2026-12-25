@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.linyi.pighealth.health.mapper.IncidentServiceMapper">
+  <resultMap id="findFilesRow" type="com.linyi.pighealth.health.vo.IncidentFileVO" autoMapping="false">
+    <result column="id" property="id"/>
+    <result column="supplementId" property="supplementId"/>
+    <result column="sizeBytes" property="sizeBytes"/>
+    <result column="mediaType" property="mediaType"/>
+  </resultMap>
+
   <select id="findVisibleIncident" resultType="map">
     with actor as (select #{actor}::uuid uid), permitted as (
     select i.*,w.id as work_id,w.due_at,w.row_version,w.assignee,w.queue,w.current_status,
@@ -81,7 +88,7 @@
     order by b.created_at
   </select>
 
-  <select id="findFiles" resultType="map">
+  <select id="findFiles" resultMap="findFilesRow">
     select id,supplement_id as "supplementId",size_bytes as "sizeBytes",media_type as "mediaType"
     from health_file where farm_id=#{farm} and incident_id=#{id} order by created_at
   </select>

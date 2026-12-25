@@ -1,8 +1,9 @@
 package com.linyi.pighealth.ai.mapper;
 
+import com.linyi.pighealth.ai.entity.AiConversationEntity;
+
 import java.util.*;
 import java.time.*;
-import java.math.BigDecimal;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -11,7 +12,7 @@ public interface ConversationsMapper {
     UUID insertConversation(@Param("farm") UUID farm, @Param("owner") UUID owner, @Param("title") String title, @Param("publicOnly") boolean publicOnly, @Param("caseId") UUID caseId, @Param("house") UUID house, @Param("days") Integer days);
     List<Map<String,Object>> findAllowedConversation(@Param("id") UUID id);
     List<Map<String,Object>> findConversations(@Param("farm") UUID farm, @Param("owner") UUID owner);
-    List<Map<String,Object>> lockConversation(@Param("id") UUID id, @Param("owner") UUID owner, @Param("farm") UUID farm);
+    List<AiConversationEntity> lockConversation(@Param("id") UUID id, @Param("owner") UUID owner, @Param("farm") UUID farm);
     List<UUID> findActiveRuns(@Param("conversation") UUID conversation);
     Integer nextSequence(@Param("conversation") UUID conversation);
     UUID insertQuestion(@Param("conversation") UUID conversation, @Param("sequence") int sequence, @Param("question") String question);

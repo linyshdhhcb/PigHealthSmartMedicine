@@ -1,0 +1,154 @@
+package com.linyi.pighealth.medicine.service.impl;
+
+import com.linyi.pighealth.medicine.enums.InventoryMovementKind;
+
+import com.linyi.pighealth.medicine.service.InventoryService;
+
+
+import com.linyi.pighealth.medicine.vo.MedicineEventVO;
+
+import com.linyi.pighealth.medicine.vo.MedicineLotVO;
+
+import com.linyi.pighealth.medicine.vo.MedicineOptionVO;
+
+import com.linyi.pighealth.medicine.dto.InventoryRequests.Movement;
+import com.linyi.pighealth.medicine.dto.InventoryRequests.NewLot;
+
+import static com.linyi.pighealth.system.exception.ApiError.*;
+
+import com.linyi.pighealth.system.security.Access;
+import com.linyi.pighealth.system.exception.ApiError;
+import com.linyi.pighealth.medicine.mapper.InventoryMapper;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.*;
+
+@Service
+@Transactional
+public class InventoryServiceImpl implements InventoryService {
+    private static final BigDecimal MAX = new BigDecimal("999999999999.999");
+    private final Access access;
+    private final InventoryMapper mapper;
+
+    public InventoryServiceImpl(Access access, InventoryMapper mapper) {
+        this.access = access;
+        this.mapper = mapper;
+    }
+
+    private Access.User manager(UUID farm, boolean write) {
+        var scope = access.farm(farm, write);
+        scope.manage();
+        access.requireWeb(scope.user());
+        return scope.user();
+    }
+
+    private static <T> T one(List<T> rows) {
+        return rows.stream().findFirst()
+                .orElseThrow(() -> new ApiError(404, "NOT_FOUND"));
+    }
+
+    private static BigDecimal quantity(BigDecimal value, boolean zeroAllowed) {
+        require(value != null && value.signum() >= 0
+                && (zeroAllowed || value.signum() > 0)
+                && value.stripTrailingZeros().scale() <= 3 && value.compareTo(MAX) <= 0,
+                422, "INVALID_STOCK_QUANTITY");
+        return value.setScale(3);
+    }
+
+    private static String identifier(String value, int max) {
+        String result = field(value, max);
+        require(result.codePoints().noneMatch(Character::isISOControl),
+                422, "INVALID_STOCK_IDENTIFIER");
+        return result;
+    }
+
+    @Override
+    public List<MedicineOptionVO> medicines(UUID farm) {
+        manager(farm, false);
+        // Inventory metadata is not a clinical recommendation; validity is displayed separately.
+        return mapper.findMedicines();
+    }
+
+    @Override
+    public List<MedicineLotVO> lots(UUID farm) {
+        manager(farm, false);
+        return mapper.findLots(farm);
+    }
+
+    @Override
+    public List<MedicineEventVO> events(UUID farm, UUID lot, long before) {
+        manager(farm, false);
+        one(mapper.findLot(farm,lot));
+        require(before>=0, 422, "DOMAIN_VALIDATION");
+        return mapper.findEvents(farm,lot,before);
+    }
+
+    private static String b64(String text) {
+        return Base64.getEncoder().encodeToString(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Override
+    public UUID receive(UUID farm, NewLot raw) {
+        var user = manager(farm, true);
+        require(raw != null && raw.medicineRevisionId()!=null,422,"DOMAIN_VALIDATION");
+        var input = new NewLot(raw.medicineRevisionId(),identifier(raw.lotNo(),80),
+                identifier(raw.unit(),24),raw.expiresOn(),quantity(raw.quantity(),false),
+                field(raw.reason(),240));
+        return access.command(user,farm,List.of(input.medicineRevisionId(),b64(input.lotNo()),b64(input.unit()),Objects.toString(input.expiresOn(),""),input.quantity()),input.reason(),() -> {
+            var entries = mapper.findPublishedEntry(input.medicineRevisionId());
+            require(!entries.isEmpty(),409,"MEDICINE_CHANGED");
+            UUID entry = entries.getFirst();
+            require(mapper.findLotByNaturalKey(farm,entry,input.lotNo()).isEmpty(),409,"STOCK_LOT_EXISTS");
+            UUID lot = mapper.insertLot(farm,entry,input.medicineRevisionId(),input.lotNo(),input.unit(),input.expiresOn());
+            append(farm,lot,user.id(),"RECEIPT",input.quantity(),input.quantity(),1,input.reason(),null);
+            return lot;
+        });
+    }
+
+    @Override
+    public UUID move(UUID farm, UUID lot, Movement raw) {
+        var user = manager(farm,true);
+        require(raw!=null && InventoryMovementKind.supports(raw.kind()),
+                422,"INVALID_STOCK_MOVEMENT");
+        var kind = InventoryMovementKind.valueOf(raw.kind());
+        boolean reversal = kind == InventoryMovementKind.REVERSAL;
+        require(reversal ? raw.quantity()==null && raw.reversedEventId()!=null
+                         : raw.reversedEventId()==null,422,"INVALID_STOCK_MOVEMENT");
+        var input = new Movement(raw.kind(),reversal?null:quantity(raw.quantity(),kind == InventoryMovementKind.COUNT),
+                raw.reversedEventId(),field(raw.reason(),240));
+        // Scope is checked before replay; replay never bypasses the same-lot check.
+        one(mapper.findLot(farm,lot));
+        long expected = access.version();
+        // Bind the expected version into the idempotency digest as well as the payload.
+        return access.command(user,farm,List.of(input.kind(),Objects.toString(input.quantity(),""),Objects.toString(input.reversedEventId(),""),expected),input.reason(),() -> {
+            var row = one(mapper.lockLot(farm,lot));
+            long version = row.getRowVersion();
+            require(version==expected,412,"VERSION_MISMATCH");
+            BigDecimal current = row.getBalance();
+            BigDecimal delta;
+            if (reversal) {
+                var original = one(mapper.findOriginalEvent(farm,lot,input.reversedEventId()));
+                require(!"REVERSAL".equals(original.getKind()) && !Boolean.TRUE.equals(original.getReversed())
+                        && original.getVersion()==version,
+                        409,"STOCK_REVERSAL_CONFLICT");
+                delta = original.getDelta().negate();
+            } else if (kind == InventoryMovementKind.COUNT) {
+                delta = input.quantity().subtract(current);
+            } else {
+                delta = kind == InventoryMovementKind.ISSUE ? input.quantity().negate() : input.quantity();
+            }
+            BigDecimal balance = current.add(delta);
+            require(balance.signum()>=0 && balance.compareTo(MAX)<=0,409,"INVALID_STOCK_BALANCE");
+            return append(farm,lot,user.id(),input.kind(),delta,balance,version+1,input.reason(),input.reversedEventId());
+        });
+    }
+
+    private UUID append(UUID farm, UUID lot, UUID actor, String kind,
+            BigDecimal delta, BigDecimal balance, long version, String reason, UUID reversed) {
+        UUID event = mapper.insertEvent(farm,lot,actor,kind,delta,balance,version,reason,reversed);
+        require(mapper.updateBalance(balance,version,farm,lot,version-1)==1,412,"VERSION_MISMATCH");
+        return event;
+    }
+}

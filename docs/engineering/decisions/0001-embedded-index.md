@@ -14,7 +14,7 @@
 
 ## 影响和边界
 
-[现有执行器](../../../backend/pighealth-knowledge/src/main/java/com/linyi/pighealth/knowledge/IndexConfiguration.java) 在单个应用实例内串行执行，队列容量为 16。它无法协调多个进程。多个实例不能同时写同一目录。任务积压、进程重启后的恢复和索引重建需在正式发布流程中处理。
+[现有执行器](../../../backend/pighealth-knowledge/src/main/java/com/linyi/pighealth/knowledge/config/IndexConfiguration.java) 在单个应用实例内串行执行，队列容量为 16。它无法协调多个进程。多个实例不能同时写同一目录。任务积压、进程重启后的恢复和索引重建需在正式发布流程中处理。
 
 文档处理成功仅表示形成待复核材料。后续发布流程应明确审核人、来源版本、可访问范围及失败时保留旧版的行为。在线问答要能追溯到当时授权的版本。
 

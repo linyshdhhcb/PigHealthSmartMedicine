@@ -26,7 +26,7 @@ class ConcurrentClaimIT {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper mapper;
-    @Autowired com.linyi.pighealth.health.InspectionDispatch dispatch;
+    @Autowired com.linyi.pighealth.health.service.InspectionDispatch dispatch;
 
     @Test
     void medicineInventoryConcurrentIssue() throws Exception {

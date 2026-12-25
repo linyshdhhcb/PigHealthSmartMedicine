@@ -1,7 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.linyi.pighealth.farm.mapper.FarmServiceMapper">
-  <select id="findHouses" resultType="map">
+  <resultMap id="findHousesRow" type="com.linyi.pighealth.farm.vo.HouseVO" autoMapping="false">
+    <result column="id" property="id"/>
+    <result column="code" property="code"/>
+    <result column="name" property="name"/>
+    <result column="enabled" property="enabled"/>
+    <result column="rowVersion" property="rowVersion"/>
+  </resultMap>
+
+  <resultMap id="lockBalanceRow" type="com.linyi.pighealth.farm.entity.BatchBalanceEntity" autoMapping="false">
+    <result column="head_count" property="headCount"/>
+    <result column="location_version" property="locationVersion"/>
+  </resultMap>
+
+  <select id="findHouses" resultMap="findHousesRow">
     select id,code,name,enabled,row_version as "rowVersion" from house where farm_id=#{farm} order by code
   </select>
 
@@ -194,7 +207,7 @@
     values(#{farm},#{batch},#{pen},0,0) on conflict do nothing
   </insert>
 
-  <select id="lockBalance" resultType="map">
+  <select id="lockBalance" resultMap="lockBalanceRow">
     select head_count,location_version from batch_balance where farm_id=#{farm} and batch_id=#{batch} and pen_id=#{pen} for update
   </select>
 

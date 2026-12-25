@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.linyi.pighealth.system.mapper.AccessMapper">
+  <resultMap id="findReceiptRow" type="com.linyi.pighealth.system.entity.CommandReceiptEntity" autoMapping="false">
+    <result column="digest" property="digest"/>
+    <result column="subject" property="subject"/>
+  </resultMap>
+
   <select id="findSession" resultType="map">
     select a.id as account_id,s.id as session_id,a.login_norm,a.admin,s.active_space_id,s.context_epoch
     from device_session s join account a on a.id=s.account_id
@@ -43,7 +48,7 @@
   <select id="lockCommand" resultType="map" affectData="true" flushCache="true">
     select pg_advisory_xact_lock(#{lockKey})
   </select>
-  <select id="findReceipt" resultType="map">
+  <select id="findReceipt" resultMap="findReceiptRow">
     select digest,subject from command_receipt where actor=#{actor} and key=#{key}
   </select>
   <insert id="insertReceipt">

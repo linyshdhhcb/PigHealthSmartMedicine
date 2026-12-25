@@ -1,5 +1,7 @@
 # V2 开发交接
 
+后端 [标准分层重构](backend-layering.md)已完成：七个业务模块均具备 Controller、Service/Impl、Mapper、Entity、DTO、VO；28 个 Controller、96 张实体/838 字段、30 个 DTO 组（65 record）、11 个 VO 文件。取消 4 处 Controller 直接访问 Mapper；44 对 XML、619 条映射及 12 个 SQL 片段的 SQL 内容保持不变。最终隔离 V71 QA 常规 65/65、专用集成 8/8 通过，新 JAR 健康 UP。未重启原主应用。
+
 本页记录目前能运行的功能、验证证据和接下来的选择。每次覆盖更新相关段落，历史记录通过 `git log -p -- docs/engineering/STATUS.md` 查看。
 
 ## 当前基线

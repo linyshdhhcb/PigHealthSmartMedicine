@@ -6,8 +6,8 @@
 
 | 边界 | 当前证据 | 目标实现 |
 | --- | --- | --- |
-| 文档处理 | [knowledge 依赖](../../backend/pighealth-knowledge/pom.xml) 为 JDocIndex Starter 0.1.1。[处理服务](../../backend/pighealth-knowledge/src/main/java/com/linyi/pighealth/knowledge/DocumentProcessingService.java) 调用 DocumentProcessor.process，返回产物目录 | 保持内嵌，导入原始分块与来源坐标，不重复按固定字符切割 |
-| 作业运行 | [专用执行器](../../backend/pighealth-knowledge/src/main/java/com/linyi/pighealth/knowledge/IndexConfiguration.java) 单线程、队列容量 16 | 数据库记录任务和租约，执行器仅承担当前进程的处理。单目录保持单写者 |
+| 文档处理 | [knowledge 依赖](../../backend/pighealth-knowledge/pom.xml) 为 JDocIndex Starter 0.1.1。[处理服务](../../backend/pighealth-knowledge/src/main/java/com/linyi/pighealth/knowledge/service/DocumentProcessingService.java) 调用 DocumentProcessor.process，返回产物目录 | 保持内嵌，导入原始分块与来源坐标，不重复按固定字符切割 |
+| 作业运行 | [专用执行器](../../backend/pighealth-knowledge/src/main/java/com/linyi/pighealth/knowledge/config/IndexConfiguration.java) 单线程、队列容量 16 | 数据库记录任务和租约，执行器仅承担当前进程的处理。单目录保持单写者 |
 | 本地检索 | 本机 0.1.1 的 LocalIndex 有 put、search、delete。search 的参数为问题和条数，未提供本方案需要的逐请求授权谓词 | 生产检索以授权后的活动构建为入口。LocalIndex 仅用于隔离样本对照 |
 | 持久化 | 当前数据库仅有 vector 扩展 | 使用应用管理的分块、构建、向量和发布指针。JDocIndex JDBC 相关接口虽存在，本方案不同时启用另一套任务和发布真相源 |
 | 在线模型 | [ai 依赖](../../backend/pighealth-ai/pom.xml) 目前只有 spring-ai-model 1.1.4 与 knowledge | 通过模型适配器接入生成、向量模型及可选重排。具体提供商、中文语料效果和开销需要验证 |

@@ -1,13 +1,63 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.linyi.pighealth.medicine.mapper.InventoryMapper">
-  <select id="findMedicines" resultType="map">
+  <resultMap id="lockLotRow" type="com.linyi.pighealth.medicine.entity.MedicineStockLotEntity" autoMapping="false">
+    <result column="balance" property="balance"/>
+    <result column="row_version" property="rowVersion"/>
+  </resultMap>
+
+  <resultMap id="findOriginalEventRow" type="com.linyi.pighealth.medicine.vo.OriginalStockEventVO" autoMapping="false">
+    <result column="kind" property="kind"/>
+    <result column="delta" property="delta"/>
+    <result column="version" property="version"/>
+    <result column="reversed" property="reversed"/>
+  </resultMap>
+
+  <resultMap id="findEventsRow" type="com.linyi.pighealth.medicine.vo.MedicineEventVO" autoMapping="false">
+    <result column="id" property="id"/>
+    <result column="kind" property="kind"/>
+    <result column="delta" property="delta"/>
+    <result column="balance" property="balance"/>
+    <result column="version" property="version"/>
+    <result column="reason" property="reason"/>
+    <result column="happenedAt" property="happenedAt"/>
+    <result column="actor" property="actor"/>
+    <result column="reversedEventId" property="reversedEventId"/>
+    <result column="reversed" property="reversed"/>
+  </resultMap>
+
+  <resultMap id="findLotsRow" type="com.linyi.pighealth.medicine.vo.MedicineLotVO" autoMapping="false">
+    <result column="id" property="id"/>
+    <result column="medicineRevisionId" property="medicineRevisionId"/>
+    <result column="title" property="title"/>
+    <result column="code" property="code"/>
+    <result column="revision" property="revision"/>
+    <result column="catalogStatus" property="catalogStatus"/>
+    <result column="valid" property="valid"/>
+    <result column="lotNo" property="lotNo"/>
+    <result column="unit" property="unit"/>
+    <result column="expiresOn" property="expiresOn"/>
+    <result column="balance" property="balance"/>
+    <result column="rowVersion" property="rowVersion"/>
+    <result column="createdAt" property="createdAt"/>
+  </resultMap>
+
+  <resultMap id="findMedicinesRow" type="com.linyi.pighealth.medicine.vo.MedicineOptionVO" autoMapping="false">
+    <result column="id" property="id"/>
+    <result column="entryId" property="entryId"/>
+    <result column="title" property="title"/>
+    <result column="code" property="code"/>
+    <result column="revision" property="revision"/>
+    <result column="valid" property="valid"/>
+  </resultMap>
+
+  <select id="findMedicines" resultMap="findMedicinesRow">
     select id,entry_id as "entryId",title,code,revision,valid
     from catalog_state where kind='MEDICINE' and status='PUBLISHED'
     order by title,code
   </select>
 
-  <select id="findLots" resultType="map">
+  <select id="findLots" resultMap="findLotsRow">
     select l.id,l.medicine_revision_id as "medicineRevisionId",
     r.title,r.code,r.revision,r.status as "catalogStatus",r.valid,
     l.lot_no as "lotNo",l.unit,l.expires_on as "expiresOn",
@@ -16,11 +66,11 @@
     where l.farm_id=#{farm} order by r.title,l.lot_no
   </select>
 
-  <select id="findLot" resultType="map">
+  <select id="findLot" resultType="java.util.UUID">
     select id from medicine_stock_lot where farm_id=#{farm} and id=#{lot}
   </select>
 
-  <select id="findEvents" resultType="map">
+  <select id="findEvents" resultMap="findEventsRow">
     select e.id,e.kind,e.delta,e.balance,e.version,e.reason,
     e.happened_at as "happenedAt",a.login_norm as actor,
     e.reversed_event_id as "reversedEventId",
@@ -30,12 +80,12 @@
     order by e.version desc limit 100
   </select>
 
-  <select id="findPublishedEntry" resultType="map">
+  <select id="findPublishedEntry" resultType="java.util.UUID">
     select entry_id from catalog_revision
     where id=#{revision} and kind='MEDICINE' and status='PUBLISHED' for share
   </select>
 
-  <select id="findLotByNaturalKey" resultType="map">
+  <select id="findLotByNaturalKey" resultType="java.util.UUID">
     select id from medicine_stock_lot where farm_id=#{farm} and medicine_entry_id=#{entry} and lot_no=#{lotNo}
   </select>
 
@@ -44,11 +94,11 @@
     values (#{farm},#{entry},#{revision},#{lotNo},#{unit},#{expiresOn}) returning id
   </select>
 
-  <select id="lockLot" resultType="map">
+  <select id="lockLot" resultMap="lockLotRow">
     select balance,row_version from medicine_stock_lot where farm_id=#{farm} and id=#{lot} for update
   </select>
 
-  <select id="findOriginalEvent" resultType="map">
+  <select id="findOriginalEvent" resultMap="findOriginalEventRow">
     select e.kind,e.delta,e.version,exists(select from medicine_stock_event r
     where r.reversed_event_id=e.id) as reversed
     from medicine_stock_event e where e.farm_id=#{farm} and e.lot_id=#{lot} and e.id=#{event}

@@ -2,7 +2,7 @@ package com.linyi.pighealth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.linyi.pighealth.knowledge.DocumentProcessingService;
+import com.linyi.pighealth.knowledge.service.DocumentProcessingService;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -23,7 +23,7 @@ class EmbeddedIndexTest {
     @org.springframework.boot.autoconfigure.EnableAutoConfiguration
     @org.springframework.context.annotation.Import({
         DocumentProcessingService.class,
-        com.linyi.pighealth.knowledge.IndexConfiguration.class
+        com.linyi.pighealth.knowledge.config.IndexConfiguration.class
     })
     static class IndexOnly {}
 

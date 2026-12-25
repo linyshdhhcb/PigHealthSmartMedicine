@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.linyi.pighealth.ai.mapper.ConversationsMapper">
+  <resultMap id="lockConversationRow" type="com.linyi.pighealth.ai.entity.AiConversationEntity" autoMapping="false">
+    <result column="public_only" property="publicOnly"/>
+    <result column="case_id" property="caseId"/>
+    <result column="window_days" property="windowDays"/>
+  </resultMap>
+
   <select id="insertConversation" resultType="java.util.UUID" affectData="true" flushCache="true">
     insert into ai_conversation(farm_id,owner_id,title,public_only,case_id,house_id,window_days) values(#{farm},#{owner},#{title},#{publicOnly},#{caseId},#{house},#{days}) returning id
   </select>
@@ -14,7 +20,7 @@
     where farm_id=#{farm} and owner_id=#{owner} and conversation_allowed(ai_conversation) order by updated_at desc,id
   </select>
 
-  <select id="lockConversation" resultType="map">
+  <select id="lockConversation" resultMap="lockConversationRow">
     select public_only,case_id,window_days from ai_conversation v where conversation_allowed(v) and id=#{id} and owner_id=#{owner} and farm_id=#{farm} for update
   </select>
 

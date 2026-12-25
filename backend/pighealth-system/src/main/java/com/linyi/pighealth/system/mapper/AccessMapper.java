@@ -1,5 +1,7 @@
 package com.linyi.pighealth.system.mapper;
 
+import com.linyi.pighealth.system.entity.CommandReceiptEntity;
+
 import java.util.*;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -17,7 +19,7 @@ public interface AccessMapper {
     int insertAudit(@Param("actor") UUID actor, @Param("farm") UUID farm, @Param("action") String action,
             @Param("subject") UUID subject, @Param("reason") String reason, @Param("requestId") UUID requestId);
     List<Map<String,Object>> lockCommand(@Param("lockKey") long lockKey);
-    List<Map<String,Object>> findReceipt(@Param("actor") UUID actor, @Param("key") UUID key);
+    List<CommandReceiptEntity> findReceipt(@Param("actor") UUID actor, @Param("key") UUID key);
     int insertReceipt(@Param("actor") UUID actor, @Param("key") UUID key, @Param("digest") String digest,
             @Param("subject") UUID subject, @Param("farm") UUID farm);
 }

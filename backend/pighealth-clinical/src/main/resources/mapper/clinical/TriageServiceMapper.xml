@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.linyi.pighealth.clinical.mapper.TriageServiceMapper">
-  <select id="findOpenCases" resultType="map">
+  <resultMap id="findOpenCasesRow" type="com.linyi.pighealth.clinical.vo.OpenCaseVO" autoMapping="false">
+    <result column="id" property="id"/>
+    <result column="caseNo" property="caseNo"/>
+    <result column="createdAt" property="createdAt"/>
+  </resultMap>
+
+  <select id="findOpenCases" resultMap="findOpenCasesRow">
     select id,case_no as "caseNo",created_at as "createdAt" from open_clinical_case
     where farm_id=#{farm} and owner_vet_id=#{user} order by updated_at desc
   </select>

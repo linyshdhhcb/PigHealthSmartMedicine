@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.system.mapper.ReminderMapper">
+  <select id="findSubscriptions" resultType="java.util.UUID">
+    select id from reminder_subscription where account_id=#{actor} and revoked_at is null
+  </select>
+
+  <select id="findDeliveries" resultType="map">
+    select d.id,d.state,d.attempt,d.retries,d.last_error as "lastError",d.created_at as "createdAt",d.notification_id
+    from reminder_delivery d where subscription_id=#{subscription} and state&lt;&gt;'CANCELLED' and created_at&gt;clock_timestamp()-interval '24 hours'
+    order by (state='FAILED') desc,created_at desc limit 30
+  </select>
+
+  <select id="subscribe" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into reminder_subscription(account_id) values(#{actor}) on conflict do nothing returning id
+  </select>
+
+  <update id="stopSubscription">
+    update reminder_subscription set revoked_at=clock_timestamp() where id=#{id} and account_id=#{actor} and revoked_at is null
+  </update>
+
+  <select id="lockRetryableDelivery" resultType="map">
+    select d.notification_id,s.account_id from reminder_delivery d join reminder_subscription s on s.id=d.subscription_id
+    where d.id=#{id} and (#{operator} or s.account_id=#{actor}) and s.revoked_at is null and d.state='FAILED' and d.retries&lt;3
+    and d.created_at&gt;clock_timestamp()-interval '24 hours' for update of d
+  </select>
+
+  <update id="retryDelivery">
+    update reminder_delivery set state='WAITING',retries=retries+1,window_start=attempt,failed_at=null,next_at=clock_timestamp(),last_error=null where id=#{id}
+  </update>
+</mapper>

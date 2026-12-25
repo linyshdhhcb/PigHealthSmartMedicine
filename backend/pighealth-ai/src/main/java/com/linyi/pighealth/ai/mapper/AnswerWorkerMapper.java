@@ -2,7 +2,6 @@ package com.linyi.pighealth.ai.mapper;
 
 import java.util.*;
 import java.time.*;
-import java.math.BigDecimal;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 

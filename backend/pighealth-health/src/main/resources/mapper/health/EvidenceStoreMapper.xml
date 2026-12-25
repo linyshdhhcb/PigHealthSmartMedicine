@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.linyi.pighealth.health.mapper.EvidenceStoreMapper">
+  <resultMap id="findFileRow" type="com.linyi.pighealth.health.entity.HealthFileEntity" autoMapping="false">
+    <result column="media_type" property="mediaType"/>
+    <result column="digest" property="digest"/>
+    <result column="size_bytes" property="sizeBytes"/>
+    <result column="incident_id" property="incidentId"/>
+    <result column="execution_record_id" property="executionRecordId"/>
+  </resultMap>
+
   <insert id="insertFile">
     insert into health_file(id,farm_id,owner_id,digest,size_bytes,media_type) values(#{id},#{farm},#{owner},#{digest},#{size},#{type})
   </insert>
@@ -9,7 +17,7 @@
     select id from health_file where farm_id=#{farm} and id=#{id} and owner_id=#{owner} for share
   </select>
 
-  <select id="findFile" resultType="map">
+  <select id="findFile" resultMap="findFileRow">
     select f.media_type,f.digest,f.size_bytes,f.incident_id,f.execution_record_id from health_file f
     where f.farm_id=#{farm} and f.id=#{id}
   </select>

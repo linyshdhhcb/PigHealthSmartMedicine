@@ -2,7 +2,7 @@ package com.linyi.pighealth.system.mapper;
 
 import java.util.*;
 import java.time.OffsetDateTime;
-import com.linyi.pighealth.system.InboxService.Query;
+import com.linyi.pighealth.system.dto.InboxRequests.Query;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 

@@ -1,6 +1,6 @@
 # 牧知 V2 系统架构设计
 
-本文是面向实现的设计基线。需求来自 [PRD](../product/PRD.md)、[角色矩阵](../product/user-roles.md)、[功能清单](../product/feature-list.md) 和 [业务流程](../product/business-flows.md)。沿用 [决策 0001](../engineering/decisions/0001-embedded-index.md)。当前仓库只具备启动工程、健康检查、异步文档处理和启用 vector 的迁移。下述接口、数据表和运行策略均为待实现设计。
+本文是面向实现的设计基线。需求来自 [PRD](../product/PRD.md)、[角色矩阵](../product/user-roles.md)、[功能清单](../product/feature-list.md) 和 [业务流程](../product/business-flows.md)。沿用 [决策 0001](../engineering/decisions/0001-embedded-index.md)。当前仓库已有 V1–V71 数据库迁移和七个业务模块的实现；已完成与待验收边界见 [开发状态](../engineering/STATUS.md)。本文区分架构基线与实际开发状态。
 
 ## 1. 部署单元与信任边界
 
@@ -52,12 +52,37 @@ P0 部署一个 Spring Boot 进程，Web 与小程序只访问统一 API。图�
 | farm | 猪场、舍栏、批次、流转和存栏 | 核验资源归属、提供事发快照和受影响批次。不能签发处置 |
 | health | 巡检计划、巡检记录、异常、派单及接诊归属 | 提供条件接手、退回、关联病例与上报进度。病例正文留在 clinical |
 | clinical | 病例、会诊、方案、任务执行、复查、P1 处方及防疫计划 | 唯一有权推进诊疗状态的业务模块。采纳 AI 内容仍走人工确认用例 |
-| medicine | 疾病、兽药、分类与资料版本关联 | 按已发布知识版本展示目录，来源不可用时标注失效 |
-| knowledge | 文档登记、处理、复核、发布、检索和证据定位 | 内嵌 JDocIndex，输出已授权证据。向量计算通过接口注入 |
+| medicine | 药品批号、实物库存、出入库及盘点流水 | 使用 knowledge 发布目录；按场校验授权、库存非负、版本与冲销 |
+| knowledge | 文档登记、处理、复核、发布、疾病兽药目录、检索和证据定位 | 内嵌 JDocIndex，输出已授权证据。向量计算通过接口注入 |
 | ai | 模型配置、会话、回答、引用、调用和评估 | 依赖 knowledge 的检索接口。通过限定的只读端口查业务数据，不提供业务写工具 |
 | boot | 程序装配、接口适配、跨域用例、基础设施实现、迁移、集成测试 | 串联模块并控制跨域事务。业务判断保留在各自领域，其他模块禁止依赖 boot |
 
-模块内按需设 api、application、domain、infrastructure 包。Controller 接收传输对象并校验格式，应用服务组织事务，领域代码判断状态，MyBatis-Plus Mapper 落库。以构造器注入。现有 ai → knowledge 依赖保留。knowledge 声明向量计算端口，由 boot 接入模型实现，避免 knowledge → ai 回环。跨域需双向通知时使用应用协调或事件，不相互注入服务。
+模块内部统一按 Java/Spring Boot 职责分层，保留现有 Maven 业务模块；不再采用平铺包或旧 api/application/domain/infrastructure 命名。
+
+```mermaid
+flowchart LR
+    Client[Web / 小程序] --> C[controller]
+    DTO[dto 请求模型] --> C
+    C --> S[service / service.impl]
+    S --> A[授权与业务规则]
+    S --> M[mapper + Mapper XML]
+    M --> DB[(PostgreSQL / pgvector)]
+    M --> E[entity 表模型]
+    M --> V[vo 固定查询投影]
+    S --> V
+    V --> C
+```
+
+| 包 | 职责 |
+| --- | --- |
+| controller | HTTP 参数绑定、调用业务服务、协议响应；不持有 Mapper 或事务 |
+| service / service.impl | 业务服务契约、实现、权限、事务、并发、状态转换 |
+| mapper | MyBatis-Plus 持久层，XML 保留在 resources/mapper/<领域>/ |
+| entity | 与物理业务表对应的持久化模型，不直接暴露给客户端 |
+| dto / vo | 明确的请求和响应/查询投影类型，固定结构优先强类型 |
+| config / exception / worker / integration / storage / enums 等 | 仅在有实际职责时创建，避免空壳包 |
+
+以构造器注入。现有 ai → knowledge 单向依赖保留。knowledge 声明向量计算端口，由 ai 提供实现，避免 knowledge → ai 回环。跨域需双向通知时使用应用协调或事件，不相互注入服务。详细约束及验收见 [后端分层重构](../engineering/backend-layering.md)。
 
 ## 3. 认证与数据授权
 
