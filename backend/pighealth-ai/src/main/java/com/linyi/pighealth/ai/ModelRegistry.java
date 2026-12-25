@@ -376,7 +376,28 @@ public class ModelRegistry implements KnowledgeModels {
 
     private Output parse(String purpose, JsonNode node, int count, Integer dimensions) {
         if (purpose.equals("CHAT")) {
-            var message = node.at("/choices/0/message/content");
+            var choices = node.path("choices");
+            require(
+                    choices.isArray() && !choices.isEmpty() && !node.hasNonNull("error"),
+                    502,
+                    "MODEL_INVALID_RESPONSE");
+            var choice = choices.get(0);
+            var reply = choice.path("message");
+            var finish = choice.path("finish_reason");
+            require(
+                    !"content_filter".equals(finish.textValue()) && !reply.hasNonNull("refusal"),
+                    502,
+                    "MODEL_FILTERED");
+            // Some compatible endpoints omit finish_reason for a complete non-streaming reply.
+            require(
+                    (finish.isMissingNode() || "stop".equals(finish.textValue()))
+                            && !reply.hasNonNull("function_call")
+                            && (!reply.hasNonNull("tool_calls")
+                                    || (reply.path("tool_calls").isArray()
+                                            && reply.path("tool_calls").isEmpty())),
+                    502,
+                    "MODEL_INCOMPLETE");
+            var message = reply.path("content");
             require(
                     message.isTextual() && !message.asText().isBlank(),
                     502,

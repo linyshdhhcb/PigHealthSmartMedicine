@@ -73,16 +73,7 @@ class FarmAccessTest {
                                         : i -> i;
                         var payload =
                                 switch (exchange.getRequestURI().getPath()) {
-                                    case "/chat" ->
-                                            Map.of(
-                                                    "choices",
-                                                    List.of(
-                                                            Map.of(
-                                                                    "message",
-                                                                    Map.of(
-                                                                            "content",
-                                                                            syntheticReply(
-                                                                                    input)))));
+                                    case "/chat" -> syntheticChat(input);
                                     case "/embed" ->
                                             Map.of(
                                                     "data",
@@ -219,16 +210,19 @@ class FarmAccessTest {
             version++;
             post(url + "/disable", Map.of());
             assertThat(registry.available(id, null)).isFalse();
-            if (!purpose.equals("CHAT")) {
+            {
                 var broken = new HashMap<>(input);
                 broken.put("code", "bad" + purpose + suffix);
-                broken.put("modelName", "bad-index");
+                broken.put("modelName", purpose.equals("CHAT") ? "truncated" : "bad-index");
                 version = 1;
                 var invalidUrl = path + "/" + post(path, broken).asText();
                 assertThat(post(invalidUrl + "/probe", Map.of()).get("verifiedAt").isNull())
                         .isTrue();
                 assertThat(send("GET", invalidUrl + "/calls", null, 200).at("/0/outcome").asText())
-                        .isEqualTo("MODEL_INVALID_RESPONSE");
+                        .isEqualTo(
+                                purpose.equals("CHAT")
+                                        ? "MODEL_INCOMPLETE"
+                                        : "MODEL_INVALID_RESPONSE");
                 version = 2;
                 send("POST", invalidUrl + "/enable", Map.of(), 409);
             }
@@ -354,6 +348,22 @@ class FarmAccessTest {
 
     static final Map<String, JsonNode> evidenceRequests =
             new java.util.concurrent.ConcurrentHashMap<>();
+
+    static Object syntheticChat(JsonNode input) {
+        var prompt = input.at("/messages/0/content").asText();
+        var reply = new java.util.HashMap<String, Object>();
+        reply.put("content", syntheticReply(input));
+        var choice = new java.util.HashMap<String, Object>();
+        choice.put("message", reply);
+        if ("truncated".equals(input.path("model").asText())) choice.put("finish_reason", "length");
+        for (var reason : List.of("length", "content_filter", "stop", "tool_calls")) {
+            if (prompt.contains("\"question\":\"scopefixture " + reason + "\""))
+                choice.put("finish_reason", reason);
+        }
+        if (prompt.contains("\"question\":\"scopefixture refusal\""))
+            reply.put("refusal", "synthetic");
+        return Map.of("choices", List.of(choice));
+    }
 
     static String syntheticReply(JsonNode input) {
         var prompt = input.at("/messages/0/content").asText();
@@ -500,7 +510,18 @@ class FarmAccessTest {
                 post(f.path() + "/conversations", Map.of("title", "faults", "caseId", caseId))
                         .asText();
         var path = f.path() + "/conversations/" + thread + "/answers";
-        for (String mode : List.of("badcite", "malformed", "rankfault", "slowbody", "disabled")) {
+        for (String mode :
+                List.of(
+                        "length",
+                        "content_filter",
+                        "refusal",
+                        "tool_calls",
+                        "stop",
+                        "badcite",
+                        "malformed",
+                        "rankfault",
+                        "slowbody",
+                        "disabled")) {
             var options =
                     Map.of(
                             "question",
@@ -527,9 +548,16 @@ class FarmAccessTest {
             var response =
                     send("GET", f.path() + "/answer-runs/" + run.path("runId").asText(), null, 200);
             switch (mode) {
-                case "slowbody" -> {
+                case "stop" -> assertThat(response.path("status").asText()).isEqualTo("COMPLETED");
+                case "slowbody", "length", "content_filter", "refusal", "tool_calls" -> {
                     assertThat(response.path("status").asText()).isEqualTo("FAILED");
-                    assertThat(response.path("errorCode").asText()).isEqualTo("MODEL_TIMEOUT");
+                    assertThat(response.path("errorCode").asText())
+                            .isEqualTo(
+                                    switch (mode) {
+                                        case "slowbody" -> "MODEL_TIMEOUT";
+                                        case "content_filter", "refusal" -> "MODEL_FILTERED";
+                                        default -> "MODEL_INCOMPLETE";
+                                    });
                     assertThat(response.path("citationKeys").asText()).contains("D1", "K1");
                     assertThat(response.path("body").asText("")).isEmpty();
                 }
