@@ -124,10 +124,10 @@ onMounted(() => run(load))
     </header>
     <ElAlert v-if="problem" type="error" :title="problem" :closable="false" />
     <ElCard shadow="never" class="mz-list-surface">
-      <ElForm class="mz-list-toolbar" @submit.prevent="search()">
+      <ElForm class="mz-list-toolbar" @submit.prevent>
         <div class="mz-filter-field">
           <label for="article-search">关键词</label>
-          <ElInput id="article-search" v-model="query" placeholder="搜索标题或摘要" maxlength="120" clearable />
+          <ElInput id="article-search" v-model="query" placeholder="搜索标题或摘要" maxlength="120" clearable @keyup.enter.prevent="search()" />
         </div>
         <div class="mz-filter-field">
           <label for="article-category">分类</label>
@@ -142,7 +142,7 @@ onMounted(() => run(load))
           </ElSelect>
         </div>
         <div class="mz-action-group article-search-actions">
-          <ElButton type="primary" native-type="submit" :disabled="busy">查询</ElButton>
+          <ElButton type="primary" :disabled="busy" @click="search()">查询</ElButton>
           <ElButton :disabled="busy" @click="search(true)">重置</ElButton>
         </div>
       </ElForm>
