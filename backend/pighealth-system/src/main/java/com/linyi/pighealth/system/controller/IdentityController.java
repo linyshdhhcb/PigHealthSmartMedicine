@@ -11,6 +11,8 @@ import com.linyi.pighealth.system.service.IdentityService;
 import com.linyi.pighealth.system.service.WechatIdentity;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import com.linyi.pighealth.system.security.WebSessionCookie;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -24,13 +26,15 @@ public class IdentityController {
     private final Map<String, Integer> attempts = new HashMap<>();
     private long minute;
 
+    private final WebSessionCookie webCookie;
     private final WechatGateway gateway;
     private final WechatIdentity wechat;
 
-    public IdentityController(IdentityService identity, WechatGateway gateway, WechatIdentity wechat) {
+    public IdentityController(IdentityService identity, WechatGateway gateway, WechatIdentity wechat, WebSessionCookie webCookie) {
         this.gateway = gateway;
         this.wechat = wechat;
         this.identity = identity;
+        this.webCookie = webCookie;
     }
 
     private synchronized void throttle(HttpServletRequest request) {
@@ -56,6 +60,24 @@ public class IdentityController {
         return identity.sessions(body.login(), body.password(), body.deviceKey());
     }
 
+
+    @PostMapping(value = "/auth/web-sessions", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public Object webLogin(@RequestBody Login body, HttpServletRequest request, HttpServletResponse response) {
+        webCookie.verifyRequest(request);
+        throttle(request);
+        var session = identity.webSessions(body.login(), body.password(), body.deviceKey());
+        String token = (String) session.remove("accessToken");
+        webCookie.issue(request, response, token, session.get("expiresAt"));
+        return session;
+    }
+
+    @DeleteMapping("/auth/web-sessions/current")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void webLogout(HttpServletRequest request, HttpServletResponse response) {
+        identity.logoutWebCurrent();
+        webCookie.clear(request, response);
+    }
 
     @PostMapping("/auth/wechat-sessions")
     @ResponseStatus(HttpStatus.CREATED)
@@ -111,7 +133,7 @@ public class IdentityController {
 
     @DeleteMapping("/me/sessions/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void logout(@PathVariable UUID id) {
-        identity.logout(id);
+    public void logout(@PathVariable UUID id, HttpServletRequest request, HttpServletResponse response) {
+        if (identity.logout(id) && webCookie.usesCookie(request)) webCookie.clear(request, response);
     }
 }

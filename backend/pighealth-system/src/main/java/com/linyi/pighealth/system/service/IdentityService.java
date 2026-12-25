@@ -61,6 +61,13 @@ public class IdentityService {
         return issue(verify(name, pass), device, null);
     }
 
+    public Map<String, Object> webSessions(String name, String pass, String device) {
+        UUID account = verify(name, pass);
+        // Only after credentials pass: retire the previous browser cookie's session, if any.
+        logoutWebCurrent();
+        return issue(account, device, null);
+    }
+
     public UUID verify(String name, String pass) {
         var rows =
                 mapper.findEnabledAccount(login(name));
@@ -122,9 +129,16 @@ public class IdentityService {
         return mapper.findDevices(access.user().id());
     }
 
-    public void logout(UUID id) {
+    public void logoutWebCurrent() {
+        User u = access.currentWebForLogout();
+        if (u != null && mapper.logout(u.id(), u.sessionId()) > 0)
+            access.audit(u, null, "LOGOUT", u.sessionId(), null);
+    }
+
+    public boolean logout(UUID id) {
         User u = access.user();
         if (mapper.logout(u.id(), id)
                 > 0) access.audit(u, null, "LOGOUT", id, null);
+        return u.sessionId().equals(id);
     }
 }

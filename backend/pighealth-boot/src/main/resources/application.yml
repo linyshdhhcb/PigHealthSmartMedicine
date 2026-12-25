@@ -32,6 +32,9 @@ mybatis-plus:
 # Default off: existing password-based login is independent of email verification.
 # When enabling, supply SMTP credentials and a >=32-character random HMAC secret via environment.
 pighealth:
+  # Explicit public origin when a trusted reverse proxy terminates HTTPS.
+  web:
+    origin: ${PIGHEALTH_WEB_ORIGIN:}
   email:
     verification-enabled: ${PIGHEALTH_EMAIL_VERIFICATION_ENABLED:false}
     verification-secret: ${PIGHEALTH_EMAIL_VERIFICATION_SECRET:}

@@ -24,8 +24,8 @@
 
 ## 登录状态
 
-- 刷新必须先通过 GET /me 恢复实际服务端会话，再渲染业务内容；不从浏览器缓存恢复角色或猪场权限。仅当前标签页 sessionStorage 暂存现有令牌与到期时间，不保存密码、不使用 localStorage，不延长服务端 8 小时会话。401、到期或退出时清除，临时网络故障显示重试而非误判退出。
-- 身份/会话改动执行 `npm --prefix frontend run test:session`（Node.js 24）与前端构建；实际浏览器验证刷新、网络重试、退出及服务端失效。生产安全边界参考 [会话契约](../docs/api/workspace.md)。
+- Web 使用服务端签发的 HttpOnly、SameSite=Strict、host-only 持久化 Cookie（API 路径、固定 8 小时；非回环必须 HTTPS/Secure）。禁止在 sessionStorage/localStorage/JS 可读字段保存登录令牌或密码；旧 tab 凭据仅清除，升级后允许首次重新登录。所有 Web 请求通过统一 store，加 X-PigHealth-Web、已核验的非秘密会话 ID 与上下文版本；写操作验证同源 Origin，SSE 同样核权。新标签、刷新、恢复前台和跨标签变更均重新 GET /me；在重验期间隐藏业务、禁止使用旧会话/范围提交写请求或自动重放，迟到响应不可覆盖新会话。退出须确认服务端撤销并清除 Cookie，再通知其他标签；网络故障可重试，不假报已退出。
+- 身份/会话改动执行 `npm --prefix frontend run test:session`、前端构建及后端真实会话测试；真实浏览器验证无 opener 新标签、整浏览器关闭后重开、跨标签换场/退出、网络重试及撤销/过期。生产安全边界参考 [会话契约](../docs/api/workspace.md)。
 
 ## 信息录入与富文本
 

@@ -1,247 +1,341 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, onScopeDispose } from 'vue'
 
-import type { Row, UserProfile, Identity } from '../types/session.ts'
+import type { UserProfile, Identity } from '../types/session.ts'
 import { messages, ApiFailure, ExpiredUpload, ClaimConflict } from '../api/errors.ts'
 
-// Only the current browser tab may resume this server-issued, fixed-lifetime session.
-const sessionStorageKey = 'muzhi.web.session.v1'
-interface StoredSession {
-  accessToken: string
-  expiresAt: string
+// Old tab-local credentials are incompatible with the cookie-only Web transport.
+// Never read or write a credential in JavaScript storage.
+function clearLegacyCredential() {
+  try { sessionStorage.removeItem('muzhi.web.session.v1') } catch { /* storage unavailable */ }
 }
-function readSession(): StoredSession | undefined {
-  try {
-    const raw = sessionStorage.getItem(sessionStorageKey)
-    if (!raw) return
-    const value = JSON.parse(raw)
-    if (
-      typeof value.accessToken === 'string' &&
-      /^[A-Za-z0-9_-]{43}$/.test(value.accessToken) &&
-      typeof value.expiresAt === 'string' &&
-      Number.isFinite(Date.parse(value.expiresAt)) &&
-      Date.parse(value.expiresAt) > Date.now()
-    ) return value
-  } catch {
-    // Disabled storage or malformed entries must not prevent manually signing in.
-  }
-  removeSession()
-}
-function removeSession() {
-  try { sessionStorage.removeItem(sessionStorageKey) } catch { /* Storage unavailable. */ }
-}
-function saveSession(value: StoredSession) {
-  try { sessionStorage.setItem(sessionStorageKey, JSON.stringify(value)) } catch { /* In-memory login still works. */ }
-}
+type RestoreState = 'pending' | 'ready' | 'retry'
+type RequestMode = 'business' | 'identity' | 'auth'
+const changed = () => new ApiFailure(409, 'SESSION_CHANGED', '登录状态或工作空间已变化，请重新核对结果')
+
 export const useSession = defineStore('workspace', () => {
+  clearLegacyCredential()
   const me = ref<Identity>()
   const profile = ref<UserProfile>()
   const busy = ref(false)
   const error = ref('')
-  let token = ''
-  const restoreState = ref<'pending' | 'ready' | 'retry'>('pending')
-  let restoring = false
+  const restoreState = ref<RestoreState>('pending')
+  let generation = 0
+  let restoration: Promise<void> | undefined
+  let authOperation = false
+  let checkAfterAuth = false
+  let expiryTimer: ReturnType<typeof setTimeout> | undefined
+  let lastCheck = 0
+  const streams = new Set<AbortController>()
   const drafts = new Map<string, string>()
+  const channel = typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined'
+    ? new BroadcastChannel('muzhi-web-session') : undefined
   const farm = computed(() => me.value?.spaces.find((x) => x.id === me.value?.user.spaceId))
   const platform = computed(() => me.value?.user.admin && !me.value.user.spaceId)
   const manager = computed(() => me.value?.bindings.some((b) => b.role === 'FARM_MANAGER'))
   const base = computed(() => (farm.value ? '/farms/' + farm.value.id : '/platform'))
-  function clear() {
+  function invalidateRequests() {
+    generation++
+    for (const controller of streams) controller.abort()
+    streams.clear()
+  }
+  function clearExpiry() {
+    if (expiryTimer !== undefined) clearTimeout(expiryTimer)
+    expiryTimer = undefined
+  }
+  function clearLocal() {
+    invalidateRequests()
+    clearExpiry()
     drafts.clear()
-    token = ''
-    removeSession()
     me.value = undefined
     profile.value = undefined
     restoreState.value = 'ready'
   }
-  async function api<T = unknown>(
-    path: string,
-    method = 'GET',
-    body?: unknown,
-    version?: number,
-    key = crypto.randomUUID(),
-  ): Promise<T> {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'X-Context-Version': String(me.value?.user.contextVersion ?? 1),
-      'Idempotency-Key': key,
+  function identityKey(value?: Identity) {
+    if (!value) return ''
+    return JSON.stringify([value.user.sessionId, value.user.id, value.user.spaceId,
+      value.user.contextVersion, value.user.admin, value.spaces, value.bindings])
+  }
+  function validateIdentity(value: Identity): Identity {
+    if (!value?.user?.sessionId || !Number.isFinite(Date.parse(value.user.expiresAt))
+      || !Array.isArray(value.spaces) || !Array.isArray(value.bindings))
+      throw new Error('登录状态校验返回异常，请稍后重试')
+    return value
+  }
+  function install(value: Identity) {
+    const identity = validateIdentity(value)
+    if (identityKey(me.value) !== identityKey(identity)) {
+      invalidateRequests()
+      drafts.clear()
+      profile.value = undefined
     }
-    const requestToken = token
-    if (requestToken) headers.Authorization = 'Bearer ' + requestToken
+    me.value = identity
+    restoreState.value = 'ready'
+    clearExpiry()
+    lastCheck = Date.now()
+    // The server always enforces its original expiry; a timer merely rechecks promptly.
+    if (typeof window !== 'undefined') {
+      const delay = Math.max(1_000, Date.parse(identity.user.expiresAt) - Date.now())
+      expiryTimer = setTimeout(() => recheck(true), Math.min(delay, 28_800_000))
+    }
+  }
+  function announce() { channel?.postMessage('changed') }
+  function headersFor(sessionId?: string): Record<string, string> {
+    const headers: Record<string, string> = {
+      'X-PigHealth-Web': '1',
+      'X-Context-Version': String(me.value?.user.contextVersion ?? 1),
+    }
+    if (sessionId) headers['X-Web-Session-Id'] = sessionId
+    return headers
+  }
+
+  async function request<T>(
+    path: string, method: string, body: unknown, version: number | undefined,
+    key: string, expectedSession: string | undefined, mode: RequestMode,
+  ): Promise<T> {
+    const sent = generation
+    const headers = headersFor(expectedSession)
+    headers['Content-Type'] = 'application/json'
+    headers['Idempotency-Key'] = key
     if (version) headers['If-Match'] = '"' + version + '"'
     const multipart = body instanceof FormData
     if (multipart) delete headers['Content-Type']
     const response = await fetch('/api/v1' + path, {
-      method,
-      headers,
-      body: multipart ? body : JSON.stringify(body),
-      cache: 'no-store',
+      method, headers, body: multipart ? body : JSON.stringify(body),
+      credentials: 'same-origin', cache: 'no-store',
     })
-    if (
-      response.ok &&
+    if (sent !== generation) throw changed()
+    if (response.ok &&
       (response.headers.get('content-type')?.startsWith('image/') ||
         response.headers.get('content-type')?.startsWith('text/csv') ||
-        response.headers.get('content-type')?.startsWith('application/octet-stream'))
-    )
-      return (await response.blob()) as T
-    if (response.status === 401 && requestToken && requestToken === token) clear()
+        response.headers.get('content-type')?.startsWith('application/octet-stream'))) {
+      const blob = await response.blob()
+      if (sent !== generation) throw changed()
+      return blob as T
+    }
     const raw = await response.text()
-    const data =
-      raw && response.headers.get('content-type')?.includes('json') ? JSON.parse(raw) : undefined
+    if (sent !== generation) throw changed()
+    const data = raw && response.headers.get('content-type')?.includes('json') ? JSON.parse(raw) : undefined
     if (!response.ok) {
+      if (mode === 'business') {
+        if (response.status === 401 && me.value) {
+          clearLocal()
+          announce()
+        } else if (response.status === 409 && ['SESSION_CHANGED', 'CONTEXT_CHANGED'].includes(data?.code)) {
+          recheck(true)
+        }
+      }
       if (response.status === 410 && data?.code === 'UPLOAD_EXPIRED') {
         const label = typeof data.expiredFileId === 'string' ? data.expiredFileId.slice(0, 8) : ''
         throw new ExpiredUpload('图片 ' + label + ' 已过期，请移除后重新上传')
       }
       if (response.status === 412 && data?.code === 'TRIAGE_CLAIMED' && typeof data.vet === 'string')
         throw new ClaimConflict('本次接诊未生效，当前负责人为 ' + data.vet)
-      throw new ApiFailure(
-        response.status,
-        data?.code ?? 'FAILED',
-        messages[data?.code] ?? '请求失败，请核对输入或检查服务状态',
-      )
+      throw new ApiFailure(response.status, data?.code ?? 'FAILED',
+        messages[data?.code] ?? '请求失败，请核对输入或检查服务状态')
     }
     return data
   }
+  async function api<T = unknown>(
+    path: string, method = 'GET', body?: unknown, version?: number, key = crypto.randomUUID(),
+  ): Promise<T> {
+    return request<T>(path, method, body, version, key, me.value?.user.sessionId, 'business')
+  }
   async function events(
-    path: string,
-    signal: AbortSignal,
+    path: string, signal: AbortSignal,
     handle: (event: string, data: { text?: string }) => void,
   ) {
-    const requestToken = token
-    const response = await fetch('/api/v1' + path, {
-      signal,
-      cache: 'no-store',
-      headers: {
-        Authorization: 'Bearer ' + requestToken,
-        'X-Context-Version': String(me.value?.user.contextVersion),
-        Accept: 'text/event-stream',
-      },
-    })
-    if (response.status === 401 && requestToken && requestToken === token) clear()
-    if (!response.ok || !response.body) throw new Error('事件流连接失败')
-    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
-    let buffer = ''
+    const sent = generation
+    const controller = new AbortController()
+    streams.add(controller)
+    const aborted = () => controller.abort()
+    signal.addEventListener('abort', aborted, { once: true })
+    if (signal.aborted) controller.abort()
+    let reader: ReadableStreamDefaultReader<string> | undefined
     try {
-      while (!signal.aborted) {
+      const response = await fetch('/api/v1' + path, {
+        signal: controller.signal, cache: 'no-store', credentials: 'same-origin',
+        headers: { ...headersFor(me.value?.user.sessionId), Accept: 'text/event-stream' },
+      })
+      if (sent !== generation) throw changed()
+      if (response.status === 401 && me.value) { clearLocal(); announce() }
+      if (response.status === 409) recheck(true)
+      if (!response.ok || !response.body) throw new Error('事件流连接失败')
+      reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+      let buffer = ''
+      while (!controller.signal.aborted && sent === generation) {
         const part = await reader.read()
         if (part.done) break
-        buffer = (buffer + part.value).replaceAll('\\r\\n', '\\n')
+        buffer = (buffer + part.value).replaceAll('\r\n', '\n')
         let split
-        while ((split = buffer.indexOf('\\n\\n')) >= 0) {
+        while ((split = buffer.indexOf('\n\n')) >= 0) {
           const block = buffer.slice(0, split)
           buffer = buffer.slice(split + 2)
-          const lines = block.split('\\n')
-          const event = lines
-            .find((l) => l.startsWith('event:'))
-            ?.slice(6)
-            .trim()
-          const raw = lines
-            .filter((l) => l.startsWith('data:'))
-            .map((l) => l.slice(5))
-            .join('\\n')
-          if (event && raw && !signal.aborted) handle(event, JSON.parse(raw))
+          const lines = block.split('\n')
+          const event = lines.find((l) => l.startsWith('event:'))?.slice(6).trim()
+          const raw = lines.filter((l) => l.startsWith('data:')).map((l) => l.slice(5)).join('\n')
+          if (event && raw && !controller.signal.aborted && sent === generation)
+            handle(event, JSON.parse(raw))
         }
       }
     } finally {
-      await reader.cancel()
+      signal.removeEventListener('abort', aborted)
+      streams.delete(controller)
+      await reader?.cancel().catch(() => { /* stream aborted */ })
     }
   }
   async function run(work: () => Promise<void>) {
     if (busy.value) return
     busy.value = true
     error.value = ''
-    try {
-      await work()
-    } catch (e) {
-      error.value =
-        e instanceof Error && !(e instanceof TypeError) ? e.message : '连接失败，请检查网络和后端服务'
-    } finally {
-      busy.value = false
-    }
+    try { await work() }
+    catch (e) {
+      error.value = e instanceof Error && !(e instanceof TypeError) ? e.message : '连接失败，请检查网络和后端服务'
+    } finally { busy.value = false }
   }
+
+  async function readIdentity(expected?: string) {
+    return validateIdentity(await request<Identity>('/me', 'GET', undefined, undefined,
+      crypto.randomUUID(), expected, 'identity'))
+  }
+
   async function refresh() {
-    const requestToken = token
-    const identity = await api<Identity>('/me')
-    if (!identity?.user?.sessionId || !Array.isArray(identity.spaces) || !Array.isArray(identity.bindings))
-      throw new Error('登录状态校验返回异常，请稍后重试')
-    if (requestToken && requestToken === token) me.value = identity
-  }
-  async function restore() {
-    if (restoring || me.value) {
-      if (me.value) restoreState.value = 'ready'
-      return
-    }
-    const saved = readSession()
-    if (!saved) {
-      clear()
-      return
-    }
-    restoring = true
-    restoreState.value = 'pending'
-    token = saved.accessToken
+    const sent = generation
     try {
-      // Never populate identity/permissions from browser storage.
-      await refresh()
-      if (token === saved.accessToken) restoreState.value = 'ready'
-    } catch {
-      // A 401 clears the credential. Transient network/server errors instead
-      // keep the existing session and offer an explicit retry.
-      if (token === saved.accessToken) restoreState.value = 'retry'
-    } finally {
-      restoring = false
+      const identity = await readIdentity()
+      if (sent !== generation) throw changed()
+      install(identity)
+    } catch (e) {
+      if (sent === generation && e instanceof ApiFailure && e.status === 401) clearLocal()
+      throw e
     }
+  }
+
+  function restore(): Promise<void> {
+    if (authOperation) { checkAfterAuth = true; return Promise.resolve() }
+    if (restoration) return restoration
+    invalidateRequests()
+    clearExpiry()
+    restoreState.value = 'pending'
+    const sent = generation
+    const pending = (async () => {
+      try {
+        const identity = await readIdentity()
+        if (sent === generation) install(identity)
+      } catch (e) {
+        if (sent !== generation) return
+        if (e instanceof ApiFailure && e.status === 401) clearLocal()
+        else {
+          // Do not show cached identity or authorize a write on a transient failure.
+          restoreState.value = 'retry'
+        }
+      } finally {
+        lastCheck = Date.now()
+      }
+    })()
+    restoration = pending
+    void pending.finally(() => { if (restoration === pending) restoration = undefined })
+    return pending
+  }
+  function recheck(force = false) {
+    if (authOperation) { checkAfterAuth = true; return }
+    if (!force && (restoration || Date.now() - lastCheck < 800)) return
+    if (force) {
+      // A cross-tab change invalidates even an already-started identity response.
+      invalidateRequests()
+      restoration = undefined
+    }
+    void restore()
+  }
+  function focus() { if (typeof document === 'undefined' || !document.hidden) recheck() }
+  function visible() { if (!document.hidden) recheck() }
+  function pageShow(event: PageTransitionEvent) { if (event.persisted) recheck(true) }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('focus', focus)
+    window.addEventListener('pageshow', pageShow)
+    document.addEventListener('visibilitychange', visible)
+    if (channel) channel.onmessage = (evt) => { if (evt.data === 'changed') recheck(true) }
+    onScopeDispose(() => {
+      window.removeEventListener('focus', focus)
+      window.removeEventListener('pageshow', pageShow)
+      document.removeEventListener('visibilitychange', visible)
+      channel?.close()
+      clearExpiry()
+      invalidateRequests()
+    })
+  }
+  async function authLock<T>(work: () => Promise<T>): Promise<T> {
+    // Serialize Set-Cookie login and deletion between same-origin tabs where Web Locks are supported.
+    if (typeof navigator !== 'undefined' && navigator.locks)
+      return navigator.locks.request('muzhi-web-auth', work)
+    return work()
   }
   async function login(login: string, password: string) {
-    const result = await api<StoredSession>('/auth/sessions', 'POST', {
-      login,
-      password,
-      deviceKey: '牧知 Web',
-    })
-    token = result.accessToken
+    authOperation = true
+    restoration = undefined
+    invalidateRequests()
+    let issued = false
     try {
-      await refresh()
-      if (token === result.accessToken && me.value) saveSession({ accessToken: token, expiresAt: result.expiresAt })
+      await authLock(async () => {
+        const result = await request<{ sessionId: string; expiresAt: string }>(
+          '/auth/web-sessions', 'POST', { login, password, deviceKey: '牧知 Web' },
+          undefined, crypto.randomUUID(), undefined, 'auth')
+        issued = true
+        announce()
+        if (!result?.sessionId || !Number.isFinite(Date.parse(result.expiresAt)))
+          throw new Error('登录凭据返回异常，请重新验证')
+        const identity = await readIdentity(result.sessionId)
+        if (identity.user.sessionId !== result.sessionId) throw changed()
+        install(identity)
+      })
     } catch (e) {
-      clear()
+      if (issued) restoreState.value = 'retry'
       throw e
+    } finally {
+      authOperation = false
+      if (checkAfterAuth) { checkAfterAuth = false; recheck(true) }
+    }
+  }
+  async function logout() {
+    const expected = me.value?.user.sessionId
+    authOperation = true
+    restoration = undefined
+    invalidateRequests()
+    try {
+      await authLock(async () => {
+        await request('/auth/web-sessions/current', 'DELETE', undefined, undefined,
+          crypto.randomUUID(), expected, 'auth')
+        clearLocal()
+        announce()
+      })
+    } catch (e) {
+      // Do not falsely claim logout if the server did not confirm revocation.
+      restoreState.value = 'retry'
+      if (e instanceof ApiFailure && e.status === 409) checkAfterAuth = true
+      throw e
+    } finally {
+      authOperation = false
+      if (checkAfterAuth) { checkAfterAuth = false; recheck(true) }
     }
   }
   function acceptProfile(value: UserProfile) {
     if (me.value?.user.id === value.accountId) profile.value = value
   }
   async function loadProfile() {
-    const sessionId = me.value?.user.sessionId
+    const sent = generation
     const value = await api<UserProfile>('/me/profile')
-    if (sessionId && sessionId === me.value?.user.sessionId) acceptProfile(value)
+    if (sent === generation) acceptProfile(value)
     return value
   }
   async function select(spaceId: string | null) {
-    me.value = await api<Identity>('/me/context', 'PUT', {
-      spaceId,
-      contextVersion: me.value?.user.contextVersion,
+    const identity = await api<Identity>('/me/context', 'PUT', {
+      spaceId, contextVersion: me.value?.user.contextVersion,
     })
+    install(identity)
+    announce()
   }
-  return {
-    me,
-    profile,
-    acceptProfile,
-    loadProfile,
-    busy,
-    error,
-    farm,
-    platform,
-    manager,
-    base,
-    api,
-    events,
-    run,
-    refresh,
-    restore,
-    restoreState,
-    login,
-    select,
-    clear,
+  return { me, profile, acceptProfile, loadProfile, busy, error, farm, platform, manager, base,
+    api, events, run, refresh, restore, restoreState, login, select, logout,
     saveDraft: (key: string, value: string) => drafts.set(key, value),
     draft: (key: string) => drafts.get(key),
     discard: (key: string) => drafts.delete(key),

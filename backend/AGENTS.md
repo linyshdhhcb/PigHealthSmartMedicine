@@ -19,6 +19,8 @@
 - 简单实体 CRUD 可按需采用 BaseMapper；复杂关联、权限过滤、锁、原子更新、批量处理及 PostgreSQL 特有语句写入 XML。参数使用 `#{...}` 绑定，禁止由客户端输入拼接 SQL 或通过通用 `${sql}` 逃逸。
 - 迁移时保留事务边界、权限过滤、行锁、乐观锁、返回值与错误语义。PostgreSQL RETURNING 使用带 affectData 和 flushCache 的 select；测试覆盖 UUID、日期、空值和并发。测试夹具可保留独立 JDBC 校验作为对照。
 
+- Web 与 Bearer 传输兼容：浏览器新端点仅返回非秘密会话元数据，HttpOnly Cookie 使用固定 8 小时服务端期限。Cookie 请求强制同源标记、写操作 Origin、客户端预期 sessionId 和原上下文权限；不从无效 Bearer 回退 Cookie，不把令牌放入 JSON、客户端缓存或日志。覆盖过期、撤销、陈旧标签及同源负向测试；生产 TLS 代理使用明确的 Web origin 配置。
+
 ## 数据与知识处理
 
 - 新增迁移放在 [Flyway 目录](pighealth-boot/src/main/resources/db/migration)，检查已有最大版本号后递增。保留已经应用的历史脚本。涉及存量数据时检查升级路径与回退方案。

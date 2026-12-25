@@ -26,7 +26,7 @@ public class Access {
             String login,
             boolean admin,
             UUID spaceId,
-            long contextVersion) {}
+            long contextVersion, java.time.Instant expiresAt) {}
 
     public record Scope(User user, UUID farmId, boolean manager, List<Binding> bindings) {
         public void manage() {
@@ -40,9 +40,12 @@ public class Access {
     private final AccessMapper mapper;
     private final HttpServletRequest request;
 
-    public Access(AccessMapper mapper, HttpServletRequest request) {
+    private final WebSessionCookie webCookie;
+
+    public Access(AccessMapper mapper, HttpServletRequest request, WebSessionCookie webCookie) {
         this.mapper = mapper;
         this.request = request;
+        this.webCookie = webCookie;
     }
 
     public static String secret() {
@@ -64,16 +67,53 @@ public class Access {
 
     public User user() {
         String header = request.getHeader("Authorization");
-        require(header != null && header.startsWith("Bearer "), 401, "SESSION_EXPIRED");
-        var users = mapper.findSession(digest(header.substring(7))).stream()
+        String token = header == null ? webCookie.token(request) : null;
+        if (header != null) {
+            require(header.startsWith("Bearer "), 401, "SESSION_EXPIRED");
+            token = header.substring(7);
+        } else {
+            require(token != null, 401, "SESSION_EXPIRED");
+            webCookie.verifyRequest(request);
+        }
+        User user = findUser(token);
+        require(user != null, 401, "SESSION_EXPIRED");
+        if (header == null) {
+            require(Boolean.TRUE.equals(mapper.isWebSession(user.sessionId(), user.id())), 401, "SESSION_EXPIRED");
+            boolean restore = "GET".equals(request.getMethod())
+                    && (request.getContextPath() + "/api/v1/me").equals(request.getRequestURI());
+            webCookie.bindExpectedSession(request, user.sessionId(), restore);
+        }
+        verified(user);
+        return user;
+    }
+
+    /** Explicit cookie logout is idempotent for missing/expired/revoked sessions and never
+     * revokes a new login when another tab sent an old expected session ID. */
+    public User currentWebForLogout() {
+        require(request.getHeader("Authorization") == null, 403, "WEB_REQUEST_REQUIRED");
+        webCookie.verifyRequest(request);
+        String token = webCookie.token(request);
+        if (token == null) return null;
+        User user = findUser(token);
+        if (user == null) return null;
+        require(Boolean.TRUE.equals(mapper.isWebSession(user.sessionId(), user.id())), 401, "SESSION_EXPIRED");
+        webCookie.bindExpectedSession(request, user.sessionId(), true);
+        verified(user);
+        return user;
+    }
+
+    private User findUser(String token) {
+        return mapper.findSession(digest(token)).stream()
                 .map(r -> new User((UUID) r.get("account_id"), (UUID) r.get("session_id"),
                         (String) r.get("login_norm"), (Boolean) r.get("admin"),
-                        (UUID) r.get("active_space_id"), ((Number) r.get("context_epoch")).longValue()))
-                .toList();
-        require(!users.isEmpty(), 401, "SESSION_EXPIRED");
-        request.setAttribute("verifiedActor", users.getFirst().id());
+                        (UUID) r.get("active_space_id"), ((Number) r.get("context_epoch")).longValue(),
+                        WebSessionCookie.expiration(r.get("expires_at"))))
+                .findFirst().orElse(null);
+    }
+
+    private void verified(User user) {
+        request.setAttribute("verifiedActor", user.id());
         trace();
-        return users.getFirst();
     }
 
     public UUID trace() {

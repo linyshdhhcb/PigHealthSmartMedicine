@@ -34,7 +34,7 @@ npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-打开终端显示的地址进入[登录页](docs/design/previews/login.png)。先创建普通账号，再登记猪场并指定该账号。对方用一次性验证码设置密码，登录后在「处理邀请」输入入场邀请码，接受后从顶部选择猪场。详见[开场步骤及接口](docs/api/workspace.md)。刷新浏览器需重新登录。
+打开终端显示的地址进入[登录页](docs/design/previews/login.png)。先创建普通账号，再登记猪场并指定该账号。对方用一次性验证码设置密码，登录后在「处理邀请」输入入场邀请码，接受后从顶部选择猪场。详见[开场步骤及接口](docs/api/workspace.md)。Web 登录在同一浏览器固定 8 小时有效，新标签、刷新及关闭重开会重新验证服务端会话；升级旧登录方式后首次需重新登录。生产使用同源 HTTPS，TLS 代理填写 PIGHEALTH_WEB_ORIGIN，详见[安全会话](docs/api/workspace.md#接口速查)。
 
 登录后在顶栏进入[消息中心](docs/design/previews/work-items.png)。个人收件箱处理邀请和接任，平台队列复核交接，猪场管理者可以按栏位和角色分派任务。场内管理者和平台管理员可分别查看本空间的操作审计。见[消息中心与审计说明](docs/api/workspace.md#消息中心与审计)和 [OpenAPI](docs/api/inbox.openapi.yaml)。
 

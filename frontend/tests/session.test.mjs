@@ -3,123 +3,136 @@ import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
 import { useSession } from '../src/stores/session.ts'
 
-const key = 'muzhi.web.session.v1'
-const token = 'A'.repeat(43)
-const identity = { user: { login: 'demo', sessionId: 'session-1', spaceId: 'farm-1', contextVersion: 7, admin: false }, spaces: [{ id: 'farm-1' }], bindings: [{ role: 'FARM_MANAGER' }] }
+const legacyKey = 'muzhi.web.session.v1'
+const identity = { user: { id:'account-1', login:'demo', sessionId:'session-1', spaceId:'farm-1',
+  contextVersion:7, admin:false, expiresAt:new Date(Date.now()+3600000).toISOString() },
+  spaces:[{id:'farm-1'}], bindings:[{role:'FARM_MANAGER'}] }
+const other = {...identity, user:{...identity.user, sessionId:'session-2', id:'account-2', login:'other'}}
 const fresh = () => useSession(setActivePinia(createPinia()))
-const credential = () => ({ accessToken: token, expiresAt: new Date(Date.now() + 3_600_000).toISOString() })
-const response = (body, status = 200) => Response.json(body, { status })
+const metadata = id => ({sessionId:id.user.sessionId, expiresAt:id.user.expiresAt})
+const response = (body,status=200) => Response.json(body,{status})
+const noContent = () => new Response(null,{status:204})
 let data
 function reset() {
-  data = new Map()
-  Object.defineProperty(globalThis, 'sessionStorage', {
-    configurable: true, value: {
-      getItem: k => data.get(k) ?? null,
-      setItem: (k, v) => data.set(k, v),
-      removeItem: k => data.delete(k),
-    },
-  })
+  data = new Map([[legacyKey,'old-token']])
+  Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{
+    removeItem:k=>data.delete(k),
+    getItem(){throw new Error('must not read legacy credentials')},
+    setItem(){throw new Error('must not persist credentials')}
+  }})
 }
-test('reload validates the same session and restores current server context', async () => {
+function check(req,expected) {
+  assert.equal(req.credentials,'same-origin')
+  assert.equal(req.headers['X-PigHealth-Web'],'1')
+  assert.equal(req.headers.Authorization,undefined)
+  assert.equal(req.headers['X-Web-Session-Id'],expected)
+}
+test('browser-wide cookie restores a new tab and reload from actual identity',async()=>{
   reset()
-  globalThis.fetch = async (path, req) => {
-    if (path.endsWith('/auth/sessions')) return response(credential(), 201)
-    assert.equal(path, '/api/v1/me')
-    assert.equal(req.headers.Authorization, 'Bearer ' + token)
-    return response(identity)
+  let active
+  globalThis.fetch=async(path,req)=>{
+    if(path.endsWith('/auth/web-sessions')){check(req,undefined);active=identity;return response(metadata(identity),201)}
+    assert.equal(path,'/api/v1/me')
+    check(req,req.headers['X-Web-Session-Id'])
+    return active?response(active):response({code:'SESSION_EXPIRED'},401)
   }
-  const first = fresh()
-  await first.restore()
-  await first.login('demo', 'not-stored')
-  assert.deepEqual(Object.keys(JSON.parse(data.get(key))).sort(), ['accessToken', 'expiresAt'])
-  const reloaded = fresh()
-  assert.equal(reloaded.me, undefined)
-  await reloaded.restore()
-  assert.equal(reloaded.restoreState, 'ready')
-  assert.equal(reloaded.me.user.sessionId, 'session-1')
-  assert.equal(reloaded.me.user.contextVersion, 7)
-  assert.equal(reloaded.manager, true)
-  reloaded.clear()
-  assert.equal(data.has(key), false)
+  const first=fresh()
+  assert.equal(data.has(legacyKey),false)
+  await first.restore();assert.equal(first.me,undefined)
+  await first.login('demo','not-stored')
+  assert.equal(first.me.user.sessionId,'session-1')
+  const tab=fresh();assert.equal(tab.me,undefined);await tab.restore()
+  assert.equal(tab.restoreState,'ready');assert.equal(tab.me.user.sessionId,'session-1')
+  assert.equal(tab.manager,true);assert.equal(tab.me.user.contextVersion,7)
+  assert.equal(data.size,0)
+})
+test('server revoked or expired cookie returns login, never restores cached identity',async()=>{
+  reset()
+  globalThis.fetch=async(path,req)=>{check(req,undefined);return response({code:'SESSION_EXPIRED'},401)}
+  const s=fresh();await s.restore()
+  assert.equal(s.restoreState,'ready');assert.equal(s.me,undefined);assert.equal(data.size,0)
+})
+test('network/server faults offer retry without exposing permissions',async()=>{
+  reset()
+  const s=fresh()
+  globalThis.fetch=async()=>{throw new TypeError('offline')}
+  await s.restore();assert.equal(s.restoreState,'retry');assert.equal(s.me,undefined)
+  globalThis.fetch=async()=>response({code:'FAILED'},503)
+  await s.restore();assert.equal(s.restoreState,'retry')
+  globalThis.fetch=async()=>response({})
+  await s.restore();assert.equal(s.restoreState,'retry');assert.equal(s.me,undefined)
+  globalThis.fetch=async()=>response(identity)
+  await s.restore();assert.equal(s.restoreState,'ready');assert.equal(s.me.user.login,'demo')
+})
+test('late response from old account cannot clear or repopulate newly logged-in tab',async()=>{
+  reset()
+  let active=identity,finish,finishOk
+  globalThis.fetch=async(path,req)=>{
+    if(path.endsWith('/old'))return new Promise(resolve=>{finish=resolve})
+    if(path.endsWith('/old-success'))return new Promise(resolve=>{finishOk=resolve})
+    if(path.endsWith('/auth/web-sessions/current')){check(req,'session-1');active=undefined;return noContent()}
+    if(path.endsWith('/auth/web-sessions')){active=other;return response(metadata(other),201)}
+    return active?response(active):response({code:'SESSION_EXPIRED'},401)
+  }
+  const s=fresh();await s.restore()
+  const old=s.api('/old').catch(e=>e.code);const oldOk=s.api('/old-success').catch(e=>e.code)
+  await s.logout();await s.login('other','not-stored')
+  finish(response({code:'SESSION_EXPIRED'},401));finishOk(response({secret:'old data'}))
+  assert.equal(await old,'SESSION_CHANGED');assert.equal(await oldOk,'SESSION_CHANGED')
+  assert.equal(s.me.user.login,'other')
+})
+test('business requests bind session and context, stale context revalidates without replay',async()=>{
+  reset()
+  let current=identity,writes=0
+  globalThis.fetch=async(path,req)=>{
+    if(path.endsWith('/me'))return response(current)
+    check(req,'session-1');assert.equal(req.headers['X-Context-Version'],'7')
+    writes++;current={...identity,user:{...identity.user,contextVersion:8,spaceId:null}}
+    return response({code:'CONTEXT_CHANGED'},409)
+  }
+  const s=fresh();await s.restore()
+  await assert.rejects(s.api('/write','POST',{x:1}),e=>e.code==='CONTEXT_CHANGED')
+  await s.restore()
+  assert.equal(writes,1);assert.equal(s.me.user.contextVersion,8);assert.equal(s.me.user.spaceId,null)
+})
+test('failed logout never claims session revoked; retry performs actual deletion',async()=>{
+  reset();let active=identity,offline=true,deletes=0
+  globalThis.fetch=async(path,req)=>{
+    if(path.endsWith('/auth/web-sessions/current')){
+      check(req,'session-1');deletes++
+      if(offline)throw new TypeError('offline')
+      active=undefined;return noContent()
+    }
+    return active?response(active):response({code:'SESSION_EXPIRED'},401)
+  }
+  const s=fresh();await s.restore()
+  await assert.rejects(s.logout(),TypeError)
+  assert.equal(s.restoreState,'retry');assert.equal(s.me.user.sessionId,'session-1')
+  offline=false;await s.logout()
+  assert.equal(deletes,2);assert.equal(s.me,undefined);assert.equal(s.restoreState,'ready')
   await fresh().restore()
 })
-test('revoked or expired server session clears stored token on 401', async () => {
-  reset()
-  data.set(key, JSON.stringify(credential()))
-  globalThis.fetch = async () => response({ code: 'SESSION_EXPIRED' }, 401)
-  const store = fresh()
-  await store.restore()
-  assert.equal(store.restoreState, 'ready')
-  assert.equal(store.me, undefined)
-  assert.equal(data.has(key), false)
-})
-test('local expiry and corrupt data never trigger authenticated requests', async () => {
-  reset()
-  let requests = 0
-  globalThis.fetch = async () => { requests++; throw new Error('unexpected') }
-  for (const invalid of ['not-json', JSON.stringify({ ...credential(), expiresAt: '2000-01-01T00:00:00Z' })]) {
-    data.set(key, invalid)
-    const store = fresh()
-    await store.restore()
-    assert.equal(store.restoreState, 'ready')
-    assert.equal(data.has(key), false)
+test('stale logout must not clear a different cookie login',async()=>{
+  reset();let active=identity
+  globalThis.fetch=async(path,req)=>{
+    if(path.endsWith('/auth/web-sessions/current')){
+      check(req,'session-1');return response({code:'SESSION_CHANGED'},409)
+    }
+    return response(active)
   }
-  assert.equal(requests, 0)
+  const s=fresh();await s.restore();active=other
+  await assert.rejects(s.logout(),e=>e.code==='SESSION_CHANGED')
+  await s.restore()
+  assert.equal(s.me.user.sessionId,'session-2')
 })
-test('network and server outages retain credential without showing unverified identity', async () => {
+test('unavailable storage does not prevent cookie login',async()=>{
   reset()
-  data.set(key, JSON.stringify(credential()))
-  const store = fresh()
-  globalThis.fetch = async () => { throw new TypeError('offline') }
-  await store.restore()
-  assert.equal(store.restoreState, 'retry')
-  assert.equal(store.me, undefined)
-  assert.equal(data.has(key), true)
-  globalThis.fetch = async () => response({ code: 'FAILED' }, 503)
-  await store.restore()
-  assert.equal(store.restoreState, 'retry')
-  assert.equal(data.has(key), true)
-  globalThis.fetch = async () => response({})
-  await store.restore()
-  assert.equal(store.restoreState, 'retry')
-  assert.equal(store.me, undefined)
-  globalThis.fetch = async () => response(identity)
-  await store.restore()
-  assert.equal(store.restoreState, 'ready')
-  assert.equal(store.me.user.login, 'demo')
-})
-test('late unauthorized response from previous session does not remove new login', async () => {
-  reset()
-  const next = 'B'.repeat(43)
-  let finish
-  globalThis.fetch = async (path, req) => {
-    if (path.endsWith('/auth/sessions')) return response({ ...credential(), accessToken: next }, 201)
-    if (path.endsWith('/old')) return new Promise(resolve => { finish = resolve })
-    return response(identity)
+  Object.defineProperty(globalThis,'sessionStorage',{configurable:true,get(){throw new Error('storage disabled')}})
+  let active
+  globalThis.fetch=async(path)=>{
+    if(path.endsWith('/auth/web-sessions')){active=identity;return response(metadata(identity),201)}
+    return active?response(active):response({code:'SESSION_EXPIRED'},401)
   }
-  data.set(key, JSON.stringify(credential()))
-  const store = fresh()
-  await store.restore()
-  const old = store.api('/old').catch(e => e.status)
-  store.clear()
-  await store.login('demo', 'not-stored')
-  finish(response({ code: 'SESSION_EXPIRED' }, 401))
-  assert.equal(await old, 401)
-  assert.equal(store.me.user.login, 'demo')
-  assert.equal(JSON.parse(data.get(key)).accessToken, next)
-})
-
-test('blocked browser storage does not prevent manual login', async () => {
-  reset()
-  Object.defineProperty(globalThis, 'sessionStorage', {
-    configurable: true,
-    get() { throw new Error('storage disabled') },
-  })
-  globalThis.fetch = async path => path.endsWith('/auth/sessions') ? response(credential(), 201) : response(identity)
-  const store = fresh()
-  await store.restore()
-  assert.equal(store.restoreState, 'ready')
-  await store.login('demo', 'not-stored')
-  assert.equal(store.me.user.login, 'demo')
-  store.clear()
+  const s=fresh();await s.restore();await s.login('demo','not-stored')
+  assert.equal(s.me.user.login,'demo')
 })

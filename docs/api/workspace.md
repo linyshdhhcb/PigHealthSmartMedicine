@@ -21,13 +21,21 @@ V52 起，管理者先在本场核实受邀人的任职、责任范围及有效�
 
 ## 接口速查
 
-前缀 `/api/v1`，P 代表 `/platform`，F 代表 `/farms/{farmId}`。除登录与验证码设置密码外，以下请求均需 Bearer。登录返回 accessToken、sessionId、expiresAt。会话有效期固定 8 小时；Web 将同一令牌与到期时间暂存于当前标签页 sessionStorage，刷新后须通过 GET /me 核验；退出、401 或本地到期清除，网络故障可重试且不展示未经验证的数据。关闭标签页通常结束该本地会话，浏览器恢复标签页时仍须服务端核验。此方案不保存密码、不向 localStorage 写入凭据；同源脚本仍可读取 sessionStorage，生产高安全场景应迁移至 HttpOnly 安全 Cookie + CSRF 防护。平台与场内请求携带 `X-Context-Version`。每次切换后使用最新值，访问其他场时服务端返回 404。
+前缀 `/api/v1`，P 代表 `/platform`，F 代表 `/farms/{farmId}`。脚本与小程序保留 Bearer 认证（`POST /auth/sessions` 返回 accessToken、sessionId、expiresAt；微信专用登录契约保持不变）。Web 使用以下独立 Cookie 契约，服务端只存随机凭据摘要，固定有效期 8 小时，登录、使用、切场及刷新不会滑动续期。Web 的 `GET /me` 返回当前 user.sessionId、contextVersion、expiresAt 以及实际空间、授权；不从浏览器缓存恢复角色和权限。
+
+- `POST /auth/web-sessions` 接收 JSON login/password/deviceKey，新建 8 小时会话、返回 sessionId/expiresAt，**不返回 accessToken**。Set-Cookie 仅限定当前宿主（无 Domain）、HttpOnly、SameSite=Strict、Path=/api/v1、Max-Age 为实际剩余有效秒数；回环 HTTP 开发环境除外，HTTPS 必须 Secure。成功登录后撤销原 Cookie 对应会话；失败登录不改 Cookie。
+- Cookie 认证要求 `X-PigHealth-Web: 1` 和已确认的同源浏览器来源；写操作（含登录、退出与 multipart）必须有完全匹配的 Origin，非同源 Sec-Fetch-Site 明确拒绝。GET /me 可无会话 ID 以恢复；其余 Cookie 业务请求必须带 `X-Web-Session-Id`（仅非秘密会话标识）及原权限流程所需 `X-Context-Version`。会话/空间陈旧时 409 SESSION_CHANGED/CONTEXT_CHANGED，客户端只重新核验、不重放写操作；显式 Bearer 无效时不得退回 Cookie。事件流也符合该契约。
+- 浏览器 Tab/窗口及同一浏览器配置文件内的重开共享固定有效期 Cookie；各 Tab 从服务端读取真实身份，BroadcastChannel 只发送状态变更通知，不传令牌；聚焦、恢复前台、回退缓存恢复与本地期限到达重新核验。网络失败显示重试且隐藏未经核验业务，异步响应所有权失效后不得更新新账号/空间。原 tab 的 sessionStorage 凭据只清除，不迁移；升级后重新登录一次。
+- `DELETE /auth/web-sessions/current` 退出本浏览器，撤销服务端会话并 Set-Cookie Max-Age=0；已过期/撤销/缺失时幂等。携带旧 X-Web-Session-Id 且 Cookie 已换为另一会话时拒绝 409，不撤销/清理新会话。浏览器支持 Web Locks 时串行化跨标签登录/退出；其他设备撤销、账户禁用、密码重置及到期依旧由数据库校验。Cookie 当前设备也可经 DELETE /me/sessions/{id} 撤销。
+- 部署 Web 和 /api 使用同源 HTTPS，反向代理应保留正常 Host/Origin，禁止对不可信来源开启带凭据 CORS；TLS 在可信反向代理终止时，服务端显式设置 `PIGHEALTH_WEB_ORIGIN=https://实际公开宿主[:端口]`（仅 origin，无路径），不依据客户端 X-Forwarded-* 推断可信来源。开发 Vite 代理保持 Host，默认转发到 127.0.0.1:18080，可用 PIGHEALTH_DEV_API_PORT 切换隔离测试端口；HTTP 仅允许 localhost、127.0.0.1 或 ::1。
+
+平台与场内请求沿用上下文版本，每次切换后使用最新值，访问其他场时服务端返回 404。
 
 | 入口 | 请求或结果 |
 | --- | --- |
-| POST /auth/sessions、/auth/password-resets | login、password、deviceKey 或 challenge、newPassword |
+| POST /auth/web-sessions、/auth/sessions、/auth/password-resets | login、password、deviceKey 或 challenge、newPassword |
 | GET /me、PUT /me/context | 返回 user、spaces、bindings。切换传 spaceId 和 contextVersion，传 null 回个人或平台空间 |
-| GET /me/sessions、DELETE /me/sessions/{id} | 本人设备及退出。当前设备编号见 user.sessionId |
+| DELETE /auth/web-sessions/current、GET /me/sessions、DELETE /me/sessions/{id} | 本人设备及退出。当前设备编号见 user.sessionId |
 | GET/POST P/accounts、POST P/accounts/{id}/challenge、/enable、/disable | 创建传 login，其他操作传 reason。挑战码在 challenge 字段 |
 | POST P/admin-grants、P/admin-grants/{grantId}/revoke | 授予传 targetAccountId，两者均传 reason 及目标账号版本 |
 | GET/POST P/farms、POST P/farms/{id}/invitation、/freeze、/restore | 登记传 code、name、timezone、targetIdentity。重邀传 targetIdentity。冻结恢复传 reason |

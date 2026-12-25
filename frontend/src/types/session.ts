@@ -53,6 +53,7 @@ export interface Identity {
     sessionId: string
     spaceId: string | null
     contextVersion: number
+    expiresAt: string
     admin: boolean
   }
   spaces: Row[]

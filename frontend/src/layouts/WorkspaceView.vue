@@ -391,22 +391,28 @@ function refresh(first = false) {
     await load(first)
   })
 }
-watch(
-  () => s.me?.user.sessionId,
-  (id) => {
-    clear()
-    if (id) {
-      setTimeout(() => refresh(true), 0)
+const verifiedScope = computed(() => s.me ? JSON.stringify([
+  s.me.user.sessionId, s.me.user.contextVersion, s.me.user.spaceId, s.me.user.admin,
+  s.me.spaces, s.me.bindings,
+]) : '')
+let loadedScope = ''
+watch([verifiedScope, () => s.restoreState, () => s.busy], ([scope, state, busy]) => {
+  if (scope !== loadedScope) clear()
+  if (!scope) { loadedScope = ''; return }
+  if (state === 'ready' && !busy && scope !== loadedScope) {
+    loadedScope = scope
+    setTimeout(() => {
+      if (scope !== verifiedScope.value || s.restoreState !== 'ready') return
+      refresh(true)
       void s.loadProfile().catch(() => { /* Profile failures must not block workspace login. */ })
-    }
-  },
-)
+    }, 0)
+  }
+})
 void s.restore()
 function change(space: string) {
   s.run(async () => {
     clear()
     await s.select(space || null)
-    await load(true)
   })
 }
 function openProfile() {
@@ -445,9 +451,11 @@ function act(label: string, row?: Row) {
   }
   if (label === '退出登录' || label === '移除设备') {
     s.run(async () => {
-      await s.api('/me/sessions/' + row!.id, 'DELETE')
-      if (label === '退出登录') s.clear()
-      else await load()
+      if (label === '退出登录') await s.logout()
+      else {
+        await s.api('/me/sessions/' + row!.id, 'DELETE')
+        await load()
+      }
     })
   } else dialog.value?.open(label, row)
 }
@@ -463,12 +471,13 @@ function act(label: string, row?: Row) {
         <template v-else>
           <ElAlert type="warning" title="暂时无法验证登录状态，请检查网络或后端服务。" :closable="false" />
           <ElButton type="primary" @click="s.restore()">重新验证</ElButton>
-          <ElButton @click="s.clear()">返回登录</ElButton>
+          <ElButton @click="s.run(() => s.logout())" :loading="s.busy">退出此浏览器</ElButton>
+          <ElAlert v-if="s.error" :title="s.error" type="error" :closable="false" />
         </template>
       </ElCard>
     </main>
-    <LoginPanel v-else-if="!s.me" />
-    <main v-else class="live">
+    <LoginPanel v-if="!s.me" v-show="s.restoreState === 'ready'" />
+    <main v-if="s.me" v-show="s.restoreState === 'ready'" :key="verifiedScope" class="live">
       <header class="work-header">
         <strong class="work-brand"><img src="/brand/pig.jpg" alt="" width="38" />牧知 <small>MuZhi</small></strong>
         <ElSelect

@@ -1,4 +1,8 @@
 export const messages: Record<string, string> = {
+  SESSION_CHANGED: '登录账号或设备状态已变化，请重新核对结果',
+  WEB_ORIGIN_INVALID: '请求来源验证失败，请使用同源 Web 地址',
+  WEB_REQUEST_REQUIRED: '浏览器请求验证失败，请刷新页面',
+  WEB_HTTPS_REQUIRED: '非本机 Web 登录必须使用 HTTPS',
   INVALID_EMAIL: '请输入有效邮箱地址',
   INVALID_PHONE: '请输入有效联系电话',
   INVALID_AVATAR: '请选择不超过 2 MB 的 JPEG 或 PNG 图片，图片最多 800 万像素',

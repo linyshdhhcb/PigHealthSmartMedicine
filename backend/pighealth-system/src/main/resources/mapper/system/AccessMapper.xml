@@ -7,7 +7,7 @@
   </resultMap>
 
   <select id="findSession" resultType="map">
-    select a.id as account_id,s.id as session_id,a.login_norm,a.admin,s.active_space_id,s.context_epoch
+    select a.id as account_id,s.id as session_id,a.login_norm,a.admin,s.active_space_id,s.context_epoch,s.expires_at
     from device_session s join account a on a.id=s.account_id
     where s.token_digest=#{digest} and s.revoked_at is null and s.expires_at&gt;now() and a.enabled
     for share of a for update of s
