@@ -262,6 +262,16 @@ components:
         occurredAt: { type: string, format: date-time, nullable: true }
         targetChecked: { type: boolean }
         restrictionsChecked: { type: boolean }
+        lots:
+          type: array
+          description: 仅 execute 允许非空。按处方行药品版本和去首尾空白的实际批号去重，重复返回 INVALID_LOTS。
+          maxItems: 100
+          items:
+            type: object
+            required: [medicineRevisionId, lotNo]
+            properties:
+              medicineRevisionId: { $ref: '#/components/schemas/UUID' }
+              lotNo: { type: string, minLength: 1, maxLength: 80 }
     Prescription:
       type: object
       properties:
@@ -284,5 +294,5 @@ components:
         blocked: { type: string, nullable: true }
         restrictions: { type: string }
         lines: { type: string, nullable: true, description: 按权限及有效性裁剪的 JSON 数组文本 }
-        events: { type: string, nullable: true, description: 按时间排列的执行和限制记录 JSON 数组文本 }
+        events: { type: string, nullable: true, description: 按时间排列的执行和限制记录 JSON 数组文本，lots 数组含 medicineRevisionId、title、revision 和 lotNo }
         candidates: { type: array, items: { $ref: '#/components/schemas/Object' } }

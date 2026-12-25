@@ -35,6 +35,50 @@ public class PrescriptionService {
             boolean targetChecked,
             boolean restrictionsChecked) {}
 
+    record Lot(UUID medicineRevisionId, String lotNo) {}
+
+    record Change(
+            UUID reviewerMemberId,
+            String reason,
+            OffsetDateTime occurredAt,
+            boolean targetChecked,
+            boolean restrictionsChecked,
+            List<Lot> lots) {
+        Object commandInput() {
+            // Keep receipts created before lot capture replayable.
+            return lots == null || lots.isEmpty()
+                    ? new Action(
+                            reviewerMemberId,
+                            reason,
+                            occurredAt,
+                            targetChecked,
+                            restrictionsChecked)
+                    : new Change(
+                            reviewerMemberId,
+                            reason,
+                            occurredAt,
+                            targetChecked,
+                            restrictionsChecked,
+                            lots.stream()
+                                    .map(
+                                            l ->
+                                                    l == null || l.lotNo() == null
+                                                            ? l
+                                                            : new Lot(
+                                                                    l.medicineRevisionId(),
+                                                                    Base64.getEncoder()
+                                                                            .encodeToString(
+                                                                                    l.lotNo()
+                                                                                            .getBytes(
+                                                                                                    java
+                                                                                                            .nio
+                                                                                                            .charset
+                                                                                                            .StandardCharsets
+                                                                                                            .UTF_8))))
+                                    .toList());
+        }
+    }
+
     private final Access access;
     private final JdbcTemplate db;
 
@@ -73,7 +117,11 @@ public class PrescriptionService {
                         'requirements',l.requirements,'cautions',m.cautions) order by m.title,m.id)::text
                         from prescription_line l join catalog_revision m on m.id=l.medicine_revision_id where l.prescription_id=r.id) end as lines,
                         (select v.reason from prescription_review v where v.prescription_id=r.id and (r.author or r.reviewer or r.responsible)) as "reviewReason",
-                        (select jsonb_agg(jsonb_build_object('action',e.action,'evidence',e.evidence,'occurredAt',e.occurred_at,'actor',a.login_norm)
+                        (select jsonb_agg(jsonb_build_object('action',e.action,'evidence',e.evidence,'occurredAt',e.occurred_at,'actor',a.login_norm,
+                        'lots',coalesce((select jsonb_agg(jsonb_build_object('medicineRevisionId',l.medicine_revision_id,
+                        'title',m.title,'revision',m.revision,'lotNo',l.lot_no) order by m.title,m.id,l.lot_no)
+                        from prescription_lot l join catalog_revision m on m.id=l.medicine_revision_id
+                        where l.prescription_id=e.prescription_id and l.action=e.action),'[]'::jsonb))
                         order by e.created_at)::text from prescription_event e join account a on a.id=e.actor where e.prescription_id=r.id) as events
                         from visible r where author or reviewer or responsible or worker order by created_at desc
                         """,
@@ -238,16 +286,59 @@ public class PrescriptionService {
                 id);
     }
 
-    public UUID change(UUID farm, UUID id, String action, Action a) {
+    private Set<Lot> checkedLots(UUID prescription, List<Lot> lots) {
+        if (lots == null || lots.isEmpty()) return Set.of();
+        require(lots.size() <= 100, 422, "INVALID_LOTS");
+        var expected =
+                new HashSet<>(
+                        db.queryForList(
+                                "select medicine_revision_id from prescription_line where"
+                                        + " prescription_id=?",
+                                UUID.class,
+                                prescription));
+        var seen = new HashSet<Lot>();
+        for (var lot : lots) {
+            require(
+                    lot != null
+                            && expected.contains(lot.medicineRevisionId())
+                            && lot.lotNo() != null
+                            && !lot.lotNo().isBlank()
+                            && lot.lotNo().length() <= 80
+                            && lot.lotNo().codePoints().noneMatch(Character::isISOControl),
+                    422,
+                    "INVALID_LOTS");
+            require(
+                    seen.add(new Lot(lot.medicineRevisionId(), lot.lotNo().strip())),
+                    422,
+                    "INVALID_LOTS");
+        }
+        return seen;
+    }
+
+    private void saveLots(UUID prescription, Set<Lot> seen) {
+        for (var lot : seen)
+            db.update(
+                    "insert into prescription_lot(prescription_id,medicine_revision_id,lot_no)"
+                            + " values(?,?,?)",
+                    prescription,
+                    lot.medicineRevisionId(),
+                    lot.lotNo());
+    }
+
+    public UUID change(UUID farm, UUID id, String action, Change a) {
         var user = access.farm(farm, true).user();
         boolean execution = Set.of("execute", "block").contains(action);
         if (!execution) access.requireWeb(user);
         return access.command(
                 user,
                 farm,
-                a,
+                a.commandInput(),
                 null,
                 () -> {
+                    require(
+                            action.equals("execute") || a.lots() == null || a.lots().isEmpty(),
+                            422,
+                            "INVALID_LOTS");
                     db.queryForList(
                             "select m.id from prescription_line l join catalog_revision m on"
                                     + " m.id=l.medicine_revision_id where l.farm_id=? and"
@@ -281,7 +372,8 @@ public class PrescriptionService {
                     else if (Set.of("withdraw", "release").contains(action))
                         require(
                                 !db.queryForList(
-                                                "select id from rx_custodian where id=? and responsible_id=?",
+                                                "select id from rx_custodian where id=? and"
+                                                        + " responsible_id=?",
                                                 id,
                                                 actor)
                                         .isEmpty(),
@@ -365,6 +457,7 @@ public class PrescriptionService {
                                         422,
                                         "RX_CHECK_REQUIRED");
                             }
+                            var lots = checkedLots(id, a.lots());
                             var time = execution ? a.occurredAt() : OffsetDateTime.now();
                             require(
                                     time != null
@@ -390,6 +483,7 @@ public class PrescriptionService {
                                     action.toUpperCase(Locale.ROOT),
                                     field(a.reason(), 1000),
                                     time);
+                            if (execute) saveLots(id, lots);
                             if (action.equals("block")) reason = "EXECUTION_BLOCKED";
                             next = release ? "RELEASED" : execute ? "EXECUTED" : "PAUSED";
                             finish(id, execute ? "DONE" : "CANCELLED");

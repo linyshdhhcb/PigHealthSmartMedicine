@@ -37,7 +37,7 @@ class PrescriptionController {
             @PathVariable UUID farm,
             @PathVariable UUID id,
             @PathVariable String action,
-            @RequestBody PrescriptionService.Action input) {
+            @RequestBody PrescriptionService.Change input) {
         return service.change(farm, id, action, input);
     }
 }

@@ -1227,21 +1227,39 @@ class FarmAccessTest {
                     409);
             send("POST", next + "/execute", decision, 422);
             var executionInput =
-                    Map.of(
-                            "reason",
-                            "synthetic execution",
-                            "targetChecked",
-                            true,
-                            "restrictionsChecked",
-                            true,
-                            "occurredAt",
-                            java.time.OffsetDateTime.now().toString());
+                    new HashMap<String, Object>(
+                            Map.of(
+                                    "reason",
+                                    "synthetic execution",
+                                    "targetChecked",
+                                    true,
+                                    "restrictionsChecked",
+                                    true,
+                                    "occurredAt",
+                                    java.time.OffsetDateTime.now().toString()));
+            var lotA = Map.of("medicineRevisionId", medicine, "lotNo", "QA-001");
+            executionInput.put(
+                    "lots",
+                    List.of(Map.of("medicineRevisionId", UUID.randomUUID(), "lotNo", "QA-X")));
+            send("POST", next + "/execute", executionInput, 422);
+            executionInput.put(
+                    "lots",
+                    List.of(lotA, Map.of("medicineRevisionId", medicine, "lotNo", " QA-001 ")));
+            send("POST", next + "/execute", executionInput, 422);
+            executionInput.put(
+                    "lots",
+                    List.of(lotA, Map.of("medicineRevisionId", medicine, "lotNo", "QA-002")));
+            send("POST", next + "/block", executionInput, 422);
             key = UUID.randomUUID().toString();
             var executionId = post(next + "/execute", executionInput);
             var receiptPath = f.path() + "/command-receipts/" + key;
             assertThat(send("GET", receiptPath, null, 200).path("id").asText())
                     .isEqualTo(executionId.asText());
             assertThat(post(next + "/execute", executionInput)).isEqualTo(executionId);
+            assertThat(send("GET", next, null, 200).path("events").asText())
+                    .contains("QA-001", "QA-002");
+            executionInput.put("lots", List.of(lotA));
+            send("POST", next + "/execute", executionInput, 409);
             key = null;
             send("POST", next + "/execute", executionInput, 412);
             token = f.owner();
