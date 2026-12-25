@@ -1,0 +1,113 @@
+/* 全局 Web 滚动条。轨道透明，尺寸恒定；仅在滚动/拖动时显示游标。 */
+:root.mz-auto-scrollbars {
+  --mz-scrollbar-size: 7px;
+  --mz-scrollbar-thumb: color-mix(in srgb, var(--el-text-color-regular, #405860) 72%, transparent);
+  --mz-scrollbar-drag-thumb: var(--el-text-color-primary, #163d34);
+}
+
+/* Blink/WebKit: native visual style without toggle display or layout shifts.
+ * scrollbar-color/width modern support overrides these pseudo-elements when
+ * non-auto; retain Element Plus' intentional native-bar suppression. */
+@supports selector(::-webkit-scrollbar) {
+  :root.mz-auto-scrollbars,
+  :root.mz-auto-scrollbars :where(:not(.el-scrollbar__wrap--hidden-default)) {
+    scrollbar-width: auto !important;
+    scrollbar-color: auto !important;
+  }
+  :root.mz-auto-scrollbars::-webkit-scrollbar,
+  :root.mz-auto-scrollbars ::-webkit-scrollbar {
+    width: var(--mz-scrollbar-size);
+    height: var(--mz-scrollbar-size);
+    background: transparent;
+  }
+  :root.mz-auto-scrollbars::-webkit-scrollbar-track,
+  :root.mz-auto-scrollbars ::-webkit-scrollbar-track,
+  :root.mz-auto-scrollbars::-webkit-scrollbar-track-piece,
+  :root.mz-auto-scrollbars ::-webkit-scrollbar-track-piece,
+  :root.mz-auto-scrollbars::-webkit-scrollbar-corner,
+  :root.mz-auto-scrollbars ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  :root.mz-auto-scrollbars::-webkit-scrollbar-button,
+  :root.mz-auto-scrollbars ::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+    background: transparent;
+  }
+  :root.mz-auto-scrollbars::-webkit-scrollbar-thumb,
+  :root.mz-auto-scrollbars ::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 999px;
+  }
+  :root.mz-auto-scrollbars[data-mz-scroll-active]::-webkit-scrollbar-thumb,
+  :root.mz-auto-scrollbars [data-mz-scroll-active]::-webkit-scrollbar-thumb {
+    background: var(--mz-scrollbar-thumb);
+  }
+  :root.mz-auto-scrollbars::-webkit-scrollbar-thumb:active,
+  :root.mz-auto-scrollbars ::-webkit-scrollbar-thumb:active {
+    background: var(--mz-scrollbar-drag-thumb);
+  }
+  :root.mz-auto-scrollbars .el-scrollbar__wrap--hidden-default::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Gecko/native fallback: fixed thin width, transparent track, same deadline. */
+@supports not selector(::-webkit-scrollbar) {
+  :root.mz-auto-scrollbars,
+  :root.mz-auto-scrollbars :where(:not(.el-scrollbar__wrap--hidden-default)) {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  :root.mz-auto-scrollbars[data-mz-scroll-active],
+  :root.mz-auto-scrollbars [data-mz-scroll-active] {
+    scrollbar-color: var(--mz-scrollbar-thumb) transparent;
+  }
+}
+
+/* The installed Element Plus thumb is rendered by v-show on pointer motion.
+ * Override visual visibility only, retain its size/transform, drag handlers and
+ * native-hidden wrapper. Empty/zero-sized thumbs cannot intercept interaction.
+ * Only direct bars are targeted, so inner scroll never reveals an ancestor bar. */
+:root.mz-auto-scrollbars .el-scrollbar > .el-scrollbar__bar {
+  background: transparent !important;
+  display: block !important;
+  opacity: 0 !important;
+  transition: none !important;
+  pointer-events: none;
+}
+:root.mz-auto-scrollbars .el-scrollbar > .el-scrollbar__bar > .el-scrollbar__thumb {
+  background: var(--mz-scrollbar-thumb);
+  opacity: 1;
+  transition: none;
+  pointer-events: auto;
+}
+:root.mz-auto-scrollbars .el-scrollbar[data-mz-scroll-active] > .el-scrollbar__bar {
+  opacity: 1 !important;
+  pointer-events: auto;
+}
+:root.mz-auto-scrollbars .el-scrollbar[data-mz-scroll-dragging] > .el-scrollbar__bar > .el-scrollbar__thumb {
+  background: var(--mz-scrollbar-drag-thumb);
+}
+@media (forced-colors: active) {
+  :root.mz-auto-scrollbars {
+    --mz-scrollbar-thumb: CanvasText;
+    --mz-scrollbar-drag-thumb: Highlight;
+  }
+  /* Keep OS high-contrast scrollbar discoverability rather than forcing an
+   * invisible native target. The Element Plus managed overlay still uses the
+   * deadline and system palette. */
+  @supports selector(::-webkit-scrollbar) {
+    :root.mz-auto-scrollbars::-webkit-scrollbar-thumb,
+    :root.mz-auto-scrollbars ::-webkit-scrollbar-thumb {
+      background: CanvasText;
+    }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    :root.mz-auto-scrollbars,
+    :root.mz-auto-scrollbars :where(:not(.el-scrollbar__wrap--hidden-default)) {
+      scrollbar-color: auto;
+    }
+  }
+}
