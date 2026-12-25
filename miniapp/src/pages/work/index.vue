@@ -450,6 +450,20 @@ onShow(() => {
   visible = true
   void resumePage()
 })
+const canStoreOffline = ref(false)
+function storeOffline() {
+  if (!visible || !locked.value || !active.value || busy.value || !form.value || !canStoreOffline.value)
+    return
+  try {
+    box.save(make())
+    canStoreOffline.value = false
+    clearEntry()
+    mode.value = 3
+    error.value = '已保存到本机，尚未提交。请在 24 小时内联网核对草稿。'
+  } catch (e) {
+    error.value = describe(e)
+  }
+}
 function retryResume() {
   error.value = ''
   resume = true
@@ -468,6 +482,7 @@ function clearEntry() {
 async function resumePage() {
   if (!visible || !resume || busy.value || !active.value) return
   resume = false
+  canStoreOffline.value = false
   busy.value = true
   const generation = viewGeneration
   const current = () => visible && generation === viewGeneration && active.value
@@ -529,6 +544,7 @@ async function resumePage() {
   } catch (e) {
     if (!current()) return
     error.value = describe(e)
+    canStoreOffline.value = !!form.value && (!(e instanceof RequestError) || e.status >= 500)
     if (e instanceof RequestError && [401, 403, 404, 412].includes(e.status)) {
       clearEntry()
       locked.value = false
@@ -546,7 +562,10 @@ async function resumePage() {
       <view v-if="busy" class="muted">正在核对授权和现场记录…</view>
       <template v-else
         ><view class="warning">{{ error || '请联网核对现场记录' }}</view
-        ><button @tap="retryResume">重新核对</button></template
+        ><button @tap="retryResume">重新核对</button
+        ><button v-if="canStoreOffline" @tap="storeOffline">
+          仅保存已填记录到本机（24 小时）
+        </button></template
       >
     </view>
     <template v-else>

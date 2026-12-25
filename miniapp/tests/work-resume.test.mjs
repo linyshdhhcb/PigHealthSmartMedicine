@@ -19,6 +19,7 @@ async function setup(t) {
     },
     refresh: async () => {},
   }
+  const save = t.mock.fn()
   const discard = t.mock.fn()
   const { page, hooks } = await compilePage('work', {
     '../../core/outbox': { RequestError, uuid: () => 'key' },
@@ -29,7 +30,7 @@ async function setup(t) {
       worker: { value: true },
       canReport: { value: true },
       me: { value: { user: { login: 'worker' } } },
-      box: { discard },
+      box: { discard, save },
       refresh: () => mock.refresh(),
       describe: String,
       upload: () => picker.promise,
@@ -38,7 +39,7 @@ async function setup(t) {
   })
   const state = page.setup({}, { expose() {} })
   t.after(() => hooks.unload())
-  return { state, hooks, mock, picker, discard }
+  return { state, hooks, mock, picker, discard, save }
 }
 test('相机返回按原批次与栏位恢复，列表重排不能改变上报对象', async (t) => {
   const { state, hooks, mock, picker } = await setup(t)
@@ -119,4 +120,48 @@ test('离开页面后迟到的移除确认不删除本地草稿', async (t) => {
   result.resolve({ confirm: true })
   await flush()
   assert.equal(discard.mock.callCount(), 0)
+})
+test('离线保存仅写一次原现场快照，恢复后进入草稿，不自动补传', async (t) => {
+  const { state, hooks, save, mock } = await setup(t)
+  await state.edit('临时上报')
+  state.choose({ detail: { value: 0 } })
+  state.desc.value = '原始观察'
+  state.number.value = '2'
+  const observed = state.when.value
+  hooks.hide()
+  mock.refresh = async () => {
+    throw Error('offline')
+  }
+  hooks.show()
+  await flush()
+  state.storeOffline()
+  state.storeOffline()
+  assert.equal(save.mock.callCount(), 1)
+  const draft = save.mock.calls[0].arguments[0]
+  assert.equal(draft.position.version, 3)
+  assert.equal(draft.payload.occurredAt, observed)
+  assert.equal(draft.payload.description, '原始观察')
+  assert.equal(state.desc.value, '')
+  assert.equal(state.locked.value, true)
+  mock.refresh = async () => {}
+  state.retryResume()
+  await flush()
+  assert.equal(state.mode.value, 3)
+  assert.equal(state.locked.value, false)
+})
+test('核验拒绝不允许离线保存', async (t) => {
+  const { state, hooks, save, mock } = await setup(t)
+  await state.edit('临时上报')
+  state.choose({ detail: { value: 0 } })
+  state.desc.value = '原始观察'
+  state.number.value = '1'
+  hooks.hide()
+  mock.refresh = async () => {
+    throw new RequestError(403, 'ACTION_FORBIDDEN')
+  }
+  hooks.show()
+  await flush()
+  state.storeOffline()
+  assert.equal(save.mock.callCount(), 0)
+  assert.equal(state.desc.value, '')
 })
