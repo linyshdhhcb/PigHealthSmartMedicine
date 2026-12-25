@@ -248,32 +248,22 @@ small.addEventListener('change', responsive)
 onUnmounted(() => small.removeEventListener('change', responsive))
 </script>
 <template>
-  <div class="field">
-    <section class="hero" :class="{ triage }">
-      <div class="title">
-        <img
-          :src="
-            triage ? '/icons/triage.svg' : incidents ? '/icons/incident.svg' : '/icons/inspection.svg'
-          "
-          alt=""
-          width="52"
-        />
-        <h1>{{ triage ? '接诊队列' : incidents ? '异常上报' : '健康巡检' }}</h1>
+  <div class="field mz-list-page">
+    <header class="mz-page-heading">
+      <div class="mz-page-heading__main">
+        <h1><img :src="triage ? '/icons/triage.svg' : incidents ? '/icons/incident.svg' : '/icons/inspection.svg'" alt="" />
+          {{ triage ? '接诊队列' : incidents ? '异常上报' : '健康巡检' }}
+        </h1>
+        <p>{{ s.farm?.name }} · {{ s.manager ? '全场' : '我的责任区' }}</p>
       </div>
-      <p>{{ s.farm?.name }} · {{ s.manager ? '全场' : '我的责任区' }}</p>
-      <ElButton v-if="triage" type="primary" @click="stage = '待接诊'"
-        >待接诊 · {{ rows.filter((r) => r.canTriage && r.status === 'WAITING').length }}</ElButton
-      >
-      <ElButton v-else-if="incidents" type="primary" :disabled="loading" @click="edit('临时上报')"
-        >临时上报</ElButton
-      >
-      <ElButton v-else-if="s.manager" type="primary" :disabled="loading" @click="edit('新建计划')"
-        >新建计划</ElButton
-      >
-      <ElButton v-else type="primary" @click="emit('open', 'incidents', '')">前往异常上报</ElButton>
-    </section>
-    <ElCard shadow="never">
-      <div class="toolbar">
+      <div class="mz-action-group">
+        <ElButton v-if="triage" @click="stage = '待接诊'">待接诊 · {{ rows.filter((r) => r.canTriage && r.status === 'WAITING').length }}</ElButton>
+        <ElButton v-else-if="incidents" type="primary" :disabled="loading" @click="edit('临时上报')">临时上报</ElButton>
+        <ElButton v-else-if="!s.manager" @click="emit('open', 'incidents', '')">前往异常上报</ElButton>
+      </div>
+    </header>
+    <ElCard shadow="never" class="mz-list-surface">
+      <div class="toolbar mz-list-toolbar">
         <ElSelect v-if="triage && focus" v-model="stage" aria-label="接诊状态"
           ><ElOption v-for="item in stages" :key="item" :value="item" :label="item"
         /></ElSelect>
@@ -290,9 +280,10 @@ onUnmounted(() => small.removeEventListener('change', responsive))
           active-text="今日到期"
         /><ElInput
           v-model.trim="query"
+          aria-label="搜索批次、人员或编号"
           placeholder="搜索批次、人员或编号"
           clearable
-          style="width: 205px"
+          style="width: min(100%, 225px)"
         />
         <ElButton @click="load()" :loading="loading">刷新</ElButton>
         <ElButton v-if="create && !reports" type="primary" @click="edit(create)" :disabled="loading">{{
@@ -300,7 +291,7 @@ onUnmounted(() => small.removeEventListener('change', responsive))
         }}</ElButton>
       </div>
       <ElAlert v-if="error" type="error" :closable="false" :title="error" />
-      <ElTable :key="tab + focus" :data="visibleRows" stripe>
+      <ElTable :key="tab + focus" :data="visibleRows">
         <ElTableColumn
           :label="reports ? '异常编号' : tab === 'vet-shifts' ? '兽医' : '巡检项目'"
           min-width="165"
@@ -379,7 +370,7 @@ onUnmounted(() => small.removeEventListener('change', responsive))
         </template>
         <ElTableColumn label="操作" :width="focus ? 72 : 226" fixed="right"
           ><template #default="{ row }">
-            <ElButton link type="primary" @click="inspect(row as FieldRow)">详情</ElButton>
+            <ElButton link type="primary" @click="inspect(row as FieldRow)">查看</ElButton>
             <template v-if="!focus"
               ><ElButton
                 v-for="a in actions(row as FieldRow).slice(0, 1)"
@@ -513,7 +504,7 @@ onUnmounted(() => small.removeEventListener('change', responsive))
         <ElButton v-if="detail.files?.length" @click="photos"
           >查看图片（{{ detail.files.length }}）</ElButton
         >
-        <ElButton v-for="a in actions(detail)" :key="a" type="primary" @click="edit(a, detail)">{{
+        <ElButton v-for="(a, index) in actions(detail)" :key="a" :type="index === 0 ? 'primary' : 'default'" @click="edit(a, detail)">{{
           a
         }}</ElButton>
       </div>
@@ -533,82 +524,16 @@ onUnmounted(() => small.removeEventListener('change', responsive))
   <FieldEditor ref="editor" :positions="positions" :candidates="candidates" @saved="saved" />
 </template>
 <style scoped>
-.stock-reference {
-  overflow-wrap: anywhere;
-  user-select: all;
-}
-.field {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
-}
-.hero {
-  border-radius: 16px;
-  padding: 24px 32px;
-  background:
-    linear-gradient(to left, transparent 46%, #d6f9eb 96%) right center/720px 100% no-repeat,
-    #d6f9eb url('/brand/inspection.png') right center/auto 140% no-repeat;
-}
-.title,
-.toolbar,
-.buttons {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.title h1 {
-  font-size: 25px;
-  font-weight: 650;
-  color: #134737;
-}
-.hero p {
-  margin: 6px 0 14px;
-  color: #305b52;
-}
-.toolbar {
-  margin-bottom: 18px;
-}
-.toolbar > .el-segmented {
-  margin-right: auto;
-}
-.buttons {
-  margin-top: 18px;
-}
-p {
-  font-size: 13px;
-  color: #576b73;
-}
+.stock-reference { overflow-wrap: anywhere; user-select: all; }
+.field { min-width: 0; }
+.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.toolbar > .el-segmented { margin-right: auto; max-width: 100%; }
+.buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 24px; }
+.buttons .el-button + .el-button { margin-left: 0; }
+p { font-size: 14px; line-height: 21px; color: var(--mz-text); }
 @media (max-width: 760px) {
-  .hero {
-    padding: 16px;
-    background:
-      linear-gradient(90deg, #d6f9eb 0%, transparent 64%),
-      #d6f9eb url('/brand/inspection.png') 72% center/auto 102% no-repeat;
-  }
-  .title h1 {
-    font-size: 19px;
-  }
-  .title img {
-    width: 35px;
-  }
-  .toolbar {
-    gap: 8px;
-  }
-}
-.hero.triage {
-  background:
-    linear-gradient(90deg, #d6f9eb, transparent 44%) right center/530px 100% no-repeat,
-    #d6f9eb url('/brand/triage.png') right center/auto 100% no-repeat;
-}
-@media (max-width: 760px) {
-  .hero.triage {
-    background-size:
-      100% 100%,
-      auto 84%;
-    background-position:
-      right center,
-      right bottom;
-  }
+  .toolbar { gap: 8px; align-items: stretch; }
+  .toolbar > .el-segmented { max-width: 100%; overflow-x: auto; }
+  .buttons .el-button { min-height: 44px; }
 }
 </style>

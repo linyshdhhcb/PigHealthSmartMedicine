@@ -279,21 +279,23 @@ function act(action: string) {
 onMounted(() => run(() => load(props.target)))
 </script>
 <template>
-  <section>
-    <div class="line">
-      <img src="/icons/prescription.svg" width="44" height="44" alt="" />
-      <h1>处方与用药</h1>
+  <section class="mz-list-page">
+    <div class="line mz-page-heading">
+      <h1><img src="/icons/prescription.svg" width="44" height="44" alt=""  />处方与用药</h1>
+      <div class="mz-action-group">
       <ElButton :loading="busy" @click="run(() => load())">刷新</ElButton>
+    </div>
     </div>
     <p>仅显示本人负责、受邀复核或已分派执行的处方。责任兽医可从病例的专业记录起草。</p>
     <ElAlert v-if="error && !visible" type="error" :title="error" :closable="false" />
-    <ElCard shadow="never"
-      ><ElInput
+    <ElCard shadow="never" class="mz-list-surface"
+      ><div class="mz-list-toolbar"><div class="mz-filter-field"><label for="rx-lot-filter">实际药品批号</label><ElInput
+        id="rx-lot-filter"
         v-model="lotQuery"
         clearable
         class="mb-4"
         aria-label="按实际药品批号查询"
-        placeholder="完整药品批号，区分大小写" /><ElTable :data="matchingRows" stripe>
+        placeholder="完整药品批号，区分大小写" /></div></div><ElTable :data="matchingRows">
         <ElTableColumn label="病例与版本" min-width="185"
           ><template #default="{ row }"
             ><ElButton link type="primary" @click="run(() => open(row.id))"
@@ -536,12 +538,12 @@ onMounted(() => run(() => load(props.target)))
 .line {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 h1,
 h2 {
-  font-weight: 650;
+  font-weight: 500;
   font-size: 20px;
 }
 p,

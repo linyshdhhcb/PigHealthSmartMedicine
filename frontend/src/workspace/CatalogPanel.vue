@@ -251,9 +251,9 @@ function change(r: Row, action: string) {
 }
 </script>
 <template>
-  <ElCard shadow="never">
-    <div class="line">
-      <h2>{{ review ? '我的目录复核' : admin ? '公共目录管理' : '疾病与兽药查询' }}</h2>
+  <ElCard shadow="never" class="mz-list-page mz-list-surface">
+    <div class="line mz-page-heading">
+      <h1>{{ review ? '我的目录复核' : admin ? '公共目录管理' : '疾病与兽药查询' }}</h1>
       <ElButton :loading="busy" @click="run(load)">刷新</ElButton>
       <ElButton v-if="admin" type="primary" :disabled="busy" @click="edit()"
         >新增{{ labels[kind] }}</ElButton
@@ -463,7 +463,7 @@ article {
   margin: 12px 0;
 }
 article {
-  padding: 16px 0;
+  padding: 24px 0;
   border-top: 1px solid var(--el-border-color-lighter);
 }
 .main {

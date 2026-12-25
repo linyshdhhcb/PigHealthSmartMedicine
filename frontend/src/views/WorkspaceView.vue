@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent, h, type Component, computed, ref, watch, onUnmounted } from 'vue'
+import { defineAsyncComponent, h, type Component, computed, nextTick, ref, watch, onUnmounted } from 'vue'
 import {
   ElConfigProvider,
   ElSkeleton,
@@ -52,6 +52,7 @@ const CasePanel = lazyPanel(() => import('../workspace/CasePanel.vue'))
 const FieldPanel = lazyPanel(() => import('../workspace/FieldPanel.vue'))
 const s = useSession()
 const page = ref('sessions')
+const workNavigation = ref<InstanceType<typeof ElMenu>>()
 const counts = ref({ pending: 0, unread: 0 })
 const revision = ref(0)
 const target = ref('')
@@ -156,6 +157,20 @@ const menu = computed(() => [
   'sessions',
   'handovers',
 ])
+// The navigation is the only horizontal scroll region. Keep the selected item in view
+// whenever the current workspace or page changes, without scrolling the document.
+async function revealActiveNavigation() {
+  await nextTick()
+  const nav = workNavigation.value?.$el as HTMLElement | undefined
+  const active = nav?.querySelector<HTMLElement>('.el-menu-item.is-active')
+  if (!nav || !active) return
+  const view = nav.getBoundingClientRect(), item = active.getBoundingClientRect()
+  if (item.left < view.left || item.right > view.right)
+    nav.scrollLeft += item.left - view.left - Math.max(0, (view.width - item.width) / 2)
+}
+watch([page, menu], revealActiveNavigation, { flush: 'post' })
+window.addEventListener('resize', revealActiveNavigation)
+onUnmounted(() => window.removeEventListener('resize', revealActiveNavigation))
 const fields: Record<string, string[]> = {
   handovers: ['code', 'name', 'login', 'status', 'reason', 'expiresAt'],
   accounts: ['login', 'activated', 'enabled', 'admin'],
@@ -417,10 +432,10 @@ function act(label: string, row?: Row) {
   <ElConfigProvider :locale="zhCn">
     <LoginPanel v-if="!s.me" />
     <main v-else class="live">
-      <header>
-        <strong><img src="/brand/pig.jpg" alt="" width="38" />牧知 <small>MuZhi</small></strong>
+      <header class="work-header">
+        <strong class="work-brand"><img src="/brand/pig.jpg" alt="" width="38" />牧知 <small>MuZhi</small></strong>
         <ElSelect
-          style="width: 200px"
+          class="work-space"
           aria-label="切换空间"
           :model-value="s.farm?.id ?? 'personal'"
           :disabled="s.busy"
@@ -429,7 +444,7 @@ function act(label: string, row?: Row) {
           <ElOption value="personal" :label="s.me.user.admin ? '平台管理' : '个人空间'" />
           <ElOption v-for="f in s.me.spaces" :key="f.id" :value="f.id" :label="f.name + ' · ' + f.code" />
         </ElSelect>
-        <ElBadge :value="counts.unread" :hidden="!counts.unread" :max="99">
+        <ElBadge class="work-messages" :value="counts.unread" :hidden="!counts.unread" :max="99">
           <ElButton
             :disabled="s.busy"
             :type="page === 'center' ? 'primary' : 'default'"
@@ -438,14 +453,14 @@ function act(label: string, row?: Row) {
             <img src="/icons/inbox.svg" alt="" width="26" />消息中心 · {{ counts.pending }} 待办
           </ElButton>
         </ElBadge>
-        <ElButton plain type="primary" :disabled="s.busy" @click="act('处理邀请')">处理邀请</ElButton>
-        <span>{{ s.me.user.login }}</span
-        ><ElButton link :disabled="s.busy" @click="act('退出登录', { id: s.me.user.sessionId } as Row)"
-          >退出登录</ElButton
-        >
+        <ElButton class="work-invite" plain type="primary" :disabled="s.busy" @click="act('处理邀请')">处理邀请</ElButton>
+        <div class="work-user">
+          <span>{{ s.me.user.login }}</span>
+          <ElButton link :disabled="s.busy" @click="act('退出登录', { id: s.me.user.sessionId } as Row)">退出登录</ElButton>
+        </div>
       </header>
-      <section>
-        <ElMenu mode="horizontal" :default-active="page" @select="navigate"
+      <section class="work-content">
+        <ElMenu ref="workNavigation" class="work-navigation" mode="horizontal" :ellipsis="false" aria-label="业务导航" :default-active="page" @select="navigate"
           ><ElMenuItem v-for="key in menu" :key="key" :index="key" :disabled="s.busy">{{
             labels[key]
           }}</ElMenuItem></ElMenu
@@ -544,10 +559,10 @@ function act(label: string, row?: Row) {
           @invite="act('处理邀请')"
           @changed="updateBadge"
         />
-        <ElCard v-else shadow="never">
-          <div class="heading">
-            <img :src="'/icons/' + icons[page] + '.svg'" alt="" width="48" />
-            <h1>{{ labels[page] }}</h1>
+        <ElCard v-else shadow="never" class="mz-list-page mz-list-surface">
+          <div class="heading mz-page-heading">
+            <h1><img :src="'/icons/' + icons[page] + '.svg'" alt="" />{{ labels[page] }}</h1>
+            <div class="mz-action-group">
             <ElButton :loading="s.busy" @click="refresh()">刷新</ElButton>
             <ElButton
               v-if="create && (s.manager || s.platform)"
@@ -556,6 +571,7 @@ function act(label: string, row?: Row) {
               @click="act(create)"
               >{{ create }}</ElButton
             >
+            </div>
           </div>
           <div v-if="page === 'sessions'">
             <ReminderSettings />
@@ -573,7 +589,7 @@ function act(label: string, row?: Row) {
               </ElPopconfirm>
             </p>
           </div>
-          <ElTable :data="records" stripe :key="page">
+          <ElTable :data="records" :key="page">
             <ElTableColumn
               v-for="col in fields[page]"
               :key="col"
@@ -639,64 +655,47 @@ function act(label: string, row?: Row) {
 <style scoped>
 .live {
   min-height: 100dvh;
-  background: #f4f7f8;
+  background: var(--mz-page);
+  color: var(--mz-text);
   font-size: 14px;
+  line-height: 21px;
 }
-header,
-.heading,
-strong {
+.work-header {
   display: flex;
   align-items: center;
-  gap: 10px;
   flex-wrap: wrap;
+  gap: 8px 16px;
+  background: var(--mz-surface);
+  padding: 12px max(24px, calc((100vw - 1400px) / 2));
+  border-bottom: 1px solid var(--mz-row-line);
 }
-header {
-  background: white;
-  padding: 14px 4vw;
-  border-bottom: 1px solid #e6ebed;
-}
-strong {
+.work-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--mz-heading);
   font-size: 22px;
-  margin-right: 3vw;
-}
-small {
-  font-size: 13px;
-  color: #007c60;
-}
-header span,
-h1 {
-  margin-right: auto;
-}
-header span {
-  margin-left: auto;
-  margin-right: 0;
-}
-section {
-  width: min(1400px, 94%);
-  margin: 20px auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
-}
-h1 {
-  font-size: 20px;
   font-weight: 600;
+  white-space: nowrap;
 }
-.heading {
-  margin-bottom: 18px;
-}
-@media (max-width: 650px) {
-  header {
-    gap: 8px;
-  }
-  strong {
-    font-size: 18px;
-  }
-  .heading {
-    gap: 5px;
-  }
-  h1 {
-    font-size: 17px;
-  }
+.work-brand small { font-size: 13px; color: var(--mz-primary); }
+.work-space { width: 230px; max-width: 100%; min-width: 0; --el-border-color: var(--mz-control-accessible); }
+.work-user { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--mz-muted); }
+.work-content { width: min(1400px, calc(100% - 48px)); margin: 24px auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; min-width: 0; }
+.work-navigation { --el-menu-horizontal-height: 48px; --el-menu-bg-color: var(--mz-surface); --el-menu-text-color: var(--mz-text); --el-menu-hover-bg-color: var(--mz-row-hover); --el-menu-active-color: var(--mz-primary); border-bottom: 1px solid var(--mz-row-line); width:100%; max-width:100%; min-width:0; overflow-x:auto; overflow-y:hidden; flex-wrap:nowrap; scrollbar-width:thin; }
+.work-navigation :deep(.el-menu-item) { flex:0 0 auto; }
+.heading { margin-bottom: 16px; }
+@media (max-width: 760px) {
+  .work-header { padding: 12px 16px; gap: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .work-brand { font-size: 18px; }
+  .work-brand img { width: 32px; }
+  .work-space { width: 100%; max-width: 200px; }
+  .work-messages { justify-self: start; max-width: 100%; }
+  .work-invite { justify-self: end; }
+  .work-messages .el-button { padding-inline: 10px; }
+  .work-header .el-button { min-height: 44px; }
+  .work-space { --el-input-height: 44px; --el-component-size: 44px; }
+  .work-user { grid-column: 1 / -1; margin-left: 0; justify-content: flex-end; }
+  .work-content { width: calc(100% - 32px); margin: 16px auto; gap: 16px; }
 }
 </style>

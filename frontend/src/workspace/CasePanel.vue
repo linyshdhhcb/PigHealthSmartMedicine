@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { type CasePosition, positionLabel } from './casePosition'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import {
   ElAlert,
   ElImage,
@@ -17,6 +17,8 @@ import {
   ElEmpty,
   ElMessage,
   ElDivider,
+  ElDrawer,
+  ElSkeleton,
 } from 'element-plus'
 import { consultationGuard } from '../../../shared/consultation'
 import { useSession } from './session'
@@ -31,6 +33,7 @@ type Summary = {
   roundId: string
   roundNo: number
   rowVersion: number
+  updatedAt?: string
 }
 type Step = { ordinal: number; worker: string; content: string; feedbackRequired: string; dueAt: string }
 type Plan = {
@@ -127,6 +130,7 @@ const s = useSession()
 const rows = ref<Summary[]>([]),
   detail = ref<Detail>(),
   filter = ref(''),
+  draftFilter = ref(''),
   loading = ref(false),
   error = ref('')
 const labels: Record<string, string> = {
@@ -161,9 +165,49 @@ const labels: Record<string, string> = {
   pause: '暂停方案',
   resume: '确认恢复',
 }
-const shown = computed(() =>
-  rows.value.filter((r) => (r.caseNo + r.vet).toLowerCase().includes(filter.value.toLowerCase())),
-)
+function matchesFilter(row: Summary) {
+  return (row.caseNo + ' ' + row.vet).toLowerCase().includes(filter.value.toLowerCase())
+}
+const shown = computed(() => rows.value.filter(matchesFilter))
+const filtersOpen = ref(false)
+const mobileDetail = ref(Boolean(props.target))
+const detailHeading = ref<HTMLElement>()
+const listHeading = ref<HTMLElement>()
+function openFilters() {
+  draftFilter.value = filter.value
+  filtersOpen.value = true
+}
+function applyFilter() {
+  filter.value = draftFilter.value.trim()
+  filtersOpen.value = false
+  mobileDetail.value = false
+  // A filtered-out case must not continue to look like the selected result.
+  if (detail.value && !matchesFilter(detail.value)) clearDetail()
+}
+function resetFilter() {
+  draftFilter.value = ''
+  filter.value = ''
+}
+async function selectCase(row: Summary) {
+  await load(row.id)
+  if (detail.value?.id !== row.id) return
+  mobileDetail.value = true
+  await nextTick()
+  detailHeading.value?.focus({ preventScroll: false })
+}
+async function returnToList() {
+  mobileDetail.value = false
+  await nextTick()
+  const button = detail.value && document.getElementById('case-view-' + detail.value.id)
+  if (button) button.focus()
+  else listHeading.value?.focus()
+}
+function statusText(row: Summary) {
+  return row.owner ? labels[row.phase] || '评估中' : '受邀会诊'
+}
+function statusTone(row: Summary) {
+  return row.owner && ['REVIEW', 'READY'].includes(row.phase) ? 'attention' : 'normal'
+}
 const photos = ref<Record<string, string>>({})
 function clearImages() {
   for (const url of Object.values(photos.value)) URL.revokeObjectURL(url)
@@ -187,15 +231,18 @@ const guard = consultationGuard(
     error.value = '病例或会诊授权已失效或无法核实，请刷新病例列表'
   },
 )
-function clearCase() {
+function clearDetail() {
   generation++
   guard.stop()
   loading.value = false
-  rows.value = []
   clearImages()
   detail.value = undefined
   visible.value = false
   form.value = empty()
+}
+function clearCase() {
+  rows.value = []
+  clearDetail()
 }
 let resumeTarget: string | undefined
 function visibility() {
@@ -230,7 +277,7 @@ async function load(target = '') {
     const list = await s.api<Summary[]>(s.base + '/casebook')
     if (start !== generation) return
     rows.value = list
-    const row = target ? list.find((r) => r.id === target || r.consultationId === target) : list[0]
+    const row = target ? list.find((r) => r.id === target || r.consultationId === target) : list.find(matchesFilter)
     if (row) {
       const data = await s.api<Detail>(s.base + '/cases/' + row.id)
       if (start !== generation) return
@@ -416,36 +463,77 @@ async function submit() {
 }
 </script>
 <template>
-  <div class="casebook">
-    <header>
-      <h1><img src="/icons/case.svg" alt="" width="48" height="48" />病例与会诊</h1>
-      <p>{{ s.farm?.name }} · 我的病例和有效会诊</p>
+  <div class="casebook mz-list-page">
+    <header class="mz-page-heading">
+      <div class="mz-page-heading__main">
+        <h1><img src="/icons/case.svg" alt="" />病例与会诊</h1>
+        <p>{{ s.farm?.name }} · 我的病例和有效会诊</p>
+      </div>
+      <ElButton class="mobile-filter" @click="openFilters" :disabled="loading">筛选病例</ElButton>
     </header>
-    <ElAlert v-if="error" type="error" :title="error" />
-    <div class="layout">
-      <ElCard shadow="never"
-        ><div class="line">
-          <ElInput v-model="filter" placeholder="病例号或兽医" clearable style="flex: 1" /><ElButton
-            :loading="loading"
-            @click="load(detail?.id)"
-            >刷新</ElButton
-          >
+    <ElAlert v-if="error" type="error" :title="error" :closable="false" />
+    <div class="layout" :class="{ 'has-detail': !!detail, 'mobile-detail': mobileDetail && !!detail }">
+      <section class="case-list mz-list-surface" aria-label="病例列表">
+        <div class="list-toolbar">
+          <ElForm class="mz-list-toolbar desktop-filter" @submit.prevent="applyFilter">
+            <div class="mz-filter-field">
+              <label for="case-filter">病例号或兽医</label>
+              <ElInput id="case-filter" v-model="draftFilter" placeholder="输入关键词" clearable />
+            </div>
+            <div class="mz-action-group">
+              <ElButton :disabled="loading" @click="resetFilter">重置</ElButton>
+              <ElButton type="primary" native-type="submit" :disabled="loading">查询</ElButton>
+            </div>
+          </ElForm>
+          <div class="list-counter">
+            <h2 ref="listHeading" tabindex="-1">病例列表 <span>{{ shown.length }} 条</span></h2>
+            <ElButton link type="primary" :loading="loading" @click="load(detail?.id)">刷新</ElButton>
+          </div>
+          <p v-if="filter" class="active-filter">关键词：{{ filter }}
+            <ElButton link type="primary" @click="resetFilter">清除</ElButton>
+          </p>
         </div>
-        <ElEmpty v-if="!shown.length && !loading" description="暂无病例" :image-size="65" />
-        <div v-for="r in shown" :key="r.id" class="item">
-          <ElButton
-            :disabled="loading"
-            :type="r.id === detail?.id ? 'primary' : 'default'"
-            @click="load(r.id)"
-            >{{ r.caseNo }}</ElButton
-          >
-          <ElTag>{{ r.owner ? labels[r.phase] || '评估中' : '受邀会诊' }}</ElTag>
-          <p>责任兽医 · {{ r.vet }}</p>
-        </div>
-      </ElCard>
-      <div v-if="detail" class="stack">
-        <ElCard shadow="never"
-          ><h2>{{ detail.caseNo }} · 第 {{ detail.roundNo }} 轮 · {{ labels[detail.phase] }}</h2>
+        <ElSkeleton v-if="loading && !rows.length" :rows="3" animated class="case-loading" />
+        <ElEmpty
+          v-else-if="!shown.length"
+          :image-size="76"
+          :description="error ? '病例未加载，请刷新重试' : filter ? '没有符合条件的病例' : '暂时没有病例或有效会诊'"
+        >
+          <ElButton v-if="filter" @click="resetFilter">清除筛选</ElButton>
+        </ElEmpty>
+        <ul v-else class="case-rows" aria-label="病例记录">
+          <li v-for="r in shown" :key="r.id" class="case-row" :class="{ selected: r.id === detail?.id }">
+            <div class="case-row-title">
+              <h3>{{ r.caseNo }}</h3>
+              <time v-if="r.updatedAt" :datetime="r.updatedAt">{{ time(r.updatedAt) }}</time>
+            </div>
+            <div class="case-row-bottom">
+              <div class="case-meta">
+                <span>责任兽医 {{ r.vet || '未分派' }}</span>
+                <span>第 {{ r.roundNo }} 轮</span>
+                <span class="case-status" :data-tone="statusTone(r)">{{ statusText(r) }}</span>
+              </div>
+              <ElButton
+                :id="'case-view-' + r.id"
+                link type="primary"
+                :disabled="loading"
+                :aria-label="'查看病例 ' + r.caseNo"
+                :aria-current="r.id === detail?.id ? 'true' : undefined"
+                @click="selectCase(r)"
+              >查看</ElButton>
+            </div>
+          </li>
+        </ul>
+      </section>
+      <div v-if="detail" class="stack" aria-label="病例详情">
+        <ElCard shadow="never" class="detail-section mz-list-surface">
+          <div class="detail-head">
+            <div>
+              <h2 ref="detailHeading" class="detail-heading" tabindex="-1">{{ detail.caseNo }}</h2>
+              <p>第 {{ detail.roundNo }} 轮 · {{ statusText(detail) }}</p>
+            </div>
+            <ElButton link type="primary" @click="returnToList">返回列表</ElButton>
+          </div>
           <div class="item" v-for="v in detail.sources" :key="v.id">
             <strong>{{ v.house }} / {{ v.pen }} · {{ v.batch }}</strong>
             <p>
@@ -489,7 +577,7 @@ async function submit() {
             >
           </div></ElCard
         >
-        <ElCard shadow="never"
+        <ElCard shadow="never" class="detail-section mz-list-surface"
           ><h2>专业记录</h2>
           <ElButton
             v-if="detail.owner && detail.phase !== 'CLOSED'"
@@ -554,7 +642,7 @@ async function submit() {
             >
           </div>
         </ElCard>
-        <ElCard shadow="never"
+        <ElCard shadow="never" class="detail-section mz-list-surface"
           ><div class="line">
             <h2>方案版本</h2>
             <ElButton
@@ -611,7 +699,7 @@ async function submit() {
             </div>
           </div>
         </ElCard>
-        <ElCard shadow="never">
+        <ElCard shadow="never" class="detail-section mz-list-surface">
           <div class="line">
             <img src="/icons/followup.svg" width="38" height="38" alt="" />
             <h2>任务与复查</h2>
@@ -680,6 +768,18 @@ async function submit() {
       </div>
     </div>
   </div>
+  <ElDrawer v-model="filtersOpen" title="筛选病例" size="min(360px, 100vw)" append-to-body destroy-on-close>
+    <ElForm class="mz-filter-drawer" @submit.prevent="applyFilter">
+      <div class="mz-filter-field">
+        <label for="case-filter-mobile">病例号或兽医</label>
+        <ElInput id="case-filter-mobile" v-model="draftFilter" placeholder="输入关键词" clearable />
+      </div>
+      <div class="mz-form-actions">
+        <ElButton @click="resetFilter">重置</ElButton>
+        <ElButton type="primary" native-type="submit">查询</ElButton>
+      </div>
+    </ElForm>
+  </ElDrawer>
   <ElDialog
     v-model="visible"
     :title="labels[action]"
@@ -830,91 +930,82 @@ async function submit() {
         ><ElInput v-model="form.reason" maxlength="240"
       /></ElFormItem>
     </ElForm>
-    <template #footer
-      ><ElButton @click="visible = false">取消</ElButton
-      ><ElButton type="primary" :loading="busy" @click="submit">确认提交</ElButton></template
-    >
+    <template #footer>
+      <div class="mz-form-actions">
+        <ElButton size="large" @click="visible = false">取消</ElButton>
+        <ElButton size="large" type="primary" :loading="busy" @click="submit">确认提交</ElButton>
+      </div>
+    </template>
   </ElDialog>
 </template>
 <style scoped>
-.casebook,
-.stack {
+.casebook { min-width: 0; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; min-width: 0; }
+.layout.has-detail { grid-template-columns: minmax(340px, 42%) minmax(0, 1fr); }
+.case-list { min-width: 0; }
+.list-toolbar { padding: 24px 24px 16px; border-bottom: 1px solid var(--mz-row-line); }
+.desktop-filter { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 16px; }
+.desktop-filter .mz-filter-field { max-width: 320px; }
+.list-counter { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.list-counter h2 { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin: 0; }
+.list-counter h2 span, .active-filter { font-size: 14px; font-weight: 400; color: var(--mz-muted); }
+.active-filter { margin: 8px 0 0; overflow-wrap: anywhere; }
+.case-rows { list-style: none; margin: 0; padding: 0; }
+.case-row {
+  min-height: 110px;
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--mz-row-line);
   display: grid;
-  gap: 16px;
-  min-width: 0;
+  gap: 12px;
+  color: var(--mz-text);
+  transition: background-color 140ms ease-out;
 }
-header {
-  padding: 22px;
-  border-radius: 16px;
-  background:
-    linear-gradient(90deg, #d6f9eb, transparent 65%) right center/420px 100% no-repeat,
-    #d6f9eb url('/brand/triage.png') right center/auto 100% no-repeat;
-}
-h1 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.step-heading {
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-.line {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-h1,
-h2 {
-  color: #134737;
-  font-size: 20px;
-  font-weight: 650;
-  margin: 0;
-}
-.line h2 {
-  color: inherit;
-}
-h2 {
-  font-size: 17px;
-  margin: 8px 0;
-}
-.layout {
-  display: grid;
-  grid-template-columns: 265px minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-.item {
-  border-top: 1px solid var(--el-border-color-lighter);
-  padding-top: 14px;
-  margin-top: 14px;
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-p {
-  font-size: 14px;
-  color: #48635c;
-  line-height: 1.7;
-  margin: 6px 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.case-row:last-child { border-bottom: 0; }
+.case-row:hover { background: var(--mz-row-hover); }
+.case-row.selected { background: var(--mz-row-selected); }
+.case-row-title, .case-row-bottom { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; min-width: 0; }
+.case-row-title h3 { font-size: 18px; line-height: 24px; font-weight: 500; margin: 0; color: var(--mz-heading); min-width: 0; overflow-wrap: anywhere; }
+.case-row-title time { flex: 0 0 auto; color: var(--mz-muted); font-size: 14px; line-height: 21px; font-variant-numeric: tabular-nums; }
+.case-row-bottom { align-items: center; }
+.case-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 14px; line-height: 21px; }
+.case-meta > span { overflow-wrap: anywhere; }
+.case-meta > span + span { padding-left: 8px; border-left: 1px solid var(--mz-control-line); }
+.case-status { color: var(--mz-heading); font-weight: 500; }
+.case-status[data-tone='attention'] { color: var(--mz-attention); }
+.case-row-bottom .el-button { min-height: 32px; color: var(--mz-primary); flex: 0 0 auto; }
+.case-loading { padding: 24px; }
+.stack { display: grid; gap: 0; min-width: 0; background: var(--mz-surface); }
+.detail-section { border-bottom: 1px solid var(--mz-row-line); }
+.detail-section:last-child { border-bottom: 0; }
+.detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.detail-heading { font-size: 18px; line-height: 24px; font-weight: 500; overflow-wrap: anywhere; }
+h2 { color: var(--mz-heading); font-size: 16px; line-height: 22px; font-weight: 500; margin: 0 0 8px; }
+h2:focus-visible { outline: 2px solid var(--mz-primary); outline-offset: 2px; }
+.step-heading { justify-content: space-between; margin-bottom: 12px; }
+.line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.line h2 { margin: 0; }
+.item { border-top: 1px solid var(--mz-row-line); padding-top: 16px; margin-top: 16px; font-size: 14px; line-height: 21px; overflow-wrap: anywhere; }
+p { font-size: 14px; color: var(--mz-text); line-height: 21px; margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mobile-filter { display: none; }
+@media (max-width: 1040px) and (min-width: 761px) {
+  .layout.has-detail { grid-template-columns: minmax(320px, 42%) minmax(0, 1fr); }
+  .desktop-filter { grid-template-columns: minmax(0, 1fr); }
+  .case-row-title { flex-wrap: wrap; gap: 4px; }
 }
 @media (max-width: 760px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  header {
-    background-size:
-      100% 100%,
-      auto 70%;
-    background-position:
-      right center,
-      right bottom;
-    padding: 14px;
-  }
-  header p {
-    max-width: 52%;
-  }
+  .layout, .layout.has-detail { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .desktop-filter { display: none; }
+  .mobile-filter { display: inline-flex; min-height: 44px; }
+  .layout.mobile-detail .case-list { display: none; }
+  .layout:not(.mobile-detail) .stack { display: none; }
+  .list-toolbar { padding: 16px; }
+  .list-counter .el-button, .detail-head .el-button { min-height: 44px; min-width: 44px; }
+  .case-row { padding: 16px; gap: 12px; }
+  .case-row-title { flex-direction: column; gap: 4px; }
+  .case-row-title time { white-space: normal; }
+  .case-row-bottom { align-items: flex-end; }
+  .case-row-bottom .el-button, .stack .el-button { min-height: 44px; min-width: 44px; }
+  .case-meta { gap: 4px 8px; }
 }
+@media (prefers-reduced-motion: reduce) { .case-row { transition: none; } }
 </style>

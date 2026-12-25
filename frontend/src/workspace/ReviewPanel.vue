@@ -105,17 +105,17 @@ function decide(task: Task, decision: string) {
 }
 </script>
 <template>
-  <ElCard shadow="never"
-    ><h2>我的专业复核</h2>
+  <ElCard shadow="never" class="mz-list-page mz-list-surface"
+    ><div class="mz-page-heading"><h1>我的专业复核</h1>
+    <ElButton :loading="busy" @click="run(refresh)">刷新任务</ElButton></div>
     <ElAlert v-if="error" :title="error" type="warning" />
-    <ElButton :loading="busy" @click="run(refresh)">刷新任务</ElButton>
     <ElEmpty v-if="!rows.length && !busy" description="暂无待复核文档" />
     <article v-for="r in rows" :key="r.id">
       <div>
         <strong>{{ r.title }} · V{{ r.revision }}</strong>
         <p>{{ r.farmId ? '本场' : '公共' }} · {{ r.sourceKey }} · {{ time(r.expiresAt) }} 截止</p>
       </div>
-      <ElButton type="primary" :disabled="busy" @click="run(() => open(r.id))">核对材料</ElButton>
+      <ElButton link type="primary" :disabled="busy" @click="run(() => open(r.id))">核对材料</ElButton>
     </article>
   </ElCard>
   <ElDrawer v-model="visible" title="专业复核" size="min(720px,98vw)" destroy-on-close>
@@ -163,7 +163,7 @@ article {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 0;
+  padding: 24px 0;
   border-bottom: 1px solid var(--el-border-color-lighter);
   flex-wrap: wrap;
 }
@@ -172,7 +172,7 @@ pre {
   font-size: 14px;
   line-height: 1.7;
   overflow-wrap: anywhere;
-  color: #48635c;
+  color: var(--mz-text);
 }
 pre {
   white-space: pre-wrap;

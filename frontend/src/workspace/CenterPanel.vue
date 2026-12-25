@@ -414,12 +414,12 @@ async function submit() {
 }
 </script>
 <template>
-  <ElCard shadow="never">
-    <div class="tools">
+  <ElCard shadow="never" class="mz-list-page mz-list-surface">
+    <div class="tools mz-page-heading">
       <img
         :src="'/icons/' + (audit ? 'audit' : task ? 'assignment' : 'inbox') + '.svg'"
         alt=""
-        width="48"
+        width="32"
       />
       <h1>{{ caption }}</h1>
       <ElSegmented
@@ -472,7 +472,7 @@ async function submit() {
       ><ElButton @click="reset">重置</ElButton>
     </div>
     <ElAlert v-if="error" type="error" :title="error" :closable="false" />
-    <ElTable :key="tab + compact" :data="rows" stripe>
+    <ElTable :key="tab + compact" :data="rows">
       <ElTableColumn v-if="compact" :label="caption" min-width="145">
         <template #default="{ row }">
           <template v-if="audit">
@@ -784,7 +784,7 @@ article :deep(.cell) {
   margin: 14px 0;
 }
 .tools h1 {
-  font-weight: 600;
+  font-weight: 500;
   font-size: 21px;
   margin-right: auto;
 }
@@ -805,7 +805,7 @@ p {
   font-size: 14px;
 }
 h3 {
-  font-weight: 600;
+  font-weight: 500;
   margin: 18px 0 8px;
 }
 </style>

@@ -155,14 +155,14 @@ function logs(p: Profile) {
 }
 </script>
 <template>
-  <section>
-    <header>
+  <section class="mz-list-page">
+    <header class="mz-page-heading"><div class="mz-page-heading__main">
       <h1><img width="36" height="36" src="/icons/model.svg" alt="" />模型配置</h1>
       <p>
         {{ admin ? '按用途和数据范围配置服务，测试通过后可启用。' : '仅展示当前猪场获准使用的模型。' }}
-      </p>
+      </p></div>
     </header>
-    <ElCard shadow="never">
+    <ElCard shadow="never" class="mz-list-surface">
       <ElAlert v-if="error" type="error" :title="error" />
       <ElTabs v-model="kind"
         ><ElTabPane v-for="(label, key) in kinds" :key="key" :name="key" :label="label"
@@ -281,27 +281,21 @@ section {
   display: grid;
   gap: 16px;
 }
-header {
-  padding: 22px;
-  border-radius: 16px;
-  background:
-    linear-gradient(90deg, #d6f9eb, transparent 45%) right center/300px 100% no-repeat,
-    #d6f9eb url('/brand/models.png') right center/auto 100% no-repeat;
-}
+/* Dense work pages use the shared compact heading instead of a banner. */
 h1,
 article {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  color: #134737;
+  color: var(--mz-heading);
 }
 h1 {
-  font-size: 22px;
+  font-size: 20px;
 }
 p {
   font-size: 14px;
-  color: #48635c;
+  color: var(--mz-text);
   overflow-wrap: anywhere;
 }
 article {
@@ -311,12 +305,7 @@ article {
   overflow-wrap: anywhere;
 }
 @media (max-width: 720px) {
-  header {
-    background-size:
-      100% 100%,
-      auto 55%;
-    background-position: right bottom;
-  }
+  /* Dense work pages use the shared compact heading instead of a banner. */
   header p {
     max-width: 50%;
   }

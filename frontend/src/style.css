@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './prototype/layout.css';
+@import './workspace/list-design.css';
 
 :root {
   font-family: 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;

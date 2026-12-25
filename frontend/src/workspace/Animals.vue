@@ -176,12 +176,13 @@ function associate(c: CaseLink) {
 onMounted(() => run(() => load(props.target)))
 </script>
 <template>
-  <section>
-    <div class="line">
-      <img src="/icons/animal.svg" alt="" width="44" height="44" />
-      <h1>个体档案</h1>
+  <section class="mz-list-page">
+    <div class="line mz-page-heading">
+      <h1><img src="/icons/animal.svg" alt="" width="44" height="44"  />个体档案</h1>
+      <div class="mz-action-group">
       <ElButton v-if="s.manager" type="primary" @click="create">登记耳标</ElButton
       ><ElButton :loading="busy" @click="run(() => load())">刷新</ElButton>
+    </div>
     </div>
     <p>
       {{
@@ -191,19 +192,19 @@ onMounted(() => run(() => load(props.target)))
       }}
     </p>
     <ElAlert v-if="error && !visible" type="error" :closable="false" :title="error" />
-    <ElCard shadow="never">
-      <div class="line">
-        <ElInput
+    <ElCard shadow="never" class="mz-list-surface">
+      <div class="line mz-list-toolbar">
+        <div class="mz-filter-field"><label for="animal-filter">搜索档案</label><ElInput id="animal-filter"
           v-model="search"
           clearable
           placeholder="搜索耳标、批次、猪舍或栏位"
           style="max-width: 320px"
-        /><span>共 {{ filtered.length }} 份档案</span
+        /></div><span>共 {{ filtered.length }} 份档案</span
         ><ElButton v-if="s.manager" link type="primary" @click="emit('open', 'balances', '')"
           >分栏存栏</ElButton
         >
       </div>
-      <ElTable :data="filtered" stripe>
+      <ElTable :data="filtered">
         <ElTableColumn label="耳标" min-width="145"
           ><template #default="{ row }"
             ><ElButton type="primary" link @click="run(() => inspect(row.id))">{{
@@ -300,13 +301,13 @@ section {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
   margin: 10px 0;
 }
 h1,
 h2 {
   font-size: 20px;
-  font-weight: 650;
+  font-weight: 500;
 }
 h2,
 p {

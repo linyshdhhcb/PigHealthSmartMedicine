@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   ElAlert, ElButton, ElCard, ElDatePicker, ElDialog, ElEmpty, ElForm, ElFormItem,
   ElInput, ElMessage, ElMessageBox, ElOption, ElSelect, ElTable, ElTableColumn, ElTag,
+  ElDropdown, ElDropdownMenu, ElDropdownItem,
 } from 'element-plus'
 import { ApiFailure, useSession } from './session'
 import { err, time } from './field'
@@ -155,43 +156,65 @@ function expiry(row: Lot) {
 function canReverse(e: Event) {
   return selected.value?.rowVersion === e.version && e.kind !== 'REVERSAL' && !e.reversed
 }
+const compact = ref(false)
+const small = window.matchMedia('(max-width:760px)')
+function responsive() { compact.value = small.matches }
+responsive()
+small.addEventListener('change', responsive)
+onUnmounted(() => small.removeEventListener('change', responsive))
 onMounted(() => run(refresh))
 </script>
 
 <template>
-  <section class="inventory-panel">
-    <ElCard shadow="never">
-      <template #header><div class="inv-head"><strong>药品库存</strong><div>
+  <section class="inventory-panel mz-list-page">
+    <header class="mz-page-heading">
+      <div class="mz-page-heading__main">
+        <h1><img src="/icons/prescription.svg" alt="" />药品库存</h1>
+        <p>{{ s.farm?.name }} · 实物库存与流水</p>
+      </div>
+      <div class="mz-action-group">
         <ElButton :disabled="busy" @click="run(refresh)">刷新</ElButton>
         <ElButton type="primary" :disabled="busy || !!pending" @click="start('NEW')">新批号入库</ElButton>
-      </div></div></template>
+      </div>
+    </header>
+    <ElCard shadow="never" class="mz-list-surface">
       <ElAlert title="按实际实物数量登记，处方执行批号不会自动扣减库存；出库记录不是用药指令。" type="info" :closable="false" />
       <ElAlert v-if="problem" :title="problem" type="error" :closable="false" class="inv-gap" />
       <ElAlert v-if="pending" title="上次提交结果未确认；请核对流水或使用原编号重试，勿重复登记。" type="warning" :closable="false" class="inv-gap">
         <ElButton :disabled="busy" @click="run(send)">原编号重试</ElButton>
         <ElButton :disabled="busy" @click="abandon">已核对并放弃重试</ElButton>
       </ElAlert>
-      <ElInput v-model="filter" placeholder="搜索药品名称、编码或批号" clearable class="inv-gap" />
-      <ElEmpty v-if="!filtered.length && !busy" description="暂无库存，请先在公共目录发布药品，然后登记实物入库" />
-      <ElTable v-else :data="filtered" v-loading="busy" row-key="id">
+      <div class="mz-list-toolbar inv-gap"><div class="mz-filter-field"><label for="lot-filter">搜索药品或批号</label><ElInput id="lot-filter" v-model="filter" placeholder="药品名称、编码或批号" clearable /></div><span class="inventory-count">{{ filtered.length }} 个批号</span></div>
+      <ElEmpty v-if="!filtered.length && !busy" :image-size="76" :description="problem ? '库存未加载，请刷新重试' : filter.trim() ? '没有符合条件的库存' : '暂无库存，请先在公共目录发布药品，然后登记实物入库'">
+        <ElButton v-if="filter.trim()" @click="filter = ''">清除筛选</ElButton>
+      </ElEmpty>
+      <ElTable v-else :key="String(compact)" :data="filtered" v-loading="busy" row-key="id">
         <ElTableColumn prop="title" label="药品" min-width="150"><template #default="{row}">
           {{ row.title }} <ElTag v-if="row.catalogStatus !== 'PUBLISHED' || !row.valid" type="warning" size="small">资料待核对</ElTag>
+          <p v-if="compact" class="inventory-meta">批号 {{ row.lotNo }} · {{ row.balance }} {{ row.unit }}<br />有效期 {{ row.expiresOn || '未登记' }} <ElTag v-if="expiry(row as Lot)" type="danger" size="small">{{ expiry(row as Lot) }}</ElTag></p>
         </template></ElTableColumn>
-        <ElTableColumn prop="lotNo" label="批号" min-width="120" />
-        <ElTableColumn label="库存" min-width="110"><template #default="{row}">{{ row.balance }} {{ row.unit }}</template></ElTableColumn>
-        <ElTableColumn label="有效期" min-width="115"><template #default="{row}">
+        <ElTableColumn v-if="!compact" prop="lotNo" label="批号" min-width="120" />
+        <ElTableColumn v-if="!compact" label="库存" min-width="110"><template #default="{row}">{{ row.balance }} {{ row.unit }}</template></ElTableColumn>
+        <ElTableColumn v-if="!compact" label="有效期" min-width="115"><template #default="{row}">
           {{ row.expiresOn || '未登记' }} <ElTag v-if="expiry(row as Lot)" type="danger" size="small">{{ expiry(row as Lot) }}</ElTag>
         </template></ElTableColumn>
-        <ElTableColumn label="操作" min-width="260"><template #default="{row}">
-          <ElButton link type="primary" @click="inspect(row as Lot)">流水</ElButton>
-          <ElButton link type="primary" :disabled="busy || !!pending" @click="start('RECEIPT',row as Lot)">入库</ElButton>
-          <ElButton link type="primary" :disabled="busy || !!pending" @click="start('ISSUE',row as Lot)">出库</ElButton>
-          <ElButton link type="primary" :disabled="busy || !!pending" @click="start('COUNT',row as Lot)">盘点</ElButton>
+        <ElTableColumn label="操作" :width="compact ? 136 : 152" fixed="right"><template #default="{row}">
+          <div class="mz-action-group">
+            <ElButton link type="primary" @click="inspect(row as Lot)">流水</ElButton>
+            <ElDropdown :disabled="busy || !!pending" trigger="click" @command="(command: Kind) => start(command, row as Lot)">
+              <ElButton link type="primary" :disabled="busy || !!pending">更多操作</ElButton>
+              <template #dropdown><ElDropdownMenu>
+                <ElDropdownItem command="RECEIPT">入库</ElDropdownItem>
+                <ElDropdownItem command="ISSUE">出库</ElDropdownItem>
+                <ElDropdownItem command="COUNT">盘点</ElDropdownItem>
+              </ElDropdownMenu></template>
+            </ElDropdown>
+          </div>
         </template></ElTableColumn>
       </ElTable>
     </ElCard>
-    <ElCard v-if="selected" shadow="never" class="inv-gap">
-      <template #header><strong>{{ selected.title }} · {{ selected.lotNo }} · 流水</strong></template>
+    <ElCard v-if="selected" shadow="never" class="mz-list-surface">
+      <template #header><h2 class="inventory-subtitle">{{ selected.title }} · {{ selected.lotNo }} · 流水</h2></template>
       <ElTable :data="events" row-key="id">
         <ElTableColumn label="时间" min-width="150"><template #default="{row}">{{ time(row.happenedAt) }}</template></ElTableColumn>
         <ElTableColumn label="类型" min-width="95"><template #default="{row}">{{ labels[row.kind as Kind] }}<ElTag v-if="row.reversed" size="small" type="info">已冲销</ElTag></template></ElTableColumn>
@@ -225,13 +248,16 @@ onMounted(() => run(refresh))
         </ElFormItem>
         <ElFormItem label="操作原因"><ElInput v-model="reason" type="textarea" maxlength="240" show-word-limit :disabled="!!pending" /></ElFormItem>
       </ElForm>
-      <template #footer><ElButton :disabled="busy" @click="dialog=false">关闭</ElButton>
-        <ElButton type="primary" :loading="busy" :disabled="!!pending" @click="submit">确认登记</ElButton></template>
+      <template #footer><div class="mz-form-actions"><ElButton size="large" :disabled="busy" @click="dialog=false">关闭</ElButton>
+        <ElButton size="large" type="primary" :loading="busy" :disabled="!!pending" @click="submit">确认登记</ElButton></div></template>
     </ElDialog>
   </section>
 </template>
 <style scoped>
 .inventory-panel { min-width: 0; }
-.inv-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
-.inv-gap { margin-top:16px; }
+.inv-gap { margin-top: 16px; }
+.inventory-count, .inventory-meta { color: var(--mz-muted); font-size: 14px; line-height: 21px; }
+.inventory-panel .mz-filter-field { width: min(320px, 100%); }
+.inventory-subtitle { font-size: 16px; font-weight: 500; color: var(--mz-heading); line-height: 22px; margin: 0; overflow-wrap: anywhere; }
+.inventory-meta { margin: 4px 0 0; }
 </style>

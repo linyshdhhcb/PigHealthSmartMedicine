@@ -333,22 +333,23 @@ async function submit(action: string) {
 onMounted(() => run(() => load(props.target)))
 </script>
 <template>
-  <section>
-    <div class="line">
-      <img src="/icons/prevention.svg" alt="" width="44" height="44" />
-      <h1>防疫计划</h1>
+  <section class="mz-list-page">
+    <div class="line mz-page-heading">
+      <h1><img src="/icons/prevention.svg" alt="" width="44" height="44"  />防疫计划</h1>
+      <div class="mz-action-group">
       <ElButton v-if="vet" type="primary" @click="edit()">拟定计划</ElButton>
       <ElButton :loading="busy" @click="run(() => load())">刷新</ElButton>
     </div>
+    </div>
     <p>按批次和栏位跟踪。部分完成、转群或错过时间窗后，由兽医核对剩余任务。</p>
     <ElAlert v-if="error && !visible" :title="error" type="error" :closable="false" />
-    <ElCard shadow="never">
-      <ElInput
+    <ElCard shadow="never" class="mz-list-surface">
+      <div class="mz-list-toolbar"><div class="mz-filter-field"><label for="prevention-filter">搜索计划</label><ElInput id="prevention-filter"
         v-model.trim="filter"
         clearable
         placeholder="搜索计划、批次或栏位"
-        style="max-width: 320px" />
-      <ElTable :data="shown" stripe>
+        style="max-width: 320px" /></div></div>
+      <ElTable :data="shown">
         <ElTableColumn label="计划" min-width="170"
           ><template #default="{ row }"
             ><ElButton link type="primary" @click="run(() => inspect(row.id))">{{ row.title }}</ElButton>
@@ -584,12 +585,12 @@ section {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
 }
 h1,
 h2 {
   font-size: 20px;
-  font-weight: 650;
+  font-weight: 500;
 }
 h2,
 p {

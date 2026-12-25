@@ -253,18 +253,18 @@ async function download(r: Job) {
 }
 </script>
 <template>
-  <div class="library">
-    <header>
-      <h1>
-        <img src="/icons/knowledge.svg" alt="" width="46" height="46" />{{
-          s.platform ? '公共知识库' : '猪场私有库'
-        }}
-      </h1>
-      <p>{{ s.platform ? '平台公共资料' : s.farm?.name }} · {{ libraries.length }} 个知识库</p>
-      <Experiments />
-      <ElButton @click="open(true)">新建知识库</ElButton>
+  <div class="library mz-list-page">
+    <header class="mz-page-heading">
+      <div class="mz-page-heading__main">
+        <h1><img src="/icons/knowledge.svg" alt="" />{{ s.platform ? '公共知识库' : '猪场私有库' }}</h1>
+        <p>{{ s.platform ? '平台公共资料' : s.farm?.name }} · {{ libraries.length }} 个知识库</p>
+      </div>
+      <div class="mz-action-group">
+        <Experiments />
+        <ElButton type="primary" @click="open(true)">新建知识库</ElButton>
+      </div>
     </header>
-    <ElCard shadow="never">
+    <ElCard shadow="never" class="mz-list-surface">
       <ElAlert v-if="error" type="error" :title="error" :closable="false" />
       <div class="line">
         <ElSelect
@@ -432,13 +432,7 @@ async function download(r: Job) {
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
-header {
-  padding: 22px 28px;
-  border-radius: 16px;
-  background:
-    linear-gradient(90deg, #d6f9eb, transparent 50%) right center/498px 100% no-repeat,
-    #d6f9eb url('/brand/knowledge.png') right center/auto 100% no-repeat;
-}
+/* Dense work pages use the shared compact heading instead of a banner. */
 h1,
 .line,
 article {
@@ -450,12 +444,12 @@ article {
 h1,
 h2,
 strong {
-  color: #134737;
+  color: var(--mz-heading);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 h1 {
-  font-size: 22px;
+  font-size: 20px;
 }
 h2 {
   font-size: 18px;
@@ -473,7 +467,7 @@ pre {
   font-size: 14px;
   line-height: 1.7;
   margin: 8px 0;
-  color: #48635c;
+  color: var(--mz-text);
   overflow-wrap: anywhere;
 }
 pre {
@@ -482,15 +476,7 @@ pre {
   padding: 14px;
 }
 @media (max-width: 760px) {
-  header {
-    padding: 14px;
-    background-size:
-      100% 100%,
-      auto 76%;
-    background-position:
-      right center,
-      right bottom;
-  }
+  /* Dense work pages use the shared compact heading instead of a banner. */
   header p {
     max-width: 50%;
   }

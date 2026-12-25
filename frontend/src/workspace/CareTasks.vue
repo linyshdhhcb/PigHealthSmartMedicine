@@ -128,6 +128,12 @@ async function load(target = '') {
     loading.value = false
   }
 }
+const compact = ref(false)
+const small = window.matchMedia('(max-width:760px)')
+function responsive() { compact.value = small.matches }
+responsive()
+small.addEventListener('change', responsive)
+onUnmounted(() => small.removeEventListener('change', responsive))
 onMounted(() => load(props.target))
 const actions = computed(() => {
   const t = detail.value,
@@ -229,14 +235,18 @@ async function submit() {
 }
 </script>
 <template>
-  <section class="tasks">
-    <header>
-      <h1><img src="/icons/assignment.svg" width="48" height="48" alt="" />处置任务</h1>
-      <p>{{ s.farm?.name }} · {{ rows.filter((t) => t.status === 'BLOCKED').length }} 项受阻</p>
+  <section class="tasks mz-list-page">
+    <header class="mz-page-heading">
+      <div class="mz-page-heading__main">
+        <h1><img src="/icons/assignment.svg" alt="" />处置任务</h1>
+        <p>{{ s.farm?.name }} · {{ rows.filter((t) => t.status === 'BLOCKED').length }} 项受阻</p>
+      </div>
     </header>
-    <ElCard shadow="never">
-      <div class="line">
-        <ElSelect v-model="filter" aria-label="任务状态" style="width: 150px"
+    <ElCard shadow="never" class="mz-list-surface">
+      <div class="mz-list-toolbar">
+        <div class="mz-filter-field">
+          <label for="task-state">任务状态</label>
+          <ElSelect id="task-state" v-model="filter" aria-label="任务状态" style="width: 150px"
           ><ElOption
             v-for="k in [
               '进行中',
@@ -251,11 +261,12 @@ async function submit() {
             ]"
             :key="k"
             :value="k"
-            :label="k" /></ElSelect
-        ><ElButton :loading="loading" @click="load()">刷新</ElButton>
+            :label="k" /></ElSelect>
+        </div>
+        <ElButton :loading="loading" @click="load()">刷新</ElButton>
       </div>
       <ElAlert v-if="error" type="error" :title="error" />
-      <ElTable :data="shown" stripe empty-text="暂无符合条件的处置任务">
+      <ElTable :key="String(compact)" :data="shown" :empty-text="loading ? '正在加载' : error ? '请刷新重试' : '暂无符合条件的处置任务'">
         <ElTableColumn label="病例与对象" min-width="190"
           ><template #default="{ row }"
             ><strong>{{ row.caseNo }} · V{{ row.revision }} · 任务 {{ row.ordinal }}</strong>
@@ -265,13 +276,13 @@ async function submit() {
             </p></template
           ></ElTableColumn
         >
-        <ElTableColumn label="执行人" min-width="116"
+        <ElTableColumn v-if="!compact" label="执行人" min-width="116"
           ><template #default="{ row }">{{ row.assignee || '待分派' }}</template></ElTableColumn
         >
-        <ElTableColumn label="截止时间" min-width="180"
+        <ElTableColumn v-if="!compact" label="截止时间" min-width="180"
           ><template #default="{ row }">{{ time(row.dueAt) }}</template></ElTableColumn
         >
-        <ElTableColumn label="状态" width="100"
+        <ElTableColumn v-if="!compact" label="状态" width="100"
           ><template #default="{ row }"
             ><ElTag :type="row.status === 'BLOCKED' ? 'danger' : 'primary'">{{
               state(row as Task)
@@ -281,7 +292,7 @@ async function submit() {
         <ElTableColumn label="操作" width="70" fixed="right"
           ><template #default="{ row }"
             ><ElButton link type="primary" :disabled="loading" @click="load(row.id)"
-              >详情</ElButton
+              >查看</ElButton
             ></template
           ></ElTableColumn
         >
@@ -308,9 +319,10 @@ async function submit() {
       <p v-if="detail.feedbackRequired">反馈项 · {{ detail.feedbackRequired }}</p>
       <div class="line">
         <ElButton
-          v-for="k in actions"
+          v-for="(k, index) in actions"
           :key="k"
-          :type="['BLOCK', 'TERMINATE'].includes(k) ? 'warning' : 'primary'"
+          :type="['BLOCK', 'TERMINATE'].includes(k) ? 'warning' : index === 0 ? 'primary' : 'default'"
+          :plain="['BLOCK', 'TERMINATE'].includes(k)"
           @click="show(k)"
           >{{ states[k] }}</ElButton
         >
@@ -398,75 +410,22 @@ async function submit() {
         ><ElInput type="textarea" v-model="form.reason" maxlength="240"
       /></ElFormItem>
     </ElForm>
-    <template #footer
-      ><ElButton :disabled="busy || uploading" @click="visible = false">取消</ElButton
-      ><ElButton type="primary" :loading="busy" :disabled="uploading" @click="submit"
-        >确认提交</ElButton
-      ></template
-    >
+    <template #footer>
+      <div class="mz-form-actions">
+        <ElButton size="large" :disabled="busy || uploading" @click="visible = false">取消</ElButton>
+        <ElButton size="large" type="primary" :loading="busy" :disabled="uploading" @click="submit">确认提交</ElButton>
+      </div>
+    </template>
   </ElDialog>
 </template>
 <style scoped>
-.tasks {
-  display: grid;
-  gap: 16px;
-  grid-template-columns: minmax(0, 1fr);
-}
-header {
-  padding: 24px;
-  border-radius: 16px;
-  background:
-    linear-gradient(90deg, #d6f9eb, transparent 50%) right center/480px 100% no-repeat,
-    #d6f9eb url('/brand/execution.png') right center/auto 100% no-repeat;
-}
-h1,
-h2,
-.line {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  color: #134737;
-}
-h1 {
-  font-size: 22px;
-  font-weight: 650;
-}
-h2 {
-  font-size: 18px;
-  margin: 14px 0;
-}
-p {
-  margin: 6px 0;
-  line-height: 1.6;
-  color: #48635c;
-  overflow-wrap: anywhere;
-}
-.line {
-  margin-bottom: 16px;
-}
-article {
-  padding: 14px 0;
-  border-top: 1px solid var(--el-border-color-lighter);
-}
-.compact {
-  display: none;
-}
-@media (max-width: 760px) {
-  .compact {
-    display: block;
-  }
-  header {
-    padding: 14px;
-    background-size:
-      100% 100%,
-      auto 78%;
-    background-position:
-      right center,
-      right bottom;
-  }
-  header p {
-    max-width: 47%;
-  }
-}
+.tasks { min-width: 0; }
+h2 { font-size: 16px; line-height: 22px; font-weight: 500; color: var(--mz-heading); margin: 16px 0 8px; }
+.line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.line .el-button + .el-button { margin-left: 0; }
+p { margin: 4px 0; line-height: 21px; font-size: 14px; color: var(--mz-text); overflow-wrap: anywhere; }
+strong { font-weight: 500; }
+article { padding: 16px 0; border-top: 1px solid var(--mz-row-line); }
+.compact { display: none; }
+@media (max-width: 760px) { .compact { display: block; color: var(--mz-muted); } .line .el-button { min-height: 44px; } }
 </style>
