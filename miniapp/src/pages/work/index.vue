@@ -86,6 +86,9 @@ const previewLines = computed(() => {
       lines.push('附件 · ' + data.attachmentIds.length + ' 份')
   }
   append(p)
+  if (Array.isArray(p.lots))
+    for (const lot of p.lots)
+      lines.push('药品版本 ' + String(lot.medicineRevisionId).slice(0, 8) + ' · 批号 ' + lot.lotNo)
   if (Array.isArray(p.incidents)) p.incidents.forEach(append)
   return lines
 })

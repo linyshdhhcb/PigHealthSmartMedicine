@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { collectLots, type RecordedLot } from '../../../../shared/medicine-lots'
 import { computed, ref } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { worker, farm, scope, box, field, refresh, describe } from '../../core/session'
@@ -38,10 +39,17 @@ const ready = computed(
     !detail.value.blocked &&
     Date.parse(detail.value.validUntil) > now.value,
 )
-const lines = computed<{ title: string; revision: number; requirements: string; cautions: string }[]>(
-  () => JSON.parse(detail.value?.lines || '[]'),
-)
-const history = computed<{ evidence: string; occurredAt: string }[]>(() =>
+const lotInputs = ref<Record<string, string>>({})
+const lines = computed<
+  {
+    medicineRevisionId: string
+    title: string
+    revision: number
+    requirements: string
+    cautions: string
+  }[]
+>(() => JSON.parse(detail.value?.lines || '[]'))
+const history = computed<{ lots?: RecordedLot[]; evidence: string; occurredAt: string }[]>(() =>
   JSON.parse(detail.value?.events || '[]'),
 )
 const labels: Record<string, string> = {
@@ -68,6 +76,7 @@ let generation = 0,
   visibilityEpoch = 0
 async function load(id = '') {
   const seq = ++generation
+  lotInputs.value = {}
   detail.value = undefined
   rows.value = []
   target.value = limits.value = false
@@ -92,6 +101,7 @@ function submit(block: boolean) {
     if (!d || !reason.value.trim()) throw Error('请填写执行情况或受阻原因')
     if (!block && (!ready.value || !target.value || !limits.value))
       throw Error('请核对有效期、执行对象和限制')
+    const lots = block ? [] : collectLots(lines.value, lotInputs.value)
     const action = block ? '报告受阻' : '记录实际执行'
     if (
       !(
@@ -122,10 +132,12 @@ function submit(block: boolean) {
         reason: reason.value.trim(),
         targetChecked: target.value,
         restrictionsChecked: limits.value,
+        ...(lots.length ? { lots } : {}),
         occurredAt: new Date().toISOString(),
       },
     }
     box.save(draft)
+    lotInputs.value = {}
     detail.value = undefined
     try {
       await transmit(draft)
@@ -146,6 +158,7 @@ function hide() {
   target.value = limits.value = false
   generation++
   clearInterval(timer)
+  lotInputs.value = {}
   detail.value = undefined
   rows.value = []
   reason.value = ''
@@ -186,7 +199,12 @@ onUnload(hide)
           <view v-for="(line, i) in lines" :key="i" class="card">
             <view>{{ line.title }} · V{{ line.revision }}</view>
             <view>{{ line.requirements }}</view>
-            <view class="muted">{{ line.cautions }}</view>
+            <view class="muted">{{ line.cautions }}</view
+            ><input
+              v-model="lotInputs[line.medicineRevisionId]"
+              :maxlength="-1"
+              placeholder="实际批号（选填，多个用逗号分隔）"
+            />
           </view>
           <view class="line"
             ><text class="grow">已核对舍栏、批次和版本</text
@@ -198,7 +216,10 @@ onUnload(hide)
           ><text class="grow">已核对限制项</text><switch :checked="limits" @change="limits = !limits"
         /></view>
         <view v-for="(item, i) in history" :key="i"
-          >{{ new Date(item.occurredAt).toLocaleString() }} · {{ item.evidence }}</view
+          >{{ new Date(item.occurredAt).toLocaleString() }} · {{ item.evidence
+          }}<view v-for="(lot, j) in item.lots" :key="j"
+            >{{ lot.title }} · V{{ lot.revision }} · 批号 {{ lot.lotNo }}</view
+          ></view
         >
         <template v-if="detail.status === 'ACTIVE'">
           <textarea v-model="reason" :maxlength="1000" placeholder="填写本次实际执行情况或受阻原因" />

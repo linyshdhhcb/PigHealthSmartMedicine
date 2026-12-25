@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { collectLots, type RecordedLot } from '../../../shared/medicine-lots'
 import { type CasePosition, positionLabel } from './casePosition'
 import { computed, onMounted, ref } from 'vue'
 import {
@@ -142,12 +143,13 @@ const workers = computed(() =>
   draft.value?.people.filter((x) => x.role === 'WORKER' && x.penId === source.value?.penId),
 )
 const notes = computed(() => draft.value?.notes.filter((x) => x.currentConfirmation).slice(0, 1))
+const lotInputs = ref<Record<string, string>>({})
 const lines = computed<(Medicine & { requirements: string; medicineRevisionId: string })[]>(() =>
   JSON.parse(detail.value?.lines || '[]'),
 )
-const events = computed<{ action: string; occurredAt: string; actor: string; evidence: string }[]>(() =>
-  JSON.parse(detail.value?.events || '[]'),
-)
+const events = computed<
+  { action: string; occurredAt: string; actor: string; lots?: RecordedLot[]; evidence: string }[]
+>(() => JSON.parse(detail.value?.events || '[]'))
 const options = computed(() => {
   const d = detail.value
   if (!d) return []
@@ -186,6 +188,7 @@ async function run(fn: () => Promise<void>) {
 }
 async function open(id: string) {
   reason.value = member.value = ''
+  lotInputs.value = {}
   checked.value = limits.value = false
   occurred.value = undefined
   visible.value = false
@@ -241,6 +244,7 @@ function act(action: string) {
       throw Error('请填写相应的记录或依据')
     if (['execute', 'block'].includes(action) && !occurred.value) throw Error('请填写实际发生时间')
     if (action === 'execute' && (!checked.value || !limits.value)) throw Error('请先核对执行对象和限制项')
+    const lots = action === 'execute' ? collectLots(lines.value, lotInputs.value) : []
     if (
       !(await ElMessageBox.confirm(
         [d.caseNo, 'V' + d.revision, d.house, d.pen, d.batch, '存栏版本 ' + d.locationVersion].join(
@@ -263,6 +267,7 @@ function act(action: string) {
         occurredAt: occurred.value,
         targetChecked: checked.value,
         restrictionsChecked: limits.value,
+        ...(lots.length ? { lots } : {}),
       },
       d.rowVersion,
     )
@@ -464,9 +469,21 @@ onMounted(() => run(() => load(props.target)))
             >{{ e.action === 'BLOCK' ? '受阻' : e.action === 'EXECUTE' ? '实际执行' : '解除限制' }} ·
             {{ e.actor }}</strong
           >
-          <p>{{ time(e.occurredAt) }} · {{ e.evidence }}</p></ElCard
+          <p>{{ time(e.occurredAt) }} · {{ e.evidence }}</p>
+          <p v-for="(lot, i) in e.lots" :key="i">
+            {{ lot.title }} · V{{ lot.revision }} · 批号 {{ lot.lotNo }}
+          </p></ElCard
         >
         <ElForm v-if="options.length" label-position="top">
+          <template v-if="options.includes('execute')"
+            ><ElFormItem
+              v-for="line in lines"
+              :key="line.medicineRevisionId"
+              :label="line.title + ' · V' + line.revision + ' 实际批号（选填）'"
+              ><ElInput
+                v-model="lotInputs[line.medicineRevisionId]"
+                placeholder="多个批号用逗号分隔，仅记录实际执行" /></ElFormItem
+          ></template>
           <ElFormItem
             v-if="options.includes('submit') || options.includes('assign-reviewer')"
             label="独立复核兽医"

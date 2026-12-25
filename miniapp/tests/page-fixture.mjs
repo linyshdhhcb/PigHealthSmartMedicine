@@ -1,3 +1,4 @@
+import { collectLots } from '../../shared/medicine-lots.ts'
 import { readFile } from 'node:fs/promises'
 import { parse, compileScript } from 'vue/compiler-sfc'
 import ts from 'typescript'
@@ -13,6 +14,7 @@ export async function compilePage(name, overrides = {}) {
   const hooks = {},
     mock = {}
   const modules = {
+    '../../../../shared/medicine-lots': { collectLots },
     vue,
     '../../../../shared/consultation': { consultationGuard },
     '@dcloudio/uni-app': {

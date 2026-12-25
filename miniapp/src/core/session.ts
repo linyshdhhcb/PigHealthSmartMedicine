@@ -45,6 +45,7 @@ const messages: Record<string, string> = {
   DECISION_UNCERTAIN: '操作结果待确认，请到草稿核对回执，勿重复提交',
   RECEIPT_PENDING: '暂未查到回执，请稍后再查并核对最新业务状态。本次未重新提交',
   VET_VERIFICATION_REQUIRED: '请联系本场管理者核验兽医任职后重新邀请',
+  INVALID_LOTS: '请核对药品版本、批号长度及重复项',
   INVALID_RECEIPT: '未收到有效业务编号，请联网核对回执',
   ALREADY_RECEIVED: '原记录已送达，请核对回执，无需补录',
   UPLOAD_EXPIRED: '照片已过期，已保留草稿，请在工作页核验后重新选图',
