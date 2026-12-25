@@ -5513,6 +5513,63 @@ class FarmAccessTest {
         send("GET",path+"/lots",null,404);
     }
 
+    @Test
+    void articlePublicationLifecycle() throws Exception {
+        var f = fieldSetup();
+        String platform = "/platform/articles", reader = f.path() + "/articles";
+        var input = new HashMap<String, Object>(Map.of("title", "QA article " + suffix,
+                "category", "生物安全", "summary", "Synthetic article summary",
+                "body", "Plain text <script>not executed</script>", "source", "QA source"));
+        token = f.worker();
+        send("POST", platform, input, 403);
+        send("GET", platform, null, 403);
+        send("GET", "/farms/" + UUID.randomUUID() + "/articles", null, 404);
+        sign("admin");
+        key = UUID.randomUUID().toString();
+        String id = send("POST", platform, input, 201).asText();
+        assertThat(send("POST", platform, input, 201).asText()).isEqualTo(id);
+        key = null;
+        String detail = platform + "/" + id;
+        assertThat(send("GET", detail, null, 200).path("status").asText()).isEqualTo("DRAFT");
+        assertThat(send("GET", platform + "?query=" + suffix, null, 200).path("total").asLong()).isEqualTo(1);
+        token = f.owner(); epoch = 2;
+        send("GET", reader + "/" + id, null, 404);
+        assertThat(send("GET", reader + "?query=" + suffix, null, 200).path("total").asLong()).isZero();
+        sign("admin");
+        input.put("summary", "Updated summary");
+        send("PUT", detail, input, 200);
+        send("PUT", detail, input, 409);
+        version = 2;
+        post(detail + "/publish", Map.of("reason", "QA publication"));
+        version = 3;
+        send("PUT", detail, input, 409);
+        assertThat(send("GET", detail, null, 200).path("publishedAt").isTextual()).isTrue();
+        for (String readerToken : List.of(f.owner(), f.worker(), f.vet())) {
+            token = readerToken; epoch = 2;
+            var found = send("GET", reader + "?query=" + suffix + "&size=1", null, 200);
+            assertThat(found.path("total").asLong()).isEqualTo(1);
+            assertThat(found.at("/items/0/id").asText()).isEqualTo(id);
+            assertThat(found.at("/items/0").has("body")).isFalse();
+            assertThat(send("GET", reader + "/" + id, null, 200).path("body").asText()).contains("<script>");
+            send("POST", detail + "/withdraw", Map.of("reason", "denied"), 403);
+        }
+        sign("admin");
+        post(detail + "/withdraw", Map.of("reason", "QA withdrawal"));
+        token = f.worker(); epoch = 2;
+        send("GET", reader + "/" + id, null, 404);
+        assertThat(send("GET", reader + "?query=" + suffix, null, 200).path("total").asLong()).isZero();
+        sign("admin");
+        version = 4;
+        post(detail + "/archive", Map.of("reason", "QA archive"));
+        assertThat(send("GET", platform + "?query=" + suffix, null, 200).path("total").asLong()).isZero();
+        assertThat(send("GET", platform + "?query=" + suffix + "&status=ARCHIVED", null, 200).path("total").asLong()).isEqualTo(1);
+        version = 5;
+        post(detail + "/restore", Map.of("reason", "QA restore"));
+        assertThat(send("GET", detail, null, 200).path("status").asText()).isEqualTo("DRAFT");
+        assertThat(db.queryForObject("select count(*) from audit_event where subject=?::uuid", Long.class, id)).isGreaterThanOrEqualTo(6L);
+        assertThat(db.queryForObject("select count(*) from pg_attribute where attrelid='health_article'::regclass and attnum>0 and not attisdropped and col_description(attrelid,attnum) is not null", Long.class)).isEqualTo(13L);
+    }
+
     int version = 1;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;

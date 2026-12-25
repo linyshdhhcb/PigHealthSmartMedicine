@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.knowledge.mapper.HealthArticleMapper">
+  <resultMap id="article" type="com.linyi.pighealth.knowledge.entity.HealthArticleEntity" autoMapping="false">
+    <id column="id" property="id"/>
+    <result column="title" property="title"/>
+    <result column="category" property="category"/>
+    <result column="summary" property="summary"/>
+    <result column="body" property="body"/>
+    <result column="source" property="source"/>
+    <result column="status" property="status"/>
+    <result column="created_by" property="createdBy"/>
+    <result column="updated_by" property="updatedBy"/>
+    <result column="created_at" property="createdAt"/>
+    <result column="updated_at" property="updatedAt"/>
+    <result column="published_at" property="publishedAt"/>
+    <result column="row_version" property="rowVersion"/>
+
+  </resultMap>
+  <sql id="filters">
+    <where>
+      <choose>
+        <when test="publishedOnly">status='PUBLISHED'</when>
+        <when test="status != ''">status=#{status}</when>
+        <otherwise>status&lt;&gt;'ARCHIVED'</otherwise>
+      </choose>
+      <if test="category != ''">and category=#{category}</if>
+      <if test="query != ''">and (strpos(lower(title),lower(#{query})) &gt; 0 or strpos(lower(summary),lower(#{query})) &gt; 0)</if>
+    </where>
+  </sql>
+  <select id="list" resultMap="article">
+    select id,title,category,summary,source,status,updated_at,published_at,row_version from health_article
+    <include refid="filters"/>
+    <choose><when test="publishedOnly">order by published_at desc,id</when><otherwise>order by updated_at desc,id</otherwise></choose>
+    limit #{limit} offset #{offset}
+  </select>
+  <select id="count" resultType="long">
+    select count(*) from health_article <include refid="filters"/>
+  </select>
+  <select id="find" resultMap="article">
+    select * from health_article where id=#{id}
+    <if test="publishedOnly">and status='PUBLISHED'</if>
+  </select>
+  <select id="lock" resultMap="article">
+    select * from health_article where id=#{id} for update
+  </select>
+  <insert id="insert">
+    insert into health_article(id,title,category,summary,body,source,created_by,updated_by)
+    values(#{id},#{input.title},#{input.category},#{input.summary},#{input.body},#{input.source},#{actor},#{actor})
+  </insert>
+  <update id="edit">
+    update health_article set title=#{input.title},category=#{input.category},summary=#{input.summary},body=#{input.body},
+      source=#{input.source},updated_by=#{actor},updated_at=clock_timestamp(),row_version=row_version+1
+    where id=#{id} and row_version=#{version} and status in ('DRAFT','WITHDRAWN')
+  </update>
+  <update id="transition">
+    update health_article set status=#{status},updated_by=#{actor},updated_at=clock_timestamp(),row_version=row_version+1
+    <if test="status == 'PUBLISHED'">,published_at=clock_timestamp()</if>
+    where id=#{id} and row_version=#{version}
+  </update>
+</mapper>

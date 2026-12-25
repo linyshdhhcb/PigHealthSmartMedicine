@@ -39,6 +39,7 @@ const historyBatch = ref<Row>()
 const DashboardPanel = lazyPanel(() => import('../workspace/DashboardPanel.vue'))
 const CenterPanel = lazyPanel(() => import('../workspace/CenterPanel.vue'))
 const AssistantPanel = lazyPanel(() => import('../workspace/AssistantPanel.vue'))
+const ArticlePanel = lazyPanel(() => import('../workspace/ArticlePanel.vue'))
 const CatalogPanel = lazyPanel(() => import('../workspace/CatalogPanel.vue'))
 const ReviewPanel = lazyPanel(() => import('../workspace/ReviewPanel.vue'))
 const ModelPanel = lazyPanel(() => import('../workspace/ModelPanel.vue'))
@@ -102,6 +103,8 @@ const labels: Record<string, string> = {
   catalogReviews: '目录复核',
   assistant: '智能问答',
   catalog: '疾病与兽药',
+  articleAdmin: '文章管理',
+  articles: '健康科普',
   reviews: '专业复核',
   library: '知识库',
   models: '模型配置',
@@ -149,6 +152,7 @@ const menu = computed(() => [
       : []),
   ...(s.farm ? ['assistant'] : []),
   ...(s.farm || s.platform ? ['catalog'] : []),
+  ...(s.platform ? ['articleAdmin'] : s.farm ? ['articles'] : []),
   ...(s.manager ? ['stock-events', 'stock-reviews', 'medicineStock', 'members', 'invitations'] : []),
   ...(s.manager || s.platform ? ['library', 'models', 'audit-events'] : []),
   ...((!s.farm && !s.platform) || s.me?.bindings.some((b) => b.role === 'VET')
@@ -356,7 +360,7 @@ async function load(first = false) {
     page.value === 'prescriptions' ||
     page.value === 'medicineStock' ||
     page.value === 'care' ||
-    ['assistant', 'catalogReviews', 'catalog', 'reviews', 'library', 'models'].includes(page.value)
+    ['assistant', 'catalogReviews', 'catalog', 'reviews', 'library', 'models', 'articleAdmin', 'articles'].includes(page.value)
   ) {
     revision.value++
     return
@@ -497,6 +501,7 @@ function act(label: string, row?: Row) {
           v-else-if="page === 'assistant' && s.farm"
           :key="s.base + revision"
         />
+        <ArticlePanel v-else-if="(page === 'articleAdmin' && s.platform) || (page === 'articles' && s.farm)" :key="s.base + revision" />
         <CatalogPanel
           v-else-if="page === 'catalog' || page === 'catalogReviews'"
           :review="page === 'catalogReviews'"

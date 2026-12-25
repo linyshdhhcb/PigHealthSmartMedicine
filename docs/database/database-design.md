@@ -16,6 +16,7 @@
 
 - [V70](../../backend/pighealth-boot/src/main/resources/db/migration/V70__medicine_inventory.sql) 新增药品批号库存表 `medicine_stock_lot` 和实物流水表 `medicine_stock_event`。V70 的业务基表位于 `public`，共 96 张表、838 个字段；本节逻辑设计中的 `app` schema 是规划而非当前部署。
 - [V71](../../backend/pighealth-boot/src/main/resources/db/migration/V71__schema_zh_comments.sql) 为上述全部业务基表和字段补充中文注释，共 934 条 `COMMENT ON`；不改变表结构、约束或业务数据。Flyway 自身的历史表及扩展内部对象不计入业务覆盖范围。
+- [V72](../../backend/pighealth-boot/src/main/resources/db/migration/V72__health_articles.sql) 新增健康科普文章表 `health_article`（13 字段并完整添加中文注释），独立于 RAG；V72 共 97 张业务基表、851 字段。详见 [文章模块](../api/articles.md)。
 - 新建业务表、新增字段时，必须在同一个 Flyway 迁移中为表和每个新增字段写简洁、准确的中文注释。字段含义变化时同步更新注释；禁止修改已应用的历史迁移，使用新的迁移补充遗漏。
 - PostgreSQL 使用 `COMMENT ON TABLE`、`COMMENT ON COLUMN`，不使用 MySQL 的内联 `COMMENT` 语法。表注释描述业务用途，字段注释描述实际含义；状态、单位、时间语义有必要时简短注明。
 - 验收：检查迁移成功，并使用 PostgreSQL 系统目录的 `obj_description`、`col_description` 确认受影响的表和字段均有非空中文注释；不要只统计 SQL 文本中的注释条数。后端执行规则见 [后端开发指南](../../backend/AGENTS.md)。

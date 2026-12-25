@@ -76,6 +76,7 @@ interface Identity {
   bindings: { role: string }[]
 }
 const messages: Record<string, string> = {
+  ARTICLE_STATE: '文章状态已变化，请刷新；已发布文章须先撤回再编辑或归档',
   INVALID_STOCK_QUANTITY: '请核对实物数量，最多三位小数',
   INVALID_STOCK_IDENTIFIER: '请核对批号和计量单位',
   STOCK_LOT_EXISTS: '本场已有相同药品批号，请使用该批号的入库操作',
