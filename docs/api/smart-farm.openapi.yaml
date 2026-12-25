@@ -1,0 +1,105 @@
+openapi: 3.0.3
+info: {title: "三维智慧猪场业务快照", version: 2.0.0}
+servers: [{url: /api/v1}]
+security: [{Bearer: []}, {WebCookie: []}]
+paths:
+  /farms/{farm}/smart-farm:
+    get:
+      summary: 当前猪场管理者的只读业务状态快照
+      description: 仅展示系统记录的账面量和可见异常，不是物联网监测；无记录与登记零头分开。
+      parameters:
+        - {name: farm, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: X-Context-Version, in: header, required: true, schema: {type: integer}}
+        - {name: X-PigHealth-Web, in: header, description: Cookie 会话请求须携带, schema: {type: string, enum: ['1']}}
+        - {name: X-Web-Session-Id, in: header, description: Cookie 会话请求的预期会话 ID, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 同一事务的一致业务快照
+          headers:
+            Cache-Control: {schema: {type: string, example: no-store}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Snapshot'}
+        '401': {description: 会话无效}
+        '403': {description: 非 Web 管理者}
+        '404': {description: 非当前或不可访问的猪场}
+        '409': {description: 上下文已变化}
+components:
+  securitySchemes:
+    Bearer: {type: http, scheme: bearer}
+    WebCookie: {type: apiKey, in: cookie, name: muzhi_web_session}
+  schemas:
+    Snapshot:
+      type: object
+      required: [asOf, farm, totals, houses]
+      properties:
+        asOf: {type: string, format: date-time}
+        farm: {$ref: '#/components/schemas/Farm'}
+        totals: {$ref: '#/components/schemas/Totals'}
+        houses: {type: array, items: {$ref: '#/components/schemas/House'}}
+    Farm:
+      type: object
+      required: [id, code, name, timezone, status]
+      properties:
+        id: {type: string, format: uuid}
+        code: {type: string}
+        name: {type: string}
+        timezone: {type: string}
+        status: {type: string, enum: [ACTIVE]}
+    Totals:
+      type: object
+      required: [houseCount, penCount, enabledHouseCount, enabledPenCount, stockCount, recordedPenCount, unrecordedPenCount, activeIncidentCount, batchCount]
+      properties:
+        houseCount: {type: integer, minimum: 0}
+        penCount: {type: integer, minimum: 0}
+        enabledHouseCount: {type: integer, minimum: 0}
+        enabledPenCount: {type: integer, minimum: 0}
+        stockCount: {type: integer, format: int64, minimum: 0, description: 已登记活跃批次库存合计}
+        recordedPenCount: {type: integer, minimum: 0}
+        unrecordedPenCount: {type: integer, minimum: 0}
+        activeIncidentCount: {type: integer, minimum: 0}
+        batchCount: {type: integer, minimum: 0, description: 正库存批次 ID 去重}
+    House:
+      type: object
+      required: [id, code, name, status, stockCount, activeIncidentCount, pens]
+      properties:
+        id: {type: string, format: uuid}
+        code: {type: string}
+        name: {type: string}
+        status: {type: string, enum: [ENABLED, DISABLED]}
+        stockCount: {type: integer, format: int64, minimum: 0}
+        activeIncidentCount: {type: integer, minimum: 0}
+        pens: {type: array, items: {$ref: '#/components/schemas/Pen'}}
+    Pen:
+      type: object
+      required: [id, code, name, status, stockCount, stockState, stocks, activeIncidentCount, incidents]
+      properties:
+        id: {type: string, format: uuid}
+        code: {type: string}
+        name: {type: string}
+        status: {type: string, enum: [ENABLED, DISABLED]}
+        stockCount: {type: integer, format: int64, minimum: 0}
+        stockState: {type: string, enum: [RECORDED, NOT_RECORDED]}
+        stocks: {type: array, items: {$ref: '#/components/schemas/Stock'}}
+        activeIncidentCount: {type: integer, minimum: 0}
+        incidents: {type: array, items: {$ref: '#/components/schemas/Incident'}}
+    Stock:
+      type: object
+      required: [batchId, batchCode, count]
+      properties:
+        batchId: {type: string, format: uuid}
+        batchCode: {type: string}
+        count: {type: integer, minimum: 0}
+    Incident:
+      type: object
+      required: [id, batchId, batchCode, state, occurredAt, receivedAt, priority, affectedCount, countUnknown]
+      properties:
+        id: {type: string, format: uuid}
+        batchId: {type: string, format: uuid}
+        batchCode: {type: string}
+        state: {type: string, enum: [UNASSIGNED, WAITING, IN_TRIAGE, NEEDS_INFO, IN_CASE, REVIEW]}
+        occurredAt: {type: string, format: date-time}
+        receivedAt: {type: string, format: date-time}
+        priority: {type: string, enum: [HIGH, NORMAL]}
+        affectedCount: {type: integer, nullable: true, minimum: 1}
+        countUnknown: {type: boolean}

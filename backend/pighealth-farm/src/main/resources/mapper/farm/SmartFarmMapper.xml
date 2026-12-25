@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.farm.mapper.SmartFarmMapper">
+  <select id="constrainReadPlanning" resultType="string" affectData="true" flushCache="true">
+    select concat(set_config('join_collapse_limit','4',true),'/',set_config('from_collapse_limit','4',true))
+  </select>
+  <select id="farm" resultType="com.linyi.pighealth.farm.mapper.SmartFarmMapper$FarmRow">
+    select id,code,name,timezone,status,transaction_timestamp() as "asOf" from farm where id=#{farm}
+  </select>
+  <select id="houses" resultType="com.linyi.pighealth.farm.mapper.SmartFarmMapper$HouseRow">
+    select id,code,name,enabled from house where farm_id=#{farm} order by code,id
+  </select>
+  <select id="pens" resultType="com.linyi.pighealth.farm.mapper.SmartFarmMapper$PenRow">
+    select id,house_id as "houseId",code,name,enabled from pen where farm_id=#{farm} order by code,id
+  </select>
+  <select id="stocks" resultType="com.linyi.pighealth.farm.mapper.SmartFarmMapper$StockRow">
+    select b.pen_id as "penId",b.batch_id as "batchId",h.code as "batchCode",b.head_count as count
+    from batch_balance b join herd_batch h on h.farm_id=b.farm_id and h.id=b.batch_id
+    where b.farm_id=#{farm} and h.archived_at is null order by b.pen_id,h.code,h.id
+  </select>
+  <select id="activeIncidents" resultType="com.linyi.pighealth.farm.mapper.SmartFarmMapper$IncidentRow">
+    select i.pen_id as "penId",i.id,i.batch_id as "batchId",i.snapshot-&gt;&gt;'batch_code' as "batchCode",
+      r.progress as state,i.occurred_at as "occurredAt",i.received_at as "receivedAt",i.priority,
+      i.affected_count as "affectedCount",i.count_unknown as "countUnknown"
+    from readable_incidents(#{farm},#{actor}) r join incident i on i.id=r.id and i.farm_id=#{farm}
+    where i.duplicate_of_id is null and i.status not in ('CLOSED','DUPLICATE')
+      and r.progress not in ('CLOSED','DUPLICATE')
+    order by i.pen_id,(i.priority='HIGH') desc,i.received_at desc,i.id
+  </select>
+</mapper>
