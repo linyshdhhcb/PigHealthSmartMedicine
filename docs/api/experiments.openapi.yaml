@@ -79,7 +79,7 @@ paths:
         default: { description: 请求或权限校验失败 }
   /platform/retrieval-experiments/{id}/repeat:
     post:
-      summary: 按原题、构建与模型配置复跑
+      summary: 按原题和构建复跑，可指定另一重排版本对照
       parameters:
         - $ref: '#/components/parameters/Context'
         - $ref: '#/components/parameters/Key'
@@ -91,7 +91,7 @@ paths:
             schema: { $ref: '#/components/schemas/Repeat' }
       responses:
         '200':
-          description: 按原题、构建与模型配置复跑
+          description: 按原题和构建复跑，可指定另一重排版本对照
           content:
             application/json:
               schema: { $ref: '#/components/schemas/UUID' }
@@ -176,7 +176,7 @@ paths:
         default: { description: 请求或权限校验失败 }
   /farms/{farm}/retrieval-experiments/{id}/repeat:
     post:
-      summary: 按原题、构建与模型配置复跑
+      summary: 按原题和构建复跑，可指定另一重排版本对照
       parameters:
         - $ref: '#/components/parameters/Context'
         - $ref: '#/components/parameters/Key'
@@ -189,7 +189,7 @@ paths:
             schema: { $ref: '#/components/schemas/Repeat' }
       responses:
         '200':
-          description: 按原题、构建与模型配置复跑
+          description: 按原题和构建复跑，可指定另一重排版本对照
           content:
             application/json:
               schema: { $ref: '#/components/schemas/UUID' }
@@ -237,6 +237,10 @@ components:
       required: [synthetic]
       properties:
         synthetic: { type: boolean, enum: [true] }
+        compareRerankProfileId:
+          type: string
+          format: uuid
+          description: 同范围另一重排版本。原报告须有重排候选记录，逐题核对顺序后发送。省略时沿用原配置。
     Sample:
       type: object
       required: [question, method, rank, chunkId, supported]
