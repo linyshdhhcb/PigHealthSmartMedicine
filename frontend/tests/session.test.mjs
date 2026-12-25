@@ -193,3 +193,18 @@ test('encoded preview reconstructs exact original bytes and rejects digest misma
   actual='0'.repeat(64)
   await assert.rejects(s.apiBlob('/file',undefined,'preview'),/原件摘要校验失败/)
 })
+
+test('new stock threshold version zero is sent as explicit If-Match and preserves idempotency key',async()=>{
+  reset();let writes=0
+  globalThis.fetch=async(path,req)=>{
+    if(path.endsWith('/me'))return response(identity)
+    check(req,'session-1')
+    assert.equal(req.method,'PUT')
+    assert.equal(req.headers['If-Match'],'"0"')
+    assert.equal(req.headers['Idempotency-Key'],'12345678-1234-4234-8234-123456789abc')
+    writes++;return response({version:1})
+  }
+  const s=fresh();await s.restore()
+  assert.equal((await s.api('/farms/farm-1/medicine-stock/thresholds','PUT',{minimumBalance:'0.000'},0,'12345678-1234-4234-8234-123456789abc')).version,1)
+  assert.equal(writes,1)
+})

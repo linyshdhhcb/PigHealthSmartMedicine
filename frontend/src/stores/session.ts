@@ -98,7 +98,7 @@ export const useSession = defineStore('workspace', () => {
     const headers = headersFor(expectedSession)
     headers['Content-Type'] = 'application/json'
     headers['Idempotency-Key'] = key
-    if (version) headers['If-Match'] = '"' + version + '"'
+    if (version !== undefined) headers['If-Match'] = '"' + version + '"'
     const multipart = body instanceof FormData
     if (multipart) delete headers['Content-Type']
     const response = await fetch('/api/v1' + path, {

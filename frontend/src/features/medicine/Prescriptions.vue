@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
+import PrescriptionStockAllocation from './components/PrescriptionStockAllocation.vue'
+import { ApiFailure } from '@/api/errors'
+import { collectConsumptions, formatStockAmount, type StockOptions, type StockUsage } from '../../../../shared/medicine-stock'
 import { matchesLot, collectLots, type RecordedLot } from '../../../../shared/medicine-lots'
 import { type CasePosition, positionLabel } from '@/shared/domain/casePosition'
 import { computed, onMounted, ref } from 'vue'
@@ -24,6 +27,9 @@ import {
 import { useSession } from '@/stores/session'
 import RichTextView from '@/shared/components/rich-text/RichTextView.vue'
 import { err, time } from '@/shared/utils/format'
+type AllocationRow = { key:string; medicineRevisionId:string; stockLotId:string; quantity:string }
+type ExecutionPending = { id:string; body:object; version:number; key:ReturnType<typeof crypto.randomUUID> }
+type ExecutionEvent = { action:string; occurredAt:string; actor:string; lots?:RecordedLot[]; evidence:string; inventoryMode?:'TRACKED'|'LEGACY_UNTRACKED'|'HISTORICAL_UNTRACKED'; legacyUntrackedReason?:string; consumptions?:{medicineRevisionId:string;stockLotId:string;lotNo:string;title:string;revision:number;quantity:number|string;unit:string;stockEventId:string}[] }
 type Member = { memberId: string; login: string; role: string; penId: string }
 type Case = {
   id: string
@@ -77,6 +83,10 @@ const emit = defineEmits<{ changed: []; open: [page: string, id: string] }>()
 const s = useSession(),
   base = s.base,
   path = base + '/prescriptions'
+const activeSession=s.me?.user.sessionId, activeContext=s.me?.user.contextVersion
+function current(){return s.me?.user.sessionId===activeSession&&s.me?.user.contextVersion===activeContext&&s.base===base}
+const stockOptions=ref<StockOptions|null>(null),stockLoading=ref(false),stockError=ref(''),allocationRows=ref<AllocationRow[]>([]),legacyMode=ref(false),legacyReason=ref(''),executionPending=ref<ExecutionPending>()
+const executionDraftKey=(id:string)=>'rx-execution:'+activeSession+':'+base+':'+id
 const states: Record<string, string> = {
   DRAFT: '草稿',
   PENDING: '待复核',
@@ -151,7 +161,7 @@ const lines = computed<(Medicine & { requirements: string; medicineRevisionId: s
   JSON.parse(detail.value?.lines || '[]'),
 )
 const events = computed<
-  { action: string; occurredAt: string; actor: string; lots?: RecordedLot[]; evidence: string }[]
+  ExecutionEvent[]
 >(() => JSON.parse(detail.value?.events || '[]'))
 const options = computed(() => {
   const d = detail.value
@@ -189,9 +199,26 @@ async function run(fn: () => Promise<void>) {
     busy.value = false
   }
 }
+async function loadStock(){
+  const d=detail.value;if(!d||!d.worker||d.status!=='ACTIVE'||d.blocked||!current())return
+  stockLoading.value=true;stockError.value='';stockOptions.value=null
+  try{
+    const next=await s.api<StockOptions>(path+'/'+d.id+'/stock-options')
+    if(!current()||detail.value?.id!==d.id)return
+    if(!next||typeof next.inventoryRequired!=='boolean'||typeof next.legacyUntrackedAllowed!=='boolean'||!Array.isArray(next.lots))throw Error('库存响应异常，请刷新后再记录执行')
+    stockOptions.value=next
+    if(next.inventoryRequired||!next.legacyUntrackedAllowed)legacyMode.value=false
+  }catch(e){if(current()&&detail.value?.id===d.id)stockError.value=err(e)}finally{if(current())stockLoading.value=false}
+}
+function resetExecution(){stockOptions.value=null;stockError.value='';stockLoading.value=false;allocationRows.value=[];legacyMode.value=false;legacyReason.value='';executionPending.value=undefined}
+function readExecutionPending(id:string){
+  const saved=s.draft(executionDraftKey(id));if(!saved)return
+  try{const p=JSON.parse(saved) as ExecutionPending;if(p.id===id&&typeof p.key==='string')executionPending.value=p;else s.discard(executionDraftKey(id))}catch{s.discard(executionDraftKey(id))}
+}
 async function open(id: string) {
   reason.value = member.value = ''
   lotInputs.value = {}
+  resetExecution()
   checked.value = limits.value = false
   occurred.value = undefined
   visible.value = false
@@ -202,7 +229,16 @@ async function open(id: string) {
     const c = await s.api<Case>(base + '/cases/' + id.slice(4))
     medicines.value = (await s.api<Medicine[]>(base + '/medicines')).filter((x) => x.valid)
     draft.value = c
-  } else detail.value = await s.api<Rx>(path + '/' + id)
+  } else {
+    detail.value = await s.api<Rx>(path + '/' + id)
+    if(!current())return
+    if(['EXECUTED','RELEASED'].includes(detail.value.status))s.discard(executionDraftKey(id));else readExecutionPending(id)
+    if(detail.value.worker&&detail.value.status==='ACTIVE'&&!detail.value.blocked){
+      allocationRows.value=lines.value.map(l=>({key:crypto.randomUUID(),medicineRevisionId:l.medicineRevisionId,stockLotId:'',quantity:''}))
+      visible.value=true
+      await loadStock()
+    }
+  }
   visible.value = true
 }
 async function load(target = '') {
@@ -239,42 +275,70 @@ function save() {
     await created(id)
   })
 }
+function clearExecution(id:string){
+  executionPending.value=undefined;s.discard(executionDraftKey(id))
+}
+async function submitExecution(){
+  const request=executionPending.value;if(!request||!current())return
+  try{
+    await s.api(path+'/'+request.id+'/execute','POST',request.body,request.version,request.key)
+    if(!current())return
+    clearExecution(request.id)
+  }catch(e){
+    if(current()&&e instanceof ApiFailure&&e.status<500){
+      clearExecution(request.id)
+      try{
+        detail.value=await s.api<Rx>(path+'/'+request.id)
+        if(detail.value.worker&&detail.value.status==='ACTIVE'&&!detail.value.blocked)await loadStock()
+      }catch{/* retain original rejection */}
+    }
+    throw e
+  }
+  await created(request.id)
+}
 function act(action: string) {
   run(async () => {
     const d = detail.value!
+    if(!current()||executionPending.value)return
     if (action === 'assign-reviewer' && !member.value) throw Error('请选择另一名兽医')
     if (!['submit', 'assign-reviewer'].includes(action) && !reason.value.trim())
       throw Error('请填写相应的记录或依据')
     if (['execute', 'block'].includes(action) && !occurred.value) throw Error('请填写实际发生时间')
     if (action === 'execute' && (!checked.value || !limits.value)) throw Error('请先核对执行对象和限制项')
-    const lots = action === 'execute' ? collectLots(lines.value, lotInputs.value) : []
-    if (
-      !(await MzMessageBox.confirm(
-        [d.caseNo, 'V' + d.revision, d.house, d.pen, d.batch, '存栏版本 ' + d.locationVersion].join(
-          ' · ',
-        ),
-        actions[action]!,
-        { confirmButtonText: actions[action], cancelButtonText: '取消' },
-      ).then(
-        () => true,
-        () => false,
-      ))
-    )
-      return
-    await s.api(
-      path + '/' + d.id + '/' + action,
-      'POST',
-      {
-        reason: reason.value,
-        reviewerMemberId: member.value || null,
-        occurredAt: occurred.value,
-        targetChecked: checked.value,
-        restrictionsChecked: limits.value,
-        ...(lots.length ? { lots } : {}),
-      },
-      d.rowVersion,
-    )
-    await created(d.responsible && !d.author ? '' : d.id)
+    let consumptions:StockUsage[]=[]
+    let legacyLots:ReturnType<typeof collectLots>=[]
+    let untrackedReason=''
+    if(action==='execute'){
+      if(stockLoading.value||!stockOptions.value||stockError.value)throw Error('尚未成功核对授权库存，请刷新后再次确认')
+      if(legacyMode.value){
+        if(stockOptions.value.inventoryRequired||!stockOptions.value.legacyUntrackedAllowed)throw Error('当前处方必须关联真实库存批次')
+        untrackedReason=legacyReason.value.trim()
+        if(!untrackedReason||untrackedReason.length>500)throw Error('请明确填写历史处方未关联库存的真实原因')
+        legacyLots=collectLots(lines.value,lotInputs.value)
+      }else{
+        consumptions=collectConsumptions(lines.value,stockOptions.value,allocationRows.value)
+      }
+    }
+    const targetText=[d.caseNo,'V'+d.revision,d.house,d.pen,d.batch,'存栏版本 '+d.locationVersion].join(' · ')
+    const stockText=action==='execute'
+      ? legacyMode.value?'。历史未追踪执行：本次不会扣减库存，请核对未关联原因。'
+        :'。将登记实际库存扣减：'+consumptions.map(c=>{const l=stockOptions.value?.lots.find(x=>x.id===c.stockLotId);return (l?.lotNo??c.stockLotId)+' '+c.quantity+' '+c.unit}).join('、')+'。'
+      : ''
+    if (!(await MzMessageBox.confirm(targetText+stockText,actions[action]!,{confirmButtonText:actions[action],cancelButtonText:'取消'}).then(()=>true,()=>false)))return
+    const body={
+      reason:reason.value,reviewerMemberId:member.value||null,occurredAt:occurred.value?.toISOString(),
+      targetChecked:checked.value,restrictionsChecked:limits.value,
+      ...(consumptions.length?{consumptions}:{}),...(untrackedReason?{legacyUntrackedReason:untrackedReason,lots:legacyLots}:{})
+    }
+    if(action==='execute'){
+      if(!current())return
+      executionPending.value={id:d.id,body,version:d.rowVersion,key:crypto.randomUUID()}
+      s.saveDraft(executionDraftKey(d.id),JSON.stringify(executionPending.value))
+      await submitExecution()
+    }else{
+      await s.api(path+'/'+d.id+'/'+action,'POST',body,d.rowVersion)
+      await created(d.responsible&&!d.author?'':d.id)
+    }
   })
 }
 onMounted(() => run(() => load(props.target)))
@@ -333,7 +397,7 @@ onMounted(() => run(() => load(props.target)))
       v-model="visible"
       :title="draft ? '起草处方 · ' + draft.caseNo : detail?.caseNo + ' · V' + detail?.revision"
       size="min(640px,100vw)"
-      :close-on-click-modal="false"
+      :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy"
       destroy-on-close
     >
       <ElForm v-if="draft" label-position="top">
@@ -471,7 +535,7 @@ onMounted(() => run(() => load(props.target)))
         />
         <p v-if="detail.confirmation">专业确认 · {{ detail.confirmation }}</p>
         <p v-if="detail.basis">依据 · {{ detail.basis }}</p>
-        <ElCard v-for="line in lines" :key="line.medicineRevisionId" shadow="never"
+        <ElCard v-for="line in lines" :key="line.medicineRevisionId" class="rx-clinical-line" shadow="never"
           ><strong>{{ line.title }} · V{{ line.revision }}</strong>
           <p>{{ line.requirements }}</p>
           <p>注意事项</p><RichTextView :value="line.cautions" /></ElCard
@@ -479,26 +543,26 @@ onMounted(() => run(() => load(props.target)))
         <p>限制项 · {{ detail.restrictions }}</p>
         <p v-if="detail.reviewReason">复核意见 · {{ detail.reviewReason }}</p>
         <p v-if="detail.status === 'WITHDRAWN'">撤回原因 · {{ detail.reason }}</p>
-        <ElCard v-for="e in events" :key="e.action" shadow="never"
+        <ElCard v-for="e in events" :key="e.action+e.occurredAt" shadow="never"
           ><strong
             >{{ e.action === 'BLOCK' ? '受阻' : e.action === 'EXECUTE' ? '实际执行' : '解除限制' }} ·
             {{ e.actor }}</strong
           >
           <p>{{ time(e.occurredAt) }} · {{ e.evidence }}</p>
-          <p v-for="(lot, i) in e.lots" :key="i">
+          <ElTag v-if="e.action==='EXECUTE'" :type="e.inventoryMode==='TRACKED'?'success':'info'" effect="plain">{{e.inventoryMode==='TRACKED'?'已联动库存扣减':e.inventoryMode==='LEGACY_UNTRACKED'?'历史未追踪库存':'历史库存未追踪'}}</ElTag><p v-if="e.inventoryMode==='TRACKED'" class="rx-execution-history-note">以下为原执行时登记的库存扣减；后续库存核算更正以库存台账为准，原执行事实不变。</p><p v-if="e.legacyUntrackedReason">未关联库存原因：{{e.legacyUntrackedReason}}</p><p v-for="c in e.consumptions" :key="c.stockEventId">{{c.title}} · 批号 {{c.lotNo}} · 执行时登记扣减 {{formatStockAmount(c.quantity)}} {{c.unit}}（流水 {{c.stockEventId.slice(0,8)}}）</p><p v-for="(lot, i) in e.lots" :key="i">
             {{ lot.title }} · V{{ lot.revision }} · 批号 {{ lot.lotNo }}
           </p></ElCard
         >
+        <ElAlert v-if="executionPending&&!busy" type="warning" :closable="false" title="上次实际执行提交结果未确认，请使用原登记编号核对或重试。不要重复录入或进行其他操作。"><ElButton :disabled="busy" @click="run(submitExecution)">原编号重试</ElButton><ElButton :disabled="busy" @click="run(()=>open(detail!.id))">核对处方状态</ElButton></ElAlert>
         <ElForm v-if="options.length" label-position="top">
-          <template v-if="options.includes('execute')"
-            ><ElFormItem
-              v-for="line in lines"
-              :key="line.medicineRevisionId"
-              :label="line.title + ' · V' + line.revision + ' 实际批号（选填）'"
-              ><ElInput
-                v-model="lotInputs[line.medicineRevisionId]"
-                placeholder="多个批号用逗号分隔，仅记录实际执行" /></ElFormItem
-          ></template>
+          <PrescriptionStockAllocation v-if="options.includes('execute')"
+            :lines="lines" :options="stockOptions" v-model:rows="allocationRows" v-model:legacy-mode="legacyMode"
+            v-model:legacy-reason="legacyReason" :loading="stockLoading" :error="stockError" :disabled="busy||!!executionPending" @refresh="run(loadStock)"/>
+          <template v-if="options.includes('execute') && legacyMode && stockOptions?.legacyUntrackedAllowed">
+            <ElFormItem v-for="line in lines" :key="line.medicineRevisionId" :label="line.title+' · V'+line.revision+' 实际包装批号（历史记录，选填）'">
+              <ElInput v-model="lotInputs[line.medicineRevisionId]" :disabled="busy||!!executionPending" placeholder="仅记录可核对的实际包装批号，不推算库存"/>
+            </ElFormItem>
+          </template>
           <ElFormItem
             v-if="options.includes('submit') || options.includes('assign-reviewer')"
             label="独立复核兽医"
@@ -524,6 +588,7 @@ onMounted(() => run(() => load(props.target)))
               v-for="a in options"
               :key="a"
               :loading="busy"
+              :disabled="!!executionPending||(a==='execute'&&(!stockOptions||stockLoading||!!stockError))"
               :type="['withdraw', 'block', 'return'].includes(a) ? 'warning' : 'primary'"
               @click="act(a)"
               >{{ actions[a] }}</ElButton
@@ -536,6 +601,8 @@ onMounted(() => run(() => load(props.target)))
   </section>
 </template>
 <style scoped>
+.rx-execution-history-note{color:var(--mz-muted);font-size:13px;line-height:1.5}
+.rx-clinical-line{margin:8px 0}.rx-clinical-line :deep(.el-card__body){padding:12px 16px}.rx-clinical-line p{margin:7px 0;line-height:1.55}.rx-clinical-line :deep(.mz-rich-content){margin:4px 0}
 .line {
   display: flex;
   align-items: center;

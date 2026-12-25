@@ -801,6 +801,7 @@ function act(label: string, row?: Row) {
   .profile-name { max-width: 60px; margin-left: 4px; }
   .work-space { grid-column: 1; grid-row: 2; }
   .work-messages { grid-column: 2; grid-row: 2; justify-self: end; }
+  .work-messages :deep(.el-badge__content.is-fixed) { right: 8px; transform: translateY(-50%) translateX(50%); }
   .work-invite { grid-column: 1 / -1; grid-row: 3; }
   .work-user > .el-button { padding-inline: 0; }
   .work-content { width: calc(100% - 32px); margin: 16px auto; gap: 16px; }
