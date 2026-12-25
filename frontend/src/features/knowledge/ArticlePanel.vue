@@ -133,13 +133,13 @@ onMounted(() => run(load))
           <label for="article-search">关键词</label>
           <ElInput id="article-search" v-model="query" placeholder="搜索标题或摘要" maxlength="120" clearable @keyup.enter.prevent="search()" />
         </div>
-        <div class="mz-filter-field">
+        <div class="mz-filter-field article-select-field">
           <label for="article-category">分类</label>
           <ElSelect id="article-category" v-model="category" placeholder="全部分类" clearable>
             <ElOption v-for="item in categories" :key="item" :label="item" :value="item" />
           </ElSelect>
         </div>
-        <div v-if="admin" class="mz-filter-field">
+        <div v-if="admin" class="mz-filter-field article-select-field">
           <label for="article-status">状态</label>
           <ElSelect id="article-status" v-model="status" placeholder="全部（未归档）" clearable>
             <ElOption v-for="(label, value) in labels" :key="value" :label="label" :value="value" />
@@ -213,6 +213,8 @@ onMounted(() => run(load))
 <style scoped>
 .article-total { color: var(--mz-muted); padding: 10px 0; border-bottom: 1px solid var(--mz-row-line); }
 .article-search-actions { align-self: end; }
+.article-select-field { flex: 0 1 180px; width: min(180px, 100%); }
+.article-select-field :deep(.el-select) { width: 100%; }
 .article-row { display: flex; align-items: center; gap: 16px; justify-content: space-between; padding: 18px 4px; border-bottom: 1px solid var(--mz-row-line); }
 .article-copy { min-width: 0; }
 .article-labels { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }

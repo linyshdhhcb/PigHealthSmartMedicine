@@ -257,10 +257,12 @@ function change(r: Row, action: string) {
   <ElCard shadow="never" class="mz-list-page mz-list-surface">
     <div class="line mz-page-heading">
       <h1>{{ review ? '我的目录复核' : admin ? '公共目录管理' : '疾病与兽药查询' }}</h1>
-      <ElButton :loading="busy" @click="run(load)">刷新</ElButton>
-      <ElButton v-if="admin" type="primary" :disabled="busy" @click="edit()"
-        >新增{{ labels[kind] }}</ElButton
-      >
+      <div class="mz-action-group catalog-actions">
+        <ElButton :loading="busy" @click="run(load)">刷新</ElButton>
+        <ElButton v-if="admin" type="primary" :disabled="busy" @click="edit()"
+          >新增{{ labels[kind] }}</ElButton
+        >
+      </div>
     </div>
     <ElAlert v-if="error" :title="error" type="error" />
     <ElTabs
@@ -455,6 +457,7 @@ function change(r: Row, action: string) {
   </MzDrawer>
 </template>
 <style scoped>
+.catalog-actions { margin-inline-start: auto; }
 .line,
 article {
   display: flex;
