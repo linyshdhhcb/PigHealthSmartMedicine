@@ -21,6 +21,10 @@
 - 交接保留原始截止时间、已签方案和记录作者，追加 case_handover，更新待办轮次并通知接任人。原会诊撤销，旧草稿失效，在执行的处置方案暂停。管理者不因此获得临床详情权限，不能直接办结或取消病例。
 - 接任人核对历史后，在本轮追加专业确认再拟定新方案。notes 中 currentConfirmation 表示本轮现任兽医在最近交接后作出的确认。处方和签发仍需核对最新确认，旧方案不能直接恢复。
 
+### V65 会诊意见升级
+
+Web、小程序与服务端同步升级。提交 OPINION 前以及重试原命令时，服务端核对同场、同病例、同一受邀兽医和当前有效的原邀请。缺失、到期、撤销或被替换均返回 404。意见与邀请关联，责任兽医和该意见作者可在有病例权限时查看对应 consultationId。旧意见不推断邀请归属。升级前未携带邀请编号的草稿不再允许展示或补传，需在当前有效邀请下重新填写。
+
 ### 病例展示期间的权限核对
 
 Web 和微信病例详情展示前，主诊端按病例编号核对 `GET /cases/{id}/owner-access`，服务端按当前任职和完整栏位范围校验。客户端每 15 秒复核，单次最多展示 30 秒，计入请求耗时。切至后台、核验失败或超时会清除正文、照片和未提交表单。已保存的业务记录不受影响，现场端保存的草稿仍按补传规则重新核权。
@@ -37,7 +41,7 @@ Web 和微信病例详情展示前，主诊端按病例编号核对 `GET /cases/
 | --- | --- |
 | cases/{id}/consultations | memberId、body、expiresAt |
 | cases/{id}/revoke | consultationId |
-| cases/{id}/notes | kind 为 FACT、QUESTION、CONFIRMATION 或 OPINION，body 为记录正文 |
+| cases/{id}/notes | kind 为 FACT、QUESTION、CONFIRMATION 或 OPINION，body 为记录正文。OPINION 必须携带打开病例时的 consultationId |
 | cases/{id}/plans | incidentId、locationVersion、body、feedbackRequired、dueAt、followUpDueAt，可选 memberId，修订传 reason |
 | plans/{id}/sign 或 supersede | caseVersion，分别用于首次签发或替换现行版本 |
 | plans/{id}/pause 或 resume | caseVersion、reason |

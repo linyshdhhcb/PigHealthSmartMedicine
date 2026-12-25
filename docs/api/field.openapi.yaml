@@ -680,7 +680,14 @@ paths:
             schema:
               type: object
               required: [kind, body]
+              oneOf:
+                - properties:
+                    kind: { type: string, enum: [FACT, QUESTION, CONFIRMATION] }
+                - required: [consultationId]
+                  properties:
+                    kind: { type: string, enum: [OPINION] }
               properties:
+                consultationId: { $ref: '#/components/schemas/Id' }
                 kind: { type: string, enum: [FACT, QUESTION, CONFIRMATION, OPINION] }
                 body: { type: string }
       responses:
