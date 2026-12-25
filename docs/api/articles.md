@@ -6,8 +6,8 @@
 
 - 平台管理员（Web 平台空间）：新建、编辑草稿/撤回文章、发布、撤回、归档、恢复草稿，查看全部状态。归档是逻辑保留而非物理删除。
 - 养殖人员、兽医、猪场管理者：在当前有效授权猪场阅读已发布文章，不可查看草稿、撤回/归档文章或写入。
-- 发布前要求标题、分类、摘要、正文、来源完整；正文采用可视化富文本编辑并保存为受限 Markdown 文本，原始 HTML 不解析；旧纯文本兼容。发布后正文不可直接修改，先撤回再编辑并重新发布。发布、撤回、归档、恢复均要求原因，进入审计。
-- 首版 Web；API 可供之后的小程序集成，暂不包含小程序页面、评论、点赞、封面及正文图片上传或 RAG 入库。正文编辑规则见 [信息录入控件与富文本](../design/rich-text.md)。
+- 发布前要求标题、分类、摘要、正文、来源完整；正文采用可视化富文本编辑并保存为受限 Markdown 文本，允许受控的文章图片引用，原始 HTML 不解析；旧纯文本兼容。发布后正文不可直接修改，先撤回再编辑并重新发布。发布、撤回、归档、恢复均要求原因，进入审计。
+- Web 和小程序均可按角色阅读；封面与正文图片扩展详见 [07 科普图片与阅读契约](article-images.md)。暂不包含评论、点赞或 RAG 入库。正文编辑规则见 [信息录入控件与富文本](../design/rich-text.md)。
 
 ## 接口
 
@@ -30,4 +30,4 @@
 
 ## 持久化
 
-[V72 迁移](../../backend/pighealth-boot/src/main/resources/db/migration/V72__health_articles.sql) 新增 `health_article` 一表 13 字段，全部含中文注释。创建人、更新人引用 account；时间戳服务端维护；row_version 从 1 开始，每次编辑/状态变化加一。状态、字段长度、发布时间由数据库约束。分页只读取摘要，详情按角色和状态查询。使用 HealthArticleMapper.java / XML、实体、请求 DTO、响应 VO、Service、Controller；不读取 RAG 表，不写入索引。新版本共 97 张业务表、851 字段。
+[V72 迁移](../../backend/pighealth-boot/src/main/resources/db/migration/V72__health_articles.sql) 新增 `health_article` 一表 13 字段，全部含中文注释。创建人、更新人引用 account；时间戳服务端维护；row_version 从 1 开始，每次编辑/状态变化加一。状态、字段长度、发布时间由数据库约束。分页只读取摘要，详情按角色和状态查询。使用 HealthArticleMapper.java / XML、实体、请求 DTO、响应 VO、Service、Controller；不读取 RAG 表，不写入索引。V72时共97张业务表、851字段；V76新增图片表、封面字段，详见专项契约。
