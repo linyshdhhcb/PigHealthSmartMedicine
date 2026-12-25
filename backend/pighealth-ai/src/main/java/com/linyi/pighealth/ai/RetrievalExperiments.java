@@ -8,7 +8,7 @@ import com.linyi.pighealth.ai.KnowledgeSearch.*;
 import com.linyi.pighealth.system.Access;
 
 import org.springframework.boot.info.GitProperties;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.linyi.pighealth.ai.mapper.RetrievalExperimentsMapper;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -37,19 +37,19 @@ public class RetrievalExperiments {
 
     private final Optional<GitProperties> git;
     private final Access access;
-    private final JdbcTemplate db;
+    private final RetrievalExperimentsMapper persistence;
     private final ObjectMapper mapper;
     private final ModelRegistry models;
 
     RetrievalExperiments(
             Access access,
-            JdbcTemplate db,
+            RetrievalExperimentsMapper persistence,
             ObjectMapper mapper,
             ModelRegistry models,
             Optional<GitProperties> git) {
         this.git = git;
         this.access = access;
-        this.db = db;
+        this.persistence = persistence;
         this.mapper = mapper;
         this.models = models;
     }
@@ -62,46 +62,21 @@ public class RetrievalExperiments {
         return scope.user();
     }
 
-    private static final String ACTIVE =
-            " not exists(select from unnest(x.build_ids) b(id) where not exists(select from"
-                + " published_knowledge p where p.build_id=b.id and p.farm_id is not distinct from"
-                + " x.farm_id)) ";
-
     @GetMapping
     public Object list(@PathVariable(required = false) UUID farm) {
         manager(farm, false);
-        return db.queryForList(
-                "select x.id,x.created_at as \"createdAt\",x.profile_id as \"profileId\","
-                        + ACTIVE
-                        + " as active from retrieval_experiment x where x.farm_id is not distinct"
-                        + " from ?::uuid order by x.created_at desc limit 50",
-                farm);
+        return persistence.findExperiments(farm);
     }
 
     @GetMapping("/labels")
     public Object labels(@PathVariable(required = false) UUID farm) {
         manager(farm, false);
-        return db.queryForList(
-"""
-select c.id,p.title,p.revision,c.ordinal,b.embedding_profile_id as "profileId",m.title as model,m.revision as "modelVersion",left(c.body,90) as excerpt
-from published_knowledge p join index_build b on b.id=p.build_id join model_profile m on m.id=b.embedding_profile_id
-join knowledge_chunk c on c.revision_id=p.revision_id
-where p.farm_id is not distinct from ?::uuid and m.farm_id is not distinct from ?::uuid and m.enabled
-order by p.source_id,c.ordinal
-""",
-                farm,
-                farm);
+        return persistence.findLabels(farm);
     }
 
     private com.fasterxml.jackson.databind.JsonNode report(UUID farm, UUID id) {
         var json =
-                db.queryForList(
-                        "select x.report::text from retrieval_experiment x where x.id=? and"
-                                + " x.farm_id is not distinct from ?::uuid and "
-                                + ACTIVE,
-                        String.class,
-                        id,
-                        farm);
+                persistence.findReport(id, farm);
         require(!json.isEmpty(), 404, "EXPERIMENT_UNAVAILABLE");
         try {
             return mapper.readTree(json.getFirst());
@@ -117,10 +92,7 @@ order by p.source_id,c.ordinal
                 "report",
                 report(farm, id),
                 "samples",
-                db.queryForList(
-                        "select question,method,rank,chunk_id as \"chunkId\",supported from"
-                                + " citation_sample where experiment_id=?",
-                        id));
+                persistence.findSamples(id));
     }
 
     @PostMapping("/{id}/samples")
@@ -157,19 +129,7 @@ order by p.source_id,c.ordinal
                         if (s.chunkId.toString().equals(ref.path("chunkId").asText())) found = true;
                     require(found, 400, "INVALID_SAMPLE");
                     var ids =
-                            db.queryForList(
-                                    "insert into"
-                                        + " citation_sample(experiment_id,question,method,rank,chunk_id,supported,actor)"
-                                        + " values(?,?,?,?,?,?,?) on conflict do nothing returning"
-                                        + " id",
-                                    UUID.class,
-                                    id,
-                                    s.question,
-                                    s.method,
-                                    s.rank,
-                                    s.chunkId,
-                                    s.supported,
-                                    u.id());
+                            persistence.insertSample(id, s.question, s.method, s.rank, s.chunkId, s.supported, u.id());
                     require(!ids.isEmpty(), 409, "ALREADY_SAMPLED");
                     return ids.getFirst();
                 });
@@ -204,13 +164,7 @@ order by p.source_id,c.ordinal
     private void checkBuilds(UUID farm, UUID[] builds) {
         manager(farm, true);
         require(
-                db.queryForObject(
-                                "select count(*) from published_knowledge where farm_id"
-                                        + " is not distinct from ?::uuid and"
-                                        + " build_id=any(?::uuid[])",
-                                Integer.class,
-                                farm,
-                                builds)
+                persistence.countActiveBuilds(farm, builds)
                         == builds.length,
                 409,
                 "EVIDENCE_CHANGED");
@@ -232,12 +186,7 @@ order by p.source_id,c.ordinal
         require(confirmation.synthetic(), 400, "INVALID_EXPERIMENT");
         var original = report(farm, id);
         var profile =
-                db.queryForObject(
-                        "select profile_id from retrieval_experiment where id=? and farm_id is not"
-                                + " distinct from ?::uuid",
-                        UUID.class,
-                        id,
-                        farm);
+                persistence.findExperimentProfile(id, farm);
         var rank = original.at("/reranker/id");
         var selectedRank = rank.isTextual() ? UUID.fromString(rank.asText()) : null;
         if (confirmation.compareRerankProfileId() != null) {
@@ -289,30 +238,12 @@ order by p.source_id,c.ordinal
                 () -> {
                     if (input.rerankProfileId != null)
                         models.validateSelection(input.rerankProfileId, "RERANK", farm, false);
-                    var chunks =
-                            db.query(
-"""
-select p.source_id,p.build_id,p.revision_id,c.id,p.title,p.revision,c.ordinal,c.source_ranges::text,c.body,c.embedding_input
-from published_knowledge p join index_build b on b.id=p.build_id join knowledge_chunk c on c.revision_id=p.revision_id
-where p.farm_id is not distinct from ?::uuid and b.embedding_profile_id=? order by p.source_id,c.ordinal
-""",
-                                    (r, i) ->
-                                            new Chunk(
-                                                    new Source(
-                                                            r.getObject(1, UUID.class),
-                                                            r.getObject(2, UUID.class),
-                                                            r.getObject(3, UUID.class),
-                                                            r.getObject(4, UUID.class),
-                                                            r.getString(5),
-                                                            r.getInt(6),
-                                                            r.getInt(7),
-                                                            r.getString(8),
-                                                            null),
-                                                    r.getString(9),
-                                                    r.getString(10),
-                                                    input.profileId),
-                                    farm,
-                                    input.profileId);
+                    var chunks = persistence.findChunks(farm, input.profileId).stream()
+                            .map(r -> new Chunk(new Source((UUID) r.get("source_id"), (UUID) r.get("build_id"),
+                                    (UUID) r.get("revision_id"), (UUID) r.get("id"), (String) r.get("title"),
+                                    ((Number) r.get("revision")).intValue(), ((Number) r.get("ordinal")).intValue(),
+                                    (String) r.get("ranges"), null), (String) r.get("body"),
+                                    (String) r.get("embedding_input"), input.profileId)).toList();
                     var builds =
                             chunks.stream()
                                     .map(c -> c.source().buildId())
@@ -351,13 +282,7 @@ where p.farm_id is not distinct from ?::uuid and b.embedding_profile_id=? order 
                         start = System.nanoTime();
                         var vector = models.queryVector(input.profileId, farm, query);
                         var nearest =
-                                db.queryForList(
-                                        "select chunk_id from chunk_embedding where"
-                                                + " build_id=any(?::uuid[]) order by embedding <=>"
-                                                + " ?::vector,chunk_id limit 20",
-                                        UUID.class,
-                                        builds,
-                                        Arrays.toString(vector));
+                                persistence.findNearest(builds, Arrays.toString(vector));
                         require(!nearest.isEmpty(), 409, "NO_MATCHING_INDEX");
                         var dense =
                                 metric(
@@ -449,19 +374,11 @@ where p.farm_id is not distinct from ?::uuid and b.embedding_profile_id=? order 
                     }
                     manager(farm, true);
                     var profile =
-                            db.queryForMap(
-                                    "select id,code,revision,model_revision as"
-                                        + " \"modelRevision\",dimensions from model_profile where"
-                                        + " id=?",
-                                    input.profileId);
+                            persistence.findProfile(input.profileId);
                     var reranker =
                             input.rerankProfileId == null
                                     ? Map.of()
-                                    : db.queryForMap(
-                                            "select id,code,revision,model_revision as"
-                                                    + " \"modelRevision\" from model_profile where"
-                                                    + " id=?",
-                                            input.rerankProfileId);
+                                    : persistence.findReranker(input.rerankProfileId);
                     String payload;
                     try {
                         payload =
@@ -499,16 +416,7 @@ where p.farm_id is not distinct from ?::uuid and b.embedding_profile_id=? order 
                         throw new IllegalStateException(e);
                     }
                     checkBuilds(farm, builds);
-                    return db.queryForObject(
-                            "insert into"
-                                + " retrieval_experiment(farm_id,actor,profile_id,build_ids,report)"
-                                + " values(?,?,?,?,?::jsonb) returning id",
-                            UUID.class,
-                            farm,
-                            u.id(),
-                            input.profileId,
-                            builds,
-                            payload);
+                    return persistence.insertExperiment(farm, u.id(), input.profileId, builds, payload);
                 });
     }
 }

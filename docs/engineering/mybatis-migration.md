@@ -10,8 +10,8 @@
 | health | 7 | 7 | 61 条映射；13/13 业务及证据清理测试 |
 | clinical | 7 | 7 | 175 条映射；完整 53/53 业务回归 |
 | knowledge | 5 | 5 | 103 条映射；8/8 文档与向量检索测试 |
-| ai | 6 | 0 | 待迁移 |
-| 合计 | 44 | 38 | 进行中 |
+| ai | 6 | 6 | 58 条映射；全量最终验证通过 |
+| 合计 | 44 | 44 | 全部完成：619 条真实映射 |
 
 ## 第一批验证
 
@@ -46,6 +46,14 @@
 
 - 5 对 Mapper.java / Mapper.xml，103 个映射 ID 配对；文档导入、审核、目录、索引和发布全部迁移。分块批量写入保留 100 条批次及同一事务，向量使用明确 PostgreSQL vector 转换。
 - 知识库权限、真实文档生命周期、私有发布、目录发布、重索引、模型故障、混合证据和病例采纳 8/8 通过，零失败、零跳过。
+
+## 最终验证（2026-12-25）
+
+- AI 6 对 Mapper.java / Mapper.xml，58 条映射。会话、问答任务、业务证据、检索、模型配置、检索实验全部迁移。UUID 列表采用固定 foreach 参数绑定，向量沿用 PG vector，业务授权与模型可见性保留。
+- 全部 44 对 Mapper、619 条 XML 映射静态 ID 配对。生产 Java 中无 JdbcTemplate、NamedParameterJdbcTemplate、通用原始 SQL 或直接 JDBC 语句执行；原独立测试夹具保留 JDBC 断言。
+- 新增 MapperContractTest：实际 Spring Boot 的 MybatisConfiguration 注册 44 个业务 Mapper，619 个方法均绑定真实 XML。不是只验证文件存在。
+- 全新 PostgreSQL QA 库运行 Flyway V1–V71，Maven verify 62/62 通过（包含 53 项业务回归、Mapper 契约及健康检查），专用 QA 竞态、跨场、移动重放、存储恢复 8/8 通过。合计最终 70/70，无失败、无跳过。
+- 构建实际 JAR 在独立 QA 端口启动，HTTP 健康 UP，数据库 V71；停止本次 QA 实例后确认用户原主应用继续 UP、主库仍 V70。未重启主应用、未推送代码。
 
 ## 每批完成标准
 

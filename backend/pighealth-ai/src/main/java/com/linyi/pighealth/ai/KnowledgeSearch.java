@@ -9,7 +9,7 @@ import dev.docindex.rag.Bm25;
 import dev.docindex.rag.ChunkStrategy;
 import dev.docindex.rag.Passage;
 
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.linyi.pighealth.ai.mapper.KnowledgeSearchMapper;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
@@ -64,56 +64,29 @@ public class KnowledgeSearch {
 
     record Chunk(Source source, String body, String input, UUID embedding) {}
 
-    private final JdbcTemplate db;
+    private final KnowledgeSearchMapper mapper;
     private final ModelRegistry models;
 
-    KnowledgeSearch(JdbcTemplate db, ModelRegistry models) {
-        this.db = db;
+    KnowledgeSearch(KnowledgeSearchMapper mapper, ModelRegistry models) {
+        this.mapper = mapper;
         this.models = models;
     }
 
-    private static final String ALLOWED = "readable_knowledge(?,?,?,?,?)";
 
     private List<Chunk> candidates(Reader r) {
-        return db.query(
-                """
-                select p.source_id,p.build_id,p.revision_id,c.id,p.title,p.revision,c.ordinal,c.source_ranges::text,
-                c.body,c.embedding_input,b.embedding_profile_id
-                from readable_knowledge(?,?,?,?,?) p join index_build b on b.id=p.build_id
-                join knowledge_chunk c on c.revision_id=p.revision_id order by p.source_id,c.ordinal
-                """,
-                (row, i) ->
-                        new Chunk(
-                                new Source(
-                                        row.getObject(1, UUID.class),
-                                        row.getObject(2, UUID.class),
-                                        row.getObject(3, UUID.class),
-                                        row.getObject(4, UUID.class),
-                                        row.getString(5),
-                                        row.getInt(6),
-                                        row.getInt(7),
-                                        row.getString(8),
-                                        null),
-                                row.getString(9),
-                                row.getString(10),
-                                row.getObject(11, UUID.class)),
-                r.session,
-                r.account,
-                r.farm,
-                r.context,
-                r.publicOnly);
+        return mapper.findCandidates(r.session, r.account, r.farm, r.context, r.publicOnly).stream()
+                .map(row -> new Chunk(new Source((UUID) row.get("source_id"), (UUID) row.get("build_id"),
+                        (UUID) row.get("revision_id"), (UUID) row.get("id"), (String) row.get("title"),
+                        ((Number) row.get("revision")).intValue(), ((Number) row.get("ordinal")).intValue(),
+                        (String) row.get("ranges"), null), (String) row.get("body"),
+                        (String) row.get("embedding_input"), (UUID) row.get("embedding_profile_id")))
+                .toList();
     }
 
     void check(Reader r, List<Hit> hits) {
         require(
                 Boolean.TRUE.equals(
-                        db.queryForObject(
-                                "select exists(select from knowledge_reader(?,?,?,?))",
-                                Boolean.class,
-                                r.session,
-                                r.account,
-                                r.farm,
-                                r.context)),
+                        mapper.hasReader(r.session, r.account, r.farm, r.context)),
                 403,
                 "ACCESS_CHANGED");
         var ids =
@@ -124,36 +97,13 @@ public class KnowledgeSearch {
                         .toArray(UUID[]::new);
         if (ids.length == 0) return;
         int count =
-                db.queryForObject(
-                        "select count(*) from " + ALLOWED + " where build_id=any(?::uuid[])",
-                        Integer.class,
-                        r.session,
-                        r.account,
-                        r.farm,
-                        r.context,
-                        r.publicOnly,
-                        ids);
+                mapper.countVisibleBuilds(r.session, r.account, r.farm, r.context, r.publicOnly, ids);
         require(count == ids.length, 409, "EVIDENCE_CHANGED");
     }
 
     private List<UUID> nearest(Reader r, UUID model, boolean clinical, String query) {
         float[] vector = models.searchVector(model, r.modelFarm(), clinical, query);
-        return db.queryForList(
-                """
-                select e.chunk_id from readable_knowledge(?,?,?,?,?) p join index_build b on b.id=p.build_id
-                join chunk_embedding e on e.build_id=p.build_id
-                where b.embedding_profile_id=? and b.dimensions=?
-                order by e.embedding <=> ?::vector,e.chunk_id limit 20
-                """,
-                UUID.class,
-                r.session,
-                r.account,
-                r.farm,
-                r.context,
-                r.publicOnly,
-                model,
-                vector.length,
-                Arrays.toString(vector));
+        return mapper.findNearest(r.session, r.account, r.farm, r.context, r.publicOnly, model, vector.length, Arrays.toString(vector));
     }
 
     private static void fuse(Map<UUID, Double> scores, List<UUID> order) {

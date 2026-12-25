@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.ai.mapper.KnowledgeSearchMapper">
+  <select id="findCandidates" resultType="map">
+    select p.source_id,p.build_id,p.revision_id,c.id,p.title,p.revision,c.ordinal,c.source_ranges::text as ranges,
+    c.body,c.embedding_input,b.embedding_profile_id
+    from readable_knowledge(#{session},#{account},#{farm},#{context},#{publicOnly}) p join index_build b on b.id=p.build_id
+    join knowledge_chunk c on c.revision_id=p.revision_id order by p.source_id,c.ordinal
+  </select>
+
+  <select id="hasReader" resultType="boolean">
+    select exists(select from knowledge_reader(#{session},#{account},#{farm},#{context}))
+  </select>
+
+  <select id="countVisibleBuilds" resultType="int">
+    select count(*) from readable_knowledge(#{session},#{account},#{farm},#{context},#{publicOnly}) where build_id in <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </select>
+
+  <select id="findNearest" resultType="java.util.UUID">
+    select e.chunk_id from readable_knowledge(#{session},#{account},#{farm},#{context},#{publicOnly}) p join index_build b on b.id=p.build_id
+    join chunk_embedding e on e.build_id=p.build_id
+    where b.embedding_profile_id=#{model} and b.dimensions=#{dimension}
+    order by e.embedding &lt;=&gt; #{vector}::vector,e.chunk_id limit 20
+  </select>
+</mapper>

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.ai.mapper.BusinessFactsMapper">
+  <select id="findHouses" resultType="map">
+    select h.id,h.name,h.code from house h where h.farm_id=#{farm} and (#{manager} or exists(
+    select from pen p join duty_candidate a on a.pen_id=p.id where p.house_id=h.id and a.account_id=#{actor})) order by h.code
+  </select>
+
+  <select id="findLiveFacts" resultType="map">
+    select b.kind='CASE' as clinical,jsonb_build_object('asOf',b.as_of,'kind',b.kind,'data',b.facts)::text as json
+    from readable_facts b where b.message_id=#{message} and (not #{live} or b.kind&lt;&gt;'CASE' or exists(
+    select from clinical_case k where k.id=b.case_id and k.row_version=b.case_version and k.current_round_id=b.round_id))
+  </select>
+
+  <select id="findEvidence" resultType="java.util.UUID">
+    select message_id from business_evidence where message_id=#{message}
+  </select>
+
+  <select id="findCitation" resultType="map">
+    select 'D1' as key,b.kind,b.as_of as "asOf",b.case_version as "caseVersion",b.case_id as "caseId",
+    b.facts::text as facts,h.name as house,k.case_no as "caseNo",coalesce(k.row_version&lt;&gt;b.case_version,false) as changed
+    from readable_facts b left join house h on h.id=b.house_id left join clinical_case k on k.id=b.case_id
+    where b.message_id=#{message} and b.farm_id=#{farm} and b.owner_id=#{user}
+  </select>
+  <insert id="capture">
+    <choose>
+      <when test="clinical">
+insert into business_evidence(message_id,kind,case_version,round_id,incident_ids,facts)
+select #{message},'CASE',k.row_version,k.current_round_id,array_agg(i.id order by i.id),
+jsonb_build_object('round',phase.round_no,'phase',phase.phase,'reports',count(*),
+'urgent',count(*) filter(where i.priority='HIGH'),'unknownCount',count(*) filter(where i.count_unknown),
+'inspectionReports',count(i.record_id),'firstReceived',min(i.received_at),'latestReceived',max(i.received_at),
+'records',jsonb_agg(jsonb_build_object('affected',i.affected_count,'priority',i.priority,
+'observed',r.observed_count,'inspection',r.outcome,'received',i.received_at) order by i.received_at,i.id))
+from ai_conversation v join accessible_case k on k.id=v.case_id and k.owner_vet_id=v.owner_id
+join case_phase phase on phase.id=k.id and phase.phase&lt;&gt;'CLOSED'
+join case_incident l on l.case_id=k.id and l.ended_at is null join incident i on i.id=l.incident_id
+left join inspection_record r on r.id=i.record_id
+where v.id=#{conversation} and conversation_allowed(v)
+group by k.row_version,k.current_round_id,phase.round_no,phase.phase having count(*) between 1 and 100
+      </when>
+      <otherwise>
+insert into business_evidence(message_id,kind,incident_ids,facts)
+select #{message},'INCIDENT_STATS',coalesce(array_agg(i.id) filter(where i.id is not null),'{}'::uuid[]),
+jsonb_build_object('days',v.window_days,'from',statement_timestamp()-v.window_days*interval '24 hours',
+'reports',count(i.id),'waiting',count(*) filter(where i.progress='WAITING'),
+'unassigned',count(*) filter(where i.progress='UNASSIGNED'),'urgent',count(*) filter(where i.priority='HIGH'),
+'inCase',count(*) filter(where i.progress='IN_CASE'),'closed',count(*) filter(where i.progress='CLOSED'))
+from ai_conversation v left join lateral (
+select * from readable_incidents(v.farm_id,v.owner_id) i where (v.house_id is null or v.house_id=i.house_id)
+and i.received_at&gt;=statement_timestamp()-v.window_days*interval '24 hours' and i.received_at&lt;statement_timestamp() limit 10001
+) i on true where v.id=#{conversation} and conversation_allowed(v) group by v.window_days having count(i.id)&lt;=10000
+      </otherwise>
+    </choose>
+  </insert>
+</mapper>

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.ai.mapper.ModelRegistryMapper">
+  <select id="findProfile" resultType="map">
+    select id,code,title,purpose,revision,endpoint_ref as "endpointRef",endpoint_url as "endpointUrl",
+    model_name as "modelName",model_revision as "modelRevision",permitted_scope as "permittedScope",
+    farm_id as "farmId",dimensions,max_input_chars as "maxInputChars",timeout_seconds as "timeoutSeconds",
+    enabled,verified_at as "verifiedAt",row_version as "rowVersion" from model_profile  where id=#{id} <if test="lock">for update</if>
+  </select>
+
+  <select id="findProfiles" resultType="map">
+    select id,code,title,purpose,revision,endpoint_ref as "endpointRef",endpoint_url as "endpointUrl",
+    model_name as "modelName",model_revision as "modelRevision",permitted_scope as "permittedScope",
+    farm_id as "farmId",dimensions,max_input_chars as "maxInputChars",timeout_seconds as "timeoutSeconds",
+    enabled,verified_at as "verifiedAt",row_version as "rowVersion" from model_profile  order by purpose,code,revision desc
+  </select>
+
+  <select id="findAvailableProfiles" resultType="map">
+    select id,code,title,purpose,revision,endpoint_ref as "endpointRef",endpoint_url as "endpointUrl",
+    model_name as "modelName",model_revision as "modelRevision",permitted_scope as "permittedScope",
+    farm_id as "farmId",dimensions,max_input_chars as "maxInputChars",timeout_seconds as "timeoutSeconds",
+    enabled,verified_at as "verifiedAt",row_version as "rowVersion" from model_profile  where enabled and (farm_id is null or farm_id=#{farm}) order by purpose,code,revision desc
+  </select>
+
+  <select id="findCalls" resultType="map">
+    select operation,outcome,duration_ms as "durationMs",input_chars as "inputChars",created_at as "createdAt"
+    from model_call where profile_id=#{id} order by created_at desc limit 50
+  </select>
+
+  <select id="lockCode" resultType="map" affectData="true" flushCache="true">
+    select pg_advisory_xact_lock(8344,hashtext(#{code}))
+  </select>
+
+  <select id="purposeUnchanged" resultType="boolean">
+    select not exists(select from model_profile where code=#{code} and purpose&lt;&gt;#{purpose})
+  </select>
+
+  <select id="insertProfile" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into model_profile(code,revision,title,purpose,endpoint_ref,endpoint_url,model_name,model_revision,permitted_scope,farm_id,
+    dimensions,max_input_chars,timeout_seconds,created_by)
+    values(#{code},(select coalesce(max(revision),0)+1 from model_profile where code=#{code}),#{title},#{purpose},#{ref},#{endpoint},#{model},#{modelRevision},#{scope},#{farm},#{dimensions},#{maxChars},#{timeout},#{actor}) returning id
+  </select>
+
+  <update id="markProbe">
+    update model_profile set verified_at=case when #{ok} then clock_timestamp() end,
+    enabled=enabled and #{ok},row_version=row_version+1 where id=#{id}
+  </update>
+
+  <update id="setEnabled">
+    update model_profile set enabled=#{enable},row_version=row_version+1 where id=#{id}
+  </update>
+
+  <insert id="insertModelCall">
+    insert into model_call(profile_id,farm_id,operation,outcome,duration_ms,input_chars) values(#{id},#{farm},#{operation},#{outcome},#{duration},#{size})
+  </insert>
+</mapper>

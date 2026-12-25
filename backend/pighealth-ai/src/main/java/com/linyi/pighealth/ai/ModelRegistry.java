@@ -7,7 +7,7 @@ import com.linyi.pighealth.knowledge.KnowledgeModels;
 import com.linyi.pighealth.system.Access;
 import com.linyi.pighealth.system.ApiError;
 
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.linyi.pighealth.ai.mapper.ModelRegistryMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,28 +31,20 @@ public class ModelRegistry implements KnowledgeModels {
     public record Ranked(int index, double score) {}
 
     private final Access access;
-    private final JdbcTemplate db;
+    private final ModelRegistryMapper mapper;
     private final ModelEndpoints endpoints;
     private final ModelTransport transport;
 
     ModelRegistry(
-            Access access, JdbcTemplate db, ModelEndpoints endpoints, ModelTransport transport) {
+            Access access, ModelRegistryMapper mapper, ModelEndpoints endpoints, ModelTransport transport) {
         this.access = access;
-        this.db = db;
+        this.mapper = mapper;
         this.endpoints = endpoints;
         this.transport = transport;
     }
 
-    private static final String SELECT =
-            """
-            select id,code,title,purpose,revision,endpoint_ref as "endpointRef",endpoint_url as "endpointUrl",
-            model_name as "modelName",model_revision as "modelRevision",permitted_scope as "permittedScope",
-            farm_id as "farmId",dimensions,max_input_chars as "maxInputChars",timeout_seconds as "timeoutSeconds",
-            enabled,verified_at as "verifiedAt",row_version as "rowVersion" from model_profile
-            """;
-
     private Map<String, Object> one(UUID id, boolean lock) {
-        return db.queryForList(SELECT + " where id=?" + (lock ? " for update" : ""), id).stream()
+        return mapper.findProfile(id, lock).stream()
                 .findFirst()
                 .orElseThrow(() -> new ApiError(404, "NOT_FOUND"));
     }
@@ -85,7 +77,7 @@ public class ModelRegistry implements KnowledgeModels {
     @Transactional
     public Object profiles() {
         access.platform();
-        var rows = db.queryForList(SELECT + " order by purpose,code,revision desc");
+        var rows = mapper.findProfiles();
         rows.forEach(p -> p.put("configured", ready(p)));
         return rows;
     }
@@ -94,11 +86,7 @@ public class ModelRegistry implements KnowledgeModels {
     public Object availableProfiles(UUID farm) {
         access.farm(farm, false);
         var rows =
-                db.queryForList(
-                        SELECT
-                                + " where enabled and (farm_id is null or farm_id=?) order by"
-                                + " purpose,code,revision desc",
-                        farm);
+                mapper.findAvailableProfiles(farm);
         rows.removeIf(p -> !ready(p));
         for (var row : rows)
             row.keySet()
@@ -117,12 +105,7 @@ public class ModelRegistry implements KnowledgeModels {
     @Transactional
     public Object calls(UUID id) {
         access.platform();
-        return db.queryForList(
-                """
-                select operation,outcome,duration_ms as "durationMs",input_chars as "inputChars",created_at as "createdAt"
-                from model_call where profile_id=? order by created_at desc limit 50
-                """,
-                id);
+        return mapper.findCalls(id);
     }
 
     @Transactional
@@ -159,37 +142,12 @@ public class ModelRegistry implements KnowledgeModels {
                                     : input.dimensions() == null,
                             422,
                             "INVALID_DIMENSIONS");
-                    db.queryForList("select pg_advisory_xact_lock(8344,hashtext(?))", code);
+                    mapper.lockCode(code);
                     require(
-                            db.queryForObject(
-                                    "select not exists(select from model_profile where code=? and"
-                                            + " purpose<>?)",
-                                    Boolean.class,
-                                    code,
-                                    purpose),
+                            mapper.purposeUnchanged(code, purpose),
                             409,
                             "PURPOSE_MISMATCH");
-                    return db.queryForObject(
-                            """
-                            insert into model_profile(code,revision,title,purpose,endpoint_ref,endpoint_url,model_name,model_revision,permitted_scope,farm_id,
-                            dimensions,max_input_chars,timeout_seconds,created_by)
-                            values(?,(select coalesce(max(revision),0)+1 from model_profile where code=?),?,?,?,?,?,?,?,?,?,?,?,?) returning id
-                            """,
-                            UUID.class,
-                            code,
-                            code,
-                            field(input.title(), 100),
-                            purpose,
-                            ref,
-                            target.uri().toString(),
-                            field(input.modelName(), 160),
-                            field(input.modelRevision(), 100),
-                            scope,
-                            input.farmId(),
-                            input.dimensions(),
-                            input.maxInputChars(),
-                            input.timeoutSeconds(),
-                            user.id());
+                    return mapper.insertProfile(code, field(input.title(), 100), purpose, ref, target.uri().toString(), field(input.modelName(), 160), field(input.modelRevision(), 100), scope, input.farmId(), input.dimensions(), input.maxInputChars(), input.timeoutSeconds(), user.id());
                 });
     }
 
@@ -222,14 +180,7 @@ public class ModelRegistry implements KnowledgeModels {
                                 } catch (ApiError e) {
                                     outcome = e.getMessage();
                                 }
-                                db.update(
-                                        """
-                                        update model_profile set verified_at=case when ? then clock_timestamp() end,
-                                        enabled=enabled and ?,row_version=row_version+1 where id=?
-                                        """,
-                                        outcome.equals("OK"),
-                                        outcome.equals("OK"),
-                                        id);
+                                mapper.markProbe(outcome.equals("OK"), id);
                             } else {
                                 boolean enable = action.equals("enable");
                                 if (enable)
@@ -237,11 +188,7 @@ public class ModelRegistry implements KnowledgeModels {
                                             ready(p) && p.get("verifiedAt") != null,
                                             409,
                                             "PROBE_REQUIRED");
-                                db.update(
-                                        "update model_profile set"
-                                                + " enabled=?,row_version=row_version+1 where id=?",
-                                        enable,
-                                        id);
+                                mapper.setEnabled(enable, id);
                             }
                             return id;
                         });
@@ -361,16 +308,7 @@ public class ModelRegistry implements KnowledgeModels {
             result = e.getMessage();
             throw e;
         } finally {
-            db.update(
-                    "insert into"
-                        + " model_call(profile_id,farm_id,operation,outcome,duration_ms,input_chars)"
-                        + " values(?,?,?,?,?,?)",
-                    p.get("id"),
-                    p.get("farmId"),
-                    operation,
-                    result,
-                    (System.nanoTime() - start) / 1000000,
-                    size);
+            mapper.insertModelCall((UUID) p.get("id"), (UUID) p.get("farmId"), operation, result, (System.nanoTime() - start) / 1000000, size);
         }
     }
 

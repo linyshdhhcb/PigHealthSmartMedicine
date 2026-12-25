@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.ai.mapper.ConversationsMapper">
+  <select id="insertConversation" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into ai_conversation(farm_id,owner_id,title,public_only,case_id,house_id,window_days) values(#{farm},#{owner},#{title},#{publicOnly},#{caseId},#{house},#{days}) returning id
+  </select>
+
+  <select id="findAllowedConversation" resultType="map">
+    select id from ai_conversation v where id=#{id} and conversation_allowed(v)
+  </select>
+
+  <select id="findConversations" resultType="map">
+    select id,title,case_id as "caseId",house_id as "houseId",window_days as "windowDays",public_only as "publicOnly",updated_at as "updatedAt" from ai_conversation
+    where farm_id=#{farm} and owner_id=#{owner} and conversation_allowed(ai_conversation) order by updated_at desc,id
+  </select>
+
+  <select id="lockConversation" resultType="map">
+    select public_only,case_id,window_days from ai_conversation v where conversation_allowed(v) and id=#{id} and owner_id=#{owner} and farm_id=#{farm} for update
+  </select>
+
+  <select id="findActiveRuns" resultType="java.util.UUID">
+    select id from answer_run where conversation_id=#{conversation} and status in ('QUEUED','RUNNING')
+  </select>
+
+  <select id="nextSequence" resultType="int">
+    select coalesce(max(sequence_no),0)+1 from ai_message where conversation_id=#{conversation}
+  </select>
+
+  <select id="insertQuestion" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into ai_message(conversation_id,sequence_no,role,body) values(#{conversation},#{sequence},'USER',#{question}) returning id
+  </select>
+
+  <select id="insertAnswer" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into ai_message(conversation_id,sequence_no,role,reply_to) values(#{conversation},#{sequence},'ASSISTANT',#{question}) returning id
+  </select>
+
+  <update id="touchConversation">
+    update ai_conversation set updated_at=clock_timestamp() where id=#{conversation}
+  </update>
+
+  <select id="insertRun" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into answer_run(conversation_id,message_id,session_id,context_epoch,trace_id,chat_id,embedding_id,rerank_id)
+    values(#{conversation},#{message},#{session},#{context},#{trace},#{chat},#{embed},#{rank}) returning id
+  </select>
+
+  <select id="findRunReceipt" resultType="map">
+    select id as "runId",message_id as "messageId" from answer_run where id=#{id}
+  </select>
+
+  <select id="findOwnedConversation" resultType="map">
+    select id from ai_conversation v where id=#{id} and owner_id=#{owner} and farm_id=#{farm} and conversation_allowed(v)
+  </select>
+
+  <select id="findMessages" resultType="map">
+    select m.id,m.reply_to as "replyTo",m.role,m.sequence_no as "sequence",m.created_at as "createdAt",r.id as "runId",r.status,
+    r.error_code as "errorCode",r.warnings::text as warnings,r.chat_id as "chatProfileId",
+    (select title||' V'||revision from model_profile where id=r.chat_id) as "chatLabel",
+    (select title||' V'||revision from model_profile where id=r.embedding_id) as "embeddingLabel",
+    (select title||' V'||revision from model_profile where id=r.rerank_id) as "rerankLabel",
+    case when v.ok and d.ok then m.body end as body,not (v.ok and d.ok) as hidden,
+    case when v.ok and d.ok then concat_ws(',',case when b.message_id is not null then 'D1' end,nullif(v.keys,'')) else '' end as "citationKeys"
+    from ai_conversation c join ai_message m on m.conversation_id=c.id left join answer_run r on r.message_id=m.id
+    left join business_evidence b on b.message_id=m.id
+    cross join lateral (select b.message_id is null or exists(select from readable_facts f where f.message_id=m.id) as ok) d
+    cross join lateral (select count(*)=(select count(*) from message_citation k where k.message_id=m.id) as ok,
+    coalesce(string_agg(q.key,',' order by q.key),'') as keys from visible_citations(#{session},#{owner},#{farm},#{context},m.id) q) v
+    where c.owner_id=#{owner} and c.farm_id=#{farm} and conversation_allowed(c)  and c.id=#{id} order by m.sequence_no
+  </select>
+
+  <select id="findStream" resultType="map">
+    select c.public_only from ai_conversation c join answer_run r on r.conversation_id=c.id
+    where r.id=#{id} and c.owner_id=#{owner} and c.farm_id=#{farm}
+  </select>
+
+  <select id="findSnapshot" resultType="map">
+    select m.id,m.reply_to as "replyTo",m.role,m.sequence_no as "sequence",m.created_at as "createdAt",r.id as "runId",r.status,
+    r.error_code as "errorCode",r.warnings::text as warnings,r.chat_id as "chatProfileId",
+    (select title||' V'||revision from model_profile where id=r.chat_id) as "chatLabel",
+    (select title||' V'||revision from model_profile where id=r.embedding_id) as "embeddingLabel",
+    (select title||' V'||revision from model_profile where id=r.rerank_id) as "rerankLabel",
+    case when v.ok and d.ok then m.body end as body,not (v.ok and d.ok) as hidden,
+    case when v.ok and d.ok then concat_ws(',',case when b.message_id is not null then 'D1' end,nullif(v.keys,'')) else '' end as "citationKeys"
+    from ai_conversation c join ai_message m on m.conversation_id=c.id left join answer_run r on r.message_id=m.id
+    left join business_evidence b on b.message_id=m.id
+    cross join lateral (select b.message_id is null or exists(select from readable_facts f where f.message_id=m.id) as ok) d
+    cross join lateral (select count(*)=(select count(*) from message_citation k where k.message_id=m.id) as ok,
+    coalesce(string_agg(q.key,',' order by q.key),'') as keys from visible_citations(#{session},#{owner},#{farm},#{context},m.id) q) v
+    where c.owner_id=#{owner} and c.farm_id=#{farm} and conversation_allowed(c)  and r.id=#{run} and exists(select from knowledge_reader(#{session},#{owner},#{farm},#{context}))
+  </select>
+
+  <select id="findOwnedRun" resultType="map">
+    select r.id from answer_run r join ai_conversation c on c.id=r.conversation_id where r.id=#{id} and c.owner_id=#{owner} and c.farm_id=#{farm}
+  </select>
+
+  <update id="cancelRun">
+    update answer_run set status='CANCELLED',finished_at=clock_timestamp() where id=#{id} and status in ('QUEUED','RUNNING')
+  </update>
+
+  <select id="findCitation" resultType="map">
+    select key,title,revision,revision_id as "revisionId",build_id as "buildId",chunk_id as "chunkId",ordinal,body,ranges,archived,
+    (select k.retrieval from message_citation k where k.message_id=#{message} and k.key=v.key) as retrieval
+    from visible_citations(#{session},#{owner},#{farm},#{context},#{message}) v where key=#{key} and exists(select from ai_message m join ai_conversation c on c.id=m.conversation_id where m.id=#{message} and conversation_allowed(c))
+  </select>
+</mapper>

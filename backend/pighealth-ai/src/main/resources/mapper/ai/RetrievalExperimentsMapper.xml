@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.ai.mapper.RetrievalExperimentsMapper">
+  <select id="findExperiments" resultType="map">
+    select x.id,x.created_at as "createdAt",x.profile_id as "profileId", not exists(select from unnest(x.build_ids) b(id) where not exists(select from
+    published_knowledge p where p.build_id=b.id and p.farm_id is not distinct from x.farm_id))  as active from retrieval_experiment x where x.farm_id is not distinct from #{farm}::uuid order by x.created_at desc limit 50
+  </select>
+
+  <select id="findLabels" resultType="map">
+    select c.id,p.title,p.revision,c.ordinal,b.embedding_profile_id as "profileId",m.title as model,m.revision as "modelVersion",left(c.body,90) as excerpt
+    from published_knowledge p join index_build b on b.id=p.build_id join model_profile m on m.id=b.embedding_profile_id
+    join knowledge_chunk c on c.revision_id=p.revision_id
+    where p.farm_id is not distinct from #{farm}::uuid and m.farm_id is not distinct from #{farm}::uuid and m.enabled
+    order by p.source_id,c.ordinal
+  </select>
+
+  <select id="findReport" resultType="string">
+    select x.report::text from retrieval_experiment x where x.id=#{id} and x.farm_id is not distinct from #{farm}::uuid and  not exists(select from unnest(x.build_ids) b(id) where not exists(select from
+    published_knowledge p where p.build_id=b.id and p.farm_id is not distinct from x.farm_id))
+  </select>
+
+  <select id="findSamples" resultType="map">
+    select question,method,rank,chunk_id as "chunkId",supported from citation_sample where experiment_id=#{id}
+  </select>
+
+  <select id="insertSample" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into citation_sample(experiment_id,question,method,rank,chunk_id,supported,actor) values(#{id},#{question},#{method},#{rank},#{chunk},#{supported},#{actor}) on conflict do nothing returning id
+  </select>
+
+  <select id="countActiveBuilds" resultType="int">
+    select count(*) from published_knowledge where farm_id is not distinct from #{farm}::uuid and <choose><when test="builds.length &gt; 0">build_id in <foreach collection="builds" item="build" open="(" separator="," close=")">#{build}</foreach></when><otherwise>false</otherwise></choose>
+  </select>
+
+  <select id="findExperimentProfile" resultType="java.util.UUID">
+    select profile_id from retrieval_experiment where id=#{id} and farm_id is not distinct from #{farm}::uuid
+  </select>
+
+  <select id="findChunks" resultType="map">
+    select p.source_id,p.build_id,p.revision_id,c.id,p.title,p.revision,c.ordinal,c.source_ranges::text as ranges,c.body,c.embedding_input
+    from published_knowledge p join index_build b on b.id=p.build_id join knowledge_chunk c on c.revision_id=p.revision_id
+    where p.farm_id is not distinct from #{farm}::uuid and b.embedding_profile_id=#{profile} order by p.source_id,c.ordinal
+  </select>
+
+  <select id="findNearest" resultType="java.util.UUID">
+    select chunk_id from chunk_embedding where <choose><when test="builds.length &gt; 0">build_id in <foreach collection="builds" item="build" open="(" separator="," close=")">#{build}</foreach></when><otherwise>false</otherwise></choose> order by embedding &lt;=&gt; #{vector}::vector,chunk_id limit 20
+  </select>
+
+  <select id="findProfile" resultType="map">
+    select id,code,revision,model_revision as "modelRevision",dimensions from model_profile where id=#{id}
+  </select>
+
+  <select id="findReranker" resultType="map">
+    select id,code,revision,model_revision as "modelRevision" from model_profile where id=#{id}
+  </select>
+
+  <select id="insertExperiment" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into retrieval_experiment(farm_id,actor,profile_id,build_ids,report) values(#{farm},#{actor},#{profile},ARRAY[<foreach collection="builds" item="build" separator=",">#{build}</foreach>]::uuid[],#{payload}::jsonb) returning id
+  </select>
+</mapper>

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.ai.mapper.AnswerWorkerMapper">
+  <update id="failTimedOutRuns">
+    update answer_run set status='FAILED',error_code='RUN_TIMEOUT',finished_at=clock_timestamp()
+    where status='RUNNING' and started_at&lt;clock_timestamp()-interval '12 minutes'
+  </update>
+
+  <select id="claimRun" resultType="map" affectData="true" flushCache="true">
+    with pick as (select id from answer_run where status='QUEUED' order by created_at,id limit 1 for update skip locked),
+    claim as (update answer_run set status='RUNNING',started_at=clock_timestamp() where id in(select id from pick) returning *)
+    select r.id as run_id,r.message_id,c.id as conversation_id,r.session_id,c.owner_id,c.farm_id,r.context_epoch,c.public_only,q.body,r.chat_id,r.embedding_id,r.rerank_id
+    from claim r join ai_conversation c on c.id=r.conversation_id join ai_message m on m.id=r.message_id join ai_message q on q.id=m.reply_to
+  </select>
+
+  <update id="markFailed">
+    update answer_run set status='FAILED',error_code=#{error},finished_at=clock_timestamp() where id=#{run} and status='RUNNING'
+  </update>
+
+  <select id="isRunning" resultType="boolean">
+    select status='RUNNING' from answer_run where id=#{run}
+  </select>
+
+  <select id="findVisibleHistory" resultType="string">
+    select h.body from (
+    select q.body,q.sequence_no,a.id from ai_message q join ai_message a on a.reply_to=q.id
+    join answer_run r on r.message_id=a.id
+    where q.conversation_id=#{conversation} and r.status='COMPLETED'
+    order by q.sequence_no desc limit 3
+    ) h where (select count(*) from visible_citations(#{session},#{actor},#{farm},#{context},h.id)) =
+    (select count(*) from message_citation k where k.message_id=h.id)
+    order by h.sequence_no
+  </select>
+
+  <select id="lockRunning" resultType="java.util.UUID">
+    select id from answer_run where id=#{run} and status='RUNNING' for update
+  </select>
+
+  <insert id="insertCitation">
+    insert into message_citation(message_id,key,revision_id,build_id,chunk_id,retrieval) values(#{message},#{key},#{revision},#{build},#{chunk},#{retrieval})
+  </insert>
+
+  <update id="updateMessage">
+    update ai_message set body=#{body} where id=#{message}
+  </update>
+
+  <update id="completeRun">
+    update answer_run set status=#{status},error_code=#{error},warnings=#{warnings}::jsonb,finished_at=clock_timestamp() where id=#{run}
+  </update>
+</mapper>

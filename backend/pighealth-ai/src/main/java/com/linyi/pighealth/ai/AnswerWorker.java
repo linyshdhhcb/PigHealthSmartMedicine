@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.linyi.pighealth.system.ApiError;
 
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.linyi.pighealth.ai.mapper.AnswerWorkerMapper;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
 
 @Service
 public class AnswerWorker {
-    private final JdbcTemplate db;
+    private final AnswerWorkerMapper mapper;
     private final TransactionTemplate tx;
     private final KnowledgeSearch search;
     private final ModelRegistry models;
@@ -25,14 +25,14 @@ public class AnswerWorker {
     private static final Pattern KEY = Pattern.compile("\\[([KD])([^\\[\\]\\r\\n]*)]");
 
     AnswerWorker(
-            JdbcTemplate db,
+            AnswerWorkerMapper mapper,
             TransactionTemplate tx,
             KnowledgeSearch search,
             ModelRegistry models,
             ObjectMapper json,
             BusinessFacts facts) {
         this.facts = facts;
-        this.db = db;
+        this.mapper = mapper;
         this.tx = tx;
         this.search = search;
         this.models = models;
@@ -51,11 +51,7 @@ public class AnswerWorker {
 
     @Scheduled(fixedDelay = 1200, initialDelay = 4000)
     public void dispatch() {
-        db.update(
-                """
-                update answer_run set status='FAILED',error_code='RUN_TIMEOUT',finished_at=clock_timestamp()
-                where status='RUNNING' and started_at<clock_timestamp()-interval '12 minutes'
-                """);
+        mapper.failTimedOutRuns();
         if (!slots.tryAcquire()) return;
         Thread.startVirtualThread(
                 () -> {
@@ -71,72 +67,34 @@ public class AnswerWorker {
         var job =
                 tx.execute(
                         s ->
-                                db
-                                        .query(
-                                                """
-                                                with pick as (select id from answer_run where status='QUEUED' order by created_at,id limit 1 for update skip locked),
-                                                claim as (update answer_run set status='RUNNING',started_at=clock_timestamp() where id in(select id from pick) returning *)
-                                                select r.id,r.message_id,c.id,r.session_id,c.owner_id,c.farm_id,r.context_epoch,c.public_only,q.body,r.chat_id,r.embedding_id,r.rerank_id
-                                                from claim r join ai_conversation c on c.id=r.conversation_id join ai_message m on m.id=r.message_id join ai_message q on q.id=m.reply_to
-                                                """,
-                                                (r, i) ->
-                                                        new Job(
-                                                                r.getObject(1, UUID.class),
-                                                                r.getObject(2, UUID.class),
-                                                                r.getObject(3, UUID.class),
-                                                                new KnowledgeSearch.Reader(
-                                                                        r.getObject(4, UUID.class),
-                                                                        r.getObject(5, UUID.class),
-                                                                        r.getObject(6, UUID.class),
-                                                                        r.getLong(7),
-                                                                        r.getBoolean(8)),
-                                                                r.getString(9),
-                                                                r.getObject(10, UUID.class),
-                                                                r.getObject(11, UUID.class),
-                                                                r.getObject(12, UUID.class)))
-                                        .stream()
+                                mapper.claimRun()
+                                        .stream().map(this::jobFrom)
                                         .findFirst()
                                         .orElse(null));
         if (job == null) return;
         try {
             answer(job);
         } catch (RuntimeException e) {
-            db.update(
-                    "update answer_run set"
-                        + " status='FAILED',error_code=?,finished_at=clock_timestamp() where id=?"
-                        + " and status='RUNNING'",
-                    e instanceof ApiError ? e.getMessage() : "ANSWER_FAILED",
-                    job.run);
+            mapper.markFailed(e instanceof ApiError ? e.getMessage() : "ANSWER_FAILED", job.run);
         }
+    }
+
+    private Job jobFrom(Map<String,Object> r) {
+        return new Job((UUID) r.get("run_id"), (UUID) r.get("message_id"),
+                (UUID) r.get("conversation_id"), new KnowledgeSearch.Reader(
+                        (UUID) r.get("session_id"), (UUID) r.get("owner_id"), (UUID) r.get("farm_id"),
+                        ((Number) r.get("context_epoch")).longValue(), (boolean) r.get("public_only")),
+                (String) r.get("body"), (UUID) r.get("chat_id"), (UUID) r.get("embedding_id"), (UUID) r.get("rerank_id"));
     }
 
     private boolean running(Job j) {
         return Boolean.TRUE.equals(
-                db.queryForObject(
-                        "select status='RUNNING' from answer_run where id=?",
-                        Boolean.class,
-                        j.run));
+                mapper.isRunning(j.run));
     }
 
     private List<String> history(Job j) {
         var reader = j.reader;
-        return db.queryForList(
-                """
-                select h.body from (
-                    select q.body,q.sequence_no,a.id from ai_message q join ai_message a on a.reply_to=q.id
-                    join answer_run r on r.message_id=a.id
-                    where q.conversation_id=? and r.status='COMPLETED'
-                    order by q.sequence_no desc limit 3
-                ) h where (select count(*) from visible_citations(?,?,?,?,h.id)) =
-                    (select count(*) from message_citation k where k.message_id=h.id)
-                order by h.sequence_no
-                """,
-                String.class,
-                j.conversation,
-                reader.session(),
-                reader.account(),
-                reader.farm(),
-                reader.context());
+        return mapper.findVisibleHistory(j.conversation, reader.session(), reader.account(), reader.farm(), reader.context());
     }
 
     private void answer(Job j) {
@@ -239,36 +197,17 @@ public class AnswerWorker {
             Job j, KnowledgeSearch.Result result, String status, String error, String body) {
         tx.executeWithoutResult(
                 s -> {
-                    if (db.queryForList(
-                                    "select id from answer_run where id=? and status='RUNNING' for"
-                                            + " update",
-                                    j.run)
+                    if (mapper.lockRunning(j.run)
                             .isEmpty()) return;
                     facts.read(j.message, true);
                     search.check(j.reader, result.hits());
                     int index = 0;
                     for (var hit : result.hits()) {
                         var source = hit.sources().getFirst();
-                        db.update(
-                                "insert into"
-                                    + " message_citation(message_id,key,revision_id,build_id,chunk_id,retrieval)"
-                                    + " values(?,?,?,?,?,?)",
-                                j.message,
-                                "K" + (++index),
-                                source.revisionId(),
-                                source.buildId(),
-                                source.chunkId(),
-                                source.retrieval());
+                        mapper.insertCitation(j.message, "K" + (++index), source.revisionId(), source.buildId(), source.chunkId(), source.retrieval());
                     }
-                    db.update("update ai_message set body=? where id=?", body, j.message);
-                    db.update(
-                            """
-                            update answer_run set status=?,error_code=?,warnings=?::jsonb,finished_at=clock_timestamp() where id=?
-                            """,
-                            status,
-                            error,
-                            json.valueToTree(result.warnings()).toString(),
-                            j.run);
+                    mapper.updateMessage(body, j.message);
+                    mapper.completeRun(status, error, json.valueToTree(result.warnings()).toString(), j.run);
                 });
     }
 }

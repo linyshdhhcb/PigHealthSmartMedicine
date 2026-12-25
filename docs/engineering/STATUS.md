@@ -4,6 +4,8 @@
 
 ## 当前基线
 
+MyBatis-Plus 3.5.16 [持久层全量迁移](mybatis-migration.md)完成：7 个业务模块、44 对 Mapper.java / Mapper.xml，619 个实际映射，生产业务 Java 的直接及间接 JdbcTemplate 数据访问归零。新建隔离 PostgreSQL 从 V1 至 V71 成功迁移，Maven verify 62/62、额外独立集成 8/8 通过，运行时 Mapper 契约/打包 JAR 健康通过。未改变业务数据模型或事务权限规则；V71 中文表字段注释已验证，用户本机主应用未重启。
+
 本地四角色体验 SQL 单独置于 deploy/demo-seed.sql，由 scripts/seed-demo.ps1 显式授权执行，不进入生产 Flyway。隔离库负向授权测试、重复运行测试通过；本机四账号实际登录和选场验证通过，管理者库存接口 200、兽医与养殖人员 403。现有账号未覆盖。
 
 F27 V70 [药品库存](../api/medicine-inventory.md)首版已实现。猪场管理者 Web 按目录药品和实际批号入库、出库、实物盘点与末笔冲销；写入权限、幂等、版本和非负库存均在服务端核验。独立 PostgreSQL 的 medicineInventoryLedger 和 medicineInventoryConcurrentIssue 专项通过（各 1 项、无跳过）；Web 类型检查与生产构建通过。未把旧处方批号推算为库存，也未开通自动扣减、仓库调拨、采购和通知推送。独立 QA Web 真实浏览器验证追加入库 2→5.5 mL、末笔冲销 5.5→2 mL，原入库流水保留且标记已冲销。未完成全角色全量业务验收。
