@@ -1,0 +1,13 @@
+originals/
+rag-candidates/
+review-hold/
+/manifest.csv
+/manifest.json
+/quality-summary.json
+/quality-summary-all.json
+/rag-review-list.csv
+/all-sources-manifest.csv
+/literature-manifest.csv
+/literature-manifest.json
+/paper-pdf-manifest.csv
+/paper-pdf-manifest.json

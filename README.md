@@ -121,3 +121,7 @@ pwsh -NoProfile -File scripts/verify-local.ps1 -RaceDatabase muzhi_qa_race_examp
 ### 个人中心（F30）
 
 Web 右上角头像进入[个人中心](docs/api/profile.md)，支持昵称、真实姓名、电话、简介、邮箱和头像。邮箱验证码由后端配置控制，默认关闭；不改变原登录流程。开启时按接口文档配置 SMTP 与独立随机密钥。
+
+## 生猪健康知识资料与第三方许可证
+
+[知识资料授权提交包](docs/pig-health-knowledge/github-ready/README.md)独立于软件代码的 MIT 许可。论文、电子手册及官方法规正文按各自原许可/法律属性保留，详情见[第三方资料许可与署名](docs/pig-health-knowledge/github-ready/THIRD-PARTY-NOTICES.md)。其余完整本地语料只保留官方来源链接，不公开复制。知识资料不是医疗处方或自动诊疗依据。

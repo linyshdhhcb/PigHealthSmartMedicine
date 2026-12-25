@@ -1,0 +1,4 @@
+# Preserve publisher PDFs byte-for-byte; override Git's global PDF text-conversion driver.
+*.pdf binary
+# Official extracted source documents may retain original typesetting whitespace.
+03-china-official-legal-texts/*.md whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
