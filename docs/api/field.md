@@ -17,7 +17,8 @@
 
 | 入口 | 规则 |
 | --- | --- |
-| inspection-plans、inspection-tasks | 计划对管理者开放。执行人必须同时匹配 WORKER 和栏位授权。每条计划固定一个目标和一套检查项，规则变化时暂停原计划并另建。时段按猪场时区递推，以计划和时段唯一约束防重复 |
+| POST inspection-plans/{id}/revisions | 管理者用当前计划 rowVersion 提交 plan 和 reason。plan 与新建字段一致，批次和栏位不变。首次派单时间留空则承接旧版下次时间。返回新版编号 |
+| inspection-plans、inspection-tasks | 计划对管理者开放。执行人必须同时匹配 WORKER 和栏位授权。每条计划固定一个目标和一套检查项，规则变化时可调整计划生成新版本。时段按猪场时区递推，以计划和时段唯一约束防重复 |
 | inspection-tasks/{id}/submit | answers 顺序对应 checklist。异常明细必须匹配本任务的批次、舍、栏。返回巡检 id 和 incidentIds。GET inspection-records 可回看原记录、关联异常与追加更正 |
 | incidents、incidents/{id} | 临时上报返回 201、Location 和 ETag。HIGH 代表紧急，NORMAL 代表普通。待分派为 UNASSIGNED，待接诊为 WAITING。详情和文件均按本人、指定兽医或有效值班队列重新鉴权。管理者仅凭管理身份可查协调摘要 |
 | submissions/{clientEventId} | 巡检与临时上报可携带客户端事件 UUID。超时按本人和场回查，或原键原文重试。相同标识更改内容返回 409 KEY_REUSED |
@@ -33,3 +34,9 @@ Web 草稿按登录会话、猪场、动作和记录编号存放在内存。关�
 - 本地开发脚本读取 Git 忽略的 deploy/.env。直接运行后端时设置 MINIO_PASSWORD，默认 MINIO_ENDPOINT 为 `http://127.0.0.1:19000`，MINIO_USER 为 pighealth，MINIO_BUCKET 为 muzhi-health。首次上传按需创建私有桶。未配置凭据时附件返回 503，文字流程仍可使用。
 - 上传与业务提交分两步。已上传但尚未绑定的对象不会因业务事务回滚而删除，生产环境需安排未绑定对象清理。接诊后按 [F10 兽医接诊与分流](triage.md) 处理，退回补充期间仅当前补充待办责任人可提交。
 - 后端验收见 [FarmAccessTest](../../backend/pighealth-boot/src/test/java/com/linyi/pighealth/FarmAccessTest.java)。重点回归数量未知、同一时段去重、正常独立办结、异常同单提交、旧位置复核、无人值班与越权下载。
+## 巡检计划改版
+
+在 Web 的「健康巡检 → 巡检计划」选择「调整计划」。可更换有该栏位权限的执行人，修改检查项、间隔、时限、名称和首次派发时间。暂停与恢复入口在计划详情。新版本保留暂停状态和猪场时区。调整原因记录在计划详情和审计中。
+
+- seriesId 标识整组版本，previousId 指向上一版。planRevision 是业务版本号，提交仍使用 rowVersion。新版本只影响后续派单，已派发的任务继续按原来的检查项、执行人和截止时间办理。任务和巡检记录返回原 planRevision。
+- 不能更换目标批次或栏位（422 PLAN_TARGET_CHANGED）。首次派单时刻必须晚于同组所有已派时段，含已撤销的任务（409 PLAN_SLOT_ISSUED）。已结束或并发调整返回 412。重试相同命令沿用原幂等键。

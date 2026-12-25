@@ -27,6 +27,28 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Id' }
         default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/inspection-plans/{id}/revisions:
+    post:
+      summary: 调整巡检计划并返回新版本编号
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan, reason]
+              properties:
+                plan: { $ref: '#/components/schemas/Plan' }
+                reason: { type: string, minLength: 1, maxLength: 240 }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
   /farms/{farm}/inspection-plans/{id}/pause:
     post:
       summary: 暂停计划
