@@ -117,3 +117,7 @@ pwsh -NoProfile -File scripts/verify-local.ps1 -RaceDatabase muzhi_qa_race_examp
 工作台支持[每日趋势与授权导出](docs/api/exports.md)，知识库内可进行[检索实验](docs/api/experiments.md)。[外部提醒](docs/api/reminders.md)默认关闭，配置组织网关后由本人主动订阅。小程序支持[个体档案](docs/api/animals.md)、[防疫任务](docs/api/prevention.md)和[处方执行](docs/api/prescriptions.md)。
 
 查看[首版业务验收记录](docs/engineering/ACCEPTANCE.md)了解并发接诊、跨场权限与 MinIO 附件测试的隔离环境要求和复现命令。
+
+### 个人中心（F30）
+
+Web 右上角头像进入[个人中心](docs/api/profile.md)，支持昵称、真实姓名、电话、简介、邮箱和头像。邮箱验证码由后端配置控制，默认关闭；不改变原登录流程。开启时按接口文档配置 SMTP 与独立随机密钥。

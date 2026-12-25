@@ -5570,6 +5570,50 @@ class FarmAccessTest {
         assertThat(db.queryForObject("select count(*) from pg_attribute where attrelid='health_article'::regclass and attnum>0 and not attisdropped and col_description(attrelid,attnum) is not null", Long.class)).isEqualTo(13L);
     }
 
+    @Test
+    void profilePrivacyAndDisabledEmail() throws Exception {
+        setup();
+        String admin = sign("admin");
+        var profile = send("GET", "/me/profile", null, 200);
+        assertThat(profile.path("emailVerificationEnabled").asBoolean()).isFalse();
+        assertThat(profile.path("rowVersion").asLong()).isEqualTo(1);
+        var input = Map.of("displayName","测试昵称","realName","测试姓名","phone","+86 123456789",
+                "bio","合成资料","email","Contact@Example.test");
+        var edited = send("PUT", "/me/profile", input, 200);
+        assertThat(edited.path("displayName").asText()).isEqualTo("测试昵称");
+        assertThat(edited.path("email").asText()).isEqualTo("contact@example.test");
+        assertThat(edited.path("emailVerifiedAt").isNull()).isTrue();
+        send("PUT", "/me/profile", input, 409);
+        send("POST", "/me/profile/email/code", Map.of("email","contact@example.test"), 403);
+        send("POST", "/me/profile/email/verify", Map.of("email","contact@example.test","code","123456"), 403);
+        version = 2;
+        var image = new java.awt.image.BufferedImage(64, 48, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(image,"png",out);
+        var png = new org.springframework.mock.web.MockMultipartFile("file","avatar.png","image/png",out.toByteArray());
+        var upload = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/v1/me/profile/avatar")
+                .file(png).header("Authorization","Bearer "+token).header("X-Context-Version",epoch).header("If-Match","\"2\"");
+        var response = mvc.perform(upload).andReturn().getResponse();
+        assertThat(response.getStatus()).isEqualTo(200);
+        var body = json.readTree(response.getContentAsByteArray());
+        assertThat(body.path("avatarData").asText()).startsWith("data:image/png;base64,");
+        var bytes = java.util.Base64.getDecoder().decode(body.path("avatarData").asText().split(",",2)[1]);
+        var normalized = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(bytes));
+        assertThat(normalized.getWidth()).isEqualTo(192);
+        assertThat(normalized.getHeight()).isEqualTo(192);
+        var svg = new org.springframework.mock.web.MockMultipartFile("file","bad.svg","image/svg+xml","<svg/>".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var rejected = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/v1/me/profile/avatar")
+                .file(svg).header("Authorization","Bearer "+token).header("X-Context-Version",epoch).header("If-Match","\"3\"");
+        assertThat(mvc.perform(rejected).andReturn().getResponse().getStatus()).isEqualTo(422);
+        sign("owner");
+        var other = send("GET","/me/profile",null,200);
+        assertThat(other.path("displayName").asText()).isEmpty();
+        assertThat(other.path("avatarData").isNull()).isTrue();
+        token = admin; version = 3;
+        assertThat(send("DELETE","/me/profile/avatar",null,200).path("avatarData").isNull()).isTrue();
+        assertThat(send("GET","/me",null,200).at("/user/admin").asBoolean()).isTrue();
+    }
+
     int version = 1;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;

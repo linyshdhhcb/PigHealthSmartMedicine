@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.system.mapper.UserProfileMapper">
+  <resultMap id="user_profile" type="com.linyi.pighealth.system.entity.UserProfileEntity" autoMapping="false">
+    <id column="account_id" property="accountId"/>
+    <result column="display_name" property="displayName"/>
+    <result column="real_name" property="realName"/>
+    <result column="phone" property="phone"/>
+    <result column="email" property="email"/>
+    <result column="email_verified_at" property="emailVerifiedAt"/>
+    <result column="bio" property="bio"/>
+    <result column="avatar_png" property="avatarPng"/>
+    <result column="row_version" property="rowVersion"/>
+    <result column="updated_at" property="updatedAt"/>
+  </resultMap>
+  <resultMap id="user_email_challenge" type="com.linyi.pighealth.system.entity.UserEmailChallengeEntity" autoMapping="false">
+    <id column="account_id" property="accountId"/>
+    <result column="session_id" property="sessionId"/>
+    <result column="target_email" property="targetEmail"/>
+    <result column="code_digest" property="codeDigest"/>
+    <result column="expires_at" property="expiresAt"/>
+    <result column="attempts" property="attempts"/>
+    <result column="window_started_at" property="windowStartedAt"/>
+    <result column="sent_count" property="sentCount"/>
+    <result column="last_sent_at" property="lastSentAt"/>
+  </resultMap>
+  <resultMap id="email_code_quota" type="com.linyi.pighealth.system.entity.EmailCodeQuotaEntity" autoMapping="false">
+    <id column="target_digest" property="targetDigest"/>
+    <result column="window_started_at" property="windowStartedAt"/>
+    <result column="sent_count" property="sentCount"/>
+    <result column="last_sent_at" property="lastSentAt"/>
+  </resultMap>
+
+  <select id="find" resultMap="user_profile">select * from user_profile where account_id=#{account}</select>
+  <insert id="ensure">insert into user_profile(account_id) values(#{account}) on conflict do nothing</insert>
+  <select id="lock" resultMap="user_profile">select * from user_profile where account_id=#{account} for update</select>
+  <update id="edit">
+    update user_profile set display_name=#{edit.displayName},real_name=#{edit.realName},phone=#{edit.phone},bio=#{edit.bio},
+      email=#{email},email_verified_at=#{verifiedAt},row_version=row_version+1,updated_at=clock_timestamp()
+    where account_id=#{account} and row_version=#{version}
+  </update>
+  <update id="avatar">
+    update user_profile set avatar_png=#{png,jdbcType=BINARY},row_version=row_version+1,updated_at=clock_timestamp()
+    where account_id=#{account} and row_version=#{version}
+  </update>
+  <update id="verifiedEmail">
+    update user_profile set email=#{email},email_verified_at=clock_timestamp(),row_version=row_version+1,updated_at=clock_timestamp()
+    where account_id=#{account}
+  </update>
+  <select id="countVerified" resultType="int">
+    select count(*) from user_profile where lower(email)=#{email} and email_verified_at is not null and account_id&lt;&gt;#{account}
+  </select>
+  <insert id="ensureChallenge">insert into user_email_challenge(account_id) values(#{account}) on conflict do nothing</insert>
+  <select id="lockChallenge" resultMap="user_email_challenge">
+    select * from user_email_challenge where account_id=#{account} for update
+  </select>
+  <insert id="ensureQuota">insert into email_code_quota(target_digest) values(#{digest}) on conflict do nothing</insert>
+  <select id="lockQuota" resultMap="email_code_quota">
+    select * from email_code_quota where target_digest=#{digest} for update
+  </select>
+  <update id="issue">
+    update user_email_challenge set session_id=#{session},target_email=#{email},code_digest=#{codeDigest},expires_at=#{expires},
+      attempts=0,window_started_at=#{window},sent_count=#{count},last_sent_at=#{now} where account_id=#{account}
+  </update>
+  <update id="updateQuota">
+    update email_code_quota set window_started_at=#{window},sent_count=#{count},last_sent_at=#{now} where target_digest=#{digest}
+  </update>
+  <update id="failedAttempt">
+    update user_email_challenge set attempts=attempts+1 where account_id=#{account} and attempts&lt;5
+  </update>
+  <update id="invalidate">
+    update user_email_challenge set session_id=null,target_email=null,code_digest=null,expires_at=null where account_id=#{account}
+  </update>
+  <delete id="cleanQuotas">
+    delete from email_code_quota where last_sent_at &lt; #{before} and target_digest in
+      (select target_digest from email_code_quota where last_sent_at &lt; #{before} limit 100 for update skip locked)
+  </delete>
+</mapper>

@@ -16,6 +16,7 @@ import {
   ElEmpty,
   ElTag,
   ElBadge,
+  ElAvatar,
 } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import LoginPanel from '../workspace/LoginPanel.vue'
@@ -36,6 +37,7 @@ function lazyPanel<T extends Component>(loader: () => Promise<{ default: T }>) {
 }
 const BatchLocations = lazyPanel(() => import('../workspace/BatchLocations.vue'))
 const historyBatch = ref<Row>()
+const ProfilePanel = lazyPanel(() => import('../workspace/ProfilePanel.vue'))
 const DashboardPanel = lazyPanel(() => import('../workspace/DashboardPanel.vue'))
 const CenterPanel = lazyPanel(() => import('../workspace/CenterPanel.vue'))
 const AssistantPanel = lazyPanel(() => import('../workspace/AssistantPanel.vue'))
@@ -53,6 +55,9 @@ const CasePanel = lazyPanel(() => import('../workspace/CasePanel.vue'))
 const FieldPanel = lazyPanel(() => import('../workspace/FieldPanel.vue'))
 const s = useSession()
 const page = ref('sessions')
+const profileReturn = ref('sessions')
+const profileName = computed(() => s.profile?.displayName || s.me?.user.login || '')
+const profileAvatar = computed(() => s.profile?.avatarData || undefined)
 const workNavigation = ref<InstanceType<typeof ElMenu>>()
 const counts = ref({ pending: 0, unread: 0 })
 const revision = ref(0)
@@ -348,8 +353,9 @@ function clear() {
 async function load(first = false) {
   clear()
   if (first) target.value = ''
-  if (first || (page.value !== 'center' && !menu.value.includes(page.value))) page.value = menu.value[0]!
+  if (first || (!['center', 'profile'].includes(page.value) && !menu.value.includes(page.value))) page.value = menu.value[0]!
   await recount()
+  if (page.value === 'profile') return
   if (
     page.value === 'dashboard' ||
     center.value ||
@@ -388,7 +394,10 @@ watch(
   () => s.me?.user.sessionId,
   (id) => {
     clear()
-    if (id) setTimeout(() => refresh(true), 0)
+    if (id) {
+      setTimeout(() => refresh(true), 0)
+      void s.loadProfile().catch(() => { /* Profile failures must not block workspace login. */ })
+    }
   },
 )
 void s.restore()
@@ -398,6 +407,15 @@ function change(space: string) {
     await s.select(space || null)
     await load(true)
   })
+}
+function openProfile() {
+  if (s.busy || page.value === 'profile') return
+  profileReturn.value = page.value
+  page.value = 'profile'
+  clear()
+}
+function backProfile() {
+  navigate(menu.value.includes(profileReturn.value) || profileReturn.value === 'center' ? profileReturn.value : menu.value[0]!)
 }
 function openHandover(id: string) {
   s.run(async () => {
@@ -473,7 +491,10 @@ function act(label: string, row?: Row) {
         </ElBadge>
         <ElButton class="work-invite" plain type="primary" :disabled="s.busy" @click="act('处理邀请')">处理邀请</ElButton>
         <div class="work-user">
-          <span>{{ s.me.user.login }}</span>
+          <ElButton link class="profile-trigger" aria-label="进入个人中心" :disabled="s.busy" @click="openProfile">
+            <ElAvatar :size="38" :src="profileAvatar" class="header-avatar">{{ profileName.slice(0, 1).toUpperCase() }}</ElAvatar>
+            <span class="profile-name">{{ profileName }}</span>
+          </ElButton>
           <ElButton link :disabled="s.busy" @click="act('退出登录', { id: s.me.user.sessionId } as Row)">退出登录</ElButton>
         </div>
       </header>
@@ -494,7 +515,8 @@ function act(label: string, row?: Row) {
               : '暂无可用猪场，请使用管理者提供的邀请码加入。'
           "
         />
-        <DashboardPanel v-if="page === 'dashboard'" :key="s.base + revision" @open="navigate" />
+        <ProfilePanel v-if="page === 'profile'" :key="s.me.user.sessionId" @back="backProfile" />
+        <DashboardPanel v-else-if="page === 'dashboard'" :key="s.base + revision" @open="navigate" />
         <AssistantPanel
           :target="target"
           @open="navigate"
@@ -704,7 +726,10 @@ function act(label: string, row?: Row) {
 }
 .work-brand small { font-size: 13px; color: var(--mz-primary); }
 .work-space { width: 230px; max-width: 100%; min-width: 0; --el-border-color: var(--mz-control-accessible); }
-.work-user { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--mz-muted); }
+.work-user { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--mz-muted); }
+.profile-trigger { min-width: 0; min-height: 44px; }
+.header-avatar { background: var(--mz-primary); color: var(--el-color-white); font-weight: 500; flex: 0 0 auto; }
+.profile-name { display: inline-block; max-width: 136px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 8px; color: var(--mz-heading); }
 .work-content { width: min(1400px, calc(100% - 48px)); margin: 24px auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; min-width: 0; }
 .work-navigation { --el-menu-horizontal-height: 48px; --el-menu-bg-color: var(--mz-surface); --el-menu-text-color: var(--mz-text); --el-menu-hover-bg-color: var(--mz-row-hover); --el-menu-active-color: var(--mz-primary); border-bottom: 1px solid var(--mz-row-line); width:100%; max-width:100%; min-width:0; overflow-x:auto; overflow-y:hidden; flex-wrap:nowrap; scrollbar-width:thin; }
 .work-navigation :deep(.el-menu-item) { flex:0 0 auto; }
@@ -719,7 +744,13 @@ function act(label: string, row?: Row) {
   .work-messages .el-button { padding-inline: 10px; }
   .work-header .el-button { min-height: 44px; }
   .work-space { --el-input-height: 44px; --el-component-size: 44px; }
-  .work-user { grid-column: 1 / -1; margin-left: 0; justify-content: flex-end; }
+  .work-brand { grid-column: 1; grid-row: 1; }
+  .work-user { grid-column: 2; grid-row: 1; margin-left: 0; justify-content: flex-end; }
+  .profile-name { max-width: 60px; margin-left: 4px; }
+  .work-space { grid-column: 1; grid-row: 2; }
+  .work-messages { grid-column: 2; grid-row: 2; justify-self: end; }
+  .work-invite { grid-column: 1 / -1; grid-row: 3; }
+  .work-user > .el-button { padding-inline: 0; }
   .work-content { width: calc(100% - 32px); margin: 16px auto; gap: 16px; }
 }
 </style>

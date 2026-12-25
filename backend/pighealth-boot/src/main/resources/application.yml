@@ -27,3 +27,18 @@ mybatis-plus:
     call-setters-on-nulls: true
     local-cache-scope: STATEMENT
     jdbc-type-for-null: OTHER
+
+
+# Default off: existing password-based login is independent of email verification.
+# When enabling, supply SMTP credentials and a >=32-character random HMAC secret via environment.
+pighealth:
+  email:
+    verification-enabled: ${PIGHEALTH_EMAIL_VERIFICATION_ENABLED:false}
+    verification-secret: ${PIGHEALTH_EMAIL_VERIFICATION_SECRET:}
+    smtp-host: ${PIGHEALTH_SMTP_HOST:}
+    smtp-port: ${PIGHEALTH_SMTP_PORT:587}
+    smtp-username: ${PIGHEALTH_SMTP_USERNAME:}
+    smtp-password: ${PIGHEALTH_SMTP_PASSWORD:}
+    smtp-from: ${PIGHEALTH_SMTP_FROM:}
+    smtp-starttls: ${PIGHEALTH_SMTP_STARTTLS:true}
+    smtp-ssl: ${PIGHEALTH_SMTP_SSL:false}

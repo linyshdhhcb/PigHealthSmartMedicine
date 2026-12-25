@@ -233,3 +233,13 @@ erDiagram
 4. P1 逐能力增加处方、防疫、个体、评估、导出和外部投递。P2 不预建空表。
 
 对已有库先扩展、分批回填、核对数量与孤儿行、校验约束，再切换读取。收缩字段另发版本。失败优先回退应用或发布指针，数据修复使用新迁移。恢复演练必须配套对象版本与密钥引用。新 schema 不继承现有 public 只读账号的默认授权，调试权限按需另授，禁止向诊断工具开放原始会话或凭据表。
+
+## V73 个人中心与邮箱验证码
+
+| 表 | 关键字段 | 约束 |
+| --- | --- | --- |
+| user_profile | account_id, display_name, real_name, phone, email, email_verified_at, bio, avatar_png, row_version, updated_at | 一账号一档；已验证邮箱唯一，头像最多 256 KiB，乐观锁 |
+| user_email_challenge | account_id, session_id, target_email, code_digest, expires_at, attempts, window_started_at, sent_count, last_sent_at | 一账号一挑战；验证码仅保存 HMAC 摘要，绑定会话与目标，过期或使用后清空 |
+| email_code_quota | target_digest, window_started_at, sent_count, last_sent_at | 按收件地址摘要限制发送频率，与账号限流共同生效 |
+
+三表全部字段均包含简明中文 SQL 注释；不回填或清除旧账号业务数据。

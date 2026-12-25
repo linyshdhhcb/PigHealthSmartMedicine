@@ -64,8 +64,23 @@ function removeSession() {
 function saveSession(value: StoredSession) {
   try { sessionStorage.setItem(sessionStorageKey, JSON.stringify(value)) } catch { /* In-memory login still works. */ }
 }
+export interface UserProfile {
+  accountId: string
+  login: string
+  displayName: string
+  realName: string
+  phone: string
+  email: string | null
+  emailVerifiedAt: string | null
+  bio: string
+  avatarData: string | null
+  rowVersion: number
+  updatedAt: string | null
+  emailVerificationEnabled: boolean
+}
 interface Identity {
   user: {
+    id?: string
     login: string
     sessionId: string
     spaceId: string | null
@@ -76,6 +91,15 @@ interface Identity {
   bindings: { role: string }[]
 }
 const messages: Record<string, string> = {
+  INVALID_EMAIL: '请输入有效邮箱地址',
+  INVALID_PHONE: '请输入有效联系电话',
+  INVALID_AVATAR: '请选择不超过 2 MB 的 JPEG 或 PNG 图片，图片最多 800 万像素',
+  EMAIL_VERIFICATION_DISABLED: '当前系统未启用邮箱验证码',
+  EMAIL_VERIFICATION_REQUIRED: '更换邮箱需先通过验证码验证',
+  EMAIL_CODE_INVALID: '验证码无效、已过期或尝试次数已用尽',
+  EMAIL_RATE_LIMITED: '发送过于频繁，请稍后再试',
+  EMAIL_DELIVERY_FAILED: '验证码发送失败，请联系管理员核对 SMTP 配置后重试',
+  EMAIL_UNAVAILABLE: '此邮箱已被验证绑定，请使用其他邮箱',
   ARTICLE_STATE: '文章状态已变化，请刷新；已发布文章须先撤回再编辑或归档',
   INVALID_STOCK_QUANTITY: '请核对实物数量，最多三位小数',
   INVALID_STOCK_IDENTIFIER: '请核对批号和计量单位',
@@ -204,6 +228,7 @@ export class ClaimConflict extends Error {}
 
 export const useSession = defineStore('workspace', () => {
   const me = ref<Identity>()
+  const profile = ref<UserProfile>()
   const busy = ref(false)
   const error = ref('')
   let token = ''
@@ -219,6 +244,7 @@ export const useSession = defineStore('workspace', () => {
     token = ''
     removeSession()
     me.value = undefined
+    profile.value = undefined
     restoreState.value = 'ready'
   }
   async function api<T = unknown>(
@@ -374,6 +400,15 @@ export const useSession = defineStore('workspace', () => {
       throw e
     }
   }
+  function acceptProfile(value: UserProfile) {
+    if (me.value?.user.id === value.accountId) profile.value = value
+  }
+  async function loadProfile() {
+    const sessionId = me.value?.user.sessionId
+    const value = await api<UserProfile>('/me/profile')
+    if (sessionId && sessionId === me.value?.user.sessionId) acceptProfile(value)
+    return value
+  }
   async function select(spaceId: string | null) {
     me.value = await api<Identity>('/me/context', 'PUT', {
       spaceId,
@@ -382,6 +417,9 @@ export const useSession = defineStore('workspace', () => {
   }
   return {
     me,
+    profile,
+    acceptProfile,
+    loadProfile,
     busy,
     error,
     farm,
