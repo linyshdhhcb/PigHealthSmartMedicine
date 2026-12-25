@@ -39,6 +39,123 @@ class CrossFarmIT {
     @Value("${MINIO_PASSWORD}")
     String password;
 
+    @Autowired com.linyi.pighealth.health.EvidenceCleanup cleanup;
+
+    private String uploadPhoto(FarmAccessTest.Field f, String key, int status) throws Exception {
+        var tiny =
+                Base64.getDecoder()
+                        .decode(
+                                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+        var result =
+                mvc.perform(
+                                multipart("/api/v1" + f.path() + "/files")
+                                        .file("file", tiny)
+                                        .header("Authorization", "Bearer " + f.worker())
+                                        .header("X-Context-Version", 2)
+                                        .header("Idempotency-Key", key))
+                        .andReturn()
+                        .getResponse();
+        assertThat(result.getStatus()).isEqualTo(status);
+        var data = mapper.readTree(result.getContentAsByteArray());
+        return data.path(status == 200 ? "id" : "code").asText();
+    }
+
+    @Test
+    void retireOnlyAbandonedPhotos() throws Exception {
+        assertThat(db.queryForObject("select current_database()", String.class))
+                .startsWith("muzhi_qa_race_");
+        var c = new FarmAccessTest();
+        c.mvc = mvc;
+        c.db = db;
+        c.json = mapper;
+        var f = c.fieldSetup();
+        var farm = UUID.fromString(f.farm());
+        var key = UUID.randomUUID().toString();
+        var expired = uploadPhoto(f, key, 200);
+        var locked = uploadPhoto(f, UUID.randomUUID().toString(), 200);
+        var recent = uploadPhoto(f, UUID.randomUUID().toString(), 200);
+        db.update(
+                "update health_file set created_at=now()-interval '72 hours' where farm_id=? and"
+                        + " id<>?::uuid",
+                farm,
+                recent);
+        c.token = f.worker();
+        c.send("GET", f.path() + "/command-receipts/" + key, null, 200);
+        cleanup.clean(farm, 24);
+        assertThat(uploadPhoto(f, key, 200)).isEqualTo(expired);
+        try (var connection = Objects.requireNonNull(db.getDataSource()).getConnection()) {
+            connection.setAutoCommit(false);
+            try (var hold =
+                    connection.prepareStatement(
+                            "select id from health_file where id=?::uuid for update")) {
+                hold.setString(1, locked);
+                assertThat(hold.executeQuery().next()).isTrue();
+                com.linyi.pighealth.health.EvidenceFailure.failRemoval(
+                        db, farm, UUID.fromString(expired));
+                assertThat(
+                                db.queryForList(
+                                        "select id::text from health_file where farm_id=?",
+                                        String.class,
+                                        farm))
+                        .containsExactlyInAnyOrder(locked, recent);
+            } finally {
+                connection.rollback();
+            }
+        }
+        var report = f.report();
+        report.put("attachmentIds", List.of(locked));
+        c.send("POST", f.path() + "/incidents", report, 201);
+        cleanup.clean(farm, 48);
+        assertThat(
+                        db.queryForObject(
+                                """
+                                select attempts from evidence_retirement where file_id=?::uuid and removed_at is null and retry_at>now()
+                                """,
+                                Integer.class,
+                                expired))
+                .isOne();
+        db.update("update evidence_retirement set retry_at=now() where file_id=?::uuid", expired);
+        cleanup.clean(farm, 48);
+        assertThat(
+                        db.queryForList(
+                                "select file_id::text from evidence_retirement where farm_id=? and"
+                                        + " removed_at is not null and attempts=2",
+                                String.class,
+                                farm))
+                .containsExactly(expired);
+        assertThat(uploadPhoto(f, key, 410)).isEqualTo("UPLOAD_EXPIRED");
+        c.send("GET", f.path() + "/command-receipts/" + key, null, 404);
+        report = f.report();
+        report.put("attachmentIds", List.of(expired));
+        c.send("POST", f.path() + "/incidents", report, 404);
+        try (var client =
+                MinioClient.builder().endpoint(endpoint).credentials(user, password).build()) {
+            var remaining = new ArrayList<String>();
+            for (var item :
+                    client.listObjects(
+                            io.minio.ListObjectsArgs.builder()
+                                    .bucket(bucket)
+                                    .prefix("incidents/" + farm + "/")
+                                    .build())) remaining.add(item.get().objectName());
+            assertThat(remaining)
+                    .containsExactlyInAnyOrder(
+                            "incidents/" + farm + "/" + locked, "incidents/" + farm + "/" + recent);
+        }
+        // Simulate a crash after object deletion but before recording success.
+        db.update(
+                "update evidence_retirement set removed_at=null,retry_at=now() where"
+                        + " file_id=?::uuid",
+                expired);
+        cleanup.clean(farm, 48);
+        assertThat(
+                        db.queryForObject(
+                                "select attempts from evidence_retirement where file_id=?::uuid and"
+                                        + " removed_at is not null",
+                                Integer.class,
+                                expired))
+                .isEqualTo(3);
+    }
+
     private void replaceTestImage(MinioClient client, String key, byte[] content) throws Exception {
         client.putObject(
                 PutObjectArgs.builder().bucket(bucket).object(key).stream(
@@ -173,7 +290,7 @@ class CrossFarmIT {
                 assertThat(
                                 db.queryForObject(
                                         "select consultation_id::text from case_note where"
-                                            + " id=?::uuid",
+                                                + " id=?::uuid",
                                         String.class,
                                         note.asText()))
                         .isEqualTo(q);
