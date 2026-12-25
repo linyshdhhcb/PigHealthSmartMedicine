@@ -27,6 +27,7 @@
     "markdown-it": "15.2.1",
     "pdfjs-dist": "6.5.438",
     "pinia": "^3.0.3",
+    "three": "0.188.0",
     "vue": "^3.5.17",
     "vue-files-preview": "1.0.43",
     "vue-router": "^4.5.1"
@@ -35,6 +36,7 @@
     "@tailwindcss/vite": "^4.1.0",
     "@types/markdown-it": "14.2.0",
     "@types/node": "24.19.5",
+    "@types/three": "0.188.0",
     "@vitejs/plugin-vue": "^6.0.0",
     "tailwindcss": "^4.1.0",
     "typescript": "~5.9.2",

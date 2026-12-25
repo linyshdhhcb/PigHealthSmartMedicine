@@ -40,6 +40,7 @@ const BatchLocations = lazyPanel(() => import('@/features/farm/BatchLocations.vu
 const historyBatch = ref<Row>()
 const ProfilePanel = lazyPanel(() => import('@/features/profile/ProfilePanel.vue'))
 const DashboardPanel = lazyPanel(() => import('@/features/dashboard/DashboardPanel.vue'))
+const SmartFarmPanel = lazyPanel(() => import('@/features/farm/smart-farm/SmartFarmPanel.vue'))
 const CenterPanel = lazyPanel(() => import('@/features/notifications/CenterPanel.vue'))
 const AssistantPanel = lazyPanel(() => import('@/features/ai/AssistantPanel.vue'))
 const ArticlePanel = lazyPanel(() => import('@/features/knowledge/ArticlePanel.vue'))
@@ -94,9 +95,12 @@ function unlink(id: string) {
   })
 }
 const records = ref<Row[]>([])
+const locatedRecord = computed(() => ['houses','pens','batches'].includes(page.value) && target.value ? records.value.find(r=>r.id===target.value) : undefined)
+function sourceRowClass({row}:{row:Row}){return locatedRecord.value?.id===row.id?'smart-farm-source-row':''}
 const dialog = ref<InstanceType<typeof CommandDialog>>()
 const labels: Record<string, string> = {
   dashboard: '工作台',
+  'smart-farm': '3D 智慧猪场',
   inspection: '健康巡检',
   incidents: '异常上报',
   triage: '接诊队列',
@@ -148,6 +152,7 @@ const icons: Record<string, string> = {
 }
 const menu = computed(() => [
   ...(s.farm || s.platform ? ['dashboard'] : []),
+  ...(s.farm && s.manager ? ['smart-farm'] : []),
   ...(s.farm && s.me?.bindings.some((b) => ['WORKER', 'VET'].includes(b.role)) ? ['prescriptions'] : []),
   ...(s.farm ? ['inspection', 'incidents', 'care', 'prevention'] : []),
   ...(s.farm && s.me?.bindings.some((b) => b.role === 'VET') ? ['triage', 'casebook'] : []),
@@ -363,6 +368,7 @@ async function load(first = false, preserveBadge = false) {
   }
   if (
     page.value === 'dashboard' ||
+    page.value === 'smart-farm' ||
     center.value ||
     fieldPage.value ||
     page.value === 'casebook' ||
@@ -450,6 +456,10 @@ function navigate(key: string, source?: unknown) {
       // Navigation does not change inbox state. Polling and successful
       // commands still refresh the badge; preserve it when switching menus.
       await load(false, true)
+      if (locatedRecord.value) {
+        await nextTick()
+        document.querySelector('.smart-farm-source-row')?.scrollIntoView({block:'nearest',inline:'nearest'})
+      }
       if (key === 'stock-reviews' && target.value) {
         const item = records.value.find((r) => r.id === target.value)
         if (item) act(item.status === 'OPEN' ? '核查差异' : '查看核查', item)
@@ -539,6 +549,7 @@ function act(label: string, row?: Row) {
         />
         <ProfilePanel v-if="page === 'profile'" :key="s.me.user.sessionId" @back="backProfile" />
         <DashboardPanel v-else-if="page === 'dashboard'" :key="s.base + revision" @open="navigate" />
+        <SmartFarmPanel v-else-if="page === 'smart-farm' && s.farm && s.manager" :key="s.base + revision" @open="navigate" />
         <AssistantPanel
           :target="target"
           @open="navigate"
@@ -652,7 +663,11 @@ function act(label: string, row?: Row) {
               </ElPopconfirm>
             </p>
           </div>
-          <ElTable :data="records" :key="page">
+          <ElAlert v-if="locatedRecord" type="info" :closable="false">
+            <template #title>已定位业务记录：{{ locatedRecord.name || locatedRecord.code || locatedRecord.id }}
+              <ElButton link type="primary" @click="target = ''">清除定位</ElButton></template>
+          </ElAlert>
+          <ElTable :data="records" :key="page" :row-class-name="sourceRowClass">
             <ElTableColumn
               v-for="col in fields[page]"
               :key="col"
@@ -716,6 +731,8 @@ function act(label: string, row?: Row) {
   </ElConfigProvider>
 </template>
 <style scoped>
+:deep(.smart-farm-source-row) { --el-table-tr-bg-color: var(--mz-row-selected); }
+:deep(.smart-farm-source-row > td.el-table__cell) { background: var(--mz-row-selected) !important; }
 .session-recovery { min-height: 100dvh; display: grid; place-items: center; padding: 16px; background: var(--el-bg-color-page); }
 .session-recovery-card { width: min(400px, 100%); }
 .session-recovery-card p { margin-bottom: 16px; }
