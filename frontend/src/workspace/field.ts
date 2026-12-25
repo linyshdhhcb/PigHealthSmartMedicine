@@ -1,4 +1,5 @@
 export interface FieldRow {
+  stockEventId?: string
   planRevision?: number
   memberId?: string
   revisionReason?: string

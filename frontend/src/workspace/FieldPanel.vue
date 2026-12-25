@@ -438,6 +438,12 @@ onUnmounted(() => small.removeEventListener('change', responsive))
             {{ x }} {{ detail.answers ? options[JSON.parse(detail.answers)[i]] : '' }}
           </p></ElDescriptionsItem
         >
+        <ElDescriptionsItem v-if="records && detail.stock != null" label="观察时存栏"
+          >{{ detail.stock }} 头</ElDescriptionsItem
+        >
+        <ElDescriptionsItem v-if="s.manager && detail.stockEventId" label="存栏依据">
+          <span class="stock-reference">流水 {{ detail.stockEventId }}</span></ElDescriptionsItem
+        >
         <template v-if="records">
           <ElDescriptionsItem label="观察情况"
             >{{ time(detail.observedAt) }} · {{ detail.observedCount }} 头 ·
@@ -527,6 +533,10 @@ onUnmounted(() => small.removeEventListener('change', responsive))
   <FieldEditor ref="editor" :positions="positions" :candidates="candidates" @saved="saved" />
 </template>
 <style scoped>
+.stock-reference {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
 .field {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
