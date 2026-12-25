@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.system.mapper.InboxServiceMapper">
+  <select id="findReminderScope" resultType="map">
+    select w.space,w.farm_id,coalesce(bool_or(g.role='FARM_MANAGER'),false) as manager
+    from notification n join work_item w on w.id=n.work_id join account a on a.id=n.recipient
+    left join farm f on f.id=w.farm_id and f.status='ACTIVE'
+    left join membership m on m.farm_id=f.id and m.account_id=a.id and m.status='ACTIVE'
+    left join eligible_role_grant g on g.membership_id=m.id and g.revoked_at is null and (g.valid_to is null or g.valid_to&gt;clock_timestamp())
+    where a.id=#{actor} and a.enabled and n.id=#{notification} and n.read_at is null
+    and (w.space='PERSONAL' or (w.space='PLATFORM' and a.admin) or (w.space='FARM' and g.id is not null))
+    group by w.space,w.farm_id
+  </select>
+
+  <select id="findSuccessors" resultType="map">
+    select member_id as "memberId",login_norm login,'VET' role,pen_id as "penId",pen,code
+    from case_successor where farm_id=#{farm} and work_id=#{work} and account_id&lt;&gt;#{actor} order by login_norm
+  </select>
+
+  <insert id="insertCaseHandover">
+    insert into case_handover(farm_id,case_id,previous_vet,next_vet,manager,reason)
+    select k.farm_id,k.id,k.owner_vet_id,c.account_id,#{manager},#{reason}
+    from clinical_case k join case_successor c on c.farm_id=k.farm_id
+    where k.id=#{caseId} and k.farm_id=#{farm} and c.work_id=#{work} and c.account_id=#{vet}
+  </insert>
+
+  <update id="transferCaseOwner">
+    update clinical_case set owner_vet_id=#{vet},row_version=row_version+1,updated_at=clock_timestamp() where id=#{caseId}
+  </update>
+
+  <update id="revokeConsultations">
+    update consultation set revoked_at=clock_timestamp() where case_id=#{caseId} and revoked_at is null
+  </update>
+
+  <update id="cancelConsultationWork">
+    update work_item set status='CANCELLED',closed_at=now(),row_version=row_version+1
+    where kind='CONSULT' and status='OPEN' and source_id in (select id from consultation where case_id=#{caseId})
+  </update>
+
+  <update id="pausePlans">
+    update care_plan set status=case when status='DRAFT' then 'SUPERSEDED' else 'PAUSED' end,
+    row_version=row_version+1 where case_id=#{caseId} and status in ('DRAFT','ACTIVE')
+  </update>
+
+  <update id="pauseExecutionTasks">
+    update execution_task set status='PAUSED' where status in ('PENDING','STARTED','BLOCKED')
+    and plan_id in (select id from care_plan where case_id=#{caseId} and status='PAUSED')
+  </update>
+
+  <update id="cancelExecutionWork">
+    update work_item set status='CANCELLED',closed_at=now(),row_version=row_version+1
+    where kind='EXECUTION' and status='OPEN' and source_id in (
+    select t.id from execution_task t join care_plan p on p.id=t.plan_id where p.case_id=#{caseId} and t.status='PAUSED')
+  </update>
+
+  <select id="findCandidates" resultType="map">
+    select c.member_id as "memberId",c.login_norm as login,c.role,c.pen_id as "penId",p.name as pen,p.code
+    from duty_candidate c join pen p on p.id=c.pen_id where c.farm_id=#{farm} order by p.code,c.role,c.login_norm
+  </select>
+
+  <select id="findEligible" resultType="java.util.UUID">
+    select account_id from duty_candidate where farm_id=#{farm} and member_id=#{member} and role=#{role} and pen_id=#{pen}
+  </select>
+
+  <select id="insertDuty" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into work_item(space,farm_id,kind,title,assignee,role,pen_id,priority,due_at)
+    values('FARM',#{farm},'DUTY',#{title},#{who},#{role},#{pen},#{priority},#{dueAt}) returning id
+  </select>
+
+  <update id="reassignDuty">
+    update work_item set assignee=#{who},queue=null,round_no=round_no+1,row_version=row_version+1 where id=#{id}
+  </update>
+
+  <update id="closeDuty">
+    update work_item set status=#{status},closed_at=now(),resolution=#{reason},row_version=row_version+1 where id=#{id}
+  </update>
+
+  <!-- Every badge, deep link, cursor, mutation and reminder uses the same visibility predicates. -->
+  <sql id="visible">
+    from work_state w left join account a on w.assignee=a.id left join pen p on p.id=w.pen_id
+    <if test="messages">join notification n on n.work_id=w.id and n.recipient=#{actor} and n.round_no=w.round_no</if>
+    where w.space=#{space} and w.farm_id is not distinct from #{farm}::uuid
+    <if test="!manager and space != 'PLATFORM'">
+      and ((w.assignee=#{actor} or (w.queue='VET' and exists(select from on_call v where
+        v.farm_id=w.farm_id and v.pen_id=w.pen_id and v.account_id=#{actor})))
+      <if test="farm != null">
+        and (w.kind&lt;&gt;'CASE' or w.current_status&lt;&gt;'UNASSIGNED')
+        and exists(select from duty_candidate c where c.farm_id=w.farm_id and c.pen_id=w.pen_id
+          and c.role=w.role and c.account_id=#{actor})
+        or (w.kind='DOCUMENT_REVIEW' and w.assignee=#{actor} and exists(select from
+          authorized_review q where q.id=w.source_id and q.reviewer_id=w.assignee))
+        or (w.kind='CONSULT' and w.assignee=#{actor} and exists(select from
+          active_consultation q where q.id=w.source_id and q.invited_vet_id=w.assignee))
+      </if>
+      <if test="messages">
+        or (w.kind='INCIDENT' and n.event like 'TRIAGE_%' and exists(
+          select from incident i join duty_candidate c on i.farm_id=c.farm_id and i.pen_id=c.pen_id and i.reporter=c.account_id
+          where i.id=w.source_id and i.reporter=n.recipient))
+      </if>)
+    </if>
+  </sql>
+  <sql id="itemId"><choose><when test="messages">n.id</when><otherwise>w.id</otherwise></choose></sql>
+  <sql id="createdAt"><choose><when test="messages">n.created_at</when><otherwise>w.created_at</otherwise></choose></sql>
+  <select id="canRemind" resultType="boolean">
+    <bind name="messages" value="true"/>
+    select exists(select 1 <include refid="visible"/>
+      and n.id=#{notification} and n.read_at is null and w.current_status in ('OPEN','UNASSIGNED'))
+  </select>
+  <select id="counts" resultType="map">
+    <bind name="messages" value="false"/>
+    select (select count(*) <include refid="visible"/>
+      and w.current_status in ('OPEN','UNASSIGNED')) as pending,
+    <bind name="messages" value="true"/>
+      (select count(*) <include refid="visible"/> and n.read_at is null) as unread
+  </select>
+  <select id="findVisible" resultType="map">
+    select <include refid="itemId"/> as id, <include refid="createdAt"/> as "createdAt",
+      <if test="messages">n.read_at as "readAt",n.event,</if>
+      w.id as "workId",w.kind,w.title,w.source_id as "sourceId",w.due_at as "dueAt",
+      w.row_version as "rowVersion",w.priority,w.round_no as round,w.current_status as status,
+      w.closed_at as "closedAt",w.resolution,w.role,w.pen_id as "penId",p.name as pen,
+      a.login_norm as login,w.current_status in ('OPEN','UNASSIGNED') and w.due_at&lt;=now() as overdue
+    <include refid="visible"/>
+    <choose>
+      <when test="id != null">and <include refid="itemId"/>=#{id}</when>
+      <otherwise>
+        <if test="query.status != null">
+          <choose>
+            <when test="query.status == 'READ'">and n.read_at is not null</when>
+            <when test="query.status == 'UNREAD'">and n.read_at is null</when>
+            <when test="query.status == 'PENDING'">and w.current_status in ('OPEN','UNASSIGNED')</when>
+            <when test="query.status == 'OVERDUE'">and w.current_status in ('OPEN','UNASSIGNED') and w.due_at&lt;=now()</when>
+            <otherwise>and w.current_status=#{query.status}</otherwise>
+          </choose>
+        </if>
+        <if test="query.dueBefore != null">and w.due_at&lt;#{query.dueBefore}</if>
+        <if test="query.cursor != null">
+          and (<include refid="createdAt"/>,<include refid="itemId"/>)&lt;(
+            select <include refid="createdAt"/>,<include refid="itemId"/>
+            <include refid="visible"/> and <include refid="itemId"/>=#{query.cursor})
+        </if>
+        order by <include refid="createdAt"/> desc,<include refid="itemId"/> desc limit #{limit}
+      </otherwise>
+    </choose>
+  </select>
+  <update id="markRead">
+    <bind name="messages" value="true"/>
+    update notification set read_at=coalesce(read_at,now()) where id in (
+      select n.id <include refid="visible"/> and n.id=#{id})
+  </update>
+  <select id="lockVisibleDuty" resultType="map">
+    <bind name="messages" value="false"/>
+    select w.* <include refid="visible"/>
+    <choose><when test="reassign">and w.kind in ('DUTY','CASE')</when><otherwise>and w.kind='DUTY'</otherwise></choose>
+    and w.id=#{id} for update of w
+  </select>
+</mapper>

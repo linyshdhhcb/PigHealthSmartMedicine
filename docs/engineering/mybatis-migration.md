@@ -5,13 +5,13 @@
 | 模块 | 初始 JDBC 类数 | 已迁移 | 状态 |
 |---|---:|---:|---|
 | medicine | 1 | 1 | 通过库存 API 和并发测试 |
-| system | 12 | 0 | 待迁移 |
+| system | 12 | 12 | 122 条映射；专项回归 15/15 |
 | farm | 6 | 0 | 待迁移 |
 | health | 3 | 0 | 待迁移 |
 | clinical | 7 | 0 | 待迁移 |
 | knowledge | 5 | 0 | 待迁移 |
 | ai | 6 | 0 | 待迁移 |
-| 合计 | 40 | 1 | 进行中 |
+| 合计 | 40 | 13 | 进行中 |
 
 ## 第一批验证
 
@@ -19,6 +19,12 @@
 - InventoryMapper.java / InventoryMapper.xml：11 个真实映射语句，保留农场隔离、行锁、版本 CAS、RETURNING 和冲销流水。Service 无 JdbcTemplate。
 - 隔离 V71 库：FarmAccessTest#medicineInventoryLedger、ConcurrentClaimIT#medicineInventoryConcurrentIssue 均通过（2/2，零失败、零跳过）。
 - 不重启当前 V70 主应用，不修改 V71 或业务数据。尚未全量回归。
+
+## 第二批验证（system）
+
+- 12 对 Mapper.java / Mapper.xml，122 个映射语句 ID 全量配对；无直接 JdbcTemplate。用户认证、授权、租约、审计、交接、通知和幂等查询全部落在 XML，动态可见性使用固定 if、choose、include。
+- 前 8 类专项回归 9/9 通过；核心 Access 迁移后的完整 FarmAccessTest 53/53 通过。其余 3 类（治理、交接、待办）迁移后 15/15 专项回归通过；均为独立 V71 QA 库且零失败、零跳过。
+- 尚需在全量迁移结束后统一回归所有测试和竞态验收，不将上述重复测试相加作为用例总量。
 
 ## 每批完成标准
 

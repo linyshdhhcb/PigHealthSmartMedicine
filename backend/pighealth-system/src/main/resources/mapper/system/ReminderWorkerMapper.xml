@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.system.mapper.ReminderWorkerMapper">
+  <select id="claim" resultType="map" affectData="true" flushCache="true">
+    with candidate as (
+    select d.id,s.account_id from reminder_delivery d join reminder_subscription s on s.id=d.subscription_id
+    where s.revoked_at is null and ((d.state='WAITING' and d.next_at&lt;=clock_timestamp()) or
+    (d.state='SENDING' and d.lease_until&lt;=clock_timestamp()))
+    order by d.next_at,d.id for update of d skip locked limit 1)
+    update reminder_delivery d set state='SENDING',attempt=attempt+1,lease_until=clock_timestamp()+interval '30 seconds'
+    from candidate c where d.id=c.id returning d.id,c.account_id,d.notification_id,d.attempt,d.window_start
+  </select>
+
+  <select id="isCurrent" resultType="java.lang.Boolean">
+    select exists(select from reminder_delivery d join reminder_subscription s on s.id=d.subscription_id
+    where d.id=#{id} and d.attempt=#{attempt} and d.state='SENDING' and d.lease_until&gt;clock_timestamp()
+    and d.created_at&gt;clock_timestamp()-interval '24 hours' and s.revoked_at is null and s.account_id=#{recipient})
+  </select>
+
+  <update id="finishAttempt">
+    update reminder_delivery set state=#{state},lease_until=null,last_error=#{error},next_at=clock_timestamp()+#{delay}*interval '1 second',
+    failed_at=case when #{state}='FAILED' then clock_timestamp() end,
+    sent_at=case when #{state}='SENT' then clock_timestamp() end
+    where id=#{id} and state='SENDING' and attempt=#{attempt} and lease_until&gt;clock_timestamp()
+  </update>
+</mapper>

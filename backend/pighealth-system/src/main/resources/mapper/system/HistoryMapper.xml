@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.system.mapper.HistoryMapper">
+  <sql id="predicates">
+    where e.farm_id is not distinct from #{farm}::uuid
+    <if test="filter.id != null"> and e.id=#{filter.id}</if>
+    <if test="filter.actor != null"> and a.login_norm=#{filter.actor}</if>
+    <if test="filter.action != null"> and position(lower(#{filter.action}) in lower(e.action))&gt;0</if>
+    <if test="filter.outcome != null"> and e.outcome=#{filter.outcome}</if>
+    <if test="filter.from != null"> and e.happened_at&gt;=#{filter.from}</if>
+    <if test="filter.to != null"> and e.happened_at&lt;#{filter.to}</if>
+    <if test="filter.requestId != null"> and e.request_id=#{filter.requestId}</if>
+  </sql>
+  <select id="findHistory" resultType="map">
+    select e.id,coalesce(a.login_norm,'—') as login,e.action,e.subject,e.reason,e.outcome,
+    e.happened_at as "happenedAt",e.request_id as "requestId",
+    (select jsonb_agg(jsonb_build_object('entity',c.entity,'before',c.before_state,'after',c.after_state)
+       order by c.seq)::text from audit_change c where c.request_id=e.request_id
+       and c.farm_id is not distinct from e.farm_id) as changes
+    from audit_event e left join account a on e.actor=a.id
+    <include refid="predicates"/>
+    <if test="filter.cursor != null">
+      and (e.happened_at,e.id)&lt;(select happened_at,id from audit_event where id=#{filter.cursor}
+        and farm_id is not distinct from #{farm}::uuid)
+    </if>
+    order by e.happened_at desc,e.id desc limit #{limit}
+  </select>
+  <select id="summarize" resultType="map">
+    select (e.happened_at at time zone 'UTC')::date as day,e.outcome,count(*) total
+    from audit_event e left join account a on a.id=e.actor
+    <include refid="predicates"/>
+    group by 1,2 order by 1,2
+  </select>
+</mapper>

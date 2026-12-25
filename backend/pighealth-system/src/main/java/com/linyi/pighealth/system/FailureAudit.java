@@ -1,18 +1,19 @@
 package com.linyi.pighealth.system;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.UUID;
 
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.linyi.pighealth.system.mapper.FailureAuditMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
 import org.springframework.web.servlet.HandlerMapping;
 
 @Service
 public class FailureAudit {
-    private final JdbcTemplate db;
+    private final FailureAuditMapper mapper;
 
-    FailureAudit(JdbcTemplate db) {
-        this.db = db;
+    FailureAudit(FailureAuditMapper mapper) {
+        this.mapper = mapper;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -20,16 +21,6 @@ public class FailureAudit {
         Object route = req.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
         if (route == null || !route.toString().startsWith("/api/v1/")) return;
         // Never trust path ids or request bodies as evidence of identity or space.
-        db.update(
-                """
-                insert into audit_event(actor,farm_id,action,reason,request_id,outcome)
-                values ((select id from account where id=?),(select id from farm where id=?),?,?,?,?)
-                """,
-                req.getAttribute("verifiedActor"),
-                req.getAttribute("verifiedFarm"),
-                req.getMethod() + " " + route,
-                code,
-                req.getAttribute("requestId"),
-                status == 401 || status == 403 || status == 404 ? "DENIED" : "FAILED");
+        mapper.recordFailure((UUID) req.getAttribute("verifiedActor"), (UUID) req.getAttribute("verifiedFarm"), req.getMethod() + " " + route, code, (UUID) req.getAttribute("requestId"), status == 401 || status == 403 || status == 404 ? "DENIED" : "FAILED");
     }
 }

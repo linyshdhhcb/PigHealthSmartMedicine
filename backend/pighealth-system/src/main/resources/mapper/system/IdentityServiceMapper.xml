@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.system.mapper.IdentityServiceMapper">
+  <update id="bootstrapAdmin">
+    with initial as (
+    insert into account(login_norm,password_hash,admin)
+    select #{login},#{hash},true where not exists(select 1 from account)
+    on conflict do nothing returning id
+    ) insert into admin_grant(account_id) select id from initial
+  </update>
+
+  <select id="findEnabledAccount" resultType="map">
+    select id,password_hash from account where login_norm=#{login} and enabled for share
+  </select>
+
+  <select id="insertSession" resultType="map" affectData="true" flushCache="true">
+    insert into device_session(account_id,token_digest,device_key,expires_at,channel,binding_id)
+    values(#{account},#{digest},#{device},now()+interval '8 hours',#{channel},#{binding}) returning id as "sessionId",expires_at as "expiresAt"
+  </select>
+
+  <insert id="recordLogin">
+    insert into audit_event(actor,action,subject,request_id) values(#{actor},'LOGIN',#{session},#{trace})
+  </insert>
+
+  <select id="findChallenge" resultType="java.util.UUID">
+    select id from account where enabled and challenge_digest=#{digest} and challenge_until&gt;now() for update
+  </select>
+
+  <update id="resetPassword">
+    update account set password_hash=#{hash},challenge_digest=null,challenge_until=null,
+    row_version=row_version+1 where id=#{target}
+  </update>
+
+  <update id="revokeAccountSessions">
+    update device_session set revoked_at=now() where account_id=#{target} and revoked_at is null
+  </update>
+
+  <insert id="recordPasswordReset">
+    insert into audit_event(actor,action,subject,request_id) values(#{actor},'PASSWORD_SET',#{target},#{trace})
+  </insert>
+
+  <select id="findSpaces" resultType="map">
+    select f.id,f.name,f.code from farm f join membership m on m.farm_id=f.id
+    where m.account_id=#{actor} and m.status='ACTIVE' and f.status='ACTIVE'
+    and exists(select 1 from eligible_role_grant g where g.membership_id=m.id
+    and g.revoked_at is null and (g.valid_to is null or g.valid_to&gt;now()))
+    order by f.code
+  </select>
+
+  <update id="switchSpace">
+    update device_session set active_space_id=#{space},context_epoch=context_epoch+1 where id=#{session}
+  </update>
+
+  <select id="findDevices" resultType="map">
+    select id,channel,device_key as "deviceKey",expires_at as "expiresAt" from device_session
+    where account_id=#{actor} and revoked_at is null and expires_at&gt;now() order by expires_at desc
+  </select>
+
+  <update id="logout">
+    update device_session set revoked_at=now() where account_id=#{actor} and id=#{session} and revoked_at is null
+  </update>
+</mapper>

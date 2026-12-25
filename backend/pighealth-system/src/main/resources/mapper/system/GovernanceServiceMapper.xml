@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.system.mapper.GovernanceServiceMapper">
+  <select id="findAccounts" resultType="map">
+    select a.id,login_norm as login,admin,enabled,password_hash is not null as activated,
+    row_version as "rowVersion",g.id as "grantId" from account a left join admin_grant g
+    on g.account_id=a.id and g.revoked_at is null order by login_norm
+  </select>
+
+  <select id="findFarms" resultType="map">
+    select id,code,name,timezone,status,row_version as "rowVersion" from farm order by code
+  </select>
+
+  <select id="lockAdminGrant" resultType="java.util.UUID">
+    select account_id from admin_grant where id=#{id} and revoked_at is null for update
+  </select>
+
+  <update id="updateAdminFlag">
+    update account set admin=#{promote},row_version=row_version+1,challenge_digest=null
+    where id=#{actor} and enabled and password_hash is not null and admin&lt;&gt;#{promote} and row_version=#{version}
+  </update>
+
+  <update id="revokeSessionsForAdminChange">
+    update device_session set revoked_at=now() where account_id=#{actor} and revoked_at is null
+  </update>
+
+  <select id="insertAdminGrant" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into admin_grant(account_id,granted_by) values(#{actor},#{grantedBy}) returning id
+  </select>
+
+  <update id="revokeAdminGrant">
+    update admin_grant set revoked_at=now(),revoked_by=#{revokedBy} where id=#{id}
+  </update>
+
+  <select id="insertAccount" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into account(login_norm) values(#{login}) returning id
+  </select>
+
+  <update id="setChallenge">
+    update account set challenge_digest=#{digest},challenge_until=now()+interval '30 minutes'
+    where id=#{actor} and enabled and not admin
+  </update>
+
+  <update id="toggleAccount">
+    update account set enabled=#{enabled},row_version=row_version+1,challenge_digest=null
+    where id=#{actor} and not admin and enabled&lt;&gt;#{enabled} and row_version=#{version}
+  </update>
+
+  <update id="revokeDisabledSessions">
+    update device_session set revoked_at=now() where account_id=#{actor} and revoked_at is null
+  </update>
+
+  <update id="revokeDisabledInvitations">
+    update invitation set status='REVOKED' where (target=#{actor} or issued_by=#{actor}) and status='PENDING'
+  </update>
+
+  <update id="freezeManagedFarms">
+    update farm set status='FROZEN',row_version=row_version+1 where status='ACTIVE'
+    and id in (select m.farm_id from membership m join role_grant g on g.membership_id=m.id
+    where m.account_id=#{actor} and g.role='FARM_MANAGER' and g.revoked_at is null)
+  </update>
+
+  <select id="registerFarm" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into farm(code,name,timezone,status) values(#{code},#{name},#{timezone},'PREPARING') returning id
+  </select>
+
+  <select id="lockPreparingFarm" resultType="java.util.UUID">
+    select id from farm where id=#{farm} and status='PREPARING' for update
+  </select>
+
+  <update id="revokePreparingInvitations">
+    update invitation set status='REVOKED' where farm_id=#{farm} and status='PENDING'
+  </update>
+
+  <update id="updateFarmStatus">
+    update farm set status=#{status},row_version=row_version+1 where id=#{farm} and status=#{previous} and row_version=#{version}
+  </update>
+
+  <select id="findActiveManager" resultType="java.util.UUID">
+    select m.id from membership m join account a on m.account_id=a.id
+    join role_grant g on g.membership_id=m.id where m.farm_id=#{farm} and m.status='ACTIVE'
+    and a.enabled and g.role='FARM_MANAGER' and g.revoked_at is null
+  </select>
+
+  <update id="revokeFrozenInvitations">
+    update invitation set status='REVOKED' where farm_id=#{farm} and status='PENDING'
+  </update>
+
+  <select id="findMembers" resultType="map">
+    select m.id,a.login_norm as login,m.status,m.row_version as "rowVersion",
+    string_agg(distinct g.role,',') as roles,
+    json_agg(json_build_object('role',g.role,'houseId',g.house_id,'penId',g.pen_id) order by g.id)
+    filter(where g.id is not null)::text as "grantDetails",
+    case when bool_or(g.role='VET' and g.vet_verified_at is null) then '待核验'
+    when bool_or(g.role='VET' and g.valid_to&lt;=now()) then '已到期'
+    when bool_or(g.role='VET') then '已核验' end as "vetStatus",
+    string_agg(g.role||' · '||coalesce(h.name,p.name,case when g.role='FARM_MANAGER'
+    then '全场' else '未分区' end),' / ') as scopes, max(g.valid_to) as "validTo"
+    from membership m join account a on m.account_id=a.id
+    left join role_grant g on g.membership_id=m.id and g.revoked_at is null
+    left join house h on h.id=g.house_id left join pen p on p.id=g.pen_id
+    where m.farm_id=#{farm} group by m.id,a.login_norm order by a.login_norm
+  </select>
+
+  <select id="findInvitations" resultType="map">
+    select i.id,a.login_norm as login,i.expires_at as "expiresAt",
+    case when i.vet_verified_at is not null then '已核验'
+    when i.bindings @&gt; '[{"role":"VET"}]'::jsonb then '须重邀' end as "vetStatus" from invitation i
+    join account a on i.target=a.id where i.farm_id=#{farm} and i.status='PENDING' and i.expires_at&gt;now()
+  </select>
+
+  <select id="findEnabledHouse" resultType="java.util.UUID">
+    select id from house where farm_id=#{farm} and id=#{house} and enabled
+  </select>
+
+  <select id="findEnabledPen" resultType="java.util.UUID">
+    select id from pen where farm_id=#{farm} and id=#{pen} and enabled
+  </select>
+
+  <select id="findInviteTarget" resultType="java.util.UUID">
+    select id from account where login_norm=#{login} and enabled and id&lt;&gt;#{actor}
+    and not exists(select 1 from membership where farm_id=#{farm} and account_id=account.id and status&lt;&gt;'REMOVED')
+  </select>
+
+  <update id="expireInvitations">
+    update invitation set status='EXPIRED' where farm_id=#{farm} and target=#{target}
+    and status='PENDING' and expires_at&lt;=now()
+  </update>
+
+  <select id="insertInvitation" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into invitation(farm_id,target,issued_by,bindings,token_digest,expires_at,valid_to,vet_verified_at)
+    values(#{farm},#{target},#{issuer},#{bindings}::jsonb,#{tokenDigest},now()+interval '48 hours',#{validTo},case when #{vet} then now() end) returning id
+  </select>
+
+  <select id="findInvitationByToken" resultType="map">
+    select id,farm_id,issued_by,bindings::text as grants,valid_to,vet_verified_at from invitation
+    where token_digest=#{digest} and target=#{target} and status='PENDING' and expires_at&gt;now()
+  </select>
+
+  <select id="lockAvailableFarm" resultType="java.util.UUID">
+    select id from farm where id=#{farm} and status=#{status} for update
+  </select>
+
+  <update id="respondInvitation">
+    update invitation set status=#{status} where id=#{id} and status='PENDING' and expires_at&gt;now()
+    and (valid_to is null or valid_to&gt;now())
+  </update>
+
+  <update id="activateFarm">
+    update farm set status='ACTIVE',row_version=row_version+1 where id=#{farm}
+  </update>
+
+  <select id="activateMembership" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into membership(farm_id,account_id,status) values(#{farm},#{actor},'ACTIVE')
+    on conflict(farm_id,account_id) do update set status='ACTIVE',row_version=membership.row_version+1
+    returning id
+  </select>
+
+  <update id="revokeMemberGrants">
+    update role_grant set revoked_at=now() where membership_id=#{member} and revoked_at is null
+  </update>
+
+  <insert id="insertRoleGrant">
+    insert into role_grant(farm_id,membership_id,role,house_id,pen_id,granted_by,valid_to,vet_verified_at)
+    values(#{farm},#{member},#{role},#{house},#{pen},#{issuer},#{until},#{verifiedAt})
+  </insert>
+
+  <update id="restoreAssignedCases">
+    update work_item w set assignee=k.owner_vet_id,queue=null,round_no=w.round_no+1,row_version=w.row_version+1
+    from open_clinical_case k join membership m on m.account_id=k.owner_vet_id and m.farm_id=k.farm_id
+    where w.farm_id=#{farm} and m.id=#{member} and w.kind='CASE' and w.status='OPEN' and w.queue='MANAGER'
+    and w.source_id=k.id
+  </update>
+
+  <update id="requeueUnavailableOwner">
+    update work_item set assignee=null,queue='MANAGER',round_no=round_no+1,row_version=row_version+1
+    where id in (select id from work_state where farm_id=#{farm} and current_status='UNASSIGNED'
+    and assignee=(select account_id from membership where id=#{member}))
+  </update>
+
+  <update id="revokeInvitation">
+    update invitation set status='REVOKED' where farm_id=#{farm} and id=#{id} and status='PENDING'
+  </update>
+
+  <select id="findChangeableMember" resultType="java.util.UUID">
+    select id from membership m where farm_id=#{farm} and id=#{id} and account_id&lt;&gt;#{actor} and status&lt;&gt;'REMOVED'
+    and not exists(select 1 from role_grant where membership_id=m.id and role='FARM_MANAGER'
+    and revoked_at is null)
+  </select>
+
+  <update id="updateMemberStatus">
+    update membership set status=#{state},row_version=row_version+1 where id=#{id} and row_version=#{version}
+  </update>
+
+  <select id="currentTimestamp" resultType="java.sql.Timestamp">
+    select now()
+  </select>
+</mapper>

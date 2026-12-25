@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.system.mapper.AccessMapper">
+  <select id="findSession" resultType="map">
+    select a.id as account_id,s.id as session_id,a.login_norm,a.admin,s.active_space_id,s.context_epoch
+    from device_session s join account a on a.id=s.account_id
+    where s.token_digest=#{digest} and s.revoked_at is null and s.expires_at&gt;now() and a.enabled
+    for share of a for update of s
+  </select>
+  <select id="setTrace" resultType="string" affectData="true" flushCache="true">
+    select set_config('muzhi.trace',#{trace},true)
+  </select>
+  <select id="lockActiveFarm" resultType="java.util.UUID">
+    select id from farm where id=#{farm} and status='ACTIVE'
+    <choose>
+      <when test="write">for update</when>
+      <otherwise>for share</otherwise>
+    </choose>
+  </select>
+  <select id="findGrants" resultType="map">
+    select g.role,g.house_id,g.pen_id from membership m join eligible_role_grant g
+    on g.farm_id=m.farm_id and g.membership_id=m.id
+    where m.farm_id=#{farm} and m.account_id=#{actor} and m.status='ACTIVE' and g.revoked_at is null
+    and (g.valid_to is null or g.valid_to&gt;now())
+  </select>
+  <select id="isWebSession" resultType="boolean">
+    select channel='WEB' from device_session where id=#{session} and account_id=#{actor}
+  </select>
+  <update id="bindEvidence">
+    update health_file set incident_id=#{incident},supplement_id=#{supplement},execution_record_id=#{execution}
+    where farm_id=#{farm} and id=#{file} and owner_id=#{owner}
+      and incident_id is null and execution_record_id is null
+  </update>
+  <select id="wasRetired" resultType="boolean">
+    select exists(select from evidence_retirement r join command_receipt c
+      on c.subject=r.file_id and c.farm_id=r.farm_id
+      where r.farm_id=#{farm} and r.file_id=#{file} and c.actor=#{actor})
+  </select>
+  <insert id="insertAudit">
+    insert into audit_event(actor,farm_id,action,subject,reason,request_id)
+    values(#{actor},#{farm},#{action},#{subject},#{reason},#{requestId})
+  </insert>
+  <select id="lockCommand" resultType="map" affectData="true" flushCache="true">
+    select pg_advisory_xact_lock(#{lockKey})
+  </select>
+  <select id="findReceipt" resultType="map">
+    select digest,subject from command_receipt where actor=#{actor} and key=#{key}
+  </select>
+  <insert id="insertReceipt">
+    insert into command_receipt(actor,key,digest,subject,farm_id)
+    values(#{actor},#{key},#{digest},#{subject},#{farm})
+  </insert>
+</mapper>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.system.mapper.OperationFailuresMapper">
+  <select id="findDocumentFailures" resultType="map">
+    select j.id,j.attempt,j.finished_at as "failedAt",j.row_version as "rowVersion",
+    case when j.farm_id is null then 'PUBLIC' else 'PRIVATE' end as scope,
+    case when j.error_code in ('STORAGE_OFFLINE','WORKER_LOST','TIMEOUT','PROCESS_FAILED','INVALID_ARTIFACT','DIGEST_MISMATCH','FARM_FROZEN')
+    then j.error_code else 'OTHER' end as "errorCode",
+    j.farm_id is null and j.error_code in ('STORAGE_OFFLINE','WORKER_LOST','TIMEOUT','PROCESS_FAILED') as retryable
+    from index_job j where j.state='FAILED' and not exists(select from index_job newer where newer.revision_id=j.revision_id and newer.attempt&gt;j.attempt)
+    and (#{id}::uuid is null or j.id=#{id})
+    order by j.finished_at desc,j.id limit 21 offset #{offset}
+  </select>
+
+  <select id="findReminderFailures" resultType="map">
+    select d.id,d.attempt,d.failed_at as "failedAt",
+    case when d.last_error in ('TEMPORARY','NETWORK','INTERRUPTED','REJECTED','LEASE_LIMIT') then d.last_error else 'OTHER' end as "errorCode",
+    #{configured} and d.retries&lt;3 and d.created_at&gt;clock_timestamp()-interval '24 hours' as retryable
+    from reminder_delivery d where d.state='FAILED' and (#{id}::uuid is null or d.id=#{id})
+    order by d.failed_at desc,d.id limit 21 offset #{offset}
+  </select>
+</mapper>

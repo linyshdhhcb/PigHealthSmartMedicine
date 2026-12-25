@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.system.mapper.HandoverServiceMapper">
+  <select id="findHandovers" resultType="map">
+    select t.id,f.name,f.code,a.login_norm as login,t.status,t.reason,t.expires_at as "expiresAt",
+    t.row_version as "rowVersion",t.incoming=#{actor} as recipient from manager_handover t
+    join account a on t.incoming=a.id join farm f on t.farm_id=f.id
+    where ( #{platform} or t.incoming=#{actor} or t.initiated_by=#{actor} ) and t.expires_at&gt;now()
+    and t.status in ('PENDING','ACCEPTED') order by t.expires_at
+  </select>
+
+  <select id="lockFarmStatus" resultType="java.util.UUID">
+    select id from farm where id=#{farm} and status=#{status} for update
+  </select>
+
+  <select id="findOutgoingManagers" resultType="java.util.UUID">
+    select a.id from account a join membership m on a.id=m.account_id
+    join role_grant g on g.membership_id=m.id where g.farm_id=#{farm} and g.role='FARM_MANAGER'
+    and g.revoked_at is null and a.enabled=#{enabled}
+  </select>
+
+  <select id="findTargetAccounts" resultType="java.util.UUID">
+    select id from account where login_norm=#{login} and enabled and password_hash is not null
+    and id not in (#{outgoing},#{actor}) and not exists(select 1 from membership m where m.account_id=account.id
+    and m.farm_id=#{farm} and m.status='SUSPENDED')
+  </select>
+
+  <update id="cancelExpired">
+    update manager_handover set status='CANCELLED' where farm_id=#{farm} and
+    status in ('PENDING','ACCEPTED') and (expires_at&lt;=now() or #{emergency})
+  </update>
+
+  <select id="insertHandover" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into manager_handover(farm_id,outgoing,incoming,initiated_by,reason)
+    values(#{farm},#{outgoing},#{incoming},#{initiator},#{reason}) returning id
+  </select>
+
+  <select id="findVisibleFarm" resultType="java.util.UUID">
+    select farm_id from manager_handover where id=#{id} and (#{platform} or incoming=#{actor} or initiated_by=#{actor})
+  </select>
+
+  <select id="lockFarm" resultType="java.util.UUID">
+    select id from farm where id=#{farm} for update
+  </select>
+
+  <select id="lockHandover" resultType="map">
+    select * from manager_handover where id=#{id} and row_version=#{version} and expires_at&gt;now()
+    and status in ('PENDING','ACCEPTED') for update
+  </select>
+
+  <update id="updateState">
+    update manager_handover set status=#{state},row_version=row_version+1 where id=#{id}
+  </update>
+
+  <select id="lockEnabledAccount" resultType="java.util.UUID">
+    select id from account where id=#{incoming} and enabled for share
+  </select>
+
+  <update id="revokeManagerRole">
+    update role_grant g set revoked_at=now() from membership m where m.id=g.membership_id
+    and m.account_id=#{outgoing} and m.farm_id=#{farm} and g.role='FARM_MANAGER' and g.revoked_at is null
+  </update>
+
+  <update id="removeEmptyMembership">
+    update membership m set status='REMOVED',row_version=row_version+1 where farm_id=#{farm} and account_id=#{outgoing}
+    and not exists(select 1 from role_grant where membership_id=m.id and revoked_at is null)
+  </update>
+
+  <select id="activateMembership" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into membership(farm_id,account_id,status) values(#{farm},#{incoming},'ACTIVE')
+    on conflict(farm_id,account_id) do update set status='ACTIVE',row_version=membership.row_version+1
+    where membership.status&lt;&gt;'SUSPENDED' returning id
+  </select>
+
+  <update id="revokeInvitations">
+    update invitation set status='REVOKED' where farm_id=#{farm} and (target=#{incoming} or issued_by=#{outgoing}) and status='PENDING'
+  </update>
+
+  <insert id="grantManagerRole">
+    insert into role_grant(farm_id,membership_id,role,granted_by) values(#{farm},#{member},'FARM_MANAGER',#{approver})
+  </insert>
+
+  <update id="notifyWorkQueue">
+    update work_item set round_no=round_no+1,row_version=row_version+1
+    where farm_id=#{farm} and space='FARM' and queue='MANAGER' and status='OPEN'
+  </update>
+</mapper>

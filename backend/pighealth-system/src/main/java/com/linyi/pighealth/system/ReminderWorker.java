@@ -1,6 +1,6 @@
 package com.linyi.pighealth.system;
 
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.linyi.pighealth.system.mapper.ReminderWorkerMapper;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -10,18 +10,18 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 @Service
 public class ReminderWorker {
-    private final JdbcTemplate db;
+    private final ReminderWorkerMapper mapper;
     private final ReminderGateway gateway;
     private final InboxService inbox;
     private final TransactionTemplate tx;
     private final AtomicBoolean busy = new AtomicBoolean();
 
     ReminderWorker(
-            JdbcTemplate db,
+            ReminderWorkerMapper mapper,
             ReminderGateway gateway,
             InboxService inbox,
             org.springframework.transaction.PlatformTransactionManager manager) {
-        this.db = db;
+        this.mapper = mapper;
         this.gateway = gateway;
         this.inbox = inbox;
         this.tx = new TransactionTemplate(manager);
@@ -31,39 +31,18 @@ public class ReminderWorker {
 
     private Job claim() {
         var jobs =
-                db.query(
-"""
-with candidate as (
- select d.id,s.account_id from reminder_delivery d join reminder_subscription s on s.id=d.subscription_id
- where s.revoked_at is null and ((d.state='WAITING' and d.next_at<=clock_timestamp()) or
- (d.state='SENDING' and d.lease_until<=clock_timestamp()))
- order by d.next_at,d.id for update of d skip locked limit 1)
-update reminder_delivery d set state='SENDING',attempt=attempt+1,lease_until=clock_timestamp()+interval '30 seconds'
-from candidate c where d.id=c.id returning d.id,c.account_id,d.notification_id,d.attempt,d.window_start
-""",
-                        (r, i) ->
-                                new Job(
-                                        r.getObject(1, UUID.class),
-                                        r.getObject(2, UUID.class),
-                                        r.getObject(3, UUID.class),
-                                        r.getInt(4),
-                                        r.getInt(5)));
-        return jobs.isEmpty() ? null : jobs.getFirst();
+                mapper.claim();
+        if (jobs.isEmpty()) return null;
+        var row = jobs.getFirst();
+        return new Job((UUID) row.get("id"), (UUID) row.get("account_id"),
+                (UUID) row.get("notification_id"), ((Number) row.get("attempt")).intValue(),
+                ((Number) row.get("window_start")).intValue());
     }
 
     private boolean current(Job j) {
         return inbox.canRemind(j.recipient, j.notification)
                 && Boolean.TRUE.equals(
-                        db.queryForObject(
-"""
-select exists(select from reminder_delivery d join reminder_subscription s on s.id=d.subscription_id
-where d.id=? and d.attempt=? and d.state='SENDING' and d.lease_until>clock_timestamp()
-and d.created_at>clock_timestamp()-interval '24 hours' and s.revoked_at is null and s.account_id=?)
-""",
-                                Boolean.class,
-                                j.id,
-                                j.attempt,
-                                j.recipient));
+                        mapper.isCurrent(j.id, j.attempt, j.recipient));
     }
 
     public boolean deliver() {
@@ -81,20 +60,7 @@ and d.created_at>clock_timestamp()-interval '24 hours' and s.revoked_at is null 
                         : "STALE".equals(result)
                                 ? "CANCELLED"
                                 : n >= 3 || "REJECTED".equals(result) ? "FAILED" : "WAITING";
-        db.update(
-"""
-update reminder_delivery set state=?,lease_until=null,last_error=?,next_at=clock_timestamp()+?*interval '1 second',
-failed_at=case when ?='FAILED' then clock_timestamp() end,
-sent_at=case when ?='SENT' then clock_timestamp() end
-where id=? and state='SENDING' and attempt=? and lease_until>clock_timestamp()
-""",
-                state,
-                result,
-                n == 1 ? 30 : 120,
-                state,
-                state,
-                j.id,
-                j.attempt);
+        mapper.finishAttempt(state, result, n == 1 ? 30 : 120, j.id, j.attempt);
         return true;
     }
 

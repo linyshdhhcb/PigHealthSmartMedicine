@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.system.mapper.WechatIdentityMapper">
+  <select id="findBoundIdentity" resultType="map">
+    select b.id,b.account_id from identity_binding b join account a on a.id=b.account_id and a.enabled
+    where b.provider='WECHAT' and b.client_id=#{appId} and b.subject_digest=#{digest} and b.revoked_at is null for share of a,b
+  </select>
+
+  <select id="insertBinding" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into identity_binding(account_id,provider,client_id,subject_digest)
+    values(#{account},'WECHAT',#{appId},#{digest}) on conflict do nothing returning id
+  </select>
+
+  <insert id="recordBindingAudit">
+    insert into audit_event(actor,action,subject,request_id) values(#{account},'WECHAT_BIND',#{binding},#{trace})
+  </insert>
+
+  <select id="findBindings" resultType="map">
+    select id,created_at as "createdAt" from identity_binding where account_id=#{account} and revoked_at is null order by created_at
+  </select>
+
+  <update id="revokeBinding">
+    update identity_binding set revoked_at=clock_timestamp() where id=#{id} and account_id=#{account} and revoked_at is null
+  </update>
+
+  <update id="revokeSessions">
+    update device_session set revoked_at=clock_timestamp() where binding_id=#{binding} and revoked_at is null
+  </update>
+
+  <select id="findReceipt" resultType="map">
+    select subject as id,created_at as "receivedAt" from command_receipt where actor=#{actor} and farm_id=#{farm} and key=#{key} and not exists(select from evidence_retirement r where r.file_id=command_receipt.subject and r.farm_id=command_receipt.farm_id)
+  </select>
+</mapper>
