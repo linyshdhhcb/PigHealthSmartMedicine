@@ -208,10 +208,10 @@ export async function downloadPhoto(id: string) {
   if (file.statusCode !== 200 || !file.tempFilePath) throw Error('照片不可用或访问权限已变更')
   return file.tempFilePath
 }
-export async function photo(id: string) {
+export async function photo(id: string, stillVisible: () => boolean) {
   const context = scope.value
   const path = await downloadPhoto(id)
-  if (context === scope.value) await uni.previewImage({ urls: [path] })
+  if (context === scope.value && stillVisible()) await uni.previewImage({ urls: [path] })
 }
 export function destination(kind: string, id: string) {
   if (!/^[a-f0-9-]{36}$/.test(id)) return ''

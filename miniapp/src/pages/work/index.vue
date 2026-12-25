@@ -189,6 +189,12 @@ const supplement = computed(
       (['WAITING', 'IN_TRIAGE', 'UNASSIGNED'].includes(detail.value.status) &&
         (detail.value.mine || detail.value.vet === me.value?.user.login))),
 )
+function showPhoto(id: string) {
+  const view = viewGeneration
+  const source = detail.value
+  if (!source) return
+  run(() => photo(id, () => active.value && view === viewGeneration && source === detail.value))
+}
 function run(action: () => Promise<void>) {
   if (busy.value || !active.value) return
   busy.value = true
@@ -509,7 +515,7 @@ onShow(() => {
         <view>{{ detail.house }} · {{ detail.pen }}</view
         ><view selectable>{{ detail.id }}</view>
         <view>{{ detail.description }}</view>
-        <button v-for="(f, i) in detail.files" :key="f.id" @tap="run(() => photo(f.id))">
+        <button v-for="(f, i) in detail.files" :key="f.id" @tap="showPhoto(f.id)">
           现场照片 {{ i + 1 }}
         </button>
         <view v-for="(s, i) in detail.supplements" :key="i">{{ s.author }} · {{ s.description }}</view>

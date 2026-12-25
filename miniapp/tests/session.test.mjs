@@ -148,7 +148,7 @@ test('照片请求携带当前场次，切场后拒绝展示迟到的图片', as
     return new Promise((resolve) => (finish = resolve))
   }
   uni.previewImage = () => (shown = true)
-  const result = s.photo(id)
+  const result = s.photo(id, () => true)
   await s.select('G')
   finish({ statusCode: 200, tempFilePath: 'local' })
   await assert.rejects(result, /SCOPE_CHANGED/)
@@ -536,4 +536,18 @@ test('上报换图二次核对存栏，旧卡片不能提交新草稿', async ()
   const [current] = f.draftList()
   assert.ok(current.retryKey)
   assert.deepEqual((await f.previewDraft(current)).payload.attachmentIds, [next])
+})
+test('同一猪场离开原详情后丢弃迟到的图片预览', async (t) => {
+  const id = '11111111-1111-4111-8111-111111111111'
+  const pending = Promise.withResolvers()
+  uni.downloadFile = () => pending.promise
+  uni.previewImage = t.mock.fn()
+  let current = true
+  const result = s.photo(id, () => current)
+  current = false
+  pending.resolve({ statusCode: 200, tempFilePath: 'local' })
+  await result
+  assert.equal(uni.previewImage.mock.callCount(), 0)
+  await s.photo(id, () => true)
+  assert.equal(uni.previewImage.mock.callCount(), 1)
 })

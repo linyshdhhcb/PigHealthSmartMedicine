@@ -123,6 +123,12 @@ const body = ref(''),
 const locked = ref(false)
 let visible = true
 let resume = false
+function showPhoto(id: string) {
+  const view = generation
+  const source = task.value
+  if (!source) return
+  run(() => photo(id, () => active.value && view === generation && source === task.value))
+}
 function run(action: () => Promise<void>) {
   if (busy.value || !active.value || locked.value) return
   busy.value = true
@@ -468,7 +474,7 @@ async function resumePage() {
           ><view>{{ task.content }}</view
           ><view>{{ task.feedbackRequired }}</view></template
         >
-        <button v-for="(f, i) in task.files" :key="f.id" @tap="run(() => photo(f.id))">
+        <button v-for="(f, i) in task.files" :key="f.id" @tap="showPhoto(f.id)">
           执行照片 {{ i + 1 }}
         </button>
         <view v-for="(r, i) in task.records" :key="i" class="card">

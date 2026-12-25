@@ -126,7 +126,9 @@ try {
   const row = await s.field('/incidents/' + id)
   phase = 'photo read'
   assert.equal(row.files[0].id, attachment)
-  await s.photo(attachment)
+  await s.photo(attachment, () => false)
+  assert.ok(!previewed)
+  await s.photo(attachment, () => row.files[0].id === attachment)
   assert.ok(previewed)
   phase = 'same key different payload'
   const edited = { ...draft, payload: { ...draft.payload, description: 'changed after receipt' } }
