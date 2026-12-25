@@ -551,7 +551,25 @@ paths:
         - $ref: '#/components/parameters/Context'
         - $ref: '#/components/parameters/Id'
       responses:
-        '200': { $ref: '#/components/responses/Metadata' }
+        '200':
+          description: 当前猪场本人提交结果，不含业务正文
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - type: object
+                    required: [clientEventId]
+                    properties:
+                      clientEventId: { $ref: '#/components/schemas/Id' }
+                  - oneOf:
+                      - $ref: '#/components/schemas/InspectionReceipt'
+                      - type: object
+                        required: [id, submissionKind]
+                        properties:
+                          id: { $ref: '#/components/schemas/Id' }
+                          submissionKind: { type: string, enum: [INCIDENT] }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
   /farms/{farm}/casebook:
     get:
@@ -1105,6 +1123,15 @@ components:
     Version: { name: If-Match, in: header, required: true, schema: { type: string, example: '"1"' } }
     Context: { name: X-Context-Version, in: header, required: true, schema: { type: integer } }
   schemas:
+    InspectionReceipt:
+      type: object
+      required: [id, taskId, submissionKind, incidentIds]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        taskId: { $ref: '#/components/schemas/Id' }
+        clientEventId: { $ref: '#/components/schemas/Id' }
+        submissionKind: { type: string, enum: [INSPECTION] }
+        incidentIds: { type: array, uniqueItems: true, items: { $ref: '#/components/schemas/Id' } }
     CaseSummary:
       type: object
       required: [id, caseNo, phase, roundNo, roundId, rowVersion, owner, vet]
@@ -1284,11 +1311,7 @@ components:
       description: 巡检记录及关联异常编号
       content:
         application/json:
-          schema:
-            type: object
-            properties:
-              id: { $ref: '#/components/schemas/Id' }
-              incidentIds: { type: array, items: { $ref: '#/components/schemas/Id' } }
+          schema: { $ref: '#/components/schemas/InspectionReceipt' }
     Incident:
       description: 异常状态及授权摘要
       content:
@@ -1297,6 +1320,8 @@ components:
             type: object
             properties:
               id: { $ref: '#/components/schemas/Id' }
+              clientEventId: { $ref: '#/components/schemas/Id' }
+              submissionKind: { type: string, enum: [INCIDENT] }
               status: { type: string, enum: [WAITING, UNASSIGNED, IN_TRIAGE, NEEDS_INFO, REVIEW, IN_CASE, DUPLICATE, CLOSED] }
               canTriage: { type: boolean }
               canRespond: { type: boolean }
