@@ -13,5 +13,10 @@
       <artifactId>pighealth-system</artifactId>
       <version>${project.version}</version>
     </dependency>
+    <dependency>
+      <groupId>com.linyi</groupId>
+      <artifactId>pighealth-medicine</artifactId>
+      <version>${project.version}</version>
+    </dependency>
   </dependencies>
 </project>

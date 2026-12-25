@@ -33,6 +33,7 @@ public interface InventoryMapper {
     UUID insertEvent(@Param("farm") UUID farm, @Param("lot") UUID lot, @Param("actor") UUID actor,
             @Param("kind") String kind, @Param("delta") BigDecimal delta, @Param("balance") BigDecimal balance,
             @Param("version") long version, @Param("reason") String reason, @Param("reversed") UUID reversed);
+    int confirmExpiry(@Param("farm") UUID farm,@Param("lot") UUID lot,@Param("expiry") LocalDate expiry,@Param("version") long version);
     int updateBalance(@Param("balance") BigDecimal balance, @Param("version") long version,
             @Param("farm") UUID farm, @Param("lot") UUID lot, @Param("previousVersion") long previousVersion);
 }

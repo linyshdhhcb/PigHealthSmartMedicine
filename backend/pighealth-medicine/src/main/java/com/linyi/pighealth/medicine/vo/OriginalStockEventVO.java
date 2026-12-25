@@ -9,6 +9,9 @@ public class OriginalStockEventVO {
     private Long version;
     private Boolean reversed;
 
+    private String sourceType;
+    public String getSourceType(){return sourceType;}
+    public void setSourceType(String v){sourceType=v;}
     public String getKind() { return kind; }
     public void setKind(String kind) { this.kind = kind; }
 

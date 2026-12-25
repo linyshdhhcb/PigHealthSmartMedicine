@@ -22,6 +22,10 @@
     from prescription_line l join catalog_revision m on m.id=l.medicine_revision_id where l.prescription_id=r.id) end as lines,
     (select v.reason from prescription_review v where v.prescription_id=r.id and (r.author or r.reviewer or r.responsible)) as "reviewReason",
     (select jsonb_agg(jsonb_build_object('action',e.action,'evidence',e.evidence,'occurredAt',e.occurred_at,'actor',a.login_norm,
+    'inventoryMode',case when e.action='EXECUTE' then coalesce((select case k.kind when 'EXECUTION' then 'TRACKED' else 'LEGACY_UNTRACKED' end from prescription_stock_action k where k.execution_event_id=e.id and k.kind in ('EXECUTION','LEGACY_UNTRACKED')),'HISTORICAL_UNTRACKED') end,
+    'legacyUntrackedReason',(select k.reason from prescription_stock_action k where k.execution_event_id=e.id and k.kind='LEGACY_UNTRACKED'),
+    'inventoryCorrectionCount',(select count(*) from prescription_stock_action k where k.execution_event_id=e.id and k.kind='CORRECTION'),
+    'consumptions',coalesce((select jsonb_agg(jsonb_build_object('medicineRevisionId',sl.medicine_revision_id,'stockLotId',sl.id,'lotNo',sl.lot_no,'title',cm.title,'revision',cm.revision,'quantity',-se.delta,'unit',sl.unit,'stockEventId',se.id) order by cm.title,sl.id) from prescription_stock_action k join medicine_stock_event se on se.source_id=k.id and se.farm_id=k.farm_id join medicine_stock_lot sl on sl.id=se.lot_id and sl.farm_id=se.farm_id join catalog_revision cm on cm.id=sl.medicine_revision_id where k.execution_event_id=e.id and k.kind='EXECUTION' and se.kind='ISSUE'),'[]'::jsonb),
     'lots',coalesce((select jsonb_agg(jsonb_build_object('medicineRevisionId',l.medicine_revision_id,
     'title',m.title,'revision',m.revision,'lotNo',l.lot_no) order by m.title,m.id,l.lot_no)
     from prescription_lot l join catalog_revision m on m.id=l.medicine_revision_id

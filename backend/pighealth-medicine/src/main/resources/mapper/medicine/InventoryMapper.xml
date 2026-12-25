@@ -4,6 +4,7 @@
   <resultMap id="lockLotRow" type="com.linyi.pighealth.medicine.entity.MedicineStockLotEntity" autoMapping="false">
     <result column="balance" property="balance"/>
     <result column="row_version" property="rowVersion"/>
+    <result column="expires_on" property="expiresOn"/>
   </resultMap>
 
   <resultMap id="findOriginalEventRow" type="com.linyi.pighealth.medicine.vo.OriginalStockEventVO" autoMapping="false">
@@ -11,6 +12,7 @@
     <result column="delta" property="delta"/>
     <result column="version" property="version"/>
     <result column="reversed" property="reversed"/>
+    <result column="sourceType" property="sourceType"/>
   </resultMap>
 
   <resultMap id="findEventsRow" type="com.linyi.pighealth.medicine.vo.MedicineEventVO" autoMapping="false">
@@ -24,11 +26,17 @@
     <result column="actor" property="actor"/>
     <result column="reversedEventId" property="reversedEventId"/>
     <result column="reversed" property="reversed"/>
+    <result column="sourceType" property="sourceType"/>
+    <result column="prescriptionId" property="prescriptionId"/>
+    <result column="sourceId" property="sourceId"/>
   </resultMap>
 
   <resultMap id="findLotsRow" type="com.linyi.pighealth.medicine.vo.MedicineLotVO" autoMapping="false">
     <result column="id" property="id"/>
     <result column="medicineRevisionId" property="medicineRevisionId"/>
+    <result column="medicineEntryId" property="medicineEntryId"/>
+    <result column="expiryStatus" property="expiryStatus"/>
+    <result column="usable" property="usable"/>
     <result column="title" property="title"/>
     <result column="code" property="code"/>
     <result column="revision" property="revision"/>
@@ -58,11 +66,13 @@
   </select>
 
   <select id="findLots" resultMap="findLotsRow">
-    select l.id,l.medicine_revision_id as "medicineRevisionId",
+    select l.id,l.medicine_revision_id as "medicineRevisionId",l.medicine_entry_id as "medicineEntryId",
+    case when l.expires_on is null then 'UNKNOWN' when l.expires_on&lt;(statement_timestamp() at time zone f.timezone)::date then 'EXPIRED' when l.expires_on&lt;=(statement_timestamp() at time zone f.timezone)::date+30 then 'EXPIRING' else 'VALID' end as "expiryStatus",
+    coalesce(l.balance&gt;0 and l.expires_on&gt;=(statement_timestamp() at time zone f.timezone)::date,false) as usable,
     r.title,r.code,r.revision,r.status as "catalogStatus",r.valid,
     l.lot_no as "lotNo",l.unit,l.expires_on as "expiresOn",
     l.balance,l.row_version as "rowVersion",l.created_at as "createdAt"
-    from medicine_stock_lot l join catalog_state r on r.id=l.medicine_revision_id
+    from medicine_stock_lot l join catalog_state r on r.id=l.medicine_revision_id join farm f on f.id=l.farm_id
     where l.farm_id=#{farm} order by r.title,l.lot_no
   </select>
 
@@ -73,7 +83,7 @@
   <select id="findEvents" resultMap="findEventsRow">
     select e.id,e.kind,e.delta,e.balance,e.version,e.reason,
     e.happened_at as "happenedAt",a.login_norm as actor,
-    e.reversed_event_id as "reversedEventId",
+    e.reversed_event_id as "reversedEventId",e.source_type as "sourceType",e.prescription_id as "prescriptionId",e.source_id as "sourceId",
     exists(select 1 from medicine_stock_event b where b.reversed_event_id=e.id) as reversed
     from medicine_stock_event e join account a on a.id=e.actor
     where e.farm_id=#{farm} and e.lot_id=#{lot} and (#{before}=0 or e.version&lt;#{before})
@@ -95,11 +105,11 @@
   </select>
 
   <select id="lockLot" resultMap="lockLotRow">
-    select balance,row_version from medicine_stock_lot where farm_id=#{farm} and id=#{lot} for update
+    select balance,row_version,expires_on from medicine_stock_lot where farm_id=#{farm} and id=#{lot} for update
   </select>
 
   <select id="findOriginalEvent" resultMap="findOriginalEventRow">
-    select e.kind,e.delta,e.version,exists(select from medicine_stock_event r
+    select e.kind,e.delta,e.version,e.source_type as "sourceType",exists(select from medicine_stock_event r
     where r.reversed_event_id=e.id) as reversed
     from medicine_stock_event e where e.farm_id=#{farm} and e.lot_id=#{lot} and e.id=#{event}
   </select>
@@ -109,6 +119,9 @@
     values (#{farm},#{lot},#{actor},#{kind},#{delta},#{balance},#{version},#{reason},#{reversed}) returning id
   </select>
 
+  <update id="confirmExpiry">
+    update medicine_stock_lot set expires_on=#{expiry} where farm_id=#{farm} and id=#{lot} and expires_on is null and row_version=#{version}
+  </update>
   <update id="updateBalance">
     update medicine_stock_lot set balance=#{balance},row_version=#{version} where farm_id=#{farm} and id=#{lot} and row_version=#{previousVersion}
   </update>

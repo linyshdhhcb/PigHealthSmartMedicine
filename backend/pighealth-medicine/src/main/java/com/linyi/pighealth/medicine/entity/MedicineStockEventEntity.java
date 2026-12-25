@@ -55,6 +55,20 @@ public class MedicineStockEventEntity {
     @TableField("happened_at")
     private OffsetDateTime happenedAt;
 
+    @TableField("source_type")
+    private String sourceType;
+    @TableField("prescription_id")
+    private UUID prescriptionId;
+    @TableField("source_id")
+    private UUID sourceId;
+
+    public String getSourceType() { return sourceType; }
+    public void setSourceType(String sourceType) { this.sourceType = sourceType; }
+    public UUID getPrescriptionId() { return prescriptionId; }
+    public void setPrescriptionId(UUID prescriptionId) { this.prescriptionId = prescriptionId; }
+    public UUID getSourceId() { return sourceId; }
+    public void setSourceId(UUID sourceId) { this.sourceId = sourceId; }
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
 

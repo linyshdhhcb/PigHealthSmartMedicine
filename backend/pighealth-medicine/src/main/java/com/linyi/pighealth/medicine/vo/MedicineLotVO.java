@@ -19,6 +19,15 @@ public class MedicineLotVO {
     private Long rowVersion;
     private java.sql.Timestamp createdAt;
 
+    private UUID medicineEntryId;
+    private String expiryStatus;
+    private Boolean usable;
+    public UUID getMedicineEntryId(){return medicineEntryId;}
+    public void setMedicineEntryId(UUID v){medicineEntryId=v;}
+    public String getExpiryStatus(){return expiryStatus;}
+    public void setExpiryStatus(String v){expiryStatus=v;}
+    public Boolean getUsable(){return usable;}
+    public void setUsable(Boolean v){usable=v;}
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
 

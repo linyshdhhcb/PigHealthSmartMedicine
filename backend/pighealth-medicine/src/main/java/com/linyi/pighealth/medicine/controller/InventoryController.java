@@ -16,6 +16,12 @@ public class InventoryController {
         this.inventory = inventory;
     }
 
+    @GetMapping("/prescriptions/{id}/source")
+    public Object prescriptionSource(@PathVariable UUID farm,@PathVariable UUID id){return inventory.prescriptionSource(farm,id);}
+    @PostMapping("/prescriptions/{id}/corrections")
+    public UUID correctPrescription(@PathVariable UUID farm,@PathVariable UUID id,
+        @RequestBody com.linyi.pighealth.medicine.dto.PrescriptionStockRequests.Correction input){return inventory.correctPrescription(farm,id,input);}
+
     @GetMapping("/medicines")
     Object medicines(@PathVariable UUID farm) {
         return inventory.medicines(farm);
@@ -31,6 +37,9 @@ public class InventoryController {
             @RequestParam(defaultValue = "0") long before) {
         return inventory.events(farm, lot, before);
     }
+
+    @PutMapping("/lots/{lot}/expiry")
+    public UUID confirmExpiry(@PathVariable UUID farm,@PathVariable UUID lot,@RequestBody InventoryRequests.Expiry input){return inventory.confirmExpiry(farm,lot,input);}
 
     @PostMapping("/lots")
     UUID receive(@PathVariable UUID farm, @RequestBody InventoryRequests.NewLot input) {

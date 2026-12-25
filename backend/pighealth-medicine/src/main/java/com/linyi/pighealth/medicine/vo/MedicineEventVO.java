@@ -16,6 +16,15 @@ public class MedicineEventVO {
     private UUID reversedEventId;
     private Boolean reversed;
 
+    private String sourceType;
+    private UUID prescriptionId;
+    private UUID sourceId;
+    public String getSourceType(){return sourceType;}
+    public void setSourceType(String v){sourceType=v;}
+    public UUID getPrescriptionId(){return prescriptionId;}
+    public void setPrescriptionId(UUID v){prescriptionId=v;}
+    public UUID getSourceId(){return sourceId;}
+    public void setSourceId(UUID v){sourceId=v;}
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
 

@@ -1331,6 +1331,7 @@ class FarmAccessTest {
                     "lots",
                     List.of(lotA, Map.of("medicineRevisionId", medicine, "lotNo", "QA-002")));
             send("POST", next + "/block", executionInput, 422);
+            executionInput.put("consumptions", stockForExecution(f,next));
             key = UUID.randomUUID().toString();
             var executionId = post(next + "/execute", executionInput);
             var receiptPath = f.path() + "/command-receipts/" + key;
@@ -1421,6 +1422,25 @@ class FarmAccessTest {
         EXECUTED
     }
 
+    // The existing clinical lifecycle now creates explicit synthetic stock receipts
+    // and chooses actual quantities; never infer a debit from its packaging labels.
+    private List<Map<String,Object>> stockForExecution(Field f,String rx) throws Exception {
+        String prior=token;int priorEpoch=epoch,priorVersion=version;String priorKey=key;
+        token=f.owner();epoch=2;key=null;
+        try {
+            String id=rx.substring(rx.lastIndexOf('/')+1);
+            var medicines=db.queryForList("select medicine_revision_id from prescription_line where prescription_id=?::uuid",UUID.class,id);
+            List<Map<String,Object>> allocations=new ArrayList<>();
+            for(UUID medicine:medicines){
+                String lot=post(f.path()+"/medicine-stock/lots",Map.of("medicineRevisionId",medicine,
+                    "lotNo","QA-STOCK-"+UUID.randomUUID(),"unit","mL","quantity","5.000",
+                    "expiresOn",java.time.LocalDate.now().plusDays(30).toString(),"reason","Synthetic test receipt")).asText();
+                allocations.add(Map.of("medicineRevisionId",medicine,"stockLotId",lot,"quantity","1.000","unit","mL","lotVersion",1));
+            }
+            return allocations;
+        } finally {token=prior;epoch=priorEpoch;version=priorVersion;key=priorKey;}
+    }
+
     private void handoverPrescription(Field f, String rx, boolean executed) throws Exception {
         token = f.worker();
         epoch = 2;
@@ -1436,7 +1456,8 @@ class FarmAccessTest {
                             "reason",
                             "recorded",
                             "occurredAt",
-                            java.time.OffsetDateTime.now().toString()));
+                            java.time.OffsetDateTime.now().toString(),
+                            "consumptions",stockForExecution(f,rx)));
         db.update(
                 "insert into account(login_norm,password_hash,admin) select ?,password_hash,false"
                         + " from account where login_norm=?",
@@ -5611,7 +5632,7 @@ class FarmAccessTest {
         Set<String> lotKeys = new HashSet<>();
         lotView.fieldNames().forEachRemaining(lotKeys::add);
         assertThat(lotKeys).containsExactlyInAnyOrder("id","medicineRevisionId","title","code",
-                "revision","catalogStatus","valid","lotNo","unit","expiresOn","balance","rowVersion","createdAt");
+                "revision","catalogStatus","valid","lotNo","unit","expiresOn","balance","rowVersion","createdAt","medicineEntryId","expiryStatus","usable");
         assertThat(lotView.path("balance").isNumber()).isTrue();
         assertThat(lotView.path("valid").isBoolean()).isTrue();
         assertThat(lotView.path("expiresOn").isNull()).isTrue();
@@ -5624,7 +5645,7 @@ class FarmAccessTest {
         Set<String> eventKeys = new HashSet<>();
         history.get(0).fieldNames().forEachRemaining(eventKeys::add);
         assertThat(eventKeys).containsExactlyInAnyOrder("id","kind","delta","balance","version",
-                "reason","happenedAt","actor","reversedEventId","reversed");
+                "reason","happenedAt","actor","reversedEventId","reversed","sourceType","prescriptionId","sourceId");
         assertThat(history.get(0).path("reversedEventId").isNull()).isTrue();
         assertThat(history.get(0).path("delta").isNumber()).isTrue();
 

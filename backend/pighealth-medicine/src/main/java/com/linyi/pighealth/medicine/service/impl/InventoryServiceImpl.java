@@ -31,10 +31,12 @@ public class InventoryServiceImpl implements InventoryService {
     private static final BigDecimal MAX = new BigDecimal("999999999999.999");
     private final Access access;
     private final InventoryMapper mapper;
+    private final com.linyi.pighealth.medicine.service.PrescriptionInventoryService prescriptionInventory;
 
-    public InventoryServiceImpl(Access access, InventoryMapper mapper) {
+    public InventoryServiceImpl(Access access, InventoryMapper mapper, com.linyi.pighealth.medicine.service.PrescriptionInventoryService prescriptionInventory) {
         this.access = access;
         this.mapper = mapper;
+        this.prescriptionInventory = prescriptionInventory;
     }
 
     private Access.User manager(UUID farm, boolean write) {
@@ -65,6 +67,18 @@ public class InventoryServiceImpl implements InventoryService {
     }
 
     @Override
+    public Object prescriptionSource(UUID farm,UUID prescription){
+        manager(farm,false);return prescriptionInventory.source(farm,prescription);
+    }
+    @Override
+    public UUID correctPrescription(UUID farm,UUID prescription,com.linyi.pighealth.medicine.dto.PrescriptionStockRequests.Correction input){
+        var actor=manager(farm,true);
+        require(input!=null&&input.expectedSourceId()!=null,422,"INVALID_STOCK_ALLOCATION");
+        String reason=field(input.reason(),240);
+        return access.command(actor,farm,input,reason,()->prescriptionInventory.correct(farm,prescription,actor.id(),input));
+    }
+
+    @Override
     public List<MedicineOptionVO> medicines(UUID farm) {
         manager(farm, false);
         // Inventory metadata is not a clinical recommendation; validity is displayed separately.
@@ -87,6 +101,22 @@ public class InventoryServiceImpl implements InventoryService {
 
     private static String b64(String text) {
         return Base64.getEncoder().encodeToString(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Override
+    public UUID confirmExpiry(UUID farm,UUID lot,com.linyi.pighealth.medicine.dto.InventoryRequests.Expiry input){
+        var actor=manager(farm,true);require(input!=null&&input.expiresOn()!=null,422,"INVALID_EXPIRY");
+        String reason=field(input.reason(),240);long expected=access.version();
+        one(mapper.findLot(farm,lot));
+        return access.command(actor,farm,List.of(input.expiresOn(),expected),reason,()->{
+            var row=one(mapper.lockLot(farm,lot));
+            require(row.getRowVersion()==expected,412,"VERSION_MISMATCH");
+            require(row.getExpiresOn()==null,409,"STOCK_EXPIRY_ALREADY_KNOWN");
+            // This one-time unknown->verified metadata confirmation is not a stock
+            // movement; the balance ledger version stays unchanged, audited by receipt.
+            require(mapper.confirmExpiry(farm,lot,input.expiresOn(),expected)==1,409,"STOCK_EXPIRY_ALREADY_KNOWN");
+            return lot;
+        });
     }
 
     @Override
@@ -130,6 +160,7 @@ public class InventoryServiceImpl implements InventoryService {
             BigDecimal delta;
             if (reversal) {
                 var original = one(mapper.findOriginalEvent(farm,lot,input.reversedEventId()));
+                require("MANUAL".equals(original.getSourceType()),409,"STOCK_PRESCRIPTION_LINKED");
                 require(!"REVERSAL".equals(original.getKind()) && !Boolean.TRUE.equals(original.getReversed())
                         && original.getVersion()==version,
                         409,"STOCK_REVERSAL_CONFLICT");

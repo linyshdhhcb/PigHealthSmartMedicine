@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.medicine.mapper.PrescriptionStockMapper">
+  <select id="prescription" resultType="com.linyi.pighealth.medicine.mapper.PrescriptionStockMapper$RxRow">
+    select r.id,p.inventory_required as "inventoryRequired",r.worker_id as "workerId",r.worker_ok as "workerOk",r.status,r.blocked
+    from rx_state r join prescription p on p.id=r.id and p.farm_id=r.farm_id
+    where r.farm_id=#{farm} and r.id=#{rx}
+  </select>
+  <select id="lockPrescription" resultType="java.util.UUID">
+    select id from prescription where farm_id=#{farm} and id=#{rx} for update
+  </select>
+  <select id="expectedMedicines" resultType="java.util.UUID">
+    select medicine_revision_id from prescription_line where farm_id=#{farm} and prescription_id=#{rx} order by medicine_revision_id
+  </select>
+  <select id="today" resultType="java.time.LocalDate">
+    select (statement_timestamp() at time zone timezone)::date from farm where id=#{farm}
+  </select>
+  <select id="options" resultType="com.linyi.pighealth.medicine.vo.PrescriptionStockVO$Option">
+    select l.id,l.medicine_revision_id as "medicineRevisionId",l.lot_no as "lotNo",l.unit,l.balance,
+      l.expires_on as "expiresOn",l.row_version as "rowVersion",
+      case when l.expires_on is null then 'UNKNOWN'
+      when l.expires_on&lt;(statement_timestamp() at time zone f.timezone)::date then 'EXPIRED'
+      when l.expires_on&lt;=(statement_timestamp() at time zone f.timezone)::date+30 then 'EXPIRING'
+      else 'VALID' end as "expiryStatus",
+      coalesce(l.balance&gt;0 and l.expires_on&gt;=(statement_timestamp() at time zone f.timezone)::date,false) as usable,null::numeric as "correctionAvailable"
+    from medicine_stock_lot l join farm f on f.id=l.farm_id
+    join prescription_line p on p.farm_id=l.farm_id and p.medicine_revision_id=l.medicine_revision_id
+    where l.farm_id=#{farm} and p.prescription_id=#{rx}
+    order by l.medicine_revision_id,l.expires_on nulls last,l.lot_no,l.id
+  </select>
+  <select id="lockLots" resultType="com.linyi.pighealth.medicine.mapper.PrescriptionStockMapper$LotRow">
+    select id,medicine_revision_id as "medicineRevisionId",lot_no as "lotNo",unit,balance,
+      expires_on as "expiresOn",row_version as "rowVersion"
+    from medicine_stock_lot where farm_id=#{farm} and id in
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    order by id for update
+  </select>
+  <select id="executionEvent" resultType="java.util.UUID">
+    select id from prescription_event where farm_id=#{farm} and prescription_id=#{rx} and action='EXECUTE'
+  </select>
+  <select id="insertAction" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into prescription_stock_action(farm_id,prescription_id,execution_event_id,actor,kind,reason)
+    values(#{farm},#{rx},#{execution},#{actor},#{kind},#{reason}) returning id
+  </select>
+  <select id="actions" resultType="com.linyi.pighealth.medicine.vo.PrescriptionStockVO$Action">
+    select id,kind,reason,created_at as "createdAt" from prescription_stock_action
+    where farm_id=#{farm} and prescription_id=#{rx} order by created_at desc,id desc
+  </select>
+  <select id="active" resultType="com.linyi.pighealth.medicine.vo.PrescriptionStockVO$Used">
+    select l.medicine_revision_id as "medicineRevisionId",e.lot_id as "stockLotId",l.lot_no as "lotNo",l.unit,
+      -e.delta as quantity,e.id as "stockEventId",m.title,m.revision
+    from medicine_stock_event e join medicine_stock_lot l on l.farm_id=e.farm_id and l.id=e.lot_id
+    join catalog_revision m on m.id=l.medicine_revision_id
+    where e.farm_id=#{farm} and e.prescription_id=#{rx} and e.kind='ISSUE'
+    and not exists(select 1 from medicine_stock_event r where r.reversed_event_id=e.id)
+    order by l.medicine_revision_id,l.id,e.id
+  </select>
+  <select id="insertLinkedEvent" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into medicine_stock_event(farm_id,lot_id,actor,kind,delta,balance,version,reason,reversed_event_id,source_type,prescription_id,source_id)
+    values(#{farm},#{lot},#{actor},#{kind},#{delta},#{balance},#{version},#{reason},#{reversed},#{sourceType},#{rx},#{source}) returning id
+  </select>
+  <update id="updateBalance">
+    update medicine_stock_lot set balance=#{balance},row_version=#{version}
+    where farm_id=#{farm} and id=#{lot} and row_version=#{previousVersion}
+  </update>
+</mapper>

@@ -12,5 +12,9 @@ public final class InventoryRequests {
     public record NewLot(UUID medicineRevisionId, String lotNo, String unit,
             LocalDate expiresOn, BigDecimal quantity, String reason) {}
 
+    public record Threshold(UUID medicineEntryId,String unit,BigDecimal minimumBalance) {}
+
+    public record Expiry(LocalDate expiresOn,String reason) {}
+
     public record Movement(String kind, BigDecimal quantity, UUID reversedEventId, String reason) {}
 }

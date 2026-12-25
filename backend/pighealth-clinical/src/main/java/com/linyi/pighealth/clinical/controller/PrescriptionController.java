@@ -27,6 +27,11 @@ public class PrescriptionController {
         return service.list(farm, id);
     }
 
+    @GetMapping("/prescriptions/{id}/stock-options")
+    public Object stockOptions(@PathVariable UUID farm,@PathVariable UUID id) {
+        return service.stockOptions(farm,id);
+    }
+
     @PostMapping("/cases/{id}/prescriptions")
     UUID draft(
             @PathVariable UUID farm,

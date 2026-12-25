@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.medicine.mapper.InventoryOverviewMapper">
+  <select id="clock" resultType="com.linyi.pighealth.medicine.mapper.InventoryOverviewMapper$ClockRow">
+    select transaction_timestamp() as "asOf",timezone from farm where id=#{farm}
+  </select>
+  <select id="groups" resultType="com.linyi.pighealth.medicine.mapper.InventoryOverviewMapper$GroupRow">
+    with counted as (
+      select medicine_entry_id,unit,sum(balance) balance,
+        coalesce(sum(balance) filter(where expires_on&gt;=#{q.to}),0) usable,
+        count(*) total,count(*) filter(where balance&gt;0 and expires_on&lt;#{q.to}) expired,
+        count(*) filter(where balance&gt;0 and expires_on&gt;=#{q.to} and expires_on&lt;=cast(#{q.to} as date)+30) expiring,
+        count(*) filter(where balance&gt;0 and expires_on is null) unknown
+      from medicine_stock_lot where farm_id=#{q.farm} group by medicine_entry_id,unit
+    ), thresholds as (
+      select * from medicine_stock_threshold where farm_id=#{q.farm}
+    ), keys as (
+      select medicine_entry_id,unit from counted union select medicine_entry_id,unit from thresholds
+    )
+    select k.medicine_entry_id as "medicineEntryId",r.title,e.code,k.unit,
+      coalesce(c.balance,0) balance,coalesce(c.usable,0) as "usableBalance",
+      t.minimum_balance as "minimumBalance",coalesce(t.row_version,0) as "thresholdVersion",
+      coalesce(c.total,0) as "lotCount",coalesce(c.expired,0) as "expiredLotCount",
+      coalesce(c.expiring,0) as "expiringLotCount",coalesce(c.unknown,0) as "unknownExpiryLotCount"
+    from keys k join catalog_entry e on e.id=k.medicine_entry_id
+    join lateral (select title from catalog_revision where entry_id=e.id and status in ('PUBLISHED','ARCHIVED','WITHDRAWN') order by (status='PUBLISHED') desc,revision desc,id limit 1) r on true
+    left join counted c using(medicine_entry_id,unit) left join thresholds t using(medicine_entry_id,unit)
+    order by r.title,k.unit,e.id
+  </select>
+  <select id="lots" resultType="com.linyi.pighealth.medicine.mapper.InventoryOverviewMapper$LotRow">
+    select l.id,l.medicine_entry_id as "medicineEntryId",r.title,l.lot_no as "lotNo",l.unit,l.expires_on as "expiresOn",l.balance,
+      case when l.expires_on is null then 'UNKNOWN' when l.expires_on&lt;#{q.to} then 'EXPIRED'
+      when l.expires_on&lt;=cast(#{q.to} as date)+30 then 'EXPIRING' else 'VALID' end as "expiryStatus"
+    from medicine_stock_lot l join catalog_revision r on r.id=l.medicine_revision_id
+    where l.farm_id=#{q.farm} order by r.title,l.lot_no,l.id
+  </select>
+  <select id="trend" resultType="com.linyi.pighealth.medicine.vo.InventoryOverview$Trend">
+    with days as (select cast(#{q.from} as date)+i as day from generate_series(0,cast(#{q.to} as date)-cast(#{q.from} as date)) i),
+    units as (select unit from medicine_stock_lot where farm_id=#{q.farm} union select unit from medicine_stock_threshold where farm_id=#{q.farm}),
+    movement as (
+      select (e.happened_at at time zone #{q.zone})::date as day,l.unit,
+        coalesce(sum(e.delta) filter(where e.kind='RECEIPT'),0) received,
+        coalesce(sum(-e.delta) filter(where e.kind='ISSUE'),0) issued,
+        coalesce(sum(-e.delta) filter(where e.kind='ISSUE' and e.prescription_id is not null),0) prescription,
+        coalesce(sum(e.delta) filter(where e.kind='REVERSAL'),0) reversed,
+        coalesce(sum(e.delta) filter(where e.kind='COUNT'),0) adjustment,sum(e.delta) net
+      from medicine_stock_event e join medicine_stock_lot l on l.id=e.lot_id and l.farm_id=e.farm_id
+      where e.farm_id=#{q.farm} and e.happened_at&gt;=#{q.start} and e.happened_at&lt;#{q.end} group by 1,2
+    )
+    select d.day,u.unit,coalesce(m.received,0) received,coalesce(m.issued,0) issued,
+      coalesce(m.prescription,0) as "prescriptionIssued",coalesce(m.reversed,0) reversed,
+      coalesce(m.adjustment,0) adjustment,coalesce(m.net,0) as "netChange"
+    from days d cross join units u left join movement m on m.day=d.day and m.unit=u.unit order by d.day,u.unit
+  </select>
+  <select id="medicine" resultType="java.util.UUID">select e.id from catalog_entry e where e.id=#{entry} and e.kind='MEDICINE' and exists(select 1 from catalog_revision r where r.entry_id=e.id and r.status in ('PUBLISHED','ARCHIVED','WITHDRAWN'))</select>
+  <select id="lockThreshold" resultType="com.linyi.pighealth.medicine.mapper.InventoryOverviewMapper$ThresholdRow">
+    select id,row_version as "rowVersion" from medicine_stock_threshold where farm_id=#{farm} and medicine_entry_id=#{entry} and unit=#{unit} for update
+  </select>
+  <select id="insertThreshold" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into medicine_stock_threshold(farm_id,medicine_entry_id,unit,minimum_balance,updated_by)
+    values(#{farm},#{entry},#{unit},#{minimum},#{actor}) returning id
+  </select>
+  <update id="updateThreshold">
+    update medicine_stock_threshold set minimum_balance=#{minimum},row_version=row_version+1,updated_by=#{actor},
+    updated_at=clock_timestamp() where id=#{id} and row_version=#{previous}
+  </update>
+</mapper>

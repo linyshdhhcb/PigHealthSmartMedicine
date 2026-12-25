@@ -11,6 +11,7 @@ import com.linyi.pighealth.system.security.Access;
 import com.linyi.pighealth.system.exception.ApiError;
 
 import com.linyi.pighealth.clinical.mapper.PrescriptionServiceMapper;
+import com.linyi.pighealth.medicine.service.PrescriptionInventoryService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,10 +28,12 @@ public class PrescriptionService {
 
     private final Access access;
     private final PrescriptionServiceMapper mapper;
+    private final PrescriptionInventoryService inventory;
 
-    public PrescriptionService(Access access, PrescriptionServiceMapper mapper) {
+    public PrescriptionService(Access access, PrescriptionServiceMapper mapper, PrescriptionInventoryService inventory) {
         this.access = access;
         this.mapper = mapper;
+        this.inventory = inventory;
     }
 
     private Map<String,Object> oneRows(List<Map<String,Object>> rows) {
@@ -49,6 +52,10 @@ public class PrescriptionService {
                     "candidates",
                     mapper.findReviewerCandidates(id));
         return result;
+    }
+
+    public Object stockOptions(UUID farm, UUID id) {
+        return inventory.options(farm,id,access.farm(farm,false).user().id());
     }
 
     public UUID create(UUID farm, UUID caseId, Draft d) {
@@ -154,7 +161,9 @@ public class PrescriptionService {
                 null,
                 () -> {
                     require(
-                            action.equals("execute") || a.lots() == null || a.lots().isEmpty(),
+                            action.equals("execute") || ((a.lots() == null || a.lots().isEmpty())
+                                && (a.consumptions()==null || a.consumptions().isEmpty())
+                                && (a.legacyUntrackedReason()==null || a.legacyUntrackedReason().isBlank())),
                             422,
                             "INVALID_LOTS");
                     mapper.lockMedicines(farm, id);
@@ -258,7 +267,12 @@ public class PrescriptionService {
                                     422,
                                     "INVALID_TIME");
                             mapper.insertEvent(farm, id, actor, action.toUpperCase(Locale.ROOT), field(a.reason(), 1000), time);
-                            if (execute) saveLots(id, lots);
+                            if (execute) {
+                                var actual = inventory.consume(farm,id,actor,a.consumptions(),a.legacyUntrackedReason());
+                                var allLots = new HashSet<>(lots);
+                                actual.forEach(u -> allLots.add(new Lot(u.medicineRevisionId(),u.lotNo())));
+                                saveLots(id,allLots);
+                            }
                             if (action.equals("block")) reason = "EXECUTION_BLOCKED";
                             next = release ? "RELEASED" : execute ? "EXECUTED" : "PAUSED";
                             finish(id, execute ? "DONE" : "CANCELLED");

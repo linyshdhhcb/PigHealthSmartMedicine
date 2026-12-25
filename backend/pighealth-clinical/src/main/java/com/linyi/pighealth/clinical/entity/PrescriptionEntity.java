@@ -91,6 +91,12 @@ public class PrescriptionEntity {
     @TableField(value = "target_snapshot", typeHandler = PostgresTextTypeHandler.class)
     private String targetSnapshot;
 
+    @TableField("inventory_required")
+    private Boolean inventoryRequired;
+
+    public Boolean getInventoryRequired() { return inventoryRequired; }
+    public void setInventoryRequired(Boolean inventoryRequired) { this.inventoryRequired = inventoryRequired; }
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
 
