@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
+import { clinicalEvent } from '../../../../shared/clinical-notices'
 import { onShow, onHide } from '@dcloudio/uni-app'
 import {
   me,
@@ -69,6 +70,7 @@ type Item = {
   title: string
   pen?: string
   dueAt?: string
+  event?: string
   readAt?: string
   overdue?: boolean
 }
@@ -330,7 +332,9 @@ onShow(() => {
           <view class="heading">猪场通知</view>
           <view v-if="loaded && !notes.length" class="card muted">暂无通知</view>
           <view v-for="n in notes" :key="n.id" class="card line"
-            ><text class="grow" @tap="inspect(n, true)">{{ n.title }}</text
+            ><text class="grow" @tap="inspect(n, true)"
+              >{{ n.title
+              }}<text v-if="clinicalEvent(n.event)"> · {{ clinicalEvent(n.event) }}</text></text
             ><button v-if="!n.readAt" size="mini" :disabled="busy" @tap="read(n)">标为已读</button></view
           >
           <button v-if="cursor" :disabled="busy" @tap="run(() => notifications(cursor))">更多通知</button>

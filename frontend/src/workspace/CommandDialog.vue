@@ -357,6 +357,16 @@ function closed() {
         :closable="false"
         :title="'将变更 ' + row?.login + ' 的平台管理权限，该账号所有设备将立即退出。'"
       />
+      <ElAlert
+        v-if="
+          page === 'members' &&
+          row?.roles?.includes('VET') &&
+          ['调整授权', '暂停', '退场'].includes(label)
+        "
+        type="warning"
+        :closable="false"
+        title="保存后，该成员原有的会诊邀请将失效，即使重新授予相同范围也需重新邀请。已提交的意见会保留。"
+      />
       <template v-if="granting">
         <ElAlert
           type="info"

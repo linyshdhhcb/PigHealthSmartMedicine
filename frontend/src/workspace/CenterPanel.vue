@@ -21,6 +21,7 @@ import {
   ElDescriptions,
   ElDescriptionsItem,
 } from 'element-plus'
+import { clinicalEvent } from '../../../shared/clinical-notices'
 import ReportExport from './ReportExport.vue'
 import { useSession } from './session'
 const props = defineProps<{ audit: boolean; target: string }>()
@@ -31,22 +32,8 @@ const emit = defineEmits<{
   changed: []
 }>()
 function eventLabel(event: string) {
-  if (event?.startsWith('ADOPTION_RECHECK_')) return '辅助草稿引用已撤回，请复核病例'
-  if (event?.startsWith('TRIAGE_CASE_CLOSE_')) return '病例已结案'
-  if (event?.startsWith('TRIAGE_CASE_REOPEN_')) return '病例已重开'
-  if (event?.startsWith('CARE_'))
-    return (
-      (
-        {
-          BLOCK: '任务受阻',
-          PARTIAL: '部分完成',
-          COMPLETE: '执行完成',
-          TERMINATE: '任务终止',
-          LATE: '历史补传待核实',
-        } as Record<string, string>
-      )[event.split('_')[1]!] || '处置进度更新'
-    )
-  if (event?.startsWith('OPINION_')) return '已收到会诊意见'
+  const clinical = clinicalEvent(event)
+  if (clinical) return clinical
   return event?.startsWith('SUPPLEMENT_') ? '补充材料' : (labels[event] ?? event)
 }
 const viewport = window.matchMedia('(max-width: 760px)')
