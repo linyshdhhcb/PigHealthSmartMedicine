@@ -4,6 +4,31 @@ servers: [{ url: /api/v1 }]
 security:
   - Bearer: []
 paths:
+  /platform/knowledge-formats:
+    get:
+      summary: 当前平台空间支持的上传与在线预览格式
+      parameters:
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200':
+          description: 当前后端权威格式清单
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KnowledgeFormatManifest' }
+        default: { description: 鉴权失败 }
+  /farms/{farm}/knowledge-formats:
+    get:
+      summary: 当前猪场空间支持的上传与在线预览格式
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Farm'
+      responses:
+        '200':
+          description: 当前后端权威格式清单
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KnowledgeFormatManifest' }
+        default: { description: 鉴权失败 }
   /platform/knowledge-bases:
     get:
       summary: 知识库列表
@@ -672,6 +697,21 @@ components:
     Key: { name: Idempotency-Key, required: true, in: header, schema: { type: string, format: uuid } }
     Version: { name: If-Match, required: true, in: header, schema: { type: string } }
   schemas:
+    KnowledgeFormatManifest:
+      type: object
+      required: [maxBytes, formats]
+      properties:
+        maxBytes: { type: integer, example: 8388608 }
+        formats:
+          type: array
+          items:
+            type: object
+            required: [extension, label, contentType, previewMode]
+            properties:
+              extension: { type: string }
+              label: { type: string }
+              contentType: { type: string, description: 无损原件预览 JSON 所标注的 MIME 类型 }
+              previewMode: { type: string, enum: [pdf, markdown, text, csv, docx, xlsx, pptx, epub, odt, rtf] }
     UUID: { type: string, format: uuid }
     Base:
       type: object

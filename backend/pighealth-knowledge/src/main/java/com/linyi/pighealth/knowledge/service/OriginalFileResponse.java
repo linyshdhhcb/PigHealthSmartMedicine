@@ -1,5 +1,6 @@
 package com.linyi.pighealth.knowledge.service;
 
+import com.linyi.pighealth.knowledge.storage.KnowledgeFormats;
 import com.linyi.pighealth.system.exception.ApiError;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
@@ -23,15 +24,16 @@ public final class OriginalFileResponse {
             // Raw file responses can be treated as downloads by browser clients,
             // including when their Content-Disposition is inline. The preview
             // is an ordinary authenticated JSON representation, not navigation.
-            String type = switch (extension) {
-                case "pdf" -> "application/pdf";
-                case "md", "txt" -> "text/plain";
-                default -> throw new ApiError(415, "UNSUPPORTED_PREVIEW");
-            };
+            var format = KnowledgeFormats.format(extension);
+            String type = format.contentType();
             if ("base64".equals(encoding))
                 return response.contentType(MediaType.APPLICATION_JSON).body(new Preview(type, digest, bytes));
             if (!"binary".equals(encoding)) throw new ApiError(400, "UNSUPPORTED_PREVIEW_ENCODING");
-            return response.contentType(MediaType.parseMediaType(type)).body(bytes);
+            // Raw preview is always inert for formats capable of active browser execution.
+            String rawType = "pdf".equals(format.previewMode()) ? type
+                    : java.util.Set.of("text", "markdown", "csv", "rtf").contains(format.previewMode()) ? "text/plain"
+                    : "application/octet-stream";
+            return response.contentType(MediaType.parseMediaType(rawType)).body(bytes);
         }
         return response.contentType(MediaType.APPLICATION_OCTET_STREAM)
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()

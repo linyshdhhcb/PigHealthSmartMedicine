@@ -10,7 +10,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.*;
-import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.*;
 
@@ -43,26 +42,7 @@ public class KnowledgeStorage {
     }
 
     public static String check(String filename, byte[] bytes) {
-        require(bytes.length > 0 && bytes.length <= 8388608, 422, "DOCUMENT_SIZE");
-        String name = field(filename, 255).toLowerCase(Locale.ROOT);
-        require(
-                !name.contains("/") && !name.contains("\\") && !name.contains(":"),
-                422,
-                "INVALID_FILENAME");
-        if (name.endsWith(".pdf")
-                && new String(bytes, 0, Math.min(bytes.length, 5), StandardCharsets.US_ASCII)
-                        .equals("%PDF-")) return "pdf";
-        if (name.endsWith(".txt") || name.endsWith(".md")) {
-            var text = new String(bytes, StandardCharsets.UTF_8);
-            require(
-                    !text.isBlank()
-                            && !text.contains("\0")
-                            && Arrays.equals(bytes, text.getBytes(StandardCharsets.UTF_8)),
-                    415,
-                    "INVALID_DOCUMENT");
-            return name.endsWith(".txt") ? "txt" : "md";
-        }
-        throw new ApiError(415, "INVALID_DOCUMENT");
+        return KnowledgeFormats.check(filename, bytes);
     }
 
     public static String key(UUID farm, UUID file) {

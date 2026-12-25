@@ -1,5 +1,6 @@
 package com.linyi.pighealth.knowledge.controller;
 
+import com.linyi.pighealth.knowledge.storage.KnowledgeFormats;
 import com.linyi.pighealth.knowledge.dto.KnowledgeRequests;
 
 import com.linyi.pighealth.knowledge.service.KnowledgeService;
@@ -31,6 +32,12 @@ public class KnowledgeController {
             @RequestParam(defaultValue = "false") boolean preview,
             @RequestParam(defaultValue = "binary") String encoding) {
         return service.download(farm, id, preview, encoding);
+    }
+
+    @GetMapping("/knowledge-formats")
+    public KnowledgeFormats.Manifest formats(
+            @PathVariable(required = false) UUID farm) {
+        return service.formats(farm);
     }
 
     @GetMapping("/knowledge-bases")

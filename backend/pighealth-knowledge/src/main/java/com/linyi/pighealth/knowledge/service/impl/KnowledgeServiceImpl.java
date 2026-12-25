@@ -1,5 +1,6 @@
 package com.linyi.pighealth.knowledge.service.impl;
 
+import com.linyi.pighealth.knowledge.storage.KnowledgeFormats;
 import com.linyi.pighealth.knowledge.service.KnowledgeService;
 import com.linyi.pighealth.knowledge.service.OriginalFileResponse;
 
@@ -79,6 +80,12 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         var bytes = storage.original(farm, id, (String) file.get("digest"));
         access.audit(user, farm, "DOWNLOAD_KNOWLEDGE_FILE", id, null);
         return OriginalFileResponse.build(id, (String) file.get("extension"), (String) file.get("digest"), bytes, preview, encoding);
+    }
+
+    @Override
+    public KnowledgeFormats.Manifest formats(UUID farm) {
+        manager(farm, false);
+        return KnowledgeFormats.manifest();
     }
 
     @Override

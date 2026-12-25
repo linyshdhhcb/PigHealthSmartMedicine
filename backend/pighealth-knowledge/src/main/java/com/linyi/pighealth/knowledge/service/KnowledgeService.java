@@ -1,5 +1,6 @@
 package com.linyi.pighealth.knowledge.service;
 
+import com.linyi.pighealth.knowledge.storage.KnowledgeFormats;
 import com.linyi.pighealth.knowledge.dto.KnowledgeRequests.Base;
 import com.linyi.pighealth.knowledge.dto.KnowledgeRequests.Revision;
 import static com.linyi.pighealth.system.exception.ApiError.*;
@@ -16,6 +17,7 @@ public interface KnowledgeService {
 
     ResponseEntity<?> download(UUID farm, UUID id, boolean preview, String encoding);
 
+    KnowledgeFormats.Manifest formats(UUID farm);
     Object bases(UUID farm);
 
     UUID create(UUID farm, Base input);
