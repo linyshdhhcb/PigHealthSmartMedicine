@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
+import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { defineAsyncComponent, computed, onMounted, ref } from 'vue'
-import { ElAlert, ElButton, ElCard, ElDrawer, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElOption, ElPagination, ElSelect, ElSkeleton, ElTag } from 'element-plus'
+import { ElAlert, ElButton, ElCard, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElOption, ElPagination, ElSelect, ElSkeleton, ElTag } from 'element-plus'
 import { useSession } from '@/stores/session'
 import RichTextView from '@/shared/components/rich-text/RichTextView.vue'
 import { err, time } from '@/shared/utils/format'
@@ -95,7 +97,7 @@ async function transition(action: Action) {
   if (!detail.value || busy.value) return
   const current = detail.value
   try {
-    const { value } = await ElMessageBox.prompt('请填写' + actionLabel[action] + '原因，操作将记录审计日志。', actionLabel[action] + '文章', {
+    const { value } = await MzMessageBox.prompt('请填写' + actionLabel[action] + '原因，操作将记录审计日志。', actionLabel[action] + '文章', {
       inputType: 'textarea', inputValidator: (value) => !!value?.trim() && value.length <= 240 || '请输入 1–240 字原因',
       confirmButtonText: '确认' + actionLabel[action], cancelButtonText: '取消', type: action === 'archive' || action === 'withdraw' ? 'warning' : 'info'
     })
@@ -169,7 +171,7 @@ onMounted(() => run(load))
       </article>
       <ElPagination v-if="total > size" v-model:current-page="page" :page-size="size" :total="total" layout="prev, pager, next" :pager-count="5" :disabled="busy" @current-change="run(load)" />
     </ElCard>
-    <ElDrawer v-model="drawer" :title="admin ? '文章详情' : '阅读文章'" size="min(740px, 100vw)" destroy-on-close>
+    <MzDrawer v-model="drawer" :title="admin ? '文章详情' : '阅读文章'" size="min(740px, 100vw)" destroy-on-close>
       <template v-if="detail">
         <div class="article-reading">
           <div class="article-labels">
@@ -191,8 +193,8 @@ onMounted(() => run(load))
           <ElButton v-else :disabled="busy" @click="transition('restore')">恢复草稿</ElButton>
         </div>
       </template>
-    </ElDrawer>
-    <ElDrawer v-model="editor" :title="prior ? '编辑文章' : '新建文章'" size="min(740px, 100vw)" :close-on-click-modal="false" destroy-on-close>
+    </MzDrawer>
+    <MzDrawer v-model="editor" :title="prior ? '编辑文章' : '新建文章'" size="min(740px, 100vw)" :close-on-click-modal="false" destroy-on-close>
       <ElForm label-position="top" @submit.prevent="save">
         <ElAlert v-if="editorProblem" type="error" :title="editorProblem" :closable="false" />
         <ElFormItem label="标题" required><ElInput v-model="form.title" placeholder="请输入文章标题" maxlength="120" show-word-limit /></ElFormItem>
@@ -205,7 +207,7 @@ onMounted(() => run(load))
           <ElButton type="primary" native-type="submit" :disabled="!valid" :loading="busy">保存文章</ElButton>
         </div>
       </ElForm>
-    </ElDrawer>
+    </MzDrawer>
   </section>
 </template>
 <style scoped>

@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
+import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { matchesLot, collectLots, type RecordedLot } from '../../../../shared/medicine-lots'
 import { type CasePosition, positionLabel } from '@/shared/domain/casePosition'
 import { computed, onMounted, ref } from 'vue'
 import {
   ElButton,
   ElAlert,
-  ElDrawer,
   ElCard,
   ElTag,
   ElTable,
@@ -18,7 +19,6 @@ import {
   ElDatePicker,
   ElCheckbox,
   ElMessage,
-  ElMessageBox,
   ElEmpty,
 } from 'element-plus'
 import { useSession } from '@/stores/session'
@@ -249,7 +249,7 @@ function act(action: string) {
     if (action === 'execute' && (!checked.value || !limits.value)) throw Error('请先核对执行对象和限制项')
     const lots = action === 'execute' ? collectLots(lines.value, lotInputs.value) : []
     if (
-      !(await ElMessageBox.confirm(
+      !(await MzMessageBox.confirm(
         [d.caseNo, 'V' + d.revision, d.house, d.pen, d.batch, '存栏版本 ' + d.locationVersion].join(
           ' · ',
         ),
@@ -329,7 +329,7 @@ onMounted(() => run(() => load(props.target)))
             "
         /></template> </ElTable
     ></ElCard>
-    <ElDrawer
+    <MzDrawer
       v-model="visible"
       :title="draft ? '起草处方 · ' + draft.caseNo : detail?.caseNo + ' · V' + detail?.revision"
       size="min(640px,100vw)"
@@ -532,7 +532,7 @@ onMounted(() => run(() => load(props.target)))
         </ElForm>
       </template>
       <ElAlert v-if="error" type="error" :title="error" :closable="false" />
-    </ElDrawer>
+    </MzDrawer>
   </section>
 </template>
 <style scoped>

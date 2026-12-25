@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import MzDialog from '@/shared/components/overlay/MzDialog.vue'
+import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
-  ElAlert, ElButton, ElCard, ElDatePicker, ElDialog, ElEmpty, ElForm, ElFormItem,
-  ElInput, ElMessage, ElMessageBox, ElOption, ElSelect, ElTable, ElTableColumn, ElTag,
+  ElAlert, ElButton, ElCard, ElDatePicker, ElEmpty, ElForm, ElFormItem,
+  ElInput, ElMessage, ElOption, ElSelect, ElTable, ElTableColumn, ElTag,
   ElDropdown, ElDropdownMenu, ElDropdownItem, ElLoading,
 } from 'element-plus'
 import { ApiFailure } from '@/api/errors'
@@ -140,7 +142,7 @@ function submit() {
 function abandon() {
   run(async () => {
     try {
-      await ElMessageBox.confirm('请先核对库存流水是否已经登记；此操作只放弃重试，不撤销服务端记录。', '核对结果', { type: 'warning' })
+      await MzMessageBox.confirm('请先核对库存流水是否已经登记；此操作只放弃重试，不撤销服务端记录。', '核对结果', { type: 'warning' })
       clearPending()
       dialog.value = false
       await refresh()
@@ -230,7 +232,7 @@ onMounted(() => run(refresh))
       </ElTable>
       <ElButton v-if="events.length && events.length % 100 === 0" :disabled="busy" @click="more">加载更早流水</ElButton>
     </ElCard>
-    <ElDialog v-model="dialog" :title="labels[kind]" width="min(520px, 94vw)" :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy">
+    <MzDialog v-model="dialog" :title="labels[kind]" width="min(520px, 94vw)" :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy">
       <ElAlert v-if="problem" :title="problem" type="error" :closable="false"/>
       <ElForm label-position="top">
         <template v-if="kind === 'NEW'">
@@ -252,7 +254,7 @@ onMounted(() => run(refresh))
       </ElForm>
       <template #footer><div class="mz-form-actions"><ElButton size="large" :disabled="busy" @click="dialog=false">关闭</ElButton>
         <ElButton size="large" type="primary" :loading="busy" :disabled="!!pending" @click="submit">确认登记</ElButton></div></template>
-    </ElDialog>
+    </MzDialog>
   </section>
 </template>
 <style scoped>

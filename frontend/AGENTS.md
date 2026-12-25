@@ -68,3 +68,10 @@ src/
 - 同领域私有子组件放 `features/<domain>/components/`；页面内部类型优先就近维护。只在真实跨域复用时移动至 `shared/` 或 `types/`，不创建空目录与机械分层。领域代码禁止反向导入工作区布局；布局负责页面组合，不承担领域专有表单。
 - Vue 组件跨目录导入用 `@/`（`src/` 别名），同目录用相对引用；仓库根 `shared/` 继续供小程序与 Web 共同使用，不复制逻辑。API 访问沿用 `useSession().api` 与事件流方法，统一上下文头、版本、幂等键和 401 会话失效。不要另建绕过权限校验的 fetch 客户端。
 - 修改目录后执行 `npm --prefix frontend run test:architecture`、`test:session`、`test:rich-text` 与 `build`；保持现有路由 URL、懒加载、CSS 导入顺序与权限/业务语义不变。
+
+## 弹窗与抽屉
+
+- 所有业务与演示页面的模态弹窗、抽屉、编程式确认/输入框必须使用共享 `MzDialog`、`MzDrawer`、`MzMessageBox`（`src/shared/components/overlay/`），由 Element Plus 官方 header slot、fullscreen、size 控制当前视口内全屏与还原；禁止直接新增 ElDialog、ElDrawer、ElMessageBox 或另造基础交互。非模态 Tooltip、Popover、Dropdown、Toast 不适用。
+- 全屏按钮紧邻关闭按钮，保留各业务原有宽度、方向、关闭限制、焦点陷阱、键盘及底部操作；窗口下次打开恢复初始尺寸，嵌套弹窗状态独立。全屏不是浏览器 F11，不应丢失表单内容或 PDF 页码/缩放。验收需包含桌面/390px、嵌套窗口、确认/取消/输入校验以及纵横滚动行为。
+
+- 回归命令：`node --experimental-strip-types --test frontend/tests/overlay.test.mjs`、`npm --prefix frontend run test:architecture`。Vite 开发服务运行时，已有 Python Playwright/Chrome 的环境可执行 `python frontend/tests/overlay-browser.py`；可选环境变量 PIGHEALTH_QA_ADMIN_PASSWORD 仅用于本地演示账号的真实知识库 PDF 验收，不在仓库保存凭据。

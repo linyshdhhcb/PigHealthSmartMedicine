@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import MzDialog from '@/shared/components/overlay/MzDialog.vue'
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { defineAsyncComponent, computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ElAlert,
@@ -6,8 +8,6 @@ import {
   ElCard,
   ElCollapse,
   ElCollapseItem,
-  ElDialog,
-  ElDrawer,
   ElEmpty,
   ElForm,
   ElFormItem,
@@ -355,7 +355,7 @@ watch(drawer, (open) => { if (!open) { originalOpen.value = false; original.valu
       </article></ElCard
     >
   </div>
-  <ElDialog
+  <MzDialog
     v-model="visible"
     :title="creating ? '新建知识库' : '登记文档'"
     :width="creating ? 'min(480px,94vw)' : contentMode === 'file' ? 'min(680px,94vw)' : 'min(900px,96vw)'"
@@ -417,8 +417,8 @@ watch(drawer, (open) => { if (!open) { originalOpen.value = false; original.valu
         creating ? '确认创建' : '提交入库'
       }}</ElButton></template
     >
-  </ElDialog>
-  <ElDrawer v-model="drawer" title="入库详情" size="min(94vw,760px)" :close-on-click-modal="false" destroy-on-close>
+  </MzDialog>
+  <MzDrawer v-model="drawer" title="入库详情" size="min(94vw,760px)" :close-on-click-modal="false" destroy-on-close>
     <section v-if="job">
       <h2>{{ job.title }} · V{{ job.revision }}</h2>
       <p>{{ job.sourceKey }} · 第 {{ job.attempt }} 次处理 · {{ status(job) }}</p>
@@ -495,7 +495,7 @@ watch(drawer, (open) => { if (!open) { originalOpen.value = false; original.valu
         </ElTabPane></ElTabs
       >
     </section>
-  </ElDrawer>
+  </MzDrawer>
   <AttachmentPreview v-if="original && drawer" v-model="originalOpen" :source="original" />
 </template>
 <style scoped>

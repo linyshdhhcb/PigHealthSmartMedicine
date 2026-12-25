@@ -1,0 +1,28 @@
+/* One shared, viewport-only maximize control; Element Plus keeps modal focus and closing. */
+.mz-overlay-heading { display:flex; align-items:center; gap:8px; flex:1; min-width:0; }
+.mz-overlay-title { flex:1; min-width:0; overflow-wrap:anywhere; }
+.mz-overlay-expand.el-button { flex:none; width:36px; height:36px; padding:0; margin:0; color:var(--el-text-color-regular); }
+.mz-overlay-expand.el-button:hover { color:var(--el-color-primary); }
+.mz-overlay-expand.el-button:focus-visible { outline:2px solid var(--el-color-primary); outline-offset:2px; }
+.mz-overlay-dialog.el-dialog { display:flex; flex-direction:column; max-width:100%; max-height:calc(100dvh - var(--el-dialog-margin-top, 15vh) - 12px); }
+.mz-overlay-dialog > .el-dialog__header, .mz-overlay-drawer > .el-drawer__header { flex:none; }
+.mz-overlay-dialog > .el-dialog__header.show-close { padding-right:44px; }
+.mz-overlay-dialog > .el-dialog__body, .mz-overlay-drawer > .el-drawer__body { flex:1 1 auto; min-width:0; min-height:0; overflow:auto; }
+.mz-overlay-dialog > .el-dialog__footer, .mz-overlay-drawer > .el-drawer__footer { flex:none; }
+.mz-overlay-dialog.mz-overlay-maximized.el-dialog { width:100%; height:100dvh; max-height:100dvh; margin:0; border-radius:0; }
+.mz-overlay-drawer.mz-overlay-maximized.el-drawer { width:100%; height:100%; max-width:100%; max-height:100%; border-radius:0; }
+.mz-overlay-drawer > .el-drawer__header { gap:4px; }
+.mz-overlay-drawer > .el-drawer__header .el-drawer__close-btn { flex:none; }
+.mz-overlay-maximized > .el-dialog__body:has(> .attachment-content) { display:flex; flex-direction:column; }
+.mz-overlay-maximized > .el-dialog__body > .attachment-content { flex:1; min-height:0; max-height:none; }
+.mz-overlay-maximized > .el-dialog__body > .attachment-content:has(.pdf-canvas-preview) { display:flex; flex-direction:column; }
+.mz-overlay-maximized > .el-dialog__body > .attachment-content > .pdf-canvas-preview { display:flex; flex-direction:column; flex:1; min-height:0; }
+.mz-overlay-maximized .pdf-canvas-preview .pdf-scroll { flex:1; height:auto; min-height:180px; }
+.mz-message-text { overflow-wrap:anywhere; white-space:pre-wrap; }
+.mz-message-form { margin-top:16px; }
+@media(max-width:600px) {
+  .mz-overlay-expand.el-button { width:44px; height:44px; }
+  .mz-overlay-dialog > .el-dialog__header.show-close { padding-right:48px; }
+  .mz-overlay-dialog > .el-dialog__header .el-dialog__headerbtn,
+  .mz-overlay-drawer > .el-drawer__header .el-drawer__close-btn { min-width:44px; min-height:44px; }
+}

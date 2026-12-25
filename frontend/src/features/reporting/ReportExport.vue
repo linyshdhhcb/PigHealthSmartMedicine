@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
+import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { ref } from 'vue'
-import { ElButton, ElAlert, ElDrawer, ElMessageBox, ElEmpty, ElTag } from 'element-plus'
+import { ElButton, ElAlert, ElEmpty, ElTag } from 'element-plus'
 import { useSession } from '@/stores/session'
 import { err, time } from '@/shared/utils/format'
 const props = defineProps<{ filters?: object; permissions?: boolean }>()
@@ -48,7 +50,7 @@ async function perform(fn?: () => Promise<unknown>) {
 }
 async function permit(g: Grant) {
   const enable = !g.permissionId
-  const r = await ElMessageBox.prompt(
+  const r = await MzMessageBox.prompt(
     g.farm + ' · ' + g.login,
     enable ? '授予本场趋势导出权限' : '撤权并作废已有文件',
     {
@@ -86,7 +88,7 @@ function submit() {
 </script>
 <template>
   <ElButton @click="perform()">{{ permissions ? '导出授权' : '导出 CSV' }}</ElButton>
-  <ElDrawer
+  <MzDrawer
     v-model="open"
     :title="permissions ? '管理者导出授权' : '报表导出'"
     append-to-body
@@ -144,7 +146,7 @@ function submit() {
       </article>
     </template>
     <ElButton :loading="busy" @click="perform()">刷新列表</ElButton>
-  </ElDrawer>
+  </MzDrawer>
 </template>
 <style scoped>
 article {

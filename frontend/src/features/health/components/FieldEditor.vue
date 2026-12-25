@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import {
   ElForm,
@@ -7,7 +8,6 @@ import {
   ElSelect,
   ElOption,
   ElInputNumber,
-  ElDialog,
   ElDatePicker,
   ElButton,
   ElAlert,
@@ -293,7 +293,7 @@ async function save() {
 }
 </script>
 <template>
-  <ElDialog
+  <MzDialog
     v-model="open"
     :title="mode"
     width="min(94vw,590px)"
@@ -454,7 +454,7 @@ async function save() {
             : '确认'
       }}</ElButton>
     </template>
-  </ElDialog>
+  </MzDialog>
 </template>
 <style scoped>
 p {

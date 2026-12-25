@@ -37,3 +37,14 @@ test('shared and lower-level code does not import business features or layouts',
   const lower = new Set(['shared', 'api', 'types', 'stores'])
   assert.deepEqual(edges.filter(e => lower.has(rootDir(e.source)) && e.target && ['features','layouts','pages'].includes(rootDir(e.target))), [])
 })
+
+test('all app modal entrypoints share the fullscreen header (dialogs, drawers and message boxes)', () => {
+  const base = join(src, 'shared', 'components', 'overlay') + sep
+  const bypass = sourceFiles.filter(file => !file.startsWith(base) && /\b(?:ElDialog|ElDrawer|ElMessageBox)\b|<el-(?:dialog|drawer)\b|\$confirm\s*\(|\$prompt\s*\(/.test(readFileSync(file, 'utf8')))
+  assert.deepEqual(bypass.map(file => relative(src, file)), [])
+  const code = sourceFiles.filter(file => !file.startsWith(base)).map(file => readFileSync(file, 'utf8')).join('\n')
+  // Guard against accidental removal of existing business coverage.
+  assert.ok((code.match(/<MzDialog\b/g) || []).length >= 13)
+  assert.ok((code.match(/<MzDrawer\b/g) || []).length >= 26)
+  assert.ok((code.match(/MzMessageBox\.(confirm|prompt)\(/g) || []).length >= 12)
+})

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
+import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -10,13 +12,11 @@ import {
   ElButton,
   ElSelect,
   ElOption,
-  ElDrawer,
   ElTag,
   ElEmpty,
   ElLink,
   ElDivider,
-  ElMessageBox,
-} from 'element-plus'
+  } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import SidebarLeftIcon from '@hugeicons/core-free-icons/SidebarLeftIcon'
@@ -82,7 +82,7 @@ watch(role, () => {
   unseen.value = true
 })
 async function reset() {
-  await ElMessageBox.confirm('清除本次体验中的上报、分派与审核记录，恢复初始样例？', '重置演示', {
+  await MzMessageBox.confirm('清除本次体验中的上报、分派与审核记录，恢复初始样例？', '重置演示', {
     confirmButtonText: '重置',
     cancelButtonText: '取消',
   })
@@ -221,13 +221,13 @@ function showMessages() {
           />
         </main>
       </div>
-      <ElDrawer v-model="smallMenu" direction="ltr" size="260px" title="牧知">
+      <MzDrawer v-model="smallMenu" direction="ltr" size="260px" title="牧知">
         <ElMenu :default-active="page" @select="go">
           <ElMenuItem v-for="item in items" :key="item" :index="item">{{ nav[item][0] }}</ElMenuItem>
         </ElMenu>
         <ElLink href="/icons">图标图鉴</ElLink><ElButton text @click="reset">重置演示</ElButton>
-      </ElDrawer>
-      <ElDrawer v-model="alerts" title="消息中心" size="min(430px,100%)">
+      </MzDrawer>
+      <MzDrawer v-model="alerts" title="消息中心" size="min(430px,100%)">
         <ElEmpty v-if="!notifications.length" description="暂无新消息" />
         <div class="notification" v-for="n in notifications" :key="n.title">
           {{ n.title
@@ -235,7 +235,7 @@ function showMessages() {
             >查看<HugeiconsIcon :icon="ArrowRight01Icon" :size="16"
           /></ElButton>
         </div>
-      </ElDrawer>
+      </MzDrawer>
     </div>
   </ElConfigProvider>
 </template>

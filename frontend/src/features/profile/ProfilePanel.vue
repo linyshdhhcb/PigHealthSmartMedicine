@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ElAlert, ElAvatar, ElButton, ElCard, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTag, ElUpload, ElSkeleton, type UploadRawFile } from 'element-plus'
+import { ElAlert, ElAvatar, ElButton, ElCard, ElForm, ElFormItem, ElInput, ElMessage, ElTag, ElUpload, ElSkeleton, type UploadRawFile } from 'element-plus'
 import { useSession } from '@/stores/session'
 import { type UserProfile } from '@/types/session'
 import { err, time } from '@/shared/utils/format'
@@ -61,7 +62,7 @@ function choose(raw: UploadRawFile) {
 }
 async function clearAvatar() {
   if (!current.value || busy.value) return
-  if (!(await ElMessageBox.confirm('恢复为默认头像？', '移除个人头像').then(() => true, () => false))) return
+  if (!(await MzMessageBox.confirm('恢复为默认头像？', '移除个人头像').then(() => true, () => false))) return
   await run(async () => {
     s.acceptProfile(await s.api<UserProfile>('/me/profile/avatar', 'DELETE', undefined, current.value!.rowVersion))
     ElMessage.success('已恢复默认头像')

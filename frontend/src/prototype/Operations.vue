@@ -1,10 +1,10 @@
 <script setup lang="ts">
+import MzDialog from '@/shared/components/overlay/MzDialog.vue'
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, ref } from 'vue'
 import {
   ElButton,
   ElCard,
-  ElDialog,
-  ElDrawer,
   ElForm,
   ElFormItem,
   ElInput,
@@ -223,7 +223,7 @@ function transition(next: string, kind: 'note' | 'feedback' | 'plan' | 'assign' 
     </ElTable>
   </ElCard>
 
-  <ElDialog
+  <MzDialog
     v-model="reportDialog"
     :title="task === undefined ? '临时异常上报' : '填写巡检记录'"
     width="min(500px,94vw)"
@@ -273,9 +273,9 @@ function transition(next: string, kind: 'note' | 'feedback' | 'plan' | 'assign' 
       ><ElButton @click="reportDialog = false">取消</ElButton
       ><ElButton type="primary" @click="submit">提交记录</ElButton></template
     >
-  </ElDialog>
+  </MzDialog>
 
-  <ElDrawer v-model="opened" size="min(480px,100%)" :title="selected?.id + ' · ' + title">
+  <MzDrawer v-model="opened" size="min(480px,100%)" :title="selected?.id + ' · ' + title">
     <section v-if="selected" class="stack">
       <h2>{{ selected.summary }}</h2>
       <ElDescriptions :column="1" border>
@@ -349,5 +349,5 @@ function transition(next: string, kind: 'note' | 'feedback' | 'plan' | 'assign' 
         </div>
       </template>
     </section>
-  </ElDrawer>
+  </MzDrawer>
 </template>

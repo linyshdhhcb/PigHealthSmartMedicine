@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
+import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { computed, onMounted, ref } from 'vue'
 import {
   ElButton,
@@ -12,14 +14,12 @@ import {
   ElEmpty,
   ElTable,
   ElTableColumn,
-  ElDrawer,
   ElSelect,
   ElOption,
   ElSwitch,
   ElDatePicker,
   ElMessage,
-  ElMessageBox,
-} from 'element-plus'
+  } from 'element-plus'
 import { useSession } from '@/stores/session'
 import { time, err } from '@/shared/utils/format'
 type Item = {
@@ -303,7 +303,7 @@ async function submit(action: string) {
   }
   if (
     r &&
-    !(await ElMessageBox.confirm(
+    !(await MzMessageBox.confirm(
       r.title +
         ' · ' +
         r.batch +
@@ -381,7 +381,7 @@ onMounted(() => run(() => load(props.target)))
         >
         <template #empty><ElEmpty description="暂无匹配的防疫任务" /></template> </ElTable
     ></ElCard>
-    <ElDrawer
+    <MzDrawer
       v-model="visible"
       size="min(660px,100vw)"
       :title="editing ? (d ? '调整剩余任务' : '拟定防疫计划') : d?.title"
@@ -575,7 +575,7 @@ onMounted(() => run(() => load(props.target)))
         </ElForm>
       </template>
       <ElAlert v-if="error" type="error" :title="error" :closable="false" />
-    </ElDrawer>
+    </MzDrawer>
   </section>
 </template>
 <style scoped>

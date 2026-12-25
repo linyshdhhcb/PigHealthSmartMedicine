@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
+import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { computed, ref, onMounted } from 'vue'
 import {
   ElButton,
@@ -10,11 +12,9 @@ import {
   ElOption,
   ElAlert,
   ElTag,
-  ElDrawer,
   ElTable,
   ElTableColumn,
   ElEmpty,
-  ElMessageBox,
   ElMessage,
   ElTimeline,
   ElTimelineItem,
@@ -147,7 +147,7 @@ function associate(c: CaseLink) {
   run(async () => {
     const d = detail.value!
     if (
-      !(await ElMessageBox.confirm(
+      !(await MzMessageBox.confirm(
         '请确认耳标 ' +
           d.earTag +
           ' 对应 ' +
@@ -229,7 +229,7 @@ onMounted(() => run(() => load(props.target)))
         >
         <template #empty><ElEmpty description="暂无匹配的个体档案" /></template> </ElTable
     ></ElCard>
-    <ElDrawer
+    <MzDrawer
       v-model="visible"
       :title="detail ? '耳标 · ' + detail.earTag : '登记耳标'"
       size="min(580px,100vw)"
@@ -290,7 +290,7 @@ onMounted(() => run(() => load(props.target)))
         <ElButton type="primary" :loading="busy" native-type="submit">确认登记</ElButton>
       </ElForm>
       <ElAlert v-if="error" type="error" :title="error" :closable="false" />
-    </ElDrawer>
+    </MzDrawer>
   </section>
 </template>
 <style scoped>

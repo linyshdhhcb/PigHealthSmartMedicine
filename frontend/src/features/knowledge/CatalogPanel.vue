@@ -1,17 +1,17 @@
 <script setup lang="ts">
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
+import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { defineAsyncComponent, computed, onMounted, ref } from 'vue'
 import {
   ElAlert,
   ElButton,
   ElCard,
-  ElDrawer,
   ElEmpty,
   ElForm,
   ElFormItem,
   ElInput,
   ElInputNumber,
   ElMessage,
-  ElMessageBox,
   ElOption,
   ElPagination,
   ElSelect,
@@ -203,7 +203,7 @@ function submit() {
     if (
       old &&
       ['IN_REVIEW', 'APPROVED'].includes(old.status) &&
-      !(await ElMessageBox.confirm('新版本将替代当前待复核或待发布版本。确认继续？', '提交新版').then(
+      !(await MzMessageBox.confirm('新版本将替代当前待复核或待发布版本。确认继续？', '提交新版').then(
         () => true,
         () => false,
       ))
@@ -232,7 +232,7 @@ function change(r: Row, action: string) {
   run(async () => {
     if (
       action === 'withdraw' &&
-      !(await ElMessageBox.confirm('撤回后猪场成员将无法查看该版本，确认撤回？', '撤回目录').then(
+      !(await MzMessageBox.confirm('撤回后猪场成员将无法查看该版本，确认撤回？', '撤回目录').then(
         () => true,
         () => false,
       ))
@@ -322,7 +322,7 @@ function change(r: Row, action: string) {
       :pager-count="5"
     />
   </ElCard>
-  <ElDrawer v-model="visible" :title="detail?.title" size="min(660px,98vw)" destroy-on-close>
+  <MzDrawer v-model="visible" :title="detail?.title" size="min(660px,98vw)" destroy-on-close>
     <template v-if="detail">
       <p>{{ detail.category }} · {{ detail.code }} · V{{ detail.revision }} {{ detail.aliases }}</p>
       <ElAlert
@@ -388,8 +388,8 @@ function change(r: Row, action: string) {
         </div>
       </template></template
     >
-  </ElDrawer>
-  <ElDrawer
+  </MzDrawer>
+  <MzDrawer
     v-model="editing"
     :title="labels[kind] + ' · 提交专业复核'"
     size="min(680px,98vw)"
@@ -452,7 +452,7 @@ function change(r: Row, action: string) {
       /></ElFormItem>
       <ElButton type="primary" :loading="busy" @click="submit">提交复核</ElButton>
     </ElForm>
-  </ElDrawer>
+  </MzDrawer>
 </template>
 <style scoped>
 .line,

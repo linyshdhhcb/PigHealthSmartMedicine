@@ -1,12 +1,12 @@
 <script setup lang="ts">
+import MzDialog from '@/shared/components/overlay/MzDialog.vue'
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, onMounted, onUnmounted, ref, reactive, watch } from 'vue'
 import {
   ElAlert,
   ElButton,
   ElCard,
   ElDatePicker,
-  ElDialog,
-  ElDrawer,
   ElEmpty,
   ElForm,
   ElFormItem,
@@ -561,7 +561,7 @@ async function submit() {
       ><ElButton :disabled="loading || !next" @click="forward">下一页</ElButton>
     </div>
   </ElCard>
-  <ElDrawer
+  <MzDrawer
     v-model="drawer"
     :title="audit ? '审计详情' : '事项详情'"
     size="min(530px,96vw)"
@@ -708,9 +708,9 @@ async function submit() {
           >
         </template>
       </div>
-    </template></ElDrawer
+    </template></MzDrawer
   >
-  <ElDialog
+  <MzDialog
     v-model="formOpen"
     :title="command"
     width="min(92vw,490px)"
@@ -762,7 +762,7 @@ async function submit() {
       ><ElButton :disabled="saving" @click="formOpen = false">取消</ElButton
       ><ElButton type="primary" :loading="saving" @click="submit">确认</ElButton></template
     >
-  </ElDialog>
+  </MzDialog>
 </template>
 <style scoped>
 .event-detail :deep(.el-descriptions__content),

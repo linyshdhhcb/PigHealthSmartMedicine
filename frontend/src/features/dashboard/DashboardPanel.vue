@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import FailurePanel from '@/features/dashboard/components/FailurePanel.vue'
 import ReportExport from '@/features/reporting/ReportExport.vue'
 import { defineAsyncComponent, computed, onMounted, ref } from 'vue'
@@ -7,7 +8,6 @@ import {
   ElButton,
   ElCard,
   ElDatePicker,
-  ElDrawer,
   ElEmpty,
   ElOption,
   ElPagination,
@@ -394,7 +394,7 @@ onMounted(load)
       </ElCard>
     </template>
   </section>
-  <ElDrawer v-model="visible" :title="selected?.name" size="min(680px,98vw)" destroy-on-close>
+  <MzDrawer v-model="visible" :title="selected?.name" size="min(680px,98vw)" destroy-on-close>
     <template v-if="details && selected">
       <p>截至 {{ stamp(details.asOf) }} · {{ details.total }} 条</p>
       <p v-if="selected.key === 'incidents'">待补充单独列示，不计入未接诊数量。</p>
@@ -432,7 +432,7 @@ onMounted(load)
         @current-change="(p) => selected && inspect(selected, p)"
       />
     </template>
-  </ElDrawer>
+  </MzDrawer>
 </template>
 <style scoped>
 .board {

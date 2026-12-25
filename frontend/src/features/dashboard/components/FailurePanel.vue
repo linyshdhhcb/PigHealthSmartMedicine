@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { ref } from 'vue'
 import {
   ElButton,
   ElInput,
-  ElDrawer,
   ElRadioGroup,
   ElRadioButton,
   ElEmpty,
@@ -92,7 +92,7 @@ function change() {
 </script>
 <template>
   <ElButton @click="load()">失败任务</ElButton>
-  <ElDrawer v-model="open" title="失败任务" append-to-body size="min(580px,100%)" destroy-on-close>
+  <MzDrawer v-model="open" title="失败任务" append-to-body size="min(580px,100%)" destroy-on-close>
     <section class="ops">
       <ElRadioGroup v-model="kind" :disabled="busy" @change="change"
         ><ElRadioButton value="DOCUMENT">知识入库</ElRadioButton
@@ -146,7 +146,7 @@ function change() {
         {{ page }} 页 <ElButton :disabled="busy || !more" @click="load(page + 1)">下一页</ElButton>
       </footer>
     </section>
-  </ElDrawer>
+  </MzDrawer>
 </template>
 <style scoped>
 .ops {

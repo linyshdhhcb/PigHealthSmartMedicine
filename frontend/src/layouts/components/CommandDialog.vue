@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import { ref, computed, reactive, watch } from 'vue'
 import {
-  ElDialog,
   ElTable,
   ElTableColumn,
   ElCheckbox,
@@ -282,7 +282,7 @@ function closed() {
 }
 </script>
 <template>
-  <ElDialog
+  <MzDialog
     v-model="visible"
     :title="label"
     width="min(92vw,540px)"
@@ -588,7 +588,7 @@ function closed() {
         >{{ label === '处理邀请' ? '接受邀请' : '确认' }}</ElButton
       >
     </template>
-  </ElDialog>
+  </MzDialog>
 </template>
 <style scoped>
 .snapshots {

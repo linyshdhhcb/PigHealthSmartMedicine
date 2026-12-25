@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ElAlert,
@@ -6,7 +7,6 @@ import {
   ElCard,
   ElCollapse,
   ElCollapseItem,
-  ElDrawer,
   ElEmpty,
   ElInput,
   ElMessage,
@@ -131,7 +131,7 @@ watch(visible, (open) => { if (!open) { originalOpen.value = false; original.val
       <ElButton link type="primary" :disabled="busy" @click="run(() => open(r.id))">核对材料</ElButton>
     </article>
   </ElCard>
-  <ElDrawer v-model="visible" title="专业复核" size="min(720px,98vw)" :close-on-click-modal="false" destroy-on-close>
+  <MzDrawer v-model="visible" title="专业复核" size="min(720px,98vw)" :close-on-click-modal="false" destroy-on-close>
     <template v-if="detail">
       <h3>{{ detail.title }} · V{{ detail.revision }}</h3>
       <ElButton type="primary" :disabled="busy" @click="previewOriginal(detail)">预览原件</ElButton>
@@ -169,7 +169,7 @@ watch(visible, (open) => { if (!open) { originalOpen.value = false; original.val
           >复核通过</ElButton
         >
       </article>
-    </template></ElDrawer
+    </template></MzDrawer
   >
   <AttachmentPreview v-if="original && visible" v-model="originalOpen" :source="original" />
 </template>

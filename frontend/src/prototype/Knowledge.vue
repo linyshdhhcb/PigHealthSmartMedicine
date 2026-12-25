@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import MzDialog from '@/shared/components/overlay/MzDialog.vue'
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, ref } from 'vue'
 import {
   ElCard,
@@ -6,8 +8,6 @@ import {
   ElTag,
   ElInput,
   ElAlert,
-  ElDrawer,
-  ElDialog,
   ElForm,
   ElFormItem,
   ElMessage,
@@ -140,7 +140,7 @@ function openTest() {
       >
     </ElTable>
   </ElCard>
-  <ElDialog v-model="creating" title="录入演示文档" width="min(520px,94vw)">
+  <MzDialog v-model="creating" title="录入演示文档" width="min(520px,94vw)">
     <ElForm label-position="top">
       <ElFormItem label="文档名称"
         ><ElInput v-model="name" maxlength="48" placeholder="输入资料标题"
@@ -159,8 +159,8 @@ function openTest() {
       ><ElButton @click="creating = false">取消</ElButton
       ><ElButton type="primary" @click="create">提交复核</ElButton></template
     >
-  </ElDialog>
-  <ElDrawer v-model="opened" title="版本详情" size="min(530px,100%)">
+  </MzDialog>
+  <MzDrawer v-model="opened" title="版本详情" size="min(530px,100%)">
     <section v-if="selected" class="stack">
       <h2>{{ selected.name }} · {{ selected.version }}</h2>
       <ElSteps
@@ -194,8 +194,8 @@ function openTest() {
         >
       </template>
     </section>
-  </ElDrawer>
-  <ElDrawer v-model="testing" title="检索测试" size="min(500px,100%)">
+  </MzDrawer>
+  <MzDrawer v-model="testing" title="检索测试" size="min(500px,100%)">
     <div class="stack">
       <p class="subtle">仅匹配{{ scope }}已发布的样例正文与标题，未连接向量服务。</p>
       <ElInput v-model="query" placeholder="例如：巡检" @keyup.enter="search"
@@ -207,5 +207,5 @@ function openTest() {
         <p>{{ d.text }}</p></ElCard
       >
     </div>
-  </ElDrawer>
+  </MzDrawer>
 </template>

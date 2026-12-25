@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
+import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { computed, ref } from 'vue'
 import {
   ElButton,
-  ElMessageBox,
-  ElDrawer,
   ElCheckbox,
   ElInput,
   ElSelect,
@@ -142,7 +142,7 @@ function repeat(compare = false) {
         ? '问题将发送到嵌入服务，问题与候选原文会发送到重排服务。'
         : '问题将发送到嵌入服务。'
     if (
-      !(await ElMessageBox.confirm(
+      !(await MzMessageBox.confirm(
         note + '请确认原题均为合成问题，且允许再次发送。',
         target ? '更换重排模型对照' : '按原配置复跑',
         {
@@ -255,7 +255,7 @@ function record(question: number, method: Method, rank: number, chunkId: string,
 </script>
 <template>
   <ElButton @click="start">检索实验</ElButton>
-  <ElDrawer v-model="open" title="检索实验" size="min(860px,100%)" append-to-body destroy-on-close>
+  <MzDrawer v-model="open" title="检索实验" size="min(860px,100%)" append-to-body destroy-on-close>
     <section class="experiment">
       <ElAlert v-if="error" :title="error" type="error" :closable="false" />
       <ElSelect
@@ -482,7 +482,7 @@ function record(question: number, method: Method, rank: number, chunkId: string,
       </template>
       <ElEmpty v-else-if="!busy" description="请先用已启用的嵌入模型构建并发布资料" />
     </section>
-  </ElDrawer>
+  </MzDrawer>
 </template>
 <style scoped>
 .experiment {

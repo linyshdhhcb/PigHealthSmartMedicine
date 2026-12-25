@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import MzDialog from '@/shared/components/overlay/MzDialog.vue'
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, onMounted, ref } from 'vue'
 import {
   ElAlert,
   ElButton,
   ElCard,
-  ElDialog,
-  ElDrawer,
   ElEmpty,
   ElForm,
   ElFormItem,
@@ -221,7 +221,7 @@ function logs(p: Profile) {
         </div>
       </article>
     </ElCard>
-    <ElDialog v-model="editing" :title="kinds[kind] + ' · 新版本'" width="min(540px,95vw)" top="5vh">
+    <MzDialog v-model="editing" :title="kinds[kind] + ' · 新版本'" width="min(540px,95vw)" top="5vh">
       <ElForm label-position="top" @submit.prevent="save">
         <ElFormItem label="配置编码 · 同编码自动递增版本"
           ><ElInput v-model.trim="form.code" maxlength="32" placeholder="字母、数字、下划线或短横线"
@@ -262,9 +262,9 @@ function logs(p: Profile) {
           ><ElInputNumber v-model="form.timeoutSeconds" :precision="0" :min="1" :max="120"
         /></ElFormItem>
         <ElButton type="primary" native-type="submit" :loading="busy">保存版本</ElButton>
-      </ElForm></ElDialog
+      </ElForm></MzDialog
     >
-    <ElDrawer v-model="history" title="最近 50 次调用" size="min(460px,95vw)"
+    <MzDrawer v-model="history" title="最近 50 次调用" size="min(460px,95vw)"
       ><ElEmpty v-if="!calls.length" description="暂无调用" />
       <article v-for="(c, i) in calls" :key="i">
         <div>
@@ -272,7 +272,7 @@ function logs(p: Profile) {
           <p v-if="diagnosis[c.outcome]">{{ diagnosis[c.outcome] }}</p>
           <p>{{ c.outcome }} · {{ c.durationMs }} ms · {{ c.inputChars }} 字符</p>
         </div>
-      </article></ElDrawer
+      </article></MzDrawer
     >
   </section>
 </template>

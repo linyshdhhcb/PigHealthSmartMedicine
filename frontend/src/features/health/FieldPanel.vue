@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ElAlert,
@@ -12,7 +13,6 @@ import {
   ElSwitch,
   ElTag,
   ElEmpty,
-  ElDrawer,
   ElDescriptions,
   ElDescriptionsItem,
   ElImage,
@@ -395,7 +395,7 @@ onUnmounted(() => small.removeEventListener('change', responsive))
       </ElTable>
     </ElCard>
   </div>
-  <ElDrawer v-model="drawer" size="min(94vw,560px)" title="业务详情" destroy-on-close @closed="release">
+  <MzDrawer v-model="drawer" size="min(94vw,560px)" title="业务详情" destroy-on-close @closed="release">
     <template v-if="detail">
       <ElDescriptions border :column="1">
         <ElDescriptionsItem label="编号">{{ detail.id }}</ElDescriptionsItem>
@@ -522,7 +522,7 @@ onUnmounted(() => small.removeEventListener('change', responsive))
         preview-teleported
       />
     </template>
-  </ElDrawer>
+  </MzDrawer>
   <TriageDialog ref="dialog" :rows="rows" :candidates="candidates" @saved="saved" />
   <FieldEditor ref="editor" :positions="positions" :candidates="candidates" @saved="saved" />
 </template>

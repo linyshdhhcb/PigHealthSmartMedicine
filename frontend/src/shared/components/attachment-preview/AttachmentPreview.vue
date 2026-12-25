@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import { computed, defineAsyncComponent, onBeforeUnmount, onErrorCaptured, ref, shallowRef, watch } from 'vue'
-import { ElAlert, ElButton, ElDialog, ElEmpty, ElImage, ElPagination, ElSkeleton, ElTabPane, ElTabs, ElTag } from 'element-plus'
+import { ElAlert, ElButton, ElEmpty, ElImage, ElPagination, ElSkeleton, ElTabPane, ElTabs, ElTag } from 'element-plus'
 import { useSession } from '@/stores/session'
 import RichTextView from '@/shared/components/rich-text/RichTextView.vue'
 import { err } from '@/shared/utils/format'
@@ -131,7 +132,7 @@ function blockLink(e: Event) {
 </script>
 
 <template>
-  <ElDialog v-model="visible" :title="'原件预览 · ' + label" width="min(96vw,1080px)"
+  <MzDialog v-model="visible" :title="'原件预览 · ' + label" width="min(96vw,1080px)"
     append-to-body destroy-on-close :close-on-click-modal="false" @close="clear">
     <div class="attachment-meta">
       <ElTag>{{ (source?.extension || '文件').toUpperCase().split('/').pop() }}</ElTag>
@@ -173,7 +174,7 @@ function blockLink(e: Event) {
         <ElButton type="primary" :loading="downloadBusy" :disabled="!source" @click="download">下载原件</ElButton>
       </div>
     </template>
-  </ElDialog>
+  </MzDialog>
 </template>
 
 <style scoped>

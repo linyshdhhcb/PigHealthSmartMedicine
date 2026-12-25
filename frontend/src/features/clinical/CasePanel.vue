@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import MzDialog from '@/shared/components/overlay/MzDialog.vue'
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { type CasePosition, positionLabel } from '@/shared/domain/casePosition'
 import { defineAsyncComponent, computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import {
@@ -8,7 +10,6 @@ import {
   ElCard,
   ElTag,
   ElInput,
-  ElDialog,
   ElForm,
   ElFormItem,
   ElSelect,
@@ -17,7 +18,6 @@ import {
   ElEmpty,
   ElMessage,
   ElDivider,
-  ElDrawer,
   ElSkeleton,
 } from 'element-plus'
 import { consultationGuard } from '../../../../shared/consultation'
@@ -771,7 +771,7 @@ async function submit() {
       </div>
     </div>
   </div>
-  <ElDrawer v-model="filtersOpen" title="筛选病例" size="min(360px, 100vw)" append-to-body destroy-on-close>
+  <MzDrawer v-model="filtersOpen" title="筛选病例" size="min(360px, 100vw)" append-to-body destroy-on-close>
     <ElForm class="mz-filter-drawer" @submit.prevent="applyFilter">
       <div class="mz-filter-field">
         <label for="case-filter-mobile">病例号或兽医</label>
@@ -782,8 +782,8 @@ async function submit() {
         <ElButton type="primary" native-type="submit">查询</ElButton>
       </div>
     </ElForm>
-  </ElDrawer>
-  <ElDialog
+  </MzDrawer>
+  <MzDialog
     v-model="visible"
     :title="labels[action]"
     width="min(94vw,520px)"
@@ -940,7 +940,7 @@ async function submit() {
         <ElButton size="large" type="primary" :loading="busy" @click="submit">确认提交</ElButton>
       </div>
     </template>
-  </ElDialog>
+  </MzDialog>
 </template>
 <style scoped>
 .casebook { min-width: 0; }

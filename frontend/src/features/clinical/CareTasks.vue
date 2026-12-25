@@ -1,12 +1,12 @@
 <script setup lang="ts">
+import MzDialog from '@/shared/components/overlay/MzDialog.vue'
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   ElAlert,
   ElButton,
   ElCard,
   ElDatePicker,
-  ElDialog,
-  ElDrawer,
   ElForm,
   ElFormItem,
   ElImage,
@@ -300,7 +300,7 @@ async function submit() {
       </ElTable></ElCard
     >
   </section>
-  <ElDrawer v-model="drawer" title="处置任务详情" size="min(540px,94vw)" destroy-on-close>
+  <MzDrawer v-model="drawer" title="处置任务详情" size="min(540px,94vw)" destroy-on-close>
     <template v-if="detail"
       ><h2>
         {{ detail.caseNo }} · V{{ detail.revision }} · 任务 {{ detail.ordinal }}
@@ -353,9 +353,9 @@ async function submit() {
           /><ElButton v-else link type="primary" @click="photo(f.id)">查看图片</ElButton></template
         >
       </article></template
-    ></ElDrawer
+    ></MzDrawer
   >
-  <ElDialog
+  <MzDialog
     v-model="visible"
     :title="states[action]"
     width="min(480px,94vw)"
@@ -417,7 +417,7 @@ async function submit() {
         <ElButton size="large" type="primary" :loading="busy" :disabled="uploading" @click="submit">确认提交</ElButton>
       </div>
     </template>
-  </ElDialog>
+  </MzDialog>
 </template>
 <style scoped>
 .tasks { min-width: 0; }

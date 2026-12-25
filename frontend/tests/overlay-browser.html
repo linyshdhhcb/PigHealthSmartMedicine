@@ -1,0 +1,27 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Overlay regression fixture</title></head><body><div id="app"></div><script type="module">
+import {createApp,h,ref} from 'vue'
+import {ElButton,ElInput} from 'element-plus'
+import 'element-plus/dist/index.css'
+import '@/styles/overlays.css'
+import '@/styles/scrollbars.css'
+import { installScrollbarActivity } from '@/shared/utils/scrollbar-activity'
+import Dialog from '@/shared/components/overlay/MzDialog.vue'
+import Drawer from '@/shared/components/overlay/MzDrawer.vue'
+import {MzMessageBox} from '@/shared/components/overlay/message-box'
+installScrollbarActivity()
+createApp({setup() {
+ const dialog=ref(false), drawer=ref(false), nested=ref(false), left=ref(false), bottom=ref(false), val=ref(''), busy=ref(false), result=ref('none')
+ const btn=(text,action)=>h(ElButton,{onClick:action},()=>text)
+ const tall=()=>h('div',{style:{height:'1800px'}},'scroll content')
+ const footer=close=>()=>btn('fixture footer',close)
+ function confirm(){MzMessageBox.confirm('确认内容','确认框',{type:'warning',confirmButtonText:'接受',cancelButtonText:'放弃'}).then(v=>result.value=v,e=>result.value=e)}
+ function prompt(){MzMessageBox.prompt('输入原因','输入框',{inputType:'textarea',inputValidator:v=>!!v.trim()&&v.length<=240||'请输入1–240字',confirmButtonText:'接受'}).then(v=>result.value=v.value,e=>result.value=e)}
+ function pattern(){MzMessageBox.prompt('输入原因','正则输入框',{inputPattern:/^.{1,200}$/,inputErrorMessage:'请输入1–200字',inputPlaceholder:'输入原因',confirmButtonText:'接受'}).then(v=>result.value=v.value,e=>result.value=e)}
+ return()=>h('main', [
+  btn('open dialog',()=>dialog.value=true), btn('open drawer',()=>drawer.value=true), btn('open left',()=>left.value=true), btn('open bottom',()=>bottom.value=true),
+  btn('open confirm',confirm),btn('open prompt',prompt),btn('open pattern',pattern),h('output',{id:'result'},result.value),
+  h(Dialog,{modelValue:dialog.value,'onUpdate:modelValue':v=>dialog.value=v,title:'测试弹窗',width:'min(94vw,540px)',showClose:!busy.value,closeOnPressEscape:!busy.value},{default:()=>[h(ElInput,{modelValue:val.value,'onUpdate:modelValue':v=>val.value=v,placeholder:'fixture field'}),btn('nested',()=>nested.value=true),btn('busy toggle',()=>busy.value=!busy.value),tall(),h(Dialog,{modelValue:nested.value,'onUpdate:modelValue':v=>nested.value=v,title:'内层弹窗',width:'min(90vw,400px)'},{default:tall,footer:footer(()=>nested.value=false)})],footer:footer(()=>dialog.value=false)}),
+  ...[[drawer,'rtl','右抽屉'],[left,'ltr','左抽屉'],[bottom,'btt','下抽屉']].map(([state,direction,title])=>h(Drawer,{modelValue:state.value,'onUpdate:modelValue':v=>state.value=v,direction,title,size:direction==='btt'?'40%':'min(90vw,420px)'},{default:tall,footer:footer(()=>state.value=false)}))
+ ])
+}}).mount('#app')
+</script></body></html>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, ref, onMounted } from 'vue'
 import {
-  ElDrawer,
   ElButton,
   ElAlert,
   ElDatePicker,
@@ -94,7 +94,7 @@ function inspect(value: string) {
 onMounted(() => query())
 </script>
 <template>
-  <ElDrawer
+  <MzDrawer
     v-model="open"
     :title="batch.code + ' · 存栏轨迹'"
     size="min(100%, 620px)"
@@ -151,7 +151,7 @@ onMounted(() => query())
       </ElTimeline>
       <ElButton v-if="cursor" :loading="loading" @click="query('', true)">加载更早流水</ElButton>
     </template>
-  </ElDrawer>
+  </MzDrawer>
 </template>
 <style scoped>
 .tools {

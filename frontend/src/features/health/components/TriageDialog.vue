@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import { ref, computed } from 'vue'
 import {
-  ElDialog,
   ElForm,
   ElFormItem,
   ElButton,
@@ -105,7 +105,7 @@ async function submit() {
 }
 </script>
 <template>
-  <ElDialog
+  <MzDialog
     v-model="visible"
     :title="title"
     width="min(460px,94vw)"
@@ -151,5 +151,5 @@ async function submit() {
         >确认{{ title }}</ElButton
       ></template
     >
-  </ElDialog>
+  </MzDialog>
 </template>

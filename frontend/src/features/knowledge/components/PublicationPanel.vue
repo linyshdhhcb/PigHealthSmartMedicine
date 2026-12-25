@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { computed, onMounted, ref } from 'vue'
 import {
   ElAlert,
@@ -9,7 +10,6 @@ import {
   ElInput,
   ElInputNumber,
   ElMessage,
-  ElMessageBox,
   ElOption,
   ElSelect,
 } from 'element-plus'
@@ -169,7 +169,7 @@ function change(action: string) {
   run(async () => {
     const j = props.job
     if (
-      !(await ElMessageBox.confirm(
+      !(await MzMessageBox.confirm(
         (action === 'reindex'
           ? '切换至' + profile(j.candidateEmbeddingId) + '，'
           : whole.value

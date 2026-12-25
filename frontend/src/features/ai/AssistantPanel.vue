@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import MzDialog from '@/shared/components/overlay/MzDialog.vue'
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import {
   ElAlert,
@@ -9,8 +11,6 @@ import {
   ElCheckbox,
   ElCheckboxGroup,
   ElInputNumber,
-  ElDialog,
-  ElDrawer,
   ElEmpty,
   ElForm,
   ElFormItem,
@@ -586,7 +586,7 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
       </div>
     </template></ElCard
   >
-  <ElDialog v-model="creating" title="新建个人会话" width="min(95vw,460px)">
+  <MzDialog v-model="creating" title="新建个人会话" width="min(95vw,460px)">
     <ElForm label-position="top" @submit.prevent="create">
       <ElFormItem label="会话名称"><ElInput v-model.trim="title" maxlength="120" /></ElFormItem>
       <ElFormItem label="问答类型"
@@ -620,9 +620,9 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
       <ElButton type="primary" native-type="submit" :disabled="!title" :loading="busy"
         >创建</ElButton
       ></ElForm
-    ></ElDialog
+    ></MzDialog
   >
-  <ElDrawer v-model="drawer" title="引用原文" size="min(98vw,620px)" destroy-on-close>
+  <MzDrawer v-model="drawer" title="引用原文" size="min(98vw,620px)" destroy-on-close>
     <BusinessSummary
       v-if="citation?.facts"
       :values="factValues"
@@ -637,9 +637,9 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
       <p v-if="channels[citation.retrieval || '']">{{ channels[citation.retrieval || ''] }}</p>
       <p>分块 {{ citation.ordinal + 1 }} · {{ locations(citation.ranges) }}</p>
       <p>{{ citation.body }}</p></template
-    ></ElDrawer
+    ></MzDrawer
   >
-  <ElDrawer v-model="adopting" title="核对病例辅助草稿" size="min(96vw,720px)" destroy-on-close>
+  <MzDrawer v-model="adopting" title="核对病例辅助草稿" size="min(96vw,720px)" destroy-on-close>
     <template v-if="candidate && citation"
       ><ElAlert v-if="error" type="error" :title="error" />
       <BusinessSummary
@@ -704,7 +704,7 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
         @click="adopt"
         >确认采纳</ElButton
       >
-    </template></ElDrawer
+    </template></MzDrawer
   >
 </template>
 <style scoped>
