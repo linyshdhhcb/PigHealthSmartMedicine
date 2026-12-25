@@ -70,20 +70,22 @@ class FieldStore {
                         pen);
         if (observed != null) {
             require(!observed.isAfter(OffsetDateTime.now()), 422, "INVALID_TIME");
-            var counts =
+            var intervals =
                     db.queryForList(
                             """
-                            select l.resulting_count from stock_entry l join stock_event e on e.id=l.event_id
-                            where l.farm_id=? and l.batch_id=? and l.pen_id=? and e.happened_at<=?
-                            order by e.happened_at desc limit 1
+                            select event_id,resulting_count from batch_location
+                            where farm_id=? and batch_id=? and pen_id=? and from_at<=? and (to_at is null or to_at>?)
                             """,
-                            Integer.class,
                             farm,
                             batch,
                             pen,
+                            observed,
                             observed);
-            require(!counts.isEmpty() && counts.getFirst() > 0, 422, "NO_STOCK_AT_TIME");
-            row.put("head_count", counts.getFirst());
+            require(intervals.size() == 1, 422, "NO_STOCK_AT_TIME");
+            // location_version guards the current task. The event identifies the observed balance.
+            var interval = intervals.getFirst();
+            row.put("head_count", interval.get("resulting_count"));
+            row.put("stock_event_id", interval.get("event_id"));
         }
         return row;
     }

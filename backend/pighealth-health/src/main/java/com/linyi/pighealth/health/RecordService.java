@@ -38,6 +38,8 @@ public class RecordService {
                 select r.id,r.task_id as "taskId",r.observed_at as "observedAt",r.observed_count as "observedCount",
                  r.outcome,r.notes,r.row_version as "rowVersion",r.answers::text as answers,p.checklist::text as checklist,
                  r.snapshot->>'house_name' as house,r.snapshot->>'pen_name' as pen,r.snapshot->>'batch_code' as batch,
+                 (r.snapshot->>'head_count')::int as stock,
+                 case when ? then r.snapshot->>'stock_event_id' end as "stockEventId",
                  a.login_norm as login,p.name,p.revision as "planRevision",
                  (select jsonb_agg(jsonb_build_object('id',i.id,'priority',i.priority,'status',(select progress from triage_source where id=i.id)) order by i.id)::text
                      from incident i where i.record_id=r.id) as incidents,
@@ -47,6 +49,7 @@ public class RecordService {
                 join account a on a.id=r.author where r.farm_id=? and (? or (r.author=? and exists(select from duty_candidate
                   where account_id=r.author and pen_id=p.pen_id and role='WORKER'))) order by r.observed_at desc
                 """,
+                s.manager(),
                 farm,
                 s.manager(),
                 s.user().id());

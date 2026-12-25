@@ -76,6 +76,7 @@ exists(select from work_state r where r.kind='INFO' and r.source_id=i.id and r.a
               x.affected_count as "affectedCount",x.count_unknown as "countUnknown",x.attachment_pending as "attachmentPending",
               x.pen_id as "penId",x.snapshot->>'house_name' as house,x.snapshot->>'pen_name' as pen,
               x.snapshot->>'batch_code' as batch,x.snapshot->>'head_count' as stock,
+              case when ? then x.snapshot->>'stock_event_id' end as "stockEventId",
               x.mine,x.clinician as "canTriage",x.responder as "canRespond",
 x.first_accepted_at as "firstAcceptedAt",x.closed_at as "closedAt",
 (select progress from triage_source where id=x.duplicate_of_id) as "originalStatus",
@@ -100,6 +101,7 @@ x.mine or x.has_area or x.responder as "canRead",a.login_norm as reporter,b.logi
                         s.user().id(),
                         s.farmId(),
                         s.manager(),
+                        s.manager(),
                         id);
         require(!privateData || (boolean) row.get("canRead"), 404, "NOT_FOUND");
         return row;
@@ -112,6 +114,7 @@ x.mine or x.has_area or x.responder as "canRead",a.login_norm as reporter,b.logi
                 s.user().id(),
                 s.user().id(),
                 farm,
+                s.manager(),
                 s.manager());
     }
 

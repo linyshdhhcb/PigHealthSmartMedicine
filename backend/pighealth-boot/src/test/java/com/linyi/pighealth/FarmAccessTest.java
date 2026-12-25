@@ -2415,6 +2415,39 @@ class FarmAccessTest {
     }
 
     @Test
+    void lateReportUsesObservedMovement() throws Exception {
+        var f = fieldSetup();
+        var path = f.path();
+        var stock = path + "/stock-events";
+        var event = send("GET", stock, null, 200).at("/0/id").asText();
+        var body = f.report();
+        body.put("countUnknown", false);
+        body.put("affectedCount", 17);
+        post(
+                stock,
+                Map.of(
+                        "source",
+                        Map.of("batchId", f.batch(), "penId", f.pen(), "version", 1),
+                        "count",
+                        12,
+                        "reason",
+                        "out"));
+        token = f.worker();
+        var report = send("POST", path + "/incidents", body, 201);
+        assertThat(report.path("stock").asInt()).isEqualTo(20);
+        assertThat(report.hasNonNull("stockEventId")).isFalse();
+        body.put("clientEventId", UUID.randomUUID());
+        body.put("occurredAt", java.time.OffsetDateTime.now().toString());
+        assertThat(send("POST", path + "/incidents", body, 422).path("code").asText())
+                .isEqualTo("COUNT_EXPLANATION");
+        token = f.owner();
+        var incident = send("GET", path + "/incidents/" + report.path("id").asText(), null, 200);
+        assertThat(incident.path("stockEventId").asText()).isEqualTo(event);
+        assertThat(incident.path("stock").asInt()).isEqualTo(20);
+        assertThat(incident.hasNonNull("description")).isFalse();
+    }
+
+    @Test
     void revisionCannotSkipDueInspection() throws Exception {
         var f = fieldSetup();
         var plans = f.path() + "/inspection-plans";
@@ -4590,7 +4623,16 @@ class FarmAccessTest {
                 Map.of("reason", "note", "changes", "extra"));
         assertThat(send("GET", path + "/inspection-records", null, 200).toString())
                 .contains("extra", "ABNORMAL");
+        assertThat(
+                        send("GET", path + "/inspection-records", null, 200)
+                                .get(0)
+                                .hasNonNull("stockEventId"))
+                .isFalse();
         token = f.owner();
+        var managerRecord = send("GET", path + "/inspection-records", null, 200).get(0);
+        assertThat(managerRecord.path("stock").asInt()).isEqualTo(20);
+        assertThat(managerRecord.path("stockEventId").asText())
+                .isEqualTo(send("GET", path + "/stock-events", null, 200).at("/0/id").asText());
         assertThat(
                         send("GET", path + "/incidents/" + incident, null, 200)
                                 .get("description")
