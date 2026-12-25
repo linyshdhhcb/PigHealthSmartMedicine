@@ -146,7 +146,7 @@ function blockLink(e: Event) {
     <div v-else-if="status === 'ready' && blob" class="attachment-content">
       <Suspense>
         <template #default>
-          <PdfCanvas v-if="kind === 'pdf'" :file="blob" @error="renderError" />
+          <PdfCanvas v-if="kind === 'pdf'" :file="blob" :initial-page="source?.initialPdfPage" @error="renderError" />
           <div v-else-if="kind === 'markdown'">
           <ElPagination v-if="textPages>1" v-model:current-page="textPage" :page-size="1" :total="textPages" layout="prev,pager,next" :pager-count="5"/>
           <ElTabs v-model="tab">

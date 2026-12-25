@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 
 import { ElAlert, ElButton, ElInputNumber, ElTag } from 'element-plus'
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type PDFDocumentLoadingTask, type RenderTask } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-const props = defineProps<{ file: Blob }>()
+const props = defineProps<{ file: Blob; initialPage?: number }>()
 const emit = defineEmits<{ rendered: []; error: [error: Error] }>()
 GlobalWorkerOptions.workerSrc = workerUrl
 const container = ref<HTMLElement>()
@@ -164,6 +164,7 @@ onMounted(async()=>{
       resize=new ResizeObserver(()=>{const next=container.value?.clientWidth??w;if(next!==w){w=next;void relayout(zoom.value,next)}})
       resize.observe(container.value)
     }
+    if(props.initialPage && props.initialPage>1) jump(props.initialPage)
     schedule()
   }catch(e){if(!disposed)emit('error',new Error(e instanceof Error&&e.message.includes('页数')?e.message:'PDF 无法解析，请下载原件核对文件'))}
 })

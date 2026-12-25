@@ -1,6 +1,6 @@
 // Formats are preview capability, never upload permission.
 export type PreviewKind = 'pdf' | 'markdown' | 'text' | 'image' | 'docx' | 'csv' | 'xlsx' | 'pptx' | 'epub' | 'odt' | 'rtf' | 'unsupported'
-export interface AttachmentSource { path: string; previewPath?: string; previewRepresentation?: 'binary' | 'preview'; kind?: PreviewKind; name: string; extension: string }
+export interface AttachmentSource { path: string; previewPath?: string; previewRepresentation?: 'binary' | 'preview'; kind?: PreviewKind; initialPdfPage?: number; name: string; extension: string }
 
 const rasterTypes: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp',

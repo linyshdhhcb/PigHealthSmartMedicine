@@ -6,65 +6,41 @@ import {
   ElAlert,
   ElButton,
   ElCard,
-  ElCollapse,
-  ElCollapseItem,
   ElEmpty,
   ElForm,
   ElFormItem,
   ElInput,
   ElMessage,
   ElOption,
-  ElPagination,
   ElRadioGroup,
   ElRadio,
   ElSelect,
-  ElTabPane,
-  ElTabs,
+  ElSkeleton,
   ElTag,
   ElUpload,
   type UploadRawFile,
 } from 'element-plus'
 import Experiments from '@/features/knowledge/components/Experiments.vue'
-import PublicationPanel, { type Release } from '@/features/knowledge/components/PublicationPanel.vue'
+import { status, type IngestionJob as Job } from './components/ingestion-detail'
 import { useSession } from '@/stores/session'
-import RichTextView from '@/shared/components/rich-text/RichTextView.vue'
 import { attachmentName, downloadAttachment, extensionOf, type AttachmentSource } from '@/shared/components/attachment-preview/attachment'
 import { ApiFailure } from '@/api/errors'
 import { time, err } from '@/shared/utils/format'
 import { checkKnowledgeFormats, knowledgeOriginal, legacyKnowledgeFormats, type KnowledgeFormatManifest } from './components/formats'
+const IngestionDetail = defineAsyncComponent({loader:()=>import('./components/IngestionDetail.vue'),loadingComponent:ElSkeleton,delay:120})
 const AttachmentPreview = defineAsyncComponent(() => import('@/shared/components/attachment-preview/AttachmentPreview.vue'))
 const originalOpen = ref(false), original = ref<AttachmentSource>()
 const RichTextEditor = defineAsyncComponent(() => import('@/shared/components/rich-text/RichTextEditor.vue'))
 type Base = { id: string; code: string; title: string; audience: string; sourceCount: number }
-type Attempt = { state: string; stage: string; attempt: number; errorCode: string }
-type Job = Release &
-  Attempt & {
-    profile: string
-    jobId: string
-    revisionId: string
-    title: string
-    sourceKey: string
-    revision: number
-    fileId: string
-    digest: string
-    status: string
-    submitter: string
-    createdAt: string
-    retryable: boolean
-    rowVersion: number
-    history: Attempt[]
-    markdown?: string
-    report?: string
-    reportDigest?: string
-    chunks?: { ordinal: number; body: string; kind: string; ranges: string; tokens: number }[]
-  }
-type Range = { markdownStart: number; markdownEnd: number; pdfPage?: number }
 const s = useSession(),
   base = s.base
 const libraries = ref<Base[]>([]),
   selected = ref(''),
   rows = ref<Job[]>([]),
   job = ref<Job>(),
+  pendingDetail = ref<Job>(),
+  detailLoading = ref(false),
+  detailError = ref(''),
   drawer = ref(false),
   visible = ref(false),
   creating = ref(false),
@@ -72,7 +48,6 @@ const libraries = ref<Base[]>([]),
   message = ref(''),
   error = ref(''),
   search = ref(''),
-  page = ref(1),
   tab = ref('quality')
 const formats = ref<KnowledgeFormatManifest>()
 const formatsLoading = ref(false), formatsError = ref(''), formatsLegacy = ref(false)
@@ -96,41 +71,6 @@ const matches = computed(() =>
     (r.title + r.sourceKey + r.submitter).toLowerCase().includes(search.value.toLowerCase()),
   ),
 )
-const report = computed(() => (job.value?.report ? JSON.parse(job.value.report) : null))
-const chunk = computed(() => job.value?.chunks?.[page.value - 1])
-const ranges = computed<Range[]>(() => (chunk.value ? JSON.parse(chunk.value.ranges) : []))
-const stages: Record<string, string> = {
-  REGISTERED: '等待处理',
-  FETCH: '获取原件',
-  PARSE: '解析与分块',
-  VALIDATE: '校验产物',
-  STORE: '保存产物',
-  IMPORT: '登记分块',
-  PENDING_REVIEW: '待复核',
-  IN_REVIEW: '复核中',
-  APPROVED: '待抽检发布',
-  RETURNED: '已退回',
-  PUBLISHED: '已发布',
-  ARCHIVED: '已归档',
-  WITHDRAWN: '已撤回',
-  REVIEW: '待复核',
-  BACKOFF: '等待重试',
-  FAILED: '处理失败',
-  SUCCEEDED: '处理完成',
-  QUEUED: '排队中',
-  RUNNING: '处理中',
-  STORAGE_OFFLINE: '文件存储暂不可用',
-  FARM_FROZEN: '猪场冻结时已中止，确认资料仍有效后可重试',
-  WORKER_LOST: '上次处理超时中断',
-  TIMEOUT: '解析超时',
-  PROCESS_FAILED: '处理异常',
-  INVALID_ARTIFACT: '产物校验失败，请检查原件',
-  DIGEST_MISMATCH: '原件摘要不符',
-}
-function status(row: Job) {
-  if (row.state === 'SUCCEEDED' && stages[row.status]) return stages[row.status]
-  return row.state === 'FAILED' ? stages.FAILED : stages[row.stage] || row.stage
-}
 const active = (r: Job) => ['QUEUED', 'RUNNING'].includes(r.state)
 let sequence = 0,
   timer = 0,
@@ -254,17 +194,24 @@ async function updated() {
 let preview = 0
 async function inspect(r: Job, reset = true) {
   const current = ++preview
+  if(reset) {
+    pendingDetail.value = r
+    job.value = undefined
+    tab.value = 'quality'
+    detailError.value = ''
+    detailLoading.value = true
+    drawer.value = true
+  }
   try {
     const result = await s.api<Job>(base + '/index-jobs/' + r.jobId)
-    if (!alive || current !== preview || (!reset && !drawer.value)) return
+    if (!alive || current !== preview || !drawer.value) return
     job.value = result
-    if (reset) {
-      page.value = 1
-      tab.value = 'quality'
-      drawer.value = true
-    }
   } catch (e) {
-    ElMessage.error(err(e))
+    if (!alive || current !== preview || !drawer.value) return
+    if (reset) detailError.value = err(e)
+    else ElMessage.error(err(e))
+  } finally {
+    if (alive && current === preview && reset) detailLoading.value = false
   }
 }
 async function retry(r: Job) {
@@ -283,8 +230,8 @@ function originalSource(r: Job): AttachmentSource {
   const path = base + '/knowledge-files/' + r.fileId + '/content'
   return knowledgeOriginal(path, r.title, r.profile.split('/').pop() ?? '', formats.value)
 }
-function previewOriginal(r: Job) {
-  original.value = originalSource(r)
+function previewOriginal(r: Job, page?: number) {
+  original.value = { ...originalSource(r), initialPdfPage: page }
   originalOpen.value = true
 }
 async function download(r: Job) {
@@ -296,7 +243,17 @@ async function download(r: Job) {
     ElMessage.error(err(e))
   }
 }
-watch(drawer, (open) => { if (!open) { originalOpen.value = false; original.value = undefined } }, { flush: 'sync' })
+watch(drawer, (open) => {
+  if (!open) {
+    ++preview
+    originalOpen.value = false
+    original.value = undefined
+    detailLoading.value = false
+    detailError.value = ''
+    pendingDetail.value = undefined
+    job.value = undefined
+  }
+}, { flush: 'sync' })
 </script>
 <template>
   <div class="library mz-list-page">
@@ -418,87 +375,23 @@ watch(drawer, (open) => { if (!open) { originalOpen.value = false; original.valu
       }}</ElButton></template
     >
   </MzDialog>
-  <MzDrawer v-model="drawer" title="入库详情" size="min(94vw,760px)" :close-on-click-modal="false" destroy-on-close>
-    <section v-if="job">
-      <h2>{{ job.title }} · V{{ job.revision }}</h2>
-      <p>{{ job.sourceKey }} · 第 {{ job.attempt }} 次处理 · {{ status(job) }}</p>
-      <div class="line">
-        <ElButton type="primary" @click="previewOriginal(job)">预览原件</ElButton>
-        <ElButton @click="download(job)">下载原件</ElButton
-        ><ElButton v-if="job.retryable" :loading="busy" @click="retry(job)"
-          >重新处理</ElButton
-        >
-      </div>
-      <p>原件 SHA-256 · {{ job.digest }}</p>
-      <ElAlert
-        v-if="job.errorCode"
-        type="error"
-        :title="stages[job.errorCode] || job.errorCode"
-        :closable="false"
-      />
-      <ElTabs v-model="tab">
-        <ElTabPane label="质量报告" name="quality">
-          <template v-if="report">
-            <ElAlert type="info" :closable="false" title="请对照原件检查缺页、表格与单位。" />
-            <p>解析器 · {{ report.capabilities?.parser }} · {{ report.capabilities?.mimeType }}</p>
-            <p>
-              {{ report.chunks?.count }} 个分块 · {{ report.capabilities?.grids }} 个表格 ·
-              {{ report.capabilities?.images }} 张图片
-            </p>
-            <p>
-              风险提示 ·
-              {{
-                report.warnings
-                  ?.map((v: string) =>
-                    v === 'ORIGINAL_PAGE_COVERAGE_UNKNOWN' ? '原件页码覆盖情况未知' : v,
-                  )
-                  .join('、') || '无'
-              }}
-            </p>
-            <p>报告 SHA-256 · {{ job.reportDigest }}</p>
-            <ElCollapse
-              ><ElCollapseItem title="完整报告">
-                <pre>{{ JSON.stringify(report, null, 2) }}</pre>
-              </ElCollapseItem></ElCollapse
-            >
-          </template>
-          <p v-for="h in job.history" :key="h.attempt">
-            第 {{ h.attempt }} 次 · {{ stages[h.stage] }} · {{ stages[h.state] }}
-            {{ stages[h.errorCode] }}
-          </p>
-        </ElTabPane>
-        <ElTabPane v-if="job.state === 'SUCCEEDED'" lazy label="复核与发布" name="publish"
-          ><PublicationPanel :key="job.revisionId + job.status" :job="job" @changed="updated"
-        /></ElTabPane>
-        <ElTabPane v-if="job.markdown" name="markdown" label="清洗正文">
-          <RichTextView :value="job.markdown" />
-          <ElCollapse><ElCollapseItem title="Markdown 源文（定位核验）"><pre>{{ job.markdown }}</pre></ElCollapseItem></ElCollapse>
-        </ElTabPane>
-        <ElTabPane v-if="job.chunks?.length" name="chunks" label="分块与定位">
-          <ElPagination
-            small
-            layout="prev,pager,next"
-            :pager-count="5"
-            :page-size="1"
-            :total="job.chunks.length"
-            v-model:current-page="page"
-          />
-          <p>{{ chunk?.kind }} · 约 {{ chunk?.tokens }} tokens</p>
-          <pre>{{ chunk?.body }}</pre>
-          <div v-for="(range, i) in ranges" :key="i">
-            <p>
-              原文位置 {{ i + 1 }} · {{ range.pdfPage ? '第 ' + range.pdfPage + ' 页 · ' : '' }}正文偏移
-              {{ range.markdownStart }}–{{ range.markdownEnd }}
-            </p>
-            <pre>{{ job.markdown?.slice(range.markdownStart, range.markdownEnd) }}</pre>
-          </div>
-        </ElTabPane></ElTabs
-      >
-    </section>
+  <MzDrawer v-model="drawer" class="ingestion-detail-drawer" title="入库详情" size="min(100vw,880px)" :close-on-click-modal="false" destroy-on-close>
+    <div v-if="detailLoading" class="detail-pending" role="status" aria-label="正在加载入库详情">
+      <p>正在读取入库详情…</p><ElSkeleton animated :rows="7"/>
+    </div>
+    <div v-else-if="detailError" class="detail-pending">
+      <ElAlert type="error" :closable="false" show-icon title="无法读取入库详情" :description="detailError"/>
+      <ElButton v-if="pendingDetail" type="primary" @click="inspect(pendingDetail)">重新加载详情</ElButton>
+    </div>
+    <IngestionDetail v-else-if="job" v-model:tab="tab" :job="job" :busy="busy" :library-title="library?.title"
+      @preview="(page) => previewOriginal(job!,page)" @download="download(job)" @retry="retry(job)" @changed="updated" />
   </MzDrawer>
   <AttachmentPreview v-if="original && drawer" v-model="originalOpen" :source="original" />
 </template>
 <style scoped>
+:global(.ingestion-detail-drawer > .el-drawer__header) { margin-bottom: 0; padding-bottom: 4px; }
+.detail-pending{display:grid;gap:16px;color:var(--mz-text);}
+.detail-pending>.el-button{justify-self:start;margin:0;}
 .format-picker{width:100%;display:grid;gap:8px;}
 .format-picker p{margin:0;color:var(--el-text-color-secondary);line-height:1.6;}
 .format-tags{display:flex;flex-wrap:wrap;gap:6px;}
@@ -518,7 +411,6 @@ article {
   flex-wrap: wrap;
 }
 h1,
-h2,
 strong {
   color: var(--mz-heading);
   font-weight: 600;
@@ -526,9 +418,6 @@ strong {
 }
 h1 {
   font-size: 20px;
-}
-h2 {
-  font-size: 18px;
 }
 article {
   padding: 16px 0;
@@ -538,18 +427,12 @@ article > div:first-of-type {
   flex: 1;
   min-width: min(230px, 100%);
 }
-p,
-pre {
+p {
   font-size: 14px;
   line-height: 1.7;
   margin: 8px 0;
   color: var(--mz-text);
   overflow-wrap: anywhere;
-}
-pre {
-  white-space: pre-wrap;
-  background: #f5f8f7;
-  padding: 14px;
 }
 @media (max-width: 760px) {
   /* Dense work pages use the shared compact heading instead of a banner. */
