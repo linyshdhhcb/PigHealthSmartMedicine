@@ -77,6 +77,20 @@ components:
               penCount: {$ref: '#/components/schemas/Count'}
               recordedPenCount: {$ref: '#/components/schemas/Count'}
               activeIncidentCount: {$ref: '#/components/schemas/Count'}
+              status: {type: string, enum: [ENABLED, DISABLED]}
+              pens:
+                type: array
+                items:
+                  type: object
+                  required: [id, code, name, status, stockCount, stockState, activeIncidentCount]
+                  properties:
+                    id: {type: string, format: uuid}
+                    code: {type: string}
+                    name: {type: string}
+                    status: {type: string, enum: [ENABLED, DISABLED]}
+                    stockCount: {$ref: '#/components/schemas/Count'}
+                    stockState: {type: string, enum: [RECORDED, NOT_RECORDED]}
+                    activeIncidentCount: {$ref: '#/components/schemas/Count'}
     Health:
       type: object
       properties:

@@ -123,6 +123,30 @@ class DigitalScreenSnapshotTest {
         assertThat(q.path("trend").size()).isEqualTo(7);
         assertThat(q.at("/stock/stockCount").asLong()).isEqualTo(30);
         assertThat(q.at("/stock/unrecordedPenCount").asInt()).isOne();
+        // The immersive view receives the exact authorized 03 pen states in the
+        // same snapshot; totals remain additive and stable, including no data vs zero.
+        var smart=c.send("GET",path+"/smart-farm",null,200);
+        Map<String,JsonNode> realPens=new HashMap<>();
+        for(var house:smart.path("houses"))for(var pen:house.path("pens"))
+            realPens.put(pen.path("id").asText(),pen);
+        int seen=0,unknown=0;
+        for(var house:q.at("/stock/houses")){
+            assertThat(house.path("status").asText()).isEqualTo("ENABLED");
+            long sum=0;int alarms=0;
+            for(var pen:house.path("pens")){
+                var actual=realPens.get(pen.path("id").asText());
+                assertThat(actual).isNotNull();
+                for(var field:List.of("id","code","name","status","stockCount","stockState","activeIncidentCount"))
+                    assertThat(pen.path(field)).as(field).isEqualTo(actual.path(field));
+                sum+=pen.path("stockCount").asLong();alarms+=pen.path("activeIncidentCount").asInt();
+                if("NOT_RECORDED".equals(pen.path("stockState").asText()))unknown++;
+                seen++;
+            }
+            assertThat(sum).isEqualTo(house.path("stockCount").asLong());
+            assertThat(alarms).isEqualTo(house.path("activeIncidentCount").asInt());
+            assertThat(house.path("pens").size()).isEqualTo(house.path("penCount").asInt());
+        }
+        assertThat(seen).isEqualTo(3);assertThat(unknown).isOne();
         assertThat(q.at("/health/activeIncidentCount").asInt()).isEqualTo(3);
         assertThat(q.at("/health/highPriorityCount").asInt()).isEqualTo(3);
         assertThat(q.at("/health/unknownAffectedCount").asInt()).isEqualTo(3);

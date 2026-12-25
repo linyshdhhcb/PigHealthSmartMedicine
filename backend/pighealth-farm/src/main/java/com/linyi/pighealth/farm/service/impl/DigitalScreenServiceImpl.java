@@ -40,7 +40,8 @@ public class DigitalScreenServiceImpl implements DigitalScreenService {
         var t = current.totals();
         var houses = current.houses().stream().map(h -> new HouseStock(h.id(),h.code(),h.name(),
             h.stockCount(),h.pens().size(),(int)h.pens().stream().filter(p->"RECORDED".equals(p.stockState())).count(),
-            h.activeIncidentCount())).toList();
+            h.activeIncidentCount(),h.status(),h.pens().stream().map(p -> new PenStock(p.id(),p.code(),p.name(),
+                p.status(),p.stockCount(),p.stockState(),p.activeIncidentCount())).toList())).toList();
         var stock = new Stock(t.stockCount(),t.houseCount(),t.penCount(),t.enabledHouseCount(),t.enabledPenCount(),
             t.recordedPenCount(),t.unrecordedPenCount(),t.batchCount(),houses);
         var incidents = current.houses().stream().flatMap(h -> h.pens().stream().flatMap(p -> p.incidents()

@@ -15,7 +15,9 @@ public record DigitalScreenSnapshot(Instant asOf, SmartFarmSnapshot.Farm farm, W
         int enabledPenCount, int recordedPenCount, int unrecordedPenCount, int batchCount,
         List<HouseStock> houses) {}
     public record HouseStock(UUID id, String code, String name, long stockCount, int penCount,
-        int recordedPenCount, int activeIncidentCount) {}
+        int recordedPenCount, int activeIncidentCount, String status, List<PenStock> pens) {}
+    public record PenStock(UUID id, String code, String name, String status, long stockCount,
+        String stockState, int activeIncidentCount) {}
     public record Health(int activeIncidentCount, long highPriorityCount, long unknownAffectedCount,
         long reportedInPeriod, long closedInPeriod, List<ActiveIncident> recentActive) {}
     public record ActiveIncident(UUID id, UUID houseId, String houseName, UUID penId, String penName,
