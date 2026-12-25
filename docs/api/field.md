@@ -32,8 +32,28 @@ Web 草稿按登录会话、猪场、动作和记录编号存放在内存。关�
 - 默认每 30 秒派单，配置 `pighealth.inspection.interval-ms`。每个到期计划每轮最多补一个时段。暂停后恢复从不早于恢复时间的时刻继续。自动派单审计为 INSPECTION_DISPATCH。
 - 紧急和普通异常默认分别在 15、120 分钟后逾期，可配置 `pighealth.incident.urgent-minutes` 和 `pighealth.incident.normal-minutes`。复用统一待办扫描周期，按接收人与轮次去重，逾期不自动关闭。系统动作包括 FIELD_OVERDUE 与 FIELD_NEEDS_ASSIGNMENT。
 - 本地开发脚本读取 Git 忽略的 deploy/.env。直接运行后端时设置 MINIO_PASSWORD，默认 MINIO_ENDPOINT 为 `http://127.0.0.1:19000`，MINIO_USER 为 pighealth，MINIO_BUCKET 为 muzhi-health。首次上传按需创建私有桶。未配置凭据时附件返回 503，文字流程仍可使用。
-- 上传与业务提交分两步。已上传但尚未绑定的对象不会因业务事务回滚而删除，生产环境需安排未绑定对象清理。接诊后按 [F10 兽医接诊与分流](triage.md) 处理，退回补充期间仅当前补充待办责任人可提交。
+- 上传与业务提交分两步。已上传但尚未绑定的对象不会因业务事务回滚而删除，过期清理由可选的现场照片回收任务处理。接诊后按 [F10 兽医接诊与分流](triage.md) 处理，退回补充期间仅当前补充待办责任人可提交。
 - 后端验收见 [FarmAccessTest](../../backend/pighealth-boot/src/test/java/com/linyi/pighealth/FarmAccessTest.java)。重点回归数量未知、同一时段去重、正常独立办结、异常同单提交、旧位置复核、无人值班与越权下载。
+
+## 未绑定现场照片回收
+
+V67 默认不运行清理。运维通过后端环境变量 `PIGHEALTH_UNBOUND_PHOTO_HOURS` 选择策略。0 表示关闭，开启时取 48 至 87600 的整数小时。建议先在隔离库验证 168 小时，再结合业务补传周期设定。小程序草稿有效期 24 小时，照片保留期从上传开始计算，编辑草稿不续期。启用前确认现有未绑定对象的保留要求和对象存储备份，旧照片同样适用。
+
+- 启用后应用启动一分钟后首次扫描，此后每次结束后等五分钟。每轮最多移交 50 条并尝试回收 50 个对象。只处理 health_file 中没有关联异常、补充材料或执行记录的行，跳过正被事务占用的行。没有对象存储配置时不移交。
+- 移交将现场附件行与回收任务在同一条 SQL 内切换。先成功绑定的照片不会再入队。已经移交的附件不能再绑定或凭旧上传键获取，重放上传返回 410 UPLOAD_EXPIRED，旧回执查询返回 404，须重新选择照片并使用新键。知识原件与导出文件不在范围内。
+- 对象删除在移交提交后执行。失败或中断时重试间隔从 5 分钟递增至最多 6 小时。关闭开关也暂停重试，恢复后继续处理已移交的记录。回收队列保留文件编号、猪场、时间和尝试次数。removed_at 表示对象存储已确认删除请求。版本桶历史版本遵循桶生命周期，未登记进数据库的孤立对象不参与扫描。
+
+启用前用只读查询估算待回收数量。下例按 168 小时计算。
+
+```sql
+select count(*) as eligible from health_file
+where created_at <= now() - interval '168 hours'
+  and incident_id is null and supplement_id is null and execution_record_id is null;
+
+select count(*) as pending, max(attempts) as max_attempts, min(retry_at) as earliest_retry
+from evidence_retirement where removed_at is null;
+```
+
 ## 巡检计划改版
 
 在 Web 的「健康巡检 → 巡检计划」选择「调整计划」。可更换有该栏位权限的执行人，修改检查项、间隔、时限、名称和首次派发时间。暂停与恢复入口在计划详情。新版本保留暂停状态和猪场时区。调整原因记录在计划详情和审计中。

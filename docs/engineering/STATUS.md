@@ -4,6 +4,8 @@
 
 ## 当前基线
 
+V67 [未绑定现场照片回收](../api/field.md)默认关闭，支持保留期、跳过占用行、异步回收与失败重试。隔离库与 MinIO 专项通过，全量基线仍为 V66。
+
 F11 V66 [专业确认](../api/cases.md)统一当前依据，旧草稿无法签发，旧暂停方案不能直接恢复。Web 与现场端区分当前和历史确认。
 
 F11 V65 [会诊意见](../api/cases.md)绑定原邀请，跨邀请重放、预览与补传均受限。Web 与微信生产构建通过，小程序 65 项测试通过。
@@ -71,7 +73,7 @@ F10 在独立 PostgreSQL 库通过 14 项后端测试。两名值班兽医并发
 | 范围 | 已有实现 | 待验证或补齐 |
 | --- | --- | --- |
 | 业务后端 | [身份与存栏](../api/workspace.md)、[待办和通知](../api/inbox.openapi.yaml)、[巡检上报](../api/field.md)、[接诊](../api/triage.md)、[病例会诊](../api/cases.md)、[执行结案](../api/executions.md)、[处方复核](../api/prescriptions.md)、[防疫](../api/prevention.md) | 按角色矩阵继续核对跨场、交接与历史记录权限 |
-| 数据 | [Flyway V1–V66](../../backend/pighealth-boot/src/main/resources/db/migration)、[备份恢复演练](ACCEPTANCE.md) | 未绑定现场附件清理、生产数据库角色与行级策略 |
+| 数据 | [Flyway V1–V67](../../backend/pighealth-boot/src/main/resources/db/migration)、[备份恢复演练](ACCEPTANCE.md) | 回收策略上线核对、生产数据库角色与行级策略 |
 | 知识库 | [资料处理、复核和索引发布](../api/knowledge.md)、[模型配置](../api/models.md)、[问答与引用](../api/answers.md)、[检索对照](../api/experiments.md) | 实际服务端点的可用性与质量评估 |
 | Web | [业务工作区](../../frontend/src/views/WorkspaceView.vue)、[四角色演示](../design/ui-ux.md)、[图标](../design/icons.md)、[趋势与导出](../api/exports.md) | 多角色实机验收与大数据量列表性能 |
 | 微信小程序 | [身份、现场操作和弱网补传](../api/wechat.md) | 微信真实换码、真机弱网和跨端验收 |
@@ -98,7 +100,7 @@ F11 [跨舍会诊授权](../api/cases.md) 补充验证通过。两端共用授�
 
 [V2 产品需求](../product/PRD.md) 已形成首版文档。一个账号可加入多个猪场，按场分配多个角色及责任区。平台管理员默认无权查看场内业务正文。授权必须同时满足同一条授权的动作与数据范围。具体用例见 [角色矩阵](../product/user-roles.md)。
 
-技术设计已覆盖 [系统边界](../architecture/system-design.md)、[数据库设计](../database/database-design.md)、[接口契约](../api/api-design.md) 和 [RAG 架构](../architecture/rag-design.md)。设计阶段用合成 TXT 核对了 JDocIndex 0.1.1 分块字段，在隔离 PostgreSQL 17 实例的最小测试表上验证了四个索引示例和唯一性冲突。迁移已覆盖到 V66，多端联调和检索质量评估待完成。
+技术设计已覆盖 [系统边界](../architecture/system-design.md)、[数据库设计](../database/database-design.md)、[接口契约](../api/api-design.md) 和 [RAG 架构](../architecture/rag-design.md)。设计阶段用合成 TXT 核对了 JDocIndex 0.1.1 分块字段，在隔离 PostgreSQL 17 实例的最小测试表上验证了四个索引示例和唯一性冲突。迁移已覆盖到 V67，多端联调和检索质量评估待完成。
 
 混合检索对照与知识授权审计已通过本地模型桩验收，下一步复核角色矩阵、模型停用和异常降级。F20 已接入消息跳转和图片回查，仍需真实设备联测。
 
