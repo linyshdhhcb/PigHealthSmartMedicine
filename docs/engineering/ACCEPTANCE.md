@@ -86,7 +86,9 @@ V52 专项覆盖管理与兽医权限不跨场或跨舍叠加、未核验邀请�
 
 V61 通过 stockReviewLifecycle、archiveChecksPendingWork、stockCorrections。核对无冲突拒绝申请、非管理者拒绝、幂等与重复、消息和待办、归档阻断、申请后出栏导致快照冲突、核实结案、审计及未追加更正流水。Web 构建通过。Chromium 模拟 API 在 390 px 下分别核对直接冲销、申请核查和提交核实，三次弹窗宽度与内容宽度均为 359 px。核查图标以 48 px 在浅深背景检查。
 
-V64 通过 inspectionRevisionPreservesIssuedTasks、inspectionAndIncidentsShareOneSubmission 和 archiveChecksPendingWork。覆盖非管理者拒绝、派单时段冲突、目标变更拒绝、幂等与版本过期、旧任务截止时间和检查项、旧版回填、暂停改版及审计。Web 构建通过。Chromium 模拟接口下，390 px 视口的调整计划弹窗宽度与内容宽度均为 367 px。核对提交中的新检查项、原目标、执行人、时间继承、调整原因和 If-Match。52 px 巡检图标在浅深背景检查。field.openapi.yaml 的 55 条路径和 417 个本地引用解析通过。尚未并发验证派单与改版竞态。
+V64 通过 inspectionRevisionPreservesIssuedTasks、inspectionAndIncidentsShareOneSubmission 和 archiveChecksPendingWork。覆盖非管理者拒绝、派单时段冲突、目标变更拒绝、幂等与版本过期、旧任务截止时间和检查项、旧版回填、暂停改版及审计。Web 构建通过。Chromium 模拟接口下，390 px 视口的调整计划弹窗宽度与内容宽度均为 367 px。核对提交中的新检查项、原目标、执行人、时间继承、调整原因和 If-Match。52 px 巡检图标在浅深背景检查。field.openapi.yaml 的 55 条路径和 417 个本地引用解析通过。
+
+V64 增量回归通过 ConcurrentClaimIT 三项和 FarmAccessTest 五项。inspectionTickRacesRevision 用两个调度线程与一个改版请求同时运行，核对旧版和新版各一项任务、各一条派单通知、对应期限 30 和 90 分钟。revisionCannotSkipDueInspection 验证原计划已到派发时间时禁止改版跳过该期。lateReportUsesObservedMovement 验证从 20 头变为 8 头后补报 17 头按原流水核对，当前上报则须说明差异。inspectionAndIncidentsShareOneSubmission 验证场长和养殖人员对快照流水编号的可见性。Web 构建通过，Chromium 模拟 390 px 视口，巡检记录详情抽屉可用宽度和内容宽度均为 367 px。
 
 提交 `007dd21` 在干净工作区通过 V63 完整验收，后端常规 55 项、隔离库集成 5 项通过。启动包逐字节核对 63 份迁移，Web 生产构建、小程序 63 项测试、微信生产构建及 7 页与 AppID 核对通过。
 
