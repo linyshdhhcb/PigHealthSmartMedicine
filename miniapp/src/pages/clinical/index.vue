@@ -35,7 +35,14 @@ type Case = Summary & {
     inspectionNotes: string
     supplements: string
   }[]
-  notes: { author: string; body: string; kind: string; needsReview: boolean; createdAt: string }[]
+  notes: {
+    currentConfirmation?: boolean
+    author: string
+    body: string
+    kind: string
+    needsReview: boolean
+    createdAt: string
+  }[]
   consultations: { purpose: string; active: boolean }[]
   plans?: {
     additionalTasks?: { ordinal: number; content: string }[]
@@ -369,7 +376,11 @@ onShow(() => {
         >
         <view v-for="(n, i) in record.notes" :key="i" class="card"
           ><view class="muted"
-            >{{ labels[n.kind] }} · {{ n.author }} · {{ new Date(n.createdAt).toLocaleString() }}</view
+            >{{ labels[n.kind]
+            }}{{
+              n.kind === 'CONFIRMATION' ? (n.currentConfirmation ? ' · 当前依据' : ' · 历史确认') : ''
+            }}
+            · {{ n.author }} · {{ new Date(n.createdAt).toLocaleString() }}</view
           ><view v-if="n.needsReview" class="warning">来源已变更，待复核</view>{{ n.body }}</view
         >
         <view v-for="p in record.plans" :key="p.revision"

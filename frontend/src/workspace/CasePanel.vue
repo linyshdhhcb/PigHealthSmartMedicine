@@ -318,6 +318,10 @@ const needsReason = computed(
     ['pause', 'resume', 'discard', 'reopen'].includes(action.value) ||
     (action.value === 'plans' && !!detail.value?.plans.length),
 )
+const confirmation = computed(() => detail.value?.notes.find((n) => n.currentConfirmation))
+function outdated(plan: Plan) {
+  return !confirmation.value || plan.confirmationId !== confirmation.value.id
+}
 const current = computed(() => detail.value?.plans.find((p) => ['ACTIVE', 'PAUSED'].includes(p.status)))
 const pendingVerification = computed(() => detail.value?.tasks?.some((t) => t.pendingVerifications > 0))
 const unfinishedOld = computed(
@@ -515,7 +519,11 @@ async function submit() {
             >
           </div>
           <div v-for="n in detail.notes" :key="n.id" class="item">
-            <ElTag>{{ labels[n.kind] }}</ElTag> {{ n.author }} · {{ time(n.createdAt) }}
+            <ElTag>{{ labels[n.kind] }}</ElTag>
+            <ElTag v-if="n.kind === 'CONFIRMATION'" :type="n.currentConfirmation ? 'success' : 'info'">{{
+              n.currentConfirmation ? '当前依据' : '历史确认'
+            }}</ElTag>
+            {{ n.author }} · {{ time(n.createdAt) }}
             <p>{{ n.body }}</p>
             <p v-if="n.evidence">采纳依据 · {{ n.evidence }}</p>
             <ElAlert
@@ -552,7 +560,7 @@ async function submit() {
             <ElButton
               v-if="detail.owner && detail.phase !== 'CLOSED'"
               type="primary"
-              :disabled="!detail.notes.some((n) => n.currentConfirmation)"
+              :disabled="!confirmation"
               @click="show('plans')"
               >{{ detail.plans.length ? '拟定新版' : '拟定方案' }}</ElButton
             >
@@ -575,18 +583,31 @@ async function submit() {
             <p>依据 · {{ detail.notes.find((n) => n.id === p.confirmationId)?.body }}</p>
             <p v-if="p.reason">变更原因 · {{ p.reason }}</p>
             <p v-if="p.signedAt">签发于 {{ time(p.signedAt) }}</p>
+            <ElAlert
+              v-if="detail.owner && outdated(p) && ['DRAFT', 'PAUSED', 'ACTIVE'].includes(p.status)"
+              type="warning"
+              :closable="false"
+              :title="
+                p.status === 'ACTIVE'
+                  ? '确认依据已更新，当前方案仍在执行。请核对是否需要暂停或换版。'
+                  : '依据已不是当前专业确认，请核对并拟定新版。'
+              "
+            />
             <div v-if="detail.owner" class="line">
               <ElButton v-if="p.status === 'DRAFT'" @click="show('discard', p)">撤销草稿</ElButton>
               <ElButton
                 v-if="p.status === 'DRAFT'"
                 type="primary"
+                :disabled="outdated(p)"
                 @click="show(current ? 'supersede' : 'sign', p)"
                 >{{ current ? '签发新版' : '签发方案' }}</ElButton
               >
               <ElButton v-if="p.status === 'ACTIVE'" type="warning" @click="show('pause', p)"
                 >暂停方案</ElButton
               >
-              <ElButton v-if="p.status === 'PAUSED'" @click="show('resume', p)">确认恢复</ElButton>
+              <ElButton v-if="p.status === 'PAUSED'" :disabled="outdated(p)" @click="show('resume', p)"
+                >确认恢复</ElButton
+              >
             </div>
           </div>
         </ElCard>
@@ -829,7 +850,11 @@ header {
     linear-gradient(90deg, #d6f9eb, transparent 65%) right center/420px 100% no-repeat,
     #d6f9eb url('/brand/triage.png') right center/auto 100% no-repeat;
 }
-h1,
+h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 .step-heading {
   justify-content: space-between;
   margin-bottom: 12px;
