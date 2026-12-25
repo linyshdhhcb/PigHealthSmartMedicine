@@ -4081,7 +4081,10 @@ class FarmAccessTest {
                         .contains("CONSULT");
                 send("POST", path + "/plans", Map.of(), 403);
                 send("POST", path + "/notes", Map.of("kind", "CONFIRMATION", "body", "no"), 403);
-                post(path + "/notes", Map.of("kind", "OPINION", "body", "advice"));
+                send("POST", path + "/notes", Map.of("kind", "OPINION", "body", "advice"), 404);
+                post(
+                        path + "/notes",
+                        Map.of("kind", "OPINION", "body", "advice", "consultationId", q.asText()));
                 token = f.vet();
                 version = 3;
                 post(path + "/revoke", Map.of("consultationId", q.asText()));

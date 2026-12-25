@@ -162,13 +162,15 @@ public class CaseService {
                 "notes",
                 db.queryForList(
                         """
-                        select n.id,n.round_id as "roundId",n.kind,n.body,a.login_norm author,n.created_at as "createdAt",
+                        select n.id,n.round_id as "roundId",case when ? or n.author_id=? then n.consultation_id end as "consultationId",n.kind,n.body,a.login_norm author,n.created_at as "createdAt",
                         exists(select from current_confirmation cc where cc.id=n.id) as "currentConfirmation",
                         w.adoption_id is not null as "needsReview",array_to_string(b.selected_evidence,',') as evidence
                         from case_note n join account a on a.id=n.author_id
                         left join case_adoption b on b.note_id=n.id left join adoption_warning w on w.adoption_id=b.id
                         where n.case_id=? order by n.created_at desc,n.id desc
                         """,
+                        owner,
+                        actor,
                         id));
         row.put(
                 "consultations",
@@ -350,6 +352,18 @@ public class CaseService {
     public UUID change(UUID farm, UUID id, String action, Input in) {
         var s = access.farm(farm, true);
         var actor = s.user().id();
+        boolean opinion = action.equals("notes") && "OPINION".equals(in.kind());
+        // Check the original invitation before looking up a command receipt, too.
+        if (opinion)
+            one(
+                    """
+                    select q.id from active_consultation q join accessible_case k on k.id=q.case_id and k.farm_id=q.farm_id
+                    where q.farm_id=? and q.case_id=? and q.id=? and q.invited_vet_id=?
+                    """,
+                    farm,
+                    id,
+                    in.consultationId(),
+                    actor);
         return access.command(
                 s.user(),
                 farm,
@@ -374,18 +388,26 @@ public class CaseService {
                                             && owner != "OPINION".equals(in.kind()),
                                     422,
                                     "INVALID_KIND");
+                            require(
+                                    !opinion
+                                            || in.consultationId()
+                                                    .equals(row.get("consultationId")),
+                                    404,
+                                    "NOT_FOUND");
                             var note =
                                     db.queryForObject(
-                                            "insert into"
-                                                + " case_note(farm_id,case_id,round_id,kind,author_id,body)"
-                                                + " values(?,?,?,?,?,?) returning id",
+                                            """
+                                            insert into case_note(farm_id,case_id,round_id,kind,author_id,body,consultation_id)
+                                            values(?,?,?,?,?,?,?) returning id
+                                            """,
                                             UUID.class,
                                             farm,
                                             id,
                                             round,
                                             in.kind(),
                                             actor,
-                                            field(in.body(), 2000));
+                                            field(in.body(), 2000),
+                                            opinion ? in.consultationId() : null);
                             if (!owner) {
                                 db.update(
                                         "update work_item set"

@@ -93,6 +93,7 @@ class CrossFarmIT {
         c.send("GET", root, null, 404);
         c.send("GET", f.path() + download, null, 404);
         String previous = null;
+        String previousId = null;
         for (boolean revoke : List.of(true, false)) {
             c.token = f.vet();
             var source = c.send("GET", root, null, 200);
@@ -154,9 +155,28 @@ class CrossFarmIT {
                 links.add(link);
             }
             c.send("POST", root + "/plans", Map.of(), 403);
-            var opinion = Map.of("kind", "OPINION", "body", "confirmed review");
+            var opinion =
+                    Map.of("kind", "OPINION", "body", "confirmed review", "consultationId", q);
+            if (previousId != null)
+                c.send(
+                        "POST",
+                        root + "/notes",
+                        Map.of("kind", "OPINION", "body", "old", "consultationId", previousId),
+                        404);
+            previousId = q;
+            String receiptKey = UUID.randomUUID().toString();
             if (revoke) {
-                c.post(root + "/notes", opinion);
+                c.key = receiptKey;
+                var note = c.post(root + "/notes", opinion);
+                assertThat(c.post(root + "/notes", opinion)).isEqualTo(note);
+                c.key = null;
+                assertThat(
+                                db.queryForObject(
+                                        "select consultation_id::text from case_note where"
+                                            + " id=?::uuid",
+                                        String.class,
+                                        note.asText()))
+                        .isEqualTo(q);
                 c.token = f.vet();
                 c.version++;
                 c.post(root + "/revoke", Map.of("consultationId", q));
@@ -167,7 +187,9 @@ class CrossFarmIT {
                                 + " second' where id=?::uuid",
                         q);
             for (String link : links) c.send("GET", link, null, 404);
+            c.key = receiptKey;
             c.send("POST", root + "/notes", opinion, 404);
+            c.key = null;
             assertThat(c.send("GET", f.path() + "/casebook", null, 200).size()).isZero();
         }
         c.token = f.vet();
