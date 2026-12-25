@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { defineAsyncComponent, computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   ElAlert,
   ElButton,
@@ -15,6 +15,8 @@ import {
   ElMessage,
   ElOption,
   ElPagination,
+  ElRadioGroup,
+  ElRadio,
   ElSelect,
   ElTabPane,
   ElTabs,
@@ -25,7 +27,9 @@ import {
 import Experiments from './Experiments.vue'
 import PublicationPanel, { type Release } from './PublicationPanel.vue'
 import { useSession } from './session'
+import RichTextView from './RichTextView.vue'
 import { time, err } from './field'
+const RichTextEditor = defineAsyncComponent(() => import('./RichTextEditor.vue'))
 type Base = { id: string; code: string; title: string; audience: string; sourceCount: number }
 type Attempt = { state: string; stage: string; attempt: number; errorCode: string }
 type Job = Release &
@@ -144,6 +148,10 @@ onUnmounted(() => {
 })
 const form = ref(blank()),
   file = ref<UploadRawFile>()
+const contentMode = ref<'file' | 'manual'>('file')
+const manualBody = ref('')
+function changeMode() { form.value.fileId = ''; message.value = '' }
+function changeManual(value: string) { manualBody.value = value; form.value.fileId = '' }
 function blank() {
   return { code: '', title: '', audience: 'VET', sourceKey: '', fileId: '' }
 }
@@ -151,6 +159,8 @@ function open(create: boolean, previous?: Job) {
   creating.value = create
   form.value = blank()
   file.value = undefined
+  contentMode.value = 'file'
+  manualBody.value = ''
   message.value = ''
   if (previous) {
     form.value.title = previous.title
@@ -172,8 +182,9 @@ function choose(raw: UploadRawFile) {
 async function submit() {
   if (busy.value) return
   const f = form.value
-  if (!f.title || (creating.value ? !f.code : !f.sourceKey || !file.value)) {
-    message.value = '请填写必填项并选择所需文件'
+  const manual = contentMode.value === 'manual'
+  if (!f.title || (creating.value ? !f.code : !f.sourceKey || (manual ? !manualBody.value.trim() || manualBody.value.length > 60000 : !file.value))) {
+    message.value = '请填写必填项并选择文件或撰写正文，在线正文不超过 6 万字符'
     return
   }
   busy.value = true
@@ -187,7 +198,8 @@ async function submit() {
     } else {
       if (!f.fileId) {
         const data = new FormData()
-        data.append('file', file.value!)
+        const original = manual ? new File([manualBody.value], 'authored.md', { type: 'text/markdown' }) : file.value!
+        data.append('file', original)
         f.fileId = (await s.api<{ id: string }>(base + '/files?knowledge=true', 'POST', data)).id
       }
       await s.api(base + '/knowledge-bases/' + selected.value + '/revisions', 'POST', {
@@ -283,7 +295,7 @@ async function download(r: Job) {
           style="width: 225px"
         />
         <ElButton @click="refresh(false)">刷新</ElButton>
-        <ElButton type="primary" :disabled="!selected" @click="open(false)">上传文档</ElButton>
+        <ElButton type="primary" :disabled="!selected" @click="open(false)">登记文档</ElButton>
       </div>
       <p v-if="library">
         {{ library.code }} · {{ library.audience === 'VET' ? '仅兽医' : '全部授权角色' }} ·
@@ -311,8 +323,8 @@ async function download(r: Job) {
   </div>
   <ElDialog
     v-model="visible"
-    :title="creating ? '新建知识库' : '上传文档'"
-    width="min(480px,94vw)"
+    :title="creating ? '新建知识库' : '登记文档'"
+    :width="creating || contentMode === 'file' ? 'min(480px,94vw)' : 'min(900px,96vw)'"
     :close-on-click-modal="false"
     :close-on-press-escape="!busy"
     :show-close="!busy"
@@ -335,12 +347,23 @@ async function download(r: Job) {
         ><ElSelect v-model="form.audience"
           ><ElOption value="VET" label="仅兽医" /><ElOption value="ALL" label="全部授权角色" /></ElSelect
       ></ElFormItem>
-      <ElFormItem v-else label="原件" required
-        ><ElUpload accept=".txt,.md,.pdf" :before-upload="choose" :show-file-list="false"
-          ><ElButton>选择原件</ElButton></ElUpload
-        >
-        <p>{{ file?.name || 'UTF-8 TXT、Markdown 或 PDF，最多 8 MB' }}</p></ElFormItem
-      >
+      <ElFormItem v-if="!creating" label="内容来源" required>
+        <ElRadioGroup v-model="contentMode" @change="changeMode">
+          <ElRadio value="file">上传原件</ElRadio><ElRadio value="manual">在线撰写</ElRadio>
+        </ElRadioGroup>
+      </ElFormItem>
+      <ElFormItem v-if="!creating && contentMode === 'file'" label="原件" required>
+        <ElUpload accept=".txt,.md,.pdf" :before-upload="choose" :show-file-list="false">
+          <ElButton>选择原件</ElButton>
+        </ElUpload>
+        <p>{{ file?.name || 'UTF-8 TXT、Markdown 或 PDF，最多 8 MB' }}</p>
+      </ElFormItem>
+      <template v-if="!creating && contentMode === 'manual'">
+        <ElAlert type="info" title="在线正文将作为 Markdown 原件登记，依旧经过解析、审核及发布流程，不会直接进入问答索引。" :closable="false" />
+        <ElFormItem label="资料正文" required>
+          <RichTextEditor :model-value="manualBody" @update:model-value="changeManual" label="知识资料正文" :maxlength="60000" :disabled="busy" />
+        </ElFormItem>
+      </template>
     </ElForm>
     <template #footer
       ><ElButton :disabled="busy" @click="visible = false">取消</ElButton
@@ -401,7 +424,8 @@ async function download(r: Job) {
           ><PublicationPanel :key="job.revisionId + job.status" :job="job" @changed="updated"
         /></ElTabPane>
         <ElTabPane v-if="job.markdown" name="markdown" label="清洗正文">
-          <pre>{{ job.markdown }}</pre>
+          <RichTextView :value="job.markdown" />
+          <ElCollapse><ElCollapseItem title="Markdown 源文（定位核验）"><pre>{{ job.markdown }}</pre></ElCollapseItem></ElCollapse>
         </ElTabPane>
         <ElTabPane v-if="job.chunks?.length" name="chunks" label="分块与定位">
           <ElPagination

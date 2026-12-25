@@ -13,6 +13,7 @@ import {
   ElPagination,
 } from 'element-plus'
 import { useSession } from './session'
+import RichTextView from './RichTextView.vue'
 import { time, err } from './field'
 type Task = {
   id: string
@@ -128,7 +129,8 @@ function decide(task: Task, decision: string) {
           <pre>{{ JSON.stringify(JSON.parse(detail.report), null, 2) }}</pre>
         </ElCollapseItem>
         <ElCollapseItem title="清洗正文">
-          <pre>{{ detail.markdown }}</pre>
+          <RichTextView :value="detail.markdown" />
+          <ElCollapse><ElCollapseItem title="Markdown 源文（核对定位）"><pre>{{ detail.markdown }}</pre></ElCollapseItem></ElCollapse>
         </ElCollapseItem></ElCollapse
       >
       <h4>分块与原文位置</h4>

@@ -6,19 +6,28 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
-    "test:session": "node --experimental-transform-types --test tests/session.test.mjs"
+    "test:session": "node --experimental-transform-types --test tests/session.test.mjs",
+    "test:rich-text": "node --experimental-strip-types --test tests/rich-text.test.mjs"
   },
   "dependencies": {
     "@hugeicons/core-free-icons": "4.5.1",
     "@hugeicons/vue": "1.0.9",
+    "@tiptap/core": "3.35.3",
+    "@tiptap/extension-table": "3.35.3",
+    "@tiptap/markdown": "3.35.3",
+    "@tiptap/pm": "3.35.3",
+    "@tiptap/starter-kit": "3.35.3",
+    "@tiptap/vue-3": "3.35.3",
     "echarts": "^6.1.0",
     "element-plus": "^2.10.0",
+    "markdown-it": "15.2.1",
     "pinia": "^3.0.3",
     "vue": "^3.5.17",
     "vue-router": "^4.5.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",
+    "@types/markdown-it": "14.2.0",
     "@vitejs/plugin-vue": "^6.0.0",
     "tailwindcss": "^4.1.0",
     "typescript": "~5.9.2",

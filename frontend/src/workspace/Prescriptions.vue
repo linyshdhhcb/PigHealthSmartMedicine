@@ -22,6 +22,7 @@ import {
   ElEmpty,
 } from 'element-plus'
 import { useSession } from './session'
+import RichTextView from './RichTextView.vue'
 import { err, time } from './field'
 type Member = { memberId: string; login: string; role: string; penId: string }
 type Case = {
@@ -473,7 +474,7 @@ onMounted(() => run(() => load(props.target)))
         <ElCard v-for="line in lines" :key="line.medicineRevisionId" shadow="never"
           ><strong>{{ line.title }} · V{{ line.revision }}</strong>
           <p>{{ line.requirements }}</p>
-          <p>注意事项 · {{ line.cautions }}</p></ElCard
+          <p>注意事项</p><RichTextView :value="line.cautions" /></ElCard
         >
         <p>限制项 · {{ detail.restrictions }}</p>
         <p v-if="detail.reviewReason">复核意见 · {{ detail.reviewReason }}</p>

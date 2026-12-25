@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { defineAsyncComponent, computed, onMounted, ref } from 'vue'
 import { ElAlert, ElButton, ElCard, ElDrawer, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElOption, ElPagination, ElSelect, ElSkeleton, ElTag } from 'element-plus'
 import { useSession } from './session'
+import RichTextView from './RichTextView.vue'
 import { err, time } from './field'
+const RichTextEditor = defineAsyncComponent(() => import('./RichTextEditor.vue'))
 
 type Status = 'DRAFT' | 'PUBLISHED' | 'WITHDRAWN' | 'ARCHIVED'
 type Article = { id: string; title: string; category: string; summary: string; source: string; status: Status; updatedAt: string; publishedAt: string | null; rowVersion: number }
@@ -22,7 +24,7 @@ const busy = ref(false), problem = ref(''), editorProblem = ref('')
 const drawer = ref(false), editor = ref(false), detail = ref<Detail>(), prior = ref<Detail>()
 const emptyForm = (): Form => ({ title: '', category: '', summary: '', body: '', source: '' })
 const form = ref<Form>(emptyForm())
-const valid = computed(() => Object.values(form.value).every(v => v.trim()))
+const valid = computed(() => Object.values(form.value).every(v => v.trim()) && form.value.body.length <= 30000)
 let requestSignature = ''
 let requestKey: ReturnType<typeof crypto.randomUUID> | undefined
 async function run(work: () => Promise<void>) {
@@ -176,7 +178,7 @@ onMounted(() => run(load))
           <h2>{{ detail.title }}</h2>
           <p class="article-byline">来源：{{ detail.source }}<br />{{ detail.publishedAt ? '最近发布：' + time(detail.publishedAt) : '未发布' }}</p>
           <p class="article-summary">{{ detail.summary }}</p>
-          <div class="article-body">{{ detail.body }}</div>
+          <RichTextView :value="detail.body" />
           <ElAlert type="info" title="本文仅作科普参考，不能替代兽医专业诊断和处置。" :closable="false" />
         </div>
         <div v-if="admin" class="mz-form-actions article-drawer-actions">
@@ -196,7 +198,7 @@ onMounted(() => run(load))
         <ElFormItem label="标题" required><ElInput v-model="form.title" placeholder="请输入文章标题" maxlength="120" show-word-limit /></ElFormItem>
         <ElFormItem label="分类" required><ElSelect v-model="form.category" placeholder="选择分类"><ElOption v-for="item in categories" :key="item" :value="item" :label="item" /></ElSelect></ElFormItem>
         <ElFormItem label="摘要" required><ElInput v-model="form.summary" type="textarea" :rows="3" maxlength="300" show-word-limit placeholder="概括文章内容" /></ElFormItem>
-        <ElFormItem label="正文" required><ElInput v-model="form.body" type="textarea" :rows="12" maxlength="30000" show-word-limit placeholder="输入科普正文，支持多段纯文本" /></ElFormItem>
+        <ElFormItem label="正文" required><RichTextEditor v-model="form.body" label="文章正文" :maxlength="30000" :disabled="busy" placeholder="输入科普正文，使用工具栏排版" /></ElFormItem>
         <ElFormItem label="资料来源" required><ElInput v-model="form.source" maxlength="300" show-word-limit placeholder="资料名称、作者或出处" /></ElFormItem>
         <div class="mz-form-actions">
           <ElButton :disabled="busy" @click="editor = false">取消</ElButton>

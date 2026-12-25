@@ -6,3 +6,5 @@
 - 新页面在 [pages.json](src/pages.json) 注册。使用 uni-app 组件与生命周期。遵循根目录图标检查规则，先验证目标微信环境支持所选资源和着色方式。
 - 涉及现场录入时验证弱网、重复点击、切换页面后的状态和失败重试。使用合成数据，不将微信密钥写入客户端。当前 [manifest.json](src/manifest.json) 使用项目微信 AppID，勿把微信 AppID 填入顶层 uni-app 应用标识。
 - 从仓库根目录运行 `npm --prefix miniapp ci` 和 `npm --prefix miniapp run build`。开发时用 `npm --prefix miniapp run dev:mp-weixin`。生产编译产物为 `miniapp/dist/build/mp-weixin`，开发产物为 `miniapp/dist/dev/mp-weixin`。区分编译、微信开发者工具预览及真机验收。
+
+- 对共享的受限 Markdown 长文本仅使用 core/richText.ts 与 uni-app 原生 rich-text 只读展示。禁止直接传入 API 原始 HTML；现场操作和签发仍是原来的文本协议。

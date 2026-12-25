@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { type CasePosition, positionLabel } from './casePosition'
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { defineAsyncComponent, computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import {
   ElAlert,
   ElImage,
@@ -22,7 +22,9 @@ import {
 } from 'element-plus'
 import { consultationGuard } from '../../../shared/consultation'
 import { useSession } from './session'
+import RichTextView from './RichTextView.vue'
 import { time, err } from './field'
+const RichTextEditor = defineAsyncComponent(() => import('./RichTextEditor.vue'))
 type Summary = {
   id: string
   caseNo: string
@@ -360,6 +362,7 @@ const people = computed(() =>
   ),
 )
 const note = computed(() => ['FACT', 'QUESTION', 'OPINION', 'CONFIRMATION'].includes(action.value))
+const richNote = computed(() => action.value === 'OPINION' || action.value === 'QUESTION')
 const needsReason = computed(
   () =>
     ['pause', 'resume', 'discard', 'reopen'].includes(action.value) ||
@@ -398,7 +401,7 @@ async function submit() {
     f = form.value
   if (!d || busy.value || !guard.valid()) return
   if (
-    ((note.value || ['plans', 'consultations'].includes(action.value)) && !f.body.trim()) ||
+    ((note.value || ['plans', 'consultations'].includes(action.value)) && (!f.body.trim() || f.body.length > (action.value === 'consultations' ? 500 : 2000))) ||
     (action.value === 'close' && (!f.conclusion.trim() || !f.summary.trim())) ||
     (action.value === 'follow-ups' &&
       (!f.findings.trim() || !f.remaining.trim() || !f.nextSteps.trim())) ||
@@ -612,7 +615,7 @@ async function submit() {
               n.currentConfirmation ? '当前依据' : '历史确认'
             }}</ElTag>
             {{ n.author }} · {{ time(n.createdAt) }}
-            <p>{{ n.body }}</p>
+            <RichTextView v-if="n.kind === 'OPINION' || n.kind === 'QUESTION'" :value="n.body" /><p v-else>{{ n.body }}</p>
             <p v-if="n.evidence">采纳依据 · {{ n.evidence }}</p>
             <ElAlert
               v-if="n.needsReview"
@@ -850,7 +853,8 @@ async function submit() {
         v-if="note || ['plans', 'consultations'].includes(action)"
         required
         :label="note ? labels[action] : action === 'plans' ? '工作内容' : '会诊目的'"
-        ><ElInput
+        ><RichTextEditor v-if="richNote" v-model="form.body" :label="labels[action]" :maxlength="2000" compact :disabled="busy" />
+        <ElInput v-else
           v-model="form.body"
           type="textarea"
           :rows="3"

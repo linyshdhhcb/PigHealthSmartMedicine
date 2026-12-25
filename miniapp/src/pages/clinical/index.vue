@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { richHtml } from '../../core/richText'
 import { ref, computed } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { consultationGuard } from '../../../../shared/consultation'
@@ -489,7 +490,7 @@ async function resumePage() {
               n.kind === 'CONFIRMATION' ? (n.currentConfirmation ? ' · 当前依据' : ' · 历史确认') : ''
             }}
             · {{ n.author }} · {{ new Date(n.createdAt).toLocaleString() }}</view
-          ><view v-if="n.needsReview" class="warning">来源已变更，待复核</view>{{ n.body }}</view
+          ><view v-if="n.needsReview" class="warning">来源已变更，待复核</view><rich-text v-if="n.kind === 'OPINION' || n.kind === 'QUESTION'" :nodes="richHtml(n.body)" /><view v-else>{{ n.body }}</view></view
         >
         <view v-for="p in record.plans" :key="p.revision"
           ><view v-if="p.status === 'ACTIVE'"

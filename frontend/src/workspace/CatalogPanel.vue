@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { defineAsyncComponent, computed, onMounted, ref } from 'vue'
 import {
   ElAlert,
   ElButton,
@@ -20,7 +20,9 @@ import {
   ElTag,
 } from 'element-plus'
 import { useSession } from './session'
+import RichTextView from './RichTextView.vue'
 import { err, time } from './field'
+const RichTextEditor = defineAsyncComponent(() => import('./RichTextEditor.vue'))
 type Kind = 'DISEASE' | 'MEDICINE'
 type Evidence = {
   buildId: string
@@ -189,6 +191,7 @@ function find() {
 }
 function submit() {
   const f = form.value
+  if (f.summary.length > 2000 || f.cautions.length > 1000) return ElMessage.warning('资料概述或注意事项超过内容长度限制')
   if (
     ![f.title, f.category, f.code, f.summary, f.cautions, f.reviewerId].every((x) => x?.trim()) ||
     !f.hours ||
@@ -330,9 +333,9 @@ function change(r: Row, action: string) {
       />
       <template v-else>
         <h3>资料概述</h3>
-        <p>{{ detail.summary }}</p>
+        <RichTextView :value="detail.summary" />
         <h3>注意事项</h3>
-        <p>{{ detail.cautions }}</p>
+        <RichTextView :value="detail.cautions" />
         <h3>已发布依据</h3>
         <ElCard v-for="e in citations" :key="e.chunkId" shadow="never"
           ><strong>{{ e.title }} · V{{ e.revision }}</strong>
@@ -412,11 +415,9 @@ function change(r: Row, action: string) {
       ></ElFormItem>
       <ElFormItem label="别名"><ElInput v-model.trim="form.aliases" maxlength="240" /></ElFormItem>
       <ElFormItem label="资料概述" required
-        ><ElInput v-model.trim="form.summary" type="textarea" :rows="4" maxlength="2000"
-      /></ElFormItem>
+        ><RichTextEditor v-model="form.summary" label="资料概述" :maxlength="2000" compact :disabled="busy" /></ElFormItem>
       <ElFormItem label="注意事项" required
-        ><ElInput v-model.trim="form.cautions" type="textarea" maxlength="1000"
-      /></ElFormItem>
+        ><RichTextEditor v-model="form.cautions" label="注意事项" :maxlength="1000" compact :disabled="busy" /></ElFormItem>
       <ElFormItem label="公开依据 · 最多 10 个分块" required>
         <ElInput
           v-model.trim="search"

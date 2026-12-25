@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { richHtml } from '../../core/richText'
 import { matchesLot, collectLots, type RecordedLot } from '../../../../shared/medicine-lots'
 import { computed, ref } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
@@ -202,7 +203,7 @@ onUnload(hide)
           <view v-for="(line, i) in lines" :key="i" class="card">
             <view>{{ line.title }} · V{{ line.revision }}</view>
             <view>{{ line.requirements }}</view>
-            <view class="muted">{{ line.cautions }}</view
+            <view class="muted"><rich-text :nodes="richHtml(line.cautions)" /></view
             ><input
               v-model="lotInputs[line.medicineRevisionId]"
               :maxlength="-1"

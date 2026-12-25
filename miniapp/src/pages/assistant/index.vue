@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { richHtml } from '../../core/richText'
 import { computed, ref } from 'vue'
 import { onLoad, onHide, onShow, onUnload } from '@dcloudio/uni-app'
 import { farm, field, describe, scope, refresh } from '../../core/session'
@@ -343,8 +344,8 @@ onShow(() => {
         <view class="heading">{{ entry.title }} · V{{ entry.revision }}</view>
         <view v-if="!entry.valid" class="warning">依据待重新核对</view>
         <template v-else
-          ><view>{{ entry.summary }}</view
-          ><view class="warning">{{ entry.cautions }}</view>
+          ><rich-text :nodes="richHtml(entry.summary)" />
+          <view class="warning"><rich-text :nodes="richHtml(entry.cautions)" /></view>
           <button v-for="(s, i) in evidence" :key="i" @tap="reference = s">
             查看原文 · {{ s.title }}
           </button></template
