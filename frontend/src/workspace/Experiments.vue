@@ -42,6 +42,7 @@ const names = { BM25: '关键词', VECTOR: '向量', RRF: '混合', RERANK: '混
 type Application = { commit: string; dirty: string }
 type Question = {
   baseline?: Record<Method, { rank: number; recallAt5: number; reciprocalRank: number }>
+  candidateGroups?: string[][]
   query: string
   expected: string
   expectedIds?: string[]
@@ -51,7 +52,11 @@ type Detail = {
     profile: { code: string; revision: number; modelRevision: string }
     reranker?: { id?: string; code: string; revision: number; modelRevision: string }
     application?: Application
-    baseline?: { id?: string; application?: Application }
+    baseline?: {
+      id?: string
+      application?: Application
+      reranker?: { id?: string; code: string; revision: number; modelRevision: string }
+    }
     settings: string
     questions: Question[]
   }
@@ -73,12 +78,23 @@ type Profile = {
   title: string
   purpose: string
   revision: number
+  modelRevision: string
   permittedScope: string
   enabled: boolean
   configured: boolean
 }
+function rankLabel(p: Profile) {
+  return [p.title + ' v' + p.revision, p.modelRevision, p.id.slice(0, 8)].filter(Boolean).join(' · ')
+}
 const rerank = ref(''),
   rerankers = ref<Profile[]>([])
+const alternative = ref('')
+const alternatives = computed(() =>
+  rerankers.value.filter((x) => x.id !== data.value?.report.reranker?.id),
+)
+const comparable = computed(
+  () => questions.value.length > 0 && questions.value.every((q) => q.candidateGroups?.length),
+)
 const methods = computed(() =>
   allMethods.filter((m) => m !== 'RERANK' || data.value?.report.reranker?.id),
 )
@@ -115,23 +131,34 @@ function difference(m: Method) {
     '较基线 · 召回率 ' + delta('recallAt5', 100, 1) + ' 个百分点 · MRR ' + delta('reciprocalRank', 1, 3)
   )
 }
-function repeat() {
+function repeat(compare = false) {
+  const target = compare ? alternatives.value.find((x) => x.id === alternative.value) : undefined
+  if (compare && (!target || !comparable.value)) return
   guard(async () => {
     const source = id.value
-    const note = data.value?.report.reranker?.id
-      ? '问题将发送到嵌入服务，问题与候选原文会发送到重排服务。'
-      : '问题将发送到嵌入服务。'
+    const note = target
+      ? `问题仍发送到原嵌入服务。问题与最多 12 条候选原文将发送到「${rankLabel(target)}」。`
+      : data.value?.report.reranker?.id
+        ? '问题将发送到嵌入服务，问题与候选原文会发送到重排服务。'
+        : '问题将发送到嵌入服务。'
     if (
-      !(await ElMessageBox.confirm(note + '请确认原题均为合成问题，且允许再次发送。', '按原配置复跑', {
-        confirmButtonText: '确认复跑',
-        cancelButtonText: '取消',
-      }).then(
+      !(await ElMessageBox.confirm(
+        note + '请确认原题均为合成问题，且允许再次发送。',
+        target ? '更换重排模型对照' : '按原配置复跑',
+        {
+          confirmButtonText: target ? '确认对照' : '确认复跑',
+          cancelButtonText: '取消',
+        },
+      ).then(
         () => true,
         () => false,
       ))
     )
       return
-    id.value = await s.api<string>(url + '/' + source + '/repeat', 'POST', { synthetic: true })
+    id.value = await s.api<string>(url + '/' + source + '/repeat', 'POST', {
+      synthetic: true,
+      compareRerankProfileId: target?.id,
+    })
     runs.value = await s.api<Run[]>(url)
     await read()
   })
@@ -194,6 +221,7 @@ function start() {
   })
 }
 async function read() {
+  alternative.value = ''
   data.value = await s.api<Detail>(url + '/' + id.value)
 }
 function run() {
@@ -262,7 +290,33 @@ function record(question: number, method: Method, rank: number, chunkId: string,
           :disabled="busy"
           >新实验</ElButton
         >
-        <ElButton type="primary" :disabled="busy" @click="repeat">按原配置复跑</ElButton>
+        <ElButton type="primary" :disabled="busy" @click="repeat()">按原配置复跑</ElButton>
+        <template v-if="data.report.reranker?.id">
+          <ElAlert
+            v-if="!comparable"
+            :closable="false"
+            type="info"
+            title="旧报告未记录重排候选。请先按原配置复跑，再用新报告更换模型对照。"
+          />
+          <template v-else-if="alternatives.length">
+            <ElSelect
+              v-model="alternative"
+              clearable
+              :disabled="busy"
+              aria-label="对照重排模型"
+              placeholder="选择其他重排版本"
+            >
+              <ElOption
+                v-for="r in alternatives"
+                :key="r.id"
+                :label="rankLabel(r)"
+                :value="r.id"
+              />
+            </ElSelect>
+            <ElButton :disabled="busy || !alternative" @click="repeat(true)">更换重排模型对照</ElButton>
+          </template>
+          <p v-else>暂无其他可用的同范围重排版本。</p>
+        </template>
         <p :title="data.report.application?.commit">应用版本 · {{ revision(data.report.application) }}</p>
         <p v-if="data.report.baseline?.id" :title="data.report.baseline.application?.commit">
           基线报告 · {{ data.report.baseline.id }}<br />基线版本 ·
@@ -275,6 +329,17 @@ function record(question: number, method: Method, rank: number, chunkId: string,
         <p v-if="data.report.reranker?.id">
           重排 · {{ data.report.reranker.code }} v{{ data.report.reranker.revision }} ·
           {{ data.report.reranker.modelRevision }}，计时含融合与重排请求。
+        </p>
+        <p
+          v-if="
+            data.report.baseline?.reranker?.id &&
+            data.report.baseline.reranker.id !== data.report.reranker?.id
+          "
+        >
+          基线重排 · {{ data.report.baseline.reranker.code }} v{{
+            data.report.baseline.reranker.revision
+          }}
+          · {{ data.report.baseline.reranker.modelRevision }}。已核对每题候选片段及顺序一致。
         </p>
         <div class="summary">
           <article v-for="m in methods" :key="m">
@@ -356,7 +421,7 @@ function record(question: number, method: Method, rank: number, chunkId: string,
             v-for="r in rerankers"
             :key="r.id"
             :value="r.id"
-            :label="'重排 · ' + r.title + ' v' + r.revision"
+            :label="'重排 · ' + rankLabel(r)"
           />
         </ElSelect>
         <ElAlert
