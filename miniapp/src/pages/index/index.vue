@@ -20,35 +20,46 @@ import {
   profile,
   loadProfile,
 } from '../../core/session'
-type Reminders = {
-  configured: boolean
-  subscriptionId?: string
-  items?: { state: string; retries: number; id: string }[]
-}
+import { channelLabel, deliveryLabel, mayRetry, reminderChannels, type Channel, type ReminderChannel, type Reminders } from '../../core/reminder-channels'
 const reminders = ref<Reminders>()
+const reminderProblem = ref('')
 const profileAvatarFailed = ref(false)
 watch(() => profile.value?.avatarData, () => { profileAvatarFailed.value=false })
-const failures = computed(
-  () => reminders.value?.items?.filter((r) => r.state === 'FAILED' && r.retries < 3) ?? [],
-)
-function reminder(action?: string) {
+const channels = computed(() => reminderChannels(reminders.value))
+async function refreshReminders() {
+  reminderProblem.value = ''
+  const context = scope.value
+  try {
+    const data = await api<Reminders>('/me/reminders')
+    if (context === scope.value && !hidden.value) reminders.value = data
+  } catch (e) {
+    if (context === scope.value && !hidden.value) { reminders.value = undefined; reminderProblem.value = describe(e) }
+  }
+}
+function reminder(action?: string, channel?: Channel) {
   run(async () => {
-    if (action !== undefined) await api('/me/reminders' + action, 'POST', {})
-    reminders.value = await api<Reminders>('/me/reminders')
+    if (action !== undefined) await api('/me/reminders' + action,'POST',channel ? {channel} : {})
+    await refreshReminders()
   })
 }
-function consent() {
-  const id = reminders.value?.subscriptionId
-  const current = scope.value
-  uni.showModal({
-    title: id ? '退订外部提醒' : '订阅外部提醒',
-    content: id
-      ? '取消未发送的提醒，保留站内通知。'
-      : '所有空间的新待办会向组织网关发送账号标识和固定提醒模板，详情需登录查看。',
-    success: (r) => {
-      if (r.confirm && current === scope.value) reminder(id ? '/' + id + '/stop' : '')
-    },
+async function consent(channel: ReminderChannel) {
+  if (busy.value || (!channel.subscriptionId && (!channel.configured || !channel.eligible))) return
+  const id = channel.subscriptionId, context = scope.value
+  const decision = await uni.showModal({
+    title: (id ? '退订' : '订阅') + channelLabel(channel.channel),
+    content: id ? '取消本渠道未发送的提醒，保留站内通知。' : channel.channel === 'EMAIL'
+      ? '同意向本人已验证邮箱发送固定新待办提示；不包含猪场、病例或任务详情。邮箱变更后自动退订，详情需登录查看。'
+      : '同意向组织网关发送账号标识及固定新待办模板，详情需登录查看。',
   })
+  if (!decision.confirm || context !== scope.value || hidden.value) return
+  const latest=channels.value.find(item=>item.channel===channel.channel)
+  if (!latest || latest.subscriptionId!==id || (!id && (!latest.configured || !latest.eligible))) return
+  reminder(id ? '/' + id + '/stop' : '', id ? undefined : channel.channel)
+}
+function retryDelivery(channel: ReminderChannel,row: NonNullable<ReminderChannel['items']>[number]) {
+  const latest = channels.value.find(item=>item.channel===channel.channel && item.subscriptionId===channel.subscriptionId)
+  const delivery = latest?.items?.find(item=>item.id===row.id)
+  if (latest && delivery && mayRetry(latest,delivery)) reminder('/deliveries/' + delivery.id + '/retry')
 }
 const account = ref(''),
   password = ref(''),
@@ -86,6 +97,7 @@ watch(
   scope,
   () => {
     reminders.value = undefined
+    reminderProblem.value = ''
     tasks.value = []
     notes.value = []
     cursor.value = ''
@@ -111,7 +123,7 @@ async function run(action: () => Promise<void>) {
 async function load() {
   if (me.value && (!enabled.value || tab.value === 3)) {
     // Personal profile is account-scoped; request failure must not block dashboard or notifications.
-    try { await loadProfile() } catch {}
+    await Promise.all([loadProfile().catch(() => {}), refreshReminders()])
   }
   if (!enabled.value) return
   loaded.value = false
@@ -317,34 +329,30 @@ onShow(() => {
           <button size="mini" :disabled="busy" @tap.stop="openProfile">个人中心</button>
         </view>
         <view class="card">
-          <view class="line"
-            ><view class="grow">外部待办提醒</view
-            ><button size="mini" :disabled="busy" @tap="reminder()">
-              {{ reminders ? '刷新' : '查看设置' }}
-            </button></view
-          >
-          <template v-if="reminders">
-            <view class="muted"
-              >{{ reminders.subscriptionId ? '已订阅' : '未订阅' }} ·
-              {{ reminders.configured ? '所有空间' : '网关暂不可用' }}</view
-            >
-            <button
-              v-if="reminders.subscriptionId || reminders.configured"
-              :disabled="busy"
-              @tap="consent"
-            >
-              {{ reminders.subscriptionId ? '退订提醒' : '订阅提醒' }}
-            </button>
-            <view v-for="r in failures" :key="r.id"
-              ><view class="muted">投递失败 · {{ r.id }}</view
-              ><button
-                :disabled="busy || !reminders.configured"
-                @tap="reminder('/deliveries/' + r.id + '/retry')"
-              >
-                重新投递
-              </button></view
-            >
-          </template>
+          <view class="line">
+            <view class="grow heading">外部待办提醒</view>
+            <button size="mini" :disabled="busy" @tap="reminder()">{{ reminders ? '刷新' : '查看设置' }}</button>
+          </view>
+          <view class="muted">仅固定待办提示，不含业务详情。站内通知始终保留。</view>
+          <view v-if="reminderProblem" class="warning">{{ reminderProblem }}</view>
+          <view v-for="channel in channels" :key="channel.channel" class="reminder-channel">
+            <view class="line">
+              <view class="grow">
+                <view>{{ channelLabel(channel.channel) }}</view>
+                <view class="muted">{{ channel.subscriptionId ? '已订阅' : '未订阅' }} · {{ channel.configured ? '服务已配置' : '服务未启用' }}</view>
+                <view v-if="channel.channel==='EMAIL' && !channel.eligible" class="muted">请先在个人中心验证邮箱。</view>
+              </view>
+              <button v-if="channel.subscriptionId || (channel.configured && channel.eligible)" size="mini" :disabled="busy" @tap="consent(channel)">
+                {{ channel.subscriptionId ? '退订' : '订阅' }}
+              </button>
+              <button v-else-if="channel.channel==='EMAIL' && !channel.eligible" size="mini" :disabled="busy" @tap="openProfile">验证邮箱</button>
+            </view>
+            <view v-for="row in channel.items || []" :key="row.id" class="reminder-delivery">
+              <view class="muted">{{ deliveryLabel(row) }}<text v-if="row.createdAt"> · {{ new Date(row.createdAt).toLocaleString() }}</text></view>
+              <view v-if="row.nextAt && row.state==='WAITING'" class="muted">预计下次处理 {{ new Date(row.nextAt).toLocaleString() }}</view>
+              <button v-if="mayRetry(channel,row)" size="mini" :disabled="busy" @tap="retryDelivery(channel,row)">重新投递</button>
+            </view>
+          </view>
         </view>
         <view class="card">
           <button v-if="enabled" @tap="work('drafts')">草稿与补传</button
@@ -381,4 +389,6 @@ onShow(() => {
 <style scoped>
 .account-avatar{width:92rpx;height:92rpx;border-radius:50%;flex-shrink:0}
 .account-avatar-default{display:flex;align-items:center;justify-content:center;background:#007c60;color:white;font-size:34rpx}
+.reminder-channel{border-top:1px solid #dae5e2;margin-top:18rpx;padding-top:18rpx}
+.reminder-delivery{margin-top:10rpx;padding:12rpx;background:#f3f7f6;border-radius:10rpx}
 </style>

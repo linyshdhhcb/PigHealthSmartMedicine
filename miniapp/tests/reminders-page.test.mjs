@@ -1,0 +1,49 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {ref} from 'vue'
+import {setImmediate as flush} from 'node:timers/promises'
+import {compilePage} from './page-fixture.mjs'
+const gw={channel:'GATEWAY',configured:true,eligible:true,subscriptionId:'gw',items:[]}
+const email={channel:'EMAIL',configured:true,eligible:true,subscriptionId:null,items:[]}
+async function setup(options={}) {
+ const scope=ref('F'), calls=[], state={configured:true,channels:[{...gw},{...email}],...options.data}
+ const {page,hooks}=await compilePage('index',{'../../core/session':{
+   me:ref({user:{id:'A',login:'synthetic'},spaces:[]}),farm:ref({id:'F'}),vet:ref(true),worker:ref(true),canReport:ref(true),
+   scope,profile:ref(),refresh:async()=>{},loadProfile:async()=>{},describe:String,
+   api:async(path,method,body)=>{calls.push({path,method,body});if(method==='POST'&&path==='/me/reminders')state.channels[1].subscriptionId='e';return structuredClone(state)},
+   ...options.session,
+ }})
+ globalThis.uni={showModal:async()=>({confirm:true})}
+ const view=page.setup({},{expose(){}})
+ await view.refreshReminders()
+ return {view,hooks,scope,calls,state}
+}
+test('unverified or unconfigured email never subscribes; explicit verified email consent sends channel only',async t=>{
+ const {view, calls, state}=await setup({data:{channels:[{...gw},{...email,eligible:false}]}})
+ t.after(()=>delete globalThis.uni)
+ await view.consent(view.channels.value[1]);assert.equal(calls.length,1)
+ state.channels[1].eligible=true;state.channels[1].configured=false;await view.refreshReminders()
+ await view.consent(view.channels.value[1]);assert.equal(calls.length,2)
+ state.channels[1].configured=true;await view.refreshReminders()
+ let content='';uni.showModal=async req=>{content=req.content;return {confirm:true}}
+ await view.consent(view.channels.value[1]);await flush()
+ assert.match(content,/本人已验证邮箱/)
+ assert.deepEqual(calls.find(c=>c.method==='POST'),{path:'/me/reminders',method:'POST',body:{channel:'EMAIL'}})
+})
+test('scope changes during consent cannot send late subscription or unsubscribe',async t=>{
+ const {view,scope,calls}=await setup();t.after(()=>delete globalThis.uni)
+ uni.showModal=async()=>{scope.value='G';return {confirm:true}}
+ await view.consent(view.channels.value[1]);await flush()
+ assert.equal(calls.filter(c=>c.method==='POST').length,0)
+})
+test('unknown and stale deliveries cannot invoke retry; server retryable controls explicit delivery',async t=>{
+ const failed={id:'one',state:'FAILED',retries:0,retryable:true},unknown={...failed,id:'two',lastError:'UNKNOWN'}
+ const {view,calls,state}=await setup({data:{channels:[{...gw,items:[failed,unknown]},{...email}]}})
+ t.after(()=>delete globalThis.uni)
+ const channel=view.channels.value[0]
+ view.retryDelivery(channel,channel.items[1]);assert.equal(calls.length,1)
+ state.channels[0].items=[];await view.refreshReminders();view.retryDelivery(channel,failed);assert.equal(calls.length,2)
+ state.channels[0].items=[failed];await view.refreshReminders()
+ view.retryDelivery(view.channels.value[0],view.channels.value[0].items[0]);await flush()
+ assert.ok(calls.some(c=>c.path==='/me/reminders/deliveries/one/retry'&&c.method==='POST'))
+})
