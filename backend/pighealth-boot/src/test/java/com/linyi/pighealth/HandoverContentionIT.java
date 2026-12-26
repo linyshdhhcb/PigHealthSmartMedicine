@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.linyi.pighealth.system.security.Access;
 import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.UUID;
@@ -216,6 +217,56 @@ class HandoverContentionIT {
         assertThat(db.queryForObject("""
                 select count(*) from audit_event where subject=?::uuid and action='HANDOVER_CONFIRMED'
                 """, Integer.class, id.asText())).isOne();
+    }
+
+    @Test
+    void committedApprovalCanReplayAlongsideSessionReadersButStillRechecksAuthority() throws Exception {
+        UUID id = propose();
+        client.token = f.worker();
+        client.post("/me/handovers/" + id + "/accept", Map.of());
+        String admin = client.sign("admin");
+        client.version = 2;
+        UUID key = UUID.randomUUID();
+        client.key = key.toString();
+        String path = "/platform/handovers/" + id + "/confirm";
+        var approved = client.post(path, Map.of());
+        assertThat(approved.asText()).isEqualTo(id.toString());
+
+        // Hold both potential bottlenecks on another connection. A committed receipt
+        // only needs a shared session lock and must not queue behind a key writer.
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+                db.queryForObject("select id from device_session where token_digest=? for share",
+                        UUID.class, Access.digest(admin));
+                db.queryForObject("select pg_advisory_xact_lock(?)", Object.class, key.getLeastSignificantBits());
+                var replay = executor.submit(() -> client.post(path, Map.of()));
+                try {
+                    assertThat(replay.get(10, TimeUnit.SECONDS)).isEqualTo(approved);
+                } catch (Exception e) {
+                    throw new AssertionError("Committed confirmation did not replay while locks were held", e);
+                }
+            });
+        }
+        assertThat(client.send("POST", "/platform/handovers/" + id + "/cancel", Map.of(), 409)
+                .path("code").asText()).isEqualTo("KEY_REUSED");
+        client.epoch = 2;
+        assertThat(client.send("POST", path, Map.of(), 409).path("code").asText()).isEqualTo("CONTEXT_CHANGED");
+        client.token = f.worker();
+        client.send("POST", path, Map.of(), 403);
+        client.token = admin;
+        client.epoch = 1;
+        assertThat(db.update("update device_session set revoked_at=clock_timestamp() where token_digest=?",
+                Access.digest(admin))).isOne();
+        client.send("POST", path, Map.of(), 401);
+        assertThat(db.queryForObject("select count(*) from command_receipt where key=? and subject=?",
+                Integer.class, key, id)).isOne();
+        assertThat(db.queryForObject("select count(*) from audit_event where subject=? and action='HANDOVER_CONFIRMED'",
+                Integer.class, id)).isOne();
+        assertThat(db.queryForObject("""
+                select count(*) from work_item w join notification n on n.work_id=w.id
+                join device_session s on s.account_id=n.recipient
+                where w.source_id=? and w.kind='REVIEW' and n.event='DONE' and s.token_digest=?
+                """, Integer.class, id, Access.digest(admin))).isOne();
     }
 
     @Test

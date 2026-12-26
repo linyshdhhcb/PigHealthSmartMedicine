@@ -8,6 +8,7 @@ import static com.linyi.pighealth.system.exception.ApiError.*;
 import jakarta.servlet.http.*;
 
 import com.linyi.pighealth.system.mapper.AccessMapper;
+import com.linyi.pighealth.system.entity.CommandReceiptEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,6 +67,11 @@ public class Access {
     }
 
     public User user() {
+        String method = request.getMethod();
+        return user("GET".equals(method) || "HEAD".equals(method));
+    }
+
+    private User user(boolean sharedSession) {
         String header = request.getHeader("Authorization");
         String token = header == null ? webCookie.token(request) : null;
         if (header != null) {
@@ -75,7 +81,7 @@ public class Access {
             require(token != null, 401, "SESSION_EXPIRED");
             webCookie.verifyRequest(request);
         }
-        User user = findUser(token, header == null);
+        User user = findUser(token, header == null, sharedSession);
         require(user != null, 401, "SESSION_EXPIRED");
         if (header == null) {
             boolean restore = "GET".equals(request.getMethod())
@@ -93,7 +99,7 @@ public class Access {
         webCookie.verifyRequest(request);
         String token = webCookie.token(request);
         if (token == null) return null;
-        User user = findUser(token, true);
+        User user = findUser(token, true, false);
         if (user == null) return null;
         // A fresh login can replace an older browser session before the tab knows its ID.
         // Explicit logout must name the live session, even after another tab has logged in.
@@ -104,11 +110,9 @@ public class Access {
         return user;
     }
 
-    private User findUser(String token, boolean cookie) {
-        // GET/HEAD never mutate the session. A switch, logout or other write must
-        // obtain the exclusive lock up front, before validating the old context.
-        String method = request.getMethod();
-        boolean shared = "GET".equals(method) || "HEAD".equals(method);
+    // Context changes and logout take the exclusive lock up front. Only callers
+    // that never update the session may opt into sharing it for the transaction.
+    private User findUser(String token, boolean cookie, boolean shared) {
         var rows = mapper.findSession(digest(token), shared);
         if (rows.isEmpty()) return null;
         var r = rows.getFirst();
@@ -131,7 +135,14 @@ public class Access {
     }
 
     public User platform() {
-        User u = user();
+        return checkedPlatform(user());
+    }
+
+    public User platformCommand() {
+        return checkedPlatform(user(true));
+    }
+
+    private User checkedPlatform(User u) {
         requireWeb(u);
         require(u.admin() && u.spaceId() == null, 403, "ACTION_FORBIDDEN");
         context(u);
@@ -158,6 +169,42 @@ public class Access {
         Scope result = scope(u, farm, write);
         request.setAttribute("verifiedFarm", farm);
         return result;
+    }
+
+    /** A committed receipt can only be replayed, never used to run a writer with a shared lock. */
+    public final class FarmCommand {
+        private final Scope scope;
+        private final CommandReceiptEntity receipt;
+
+        private FarmCommand(Scope scope, CommandReceiptEntity receipt) {
+            this.scope = scope;
+            this.receipt = receipt;
+        }
+
+        public Scope scope() { return scope; }
+        public boolean replay() { return receipt != null; }
+
+        public UUID execute(Object input, String reason, Supplier<UUID> apply) {
+            if (replay()) return replayReceipt(receipt, commandDigest(input, reason));
+            return command(scope.user(), scope.farmId(), input, reason, apply);
+        }
+    }
+
+    public FarmCommand farmCommand(UUID farm, boolean managerOnly) {
+        User u = user(true);
+        require(farm.equals(u.spaceId()), 404, "NOT_FOUND");
+        context(u);
+        // This unprivileged snapshot can only reject. A manager or unknown
+        // member must pass the normal authorization checks under the farm lock.
+        if (managerOnly && mapper.activeNonManager(farm, u.id())) {
+            request.setAttribute("verifiedFarm", farm);
+            throw new ApiError(403, "ACTION_FORBIDDEN");
+        }
+        var receipt = committedReceipt(u);
+        Scope result = scope(u, farm, receipt == null);
+        request.setAttribute("verifiedFarm", farm);
+        if (managerOnly) result.manage();
+        return new FarmCommand(result, receipt);
     }
 
     public Scope scope(User u, UUID farm, boolean write) {
@@ -194,6 +241,38 @@ public class Access {
                 (UUID) request.getAttribute("requestId"));
     }
 
+    private String commandPath() {
+        return request.getMethod() + " " + request.getRequestURI();
+    }
+
+    private String commandDigest(Object input, String reason) {
+        return digest(commandPath() + "\n" + input + "\n" + reason);
+    }
+
+    private UUID replayReceipt(CommandReceiptEntity receipt, String hash) {
+        require(hash.equals(receipt.getDigest()), 409, "KEY_REUSED");
+        return receipt.getSubject();
+    }
+
+    private CommandReceiptEntity committedReceipt(User user) {
+        String value = request.getHeader("Idempotency-Key");
+        if (value == null) return null;
+        UUID key;
+        try {
+            key = UUID.fromString(value);
+        } catch (IllegalArgumentException invalid) {
+            // Preserve authorization and validation order for malformed keys.
+            return null;
+        }
+        return mapper.findReceipt(user.id(), key).stream().findFirst().orElse(null);
+    }
+
+    public UUID handoverCommand(User user, UUID farm, UUID proposal, Supplier<UUID> apply) {
+        var receipt = committedReceipt(user);
+        if (receipt != null) return replayReceipt(receipt, commandDigest(proposal, null));
+        return command(user, farm, proposal, null, apply);
+    }
+
     // Only replay identifiers, never credentials or business payloads.
     public UUID command(User u, UUID farm, Object input, String reason, Supplier<UUID> apply) {
         UUID key;
@@ -202,17 +281,14 @@ public class Access {
         } catch (IllegalArgumentException e) {
             throw new ApiError(400, "KEY_REQUIRED");
         }
-        String path = request.getMethod() + " " + request.getRequestURI();
-        String hash = digest(path + "\n" + input + "\n" + reason);
+        String hash = commandDigest(input, reason);
+        // A previous miss is only a hint. Flush it and recheck after the key lock.
         mapper.lockCommand(key.getLeastSignificantBits());
         var receipts = mapper.findReceipt(u.id(), key);
-        if (!receipts.isEmpty()) {
-            require(hash.equals(receipts.getFirst().getDigest()), 409, "KEY_REUSED");
-            return receipts.getFirst().getSubject();
-        }
+        if (!receipts.isEmpty()) return replayReceipt(receipts.getFirst(), hash);
         UUID id = apply.get();
         mapper.insertReceipt(u.id(), key, hash, id, farm);
-        audit(u, farm, path, id, reason);
+        audit(u, farm, commandPath(), id, reason);
         return id;
     }
 }

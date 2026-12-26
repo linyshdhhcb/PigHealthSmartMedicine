@@ -64,7 +64,8 @@ public class HandoverServiceImpl implements HandoverService {
 
     @Override
     public UUID respond(UUID id, String action, boolean platform) {
-        var user = platform ? access.platform() : access.user();
+        // A platform decision never mutates the reviewer's own session.
+        var user = platform ? access.platformCommand() : access.user();
         require(
                 platform ? !action.equals("accept") : !action.equals("confirm"),
                 403,
@@ -73,11 +74,10 @@ public class HandoverServiceImpl implements HandoverService {
                 mapper.findVisibleFarm(id, platform, user.id());
         require(!visible.isEmpty(), 404, "NOT_FOUND");
         UUID farm = visible.getFirst();
-        return access.command(
+        return access.handoverCommand(
                 user,
                 platform ? null : farm,
                 id,
-                null,
                 () -> {
                     mapper.lockFarm(farm);
                     var rows =

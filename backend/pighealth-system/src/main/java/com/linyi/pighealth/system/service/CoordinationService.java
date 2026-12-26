@@ -112,11 +112,12 @@ public class CoordinationService {
     }
 
     public UUID respond(UUID farm, UUID id, String action) {
-        var scope = access.farm(farm, true);
+        var command = access.farmCommand(farm, false);
+        var scope = command.scope();
         var user = scope.user();
         access.requireWeb(user);
         if (action.equals("cancel")) scope.manage();
-        return access.command(user, farm, id, null, () -> {
+        return command.execute(id, null, () -> {
             String status = switch (action) {
                 case "accept" -> "ACCEPTED";
                 case "decline" -> "DECLINED";

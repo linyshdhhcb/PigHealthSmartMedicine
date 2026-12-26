@@ -10,6 +10,7 @@ import org.apache.ibatis.annotations.Param;
 public interface AccessMapper {
     List<Map<String,Object>> findSession(@Param("digest") String digest, @Param("shared") boolean shared);
     String setTrace(@Param("trace") String trace);
+    boolean activeNonManager(@Param("farm") UUID farm, @Param("actor") UUID actor);
     List<UUID> lockActiveFarm(@Param("farm") UUID farm, @Param("write") boolean write);
     List<Map<String,Object>> findGrants(@Param("farm") UUID farm, @Param("actor") UUID actor);
     Boolean isWebSession(@Param("session") UUID session, @Param("actor") UUID actor);
