@@ -162,15 +162,20 @@ async function run(action: () => Promise<void>) {
   }
 }
 async function load() {
-  if (me.value && (!enabled.value || tab.value === 3)) {
-    // Personal profile is account-scoped; request failure must not block dashboard or notifications.
-    await Promise.all([loadProfile().catch(() => {}), refreshReminders()])
-  }
-  if (!enabled.value) return
+  if (!me.value) return
   loaded.value = false
-  if (tab.value === 0) tasks.value = (await field<{ tasks: { items: Item[] } }>('/dashboard')).tasks.items
-  else await notifications()
-  loaded.value = true
+  if (enabled.value && tab.value === 0) {
+    // Match DashboardServiceImpl.tasks without loading unrelated farm metrics.
+    tasks.value = (await field<{ items: Item[] }>('/work-items?status=PENDING&limit=8')).items
+    loaded.value = true
+    return
+  }
+  const inbox = enabled.value
+    ? notifications().then(() => { loaded.value = true })
+    : Promise.resolve()
+  // Keep the busy guard until sibling requests settle, even on an inbox failure.
+  const [result] = await Promise.allSettled([inbox, loadProfile(), refreshReminders()])
+  if (result.status === 'rejected') throw result.reason
 }
 async function notifications(next = '') {
   const page = await field<{ items: Item[]; nextCursor: string }>(

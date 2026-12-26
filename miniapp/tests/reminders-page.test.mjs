@@ -18,6 +18,35 @@ async function setup(options={}) {
  await view.refreshReminders()
  return {view,hooks,scope,calls,state}
 }
+test('首页只取八条待办，通知和个人资料同时加载',async t=>{
+ const requests=[],pending=Promise.withResolvers()
+ const {view}=await setup({session:{
+  loadProfile:()=>{requests.push('profile');return pending.promise},
+  field:async path=>{requests.push(path);return {items:[{id:'task'}]}},
+ }})
+ t.after(()=>delete globalThis.uni)
+ await view.load()
+ assert.deepEqual(requests,['/work-items?status=PENDING&limit=8'])
+ assert.equal(view.tasks.value[0].id,'task')
+ view.go(3)
+ await flush()
+ assert.deepEqual(requests.slice(1).sort(),['/notifications?limit=15','profile'])
+ assert.equal(view.loaded.value,true)
+ assert.equal(view.busy.value,true)
+ pending.reject(Error('profile unavailable'))
+ await flush()
+ assert.equal(view.busy.value,false)
+ assert.equal(view.error.value,'')
+})
+
+test('未选场不加载任何场内待办或通知',async t=>{
+ const paths=[]
+ const {view}=await setup({session:{farm:ref(),field:async path=>paths.push(path)}})
+ t.after(()=>delete globalThis.uni)
+ await view.load()
+ assert.deepEqual(paths,[])
+})
+
 test('unverified or unconfigured email never subscribes; explicit verified email consent sends channel only',async t=>{
  const {view, calls, state}=await setup({data:{channels:[{...gw},{...email,eligible:false}]}})
  t.after(()=>delete globalThis.uni)
