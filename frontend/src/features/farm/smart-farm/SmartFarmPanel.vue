@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { ElAlert, ElButton, ElCard, ElEmpty, ElInput, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElSkeleton, ElTag, ElTree } from 'element-plus'
 import { HugeiconsIcon } from '@hugeicons/vue'
@@ -112,7 +113,7 @@ const legend=Object.entries(toneMeta)
       <div class="smart-header-actions mz-action-group">
         <SensorPanel v-if="snapshot" :key="scope" :houses="snapshot.houses" :as-of="snapshot.asOf" @locate="choose"/>
         <div class="update-time"><span>业务快照</span><strong>{{formattedTime}}</strong><small v-if="refreshing">同步中</small><small v-else-if="snapshot">每 30 秒更新</small></div>
-        <ElButton type="primary" :loading="refreshing" :disabled="!scope" @click="refresh"><HugeiconsIcon :icon="Refresh01Icon" :size="17"/>刷新数据</ElButton>
+        <ElButton type="primary" :loading="refreshing" :disabled="!scope" @click="refresh"><HugeiconsIcon v-if="!refreshing" :icon="Refresh01Icon" :size="17" aria-hidden="true"/>刷新数据</ElButton>
       </div>
     </header>
     <ElAlert v-if="error" type="error" :title="'暂时无法获取猪场快照：'+error" description="未加载的数据不显示为 0，不使用其他猪场或旧授权范围的数据。" show-icon :closable="false"/>
@@ -133,26 +134,26 @@ const legend=Object.entries(toneMeta)
                 <ElOption v-for="h in snapshot.houses" :key="h.id" :value="h.id" :label="h.name+' · '+h.code"/>
               </ElSelect>
               <ElRadioGroup v-model="viewMode" aria-label="场区视图模式">
-                <ElRadioButton value="3d" :disabled="!sceneAllowed||!!webglError"><HugeiconsIcon :icon="CubeIcon" :size="16"/>三维</ElRadioButton>
-                <ElRadioButton value="flat"><HugeiconsIcon :icon="GridViewIcon" :size="16"/>平面列表</ElRadioButton>
+                <ElRadioButton value="3d" :disabled="!sceneAllowed||!!webglError"><HugeiconsIcon :icon="CubeIcon" :size="16" aria-hidden="true" />三维</ElRadioButton>
+                <ElRadioButton value="flat"><HugeiconsIcon :icon="GridViewIcon" :size="16" aria-hidden="true" />平面列表</ElRadioButton>
               </ElRadioGroup>
-              <ElButton v-if="webglError&&sceneAllowed" link type="primary" @click="retry3d">重试三维</ElButton>
+              <ElButton :icon="actionIcon.retry" v-if="webglError&&sceneAllowed" link type="primary" @click="retry3d">重试三维</ElButton>
             </div>
           </header>
           <ElAlert v-if="webglError" type="info" :title="webglError" :closable="false" show-icon/>
           <ElAlert v-if="sceneTooLarge" type="info" title="场区栏位较多，为保持流畅请选择单栋场舍体验三维；平面列表仍可查看全部实际栏位。" :closable="false"/>
           <template v-if="!snapshot.houses.length">
-            <ElEmpty :image-size="100" description="尚未登记场舍，请先在场舍管理中创建实际业务资料。"><ElButton type="primary" @click="go('houses')">查看场舍档案</ElButton></ElEmpty>
+            <ElEmpty :image-size="100" description="尚未登记场舍，请先在场舍管理中创建实际业务资料。"><ElButton :icon="actionIcon.building" type="primary" @click="go('houses')">查看场舍档案</ElButton></ElEmpty>
           </template>
           <FarmCanvas v-else-if="viewMode==='3d'&&sceneAllowed&&!webglError" :houses="sceneHouses" :selection="selection" @select="choose" @unavailable="fail3d"/>
           <div v-else class="flat-farm" aria-label="场舍栏位平面列表">
             <article v-for="h in sceneHouses" :key="h.id" class="flat-house">
               <div class="flat-house-header">
-                <ElButton link type="primary" @click="choose({kind:'house',id:h.id})"><strong>{{h.name}}</strong></ElButton>
+                <ElButton :icon="actionIcon.building" link type="primary" @click="choose({kind:'house',id:h.id})"><strong>{{h.name}}</strong></ElButton>
                 <span>{{h.code}} · {{h.stockCount}} 头</span><ElTag :type="houseTone(h)" effect="plain">{{h.activeIncidentCount?h.activeIncidentCount+' 条异常':h.status==='DISABLED'?'停用':'启用'}}</ElTag>
               </div>
               <div v-if="h.pens.length" class="flat-pen-grid">
-                <ElButton v-for="p in h.pens" :key="p.id" class="flat-pen" :class="['tone-'+penTone(p),{'is-selected':selectedKey==='pen:'+p.id}]"
+                <ElButton :icon="actionIcon.grid" v-for="p in h.pens" :key="p.id" class="flat-pen" :class="['tone-'+penTone(p),{'is-selected':selectedKey==='pen:'+p.id}]"
                   :aria-label="p.name+'，'+penStockLabel(p)+'，'+penStatusLabel(p)" @click="choose({kind:'pen',id:p.id})">
                   <span><strong>{{p.name}}</strong><small>{{p.code}}</small></span><b>{{penStockLabel(p)}}</b><small>{{penStatusLabel(p)}}</small>
                 </ElButton>
@@ -169,7 +170,7 @@ const legend=Object.entries(toneMeta)
         </section>
         <aside class="farm-side" aria-label="场舍栏位及业务详情">
           <section class="farm-directory">
-            <div class="section-heading"><h2 class="mz-section-title"><HugeiconsIcon :icon="BarnsIcon" :size="18" aria-hidden="true" />场舍与栏位</h2><ElButton link type="primary" @click="choose({kind:'farm'})">全场概览</ElButton></div>
+            <div class="section-heading"><h2 class="mz-section-title"><HugeiconsIcon :icon="BarnsIcon" :size="18" aria-hidden="true" />场舍与栏位</h2><ElButton :icon="actionIcon.overview" link type="primary" @click="choose({kind:'farm'})">全场概览</ElButton></div>
             <ElInput v-model="search" clearable placeholder="搜索场舍、栏位" aria-label="搜索场舍或栏位">
               <template #prefix><HugeiconsIcon :icon="Search01Icon" :size="16"/></template>
             </ElInput>
@@ -188,7 +189,7 @@ const legend=Object.entries(toneMeta)
               <div class="detail-overview"><span>未记录存栏</span><strong>{{totals?.unrecordedPenCount}} 栏</strong></div>
               <div class="detail-overview"><span>有存栏批次</span><strong>{{totals?.batchCount}} 批</strong></div>
               <p class="detail-note">请在三维场景或场舍树中选择具体栏位，核对实际批次与异常记录。</p>
-              <ElButton @click="go('balances')">查看分栏存栏</ElButton>
+              <ElButton :icon="actionIcon.grid" @click="go('balances')">查看分栏存栏</ElButton>
             </template>
             <template v-else-if="!selected.pen">
               <p class="detail-code">场舍编号 {{selected.house.code}}</p>
@@ -196,7 +197,7 @@ const legend=Object.entries(toneMeta)
               <div class="detail-overview"><span>登记栏位</span><strong>{{selected.house.pens.length}} 栏</strong></div>
               <div class="detail-overview"><span>待处理异常</span><strong>{{selected.house.activeIncidentCount}} 条</strong></div>
               <p class="detail-note">选择具体栏位查看批次、存栏及异常来源。</p>
-              <div class="side-actions"><ElButton @click="go('houses',selected.house.id)">查看场舍档案</ElButton><ElButton link type="primary" @click="chooseScope(selected.house.id)">聚焦此场舍</ElButton></div>
+              <div class="side-actions"><ElButton :icon="actionIcon.building" @click="go('houses',selected.house.id)">查看场舍档案</ElButton><ElButton :icon="actionIcon.locate" link type="primary" @click="chooseScope(selected.house.id)">聚焦此场舍</ElButton></div>
             </template>
             <template v-else>
               <p class="detail-code">{{selected.house.name}} · 栏位编号 {{selected.pen.code}}</p>
@@ -205,7 +206,7 @@ const legend=Object.entries(toneMeta)
               <div class="detail-subheading"><h3 class="mz-section-title"><HugeiconsIcon :icon="ClipboardListIcon" :size="18" aria-hidden="true" />猪群批次</h3><span>{{selected.pen.stocks.length}} 条</span></div>
               <div v-if="selected.pen.stocks.length" class="batch-list">
                 <div v-for="b in selected.pen.stocks" :key="b.batchId" class="batch-row">
-                  <ElButton link type="primary" :aria-label="'查看批次 '+b.batchCode" @click="go('batches',b.batchId)">{{b.batchCode}}</ElButton><strong>{{b.count}} 头</strong>
+                  <ElButton :icon="actionIcon.tag" link type="primary" :aria-label="'查看批次 '+b.batchCode" @click="go('batches',b.batchId)">{{b.batchCode}}</ElButton><strong>{{b.count}} 头</strong>
                 </div>
               </div>
               <p v-else class="muted">暂无存栏批次记录。</p>
@@ -215,11 +216,11 @@ const legend=Object.entries(toneMeta)
                   <div><ElTag type="warning" effect="plain">{{stateLabel(a.state)}}</ElTag><span>{{priorityLabel(a.priority)}}优先级</span></div>
                   <p>{{a.batchCode||'批次未提供'}} · {{a.countUnknown||a.affectedCount==null?'涉及头数未知':'涉及 '+a.affectedCount+' 头'}}</p>
                   <small>{{a.occurredAt?time(a.occurredAt):'发生时间未提供'}}</small>
-                  <ElButton link type="primary" @click="go('incidents',a.id)">查看异常上报 →</ElButton>
+                  <ElButton :icon="actionIcon.report" link type="primary" @click="go('incidents',a.id)">查看异常上报 →</ElButton>
                 </article>
               </div>
               <p v-else class="muted">当前暂无未关闭、非重复异常上报。</p>
-              <div class="side-actions"><ElButton @click="go('pens',selected.pen.id)">查看栏位档案</ElButton><ElButton link type="primary" @click="go('balances')">分栏存栏</ElButton></div>
+              <div class="side-actions"><ElButton :icon="actionIcon.grid" @click="go('pens',selected.pen.id)">查看栏位档案</ElButton><ElButton :icon="actionIcon.grid" link type="primary" @click="go('balances')">分栏存栏</ElButton></div>
             </template>
           </section>
         </aside>
@@ -286,8 +287,8 @@ const legend=Object.entries(toneMeta)
 .flat-house-header{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:9px}
 .flat-house-header>span{color:var(--mz-muted);font-size:12px}
 .flat-pen-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:7px}
-.flat-pen{height:auto;min-height:84px;display:block;margin:0!important;padding:8px;text-align:left;border:1px solid var(--mz-control-line);white-space:normal}
-.flat-pen :deep(>span){display:grid;gap:5px;width:100%;text-align:left}
+.flat-pen{height:auto;min-height:84px;display:flex;align-items:flex-start;margin:0!important;padding:8px;text-align:left;border:1px solid var(--mz-control-line);white-space:normal}
+.flat-pen :deep(>span){display:grid;gap:5px;min-width:0;flex:1;text-align:left}
 .flat-pen strong{display:block;font-size:13px;color:var(--mz-heading);overflow-wrap:anywhere}.flat-pen b{display:block;font-size:18px;color:var(--mz-heading)}
 .flat-pen small{font-size:11px;color:var(--mz-muted)}
 .flat-pen.tone-alert{border-color:var(--el-color-warning);background:var(--el-color-warning-light-9)}

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { Move01Icon, RotateThreeDIcon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/vue'
+import * as actionIcon from '@/shared/utils/action-icons'
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { ElButton, ElRadioButton, ElRadioGroup, ElTooltip } from 'element-plus'
 import { FarmScene, type SceneLabel } from './farm-scene'
@@ -48,13 +51,16 @@ onBeforeUnmount(()=>{alive=false;observer?.disconnect();engine?.dispose();engine
     </div>
     <div class="scene-toolbar">
       <ElRadioGroup v-model="toolMode" size="small" aria-label="场景操作模式">
-        <ElRadioButton value="orbit">旋转</ElRadioButton><ElRadioButton value="pan">平移</ElRadioButton>
+        <ElRadioButton value="orbit"><span class="mz-option-label"><HugeiconsIcon :icon="RotateThreeDIcon" :size="14" aria-hidden="true" />旋转</span></ElRadioButton>
+        <ElRadioButton value="pan"><span class="mz-option-label"><HugeiconsIcon :icon="Move01Icon" :size="14" aria-hidden="true" />平移</span></ElRadioButton>
       </ElRadioGroup>
-      <ElTooltip content="放大场景" placement="top"><ElButton size="small" aria-label="放大场景" @click="engine?.zoom(1.2)">＋</ElButton></ElTooltip>
-      <ElTooltip content="缩小场景" placement="top"><ElButton size="small" aria-label="缩小场景" @click="engine?.zoom(1/1.2)">－</ElButton></ElTooltip>
-      <ElButton size="small" @click="engine?.reset(true)">俯视</ElButton>
-      <ElButton size="small" @click="engine?.reset()">重置</ElButton>
-      <ElButton v-if="selection.kind!=='farm'" size="small" @click="engine?.focus(selection)">聚焦选中</ElButton>
+      <ElTooltip content="放大场景" placement="top"><ElButton :icon="actionIcon.add" size="small" aria-label="放大场景" @click="engine?.zoom(1.2)"></ElButton></ElTooltip>
+      <ElTooltip content="缩小场景" placement="top"><ElButton :icon="actionIcon.minus" size="small" aria-label="缩小场景" @click="engine?.zoom(1/1.2)"></ElButton></ElTooltip>
+      <div class="scene-views">
+        <ElButton :icon="actionIcon.topView" size="small" @click="engine?.reset(true)">俯视</ElButton>
+        <ElButton :icon="actionIcon.reset" size="small" @click="engine?.reset()">重置</ElButton>
+        <ElButton :icon="actionIcon.locate" v-if="selection.kind!=='farm'" size="small" @click="engine?.focus(selection)">聚焦选中</ElButton>
+      </div>
     </div>
     <div class="scene-hint">拖动旋转 / 平移 · 滚轮或双指缩放 · 悬停 / 点选栏位</div>
     <div class="scene-badge">示意布局 · 非测绘数据</div>
@@ -75,12 +81,17 @@ onBeforeUnmount(()=>{alive=false;observer?.disconnect();engine?.dispose();engine
 .scene-label.is-selected{outline:2px solid #007c60;background:#e3f7eb;border-color:#007c60;z-index:3}
 .scene-toolbar{position:absolute;left:12px;top:12px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;max-width:calc(100% - 24px);background:#fffffff0;padding:6px;border:1px solid #d3e1d8;border-radius:9px;box-shadow:0 3px 15px #30473b16}
 .scene-toolbar .el-button{margin-left:0;min-width:30px}
+.scene-views{display:flex;gap:inherit}
 .scene-hint,.scene-badge{position:absolute;bottom:10px;left:11px;color:#41575c;font-size:11px;padding:4px 8px;border-radius:5px;background:#ffffffe5;border:1px solid #d3e1d8;pointer-events:none}
 .scene-badge{left:auto;right:11px}
 @media(max-width:600px){
-.farm-canvas-shell{height:390px}
-.scene-toolbar{left:7px;top:7px;gap:4px;max-width:calc(100% - 14px);padding:5px}
-.scene-toolbar .el-button,.scene-toolbar :deep(.el-radio-button__inner){min-height:44px}
+.farm-canvas-shell{height:440px;display:grid;grid-template-rows:auto 1fr}
+.farm-canvas-host,.farm-scene-labels{grid-area:2/1}
+.scene-toolbar{position:static;grid-area:1/1;gap:4px;max-width:none;padding:5px;justify-content:center;background:var(--el-bg-color);border-color:var(--mz-control-line)}
+.scene-toolbar .el-button,.scene-toolbar :deep(.el-radio-button__inner){min-height:44px;min-width:44px}
+.scene-toolbar .el-radio-group,.scene-toolbar :deep(.el-radio-button),.scene-views .el-button{flex:1 1 auto}
+.scene-toolbar :deep(.el-radio-button__inner){display:flex;align-items:center;justify-content:center}
+.scene-views{flex-basis:100%}
 .scene-hint{display:none}.scene-label.house{max-width:130px}.scene-label.pen{max-width:115px}
 }
 </style>

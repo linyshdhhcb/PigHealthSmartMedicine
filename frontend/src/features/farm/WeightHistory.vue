@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { ElButton, ElTable, ElTableColumn } from 'element-plus'
 import { time } from '@/shared/utils/format'
@@ -43,8 +44,8 @@ onUnmounted(() => { observer.disconnect(); chart?.dispose() })
     <ElTableColumn v-if="!compact" label="登记位置" min-width="122">
       <template #default="{row}">{{row.house}} · {{row.pen}}</template>
     </ElTableColumn>
-    <ElTableColumn v-if="editable" label="操作" width="116">
-      <template #default="{row}"><ElButton link type="primary" @click="$emit('correct',row as Point)">更正与历史</ElButton></template>
+    <ElTableColumn v-if="editable" label="操作" width="130">
+      <template #default="{row}"><ElButton :icon="actionIcon.edit" link type="primary" @click="$emit('correct',row as Point)">更正与历史</ElButton></template>
     </ElTableColumn>
   </ElTable>
 </template>

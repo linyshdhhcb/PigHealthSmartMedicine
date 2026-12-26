@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { onMounted, ref } from 'vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { ElAlert, ElButton, ElCollapse, ElCollapseItem, ElMessage, ElTable, ElTableColumn } from 'element-plus'
@@ -40,7 +41,7 @@ async function submit(url:string,label:string,version?:number){
   <ElCollapse v-else-if="rows.length||farms.length||platform">
     <ElCollapseItem :title="'猪场启停申请 · 待处理 '+rows.filter(r=>r.status==='OPEN').length">
       <div class="mz-action-group">
-        <ElButton v-for="farm in farms" :key="farm.id" :disabled="busy||rows.some(r=>r.farm===farm.id&&r.status==='OPEN')"
+        <ElButton :icon="farm.status === 'ACTIVE' ? actionIcon.pause : actionIcon.play" v-for="farm in farms" :key="farm.id" :disabled="busy||rows.some(r=>r.farm===farm.id&&r.status==='OPEN')"
           @click="submit('/'+farm.id+(farm.status==='ACTIVE'?'/freeze':'/restore'),'申请'+(farm.status==='ACTIVE'?'冻结':'恢复')+' · '+farm.name)">
           {{ farm.name }} · {{ farm.status==='ACTIVE'?'申请冻结':'申请恢复' }}
         </ElButton>
@@ -51,8 +52,8 @@ async function submit(url:string,label:string,version?:number){
         <ElTableColumn label="平台回执" min-width="155"><template #default="{row}">{{states[row.status]}} {{row.reply}}</template></ElTableColumn>
         <ElTableColumn v-if="platform" label="办理" min-width="160"><template #default="{row}">
           <template v-if="row.status==='OPEN'&&!row.mine">
-            <ElButton link type="primary" :disabled="busy" @click="submit('/'+row.id+'/approve','确认'+(row.action==='FREEZE'?'冻结':'恢复')+' · '+row.name,row.farmVersion)">同意并执行</ElButton>
-            <ElButton link :disabled="busy" @click="submit('/'+row.id+'/decline','驳回申请',row.farmVersion)">驳回</ElButton>
+            <ElButton :icon="actionIcon.check" link type="primary" :disabled="busy" @click="submit('/'+row.id+'/approve','确认'+(row.action==='FREEZE'?'冻结':'恢复')+' · '+row.name,row.farmVersion)">同意并执行</ElButton>
+            <ElButton :icon="actionIcon.reject" link :disabled="busy" @click="submit('/'+row.id+'/decline','驳回申请',row.farmVersion)">驳回</ElButton>
           </template>
         </template></ElTableColumn>
       </ElTable>

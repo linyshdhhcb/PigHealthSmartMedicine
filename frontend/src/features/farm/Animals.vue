@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { Add01Icon, BarnsIcon, WeightIcon, HistoryIcon, LinkIcon, ClipboardListIcon, RefreshIcon, Search01Icon } from '@hugeicons/core-free-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
@@ -240,13 +241,13 @@ onMounted(() => run(() => load(props.target)))
         </div>
         <div class="mz-action-group animal-summary">
           <span v-if="!reading && !readFailed">共 {{ filtered.length }} 份档案</span>
-          <ElButton v-if="s.manager" link type="primary" @click="emit('open', 'balances', '')">分栏存栏</ElButton>
+          <ElButton :icon="actionIcon.grid" v-if="s.manager" link type="primary" @click="emit('open', 'balances', '')">分栏存栏</ElButton>
         </div>
       </div>
       <ElTable :data="filtered" row-key="id" :row-class-name="feedback.rowClass" :aria-busy="reading">
         <ElTableColumn :label="compact ? '耳标与最近变动' : '耳标'" :min-width="compact ? 136 : 145">
           <template #default="{ row }">
-            <ElButton class="case-code" type="primary" link @click="run(() => inspect(row.id))">{{ row.earTag }}</ElButton>
+            <ElButton :icon="actionIcon.tag" class="case-code" type="primary" link @click="run(() => inspect(row.id))">{{ row.earTag }}</ElButton>
             <div v-if="compact" class="animal-location">
               <strong>{{ row.batch }}</strong>
               <span>{{ row.house }} / {{ row.pen }}</span>
@@ -285,7 +286,7 @@ onMounted(() => run(() => load(props.target)))
         <section class="mz-detail-block">
           <div class="mz-action-group heading">
             <h2 class="mz-section-title"><HugeiconsIcon :icon="BarnsIcon" :size="18" aria-hidden="true" />个体档案</h2>
-            <ElButton v-if="s.manager" link type="primary" :disabled="busy"
+            <ElButton :icon="actionIcon.edit" v-if="s.manager" link type="primary" :disabled="busy"
               @click="correction?.open('TAG',detail.id,detail.earTag)">更正耳标与历史</ElButton>
           </div>
           <ElDescriptions class="mz-facts" border :column="1" label-width="96px">
@@ -303,7 +304,7 @@ onMounted(() => run(() => load(props.target)))
             <ElInput v-model.trim="kg" placeholder="当前实测体重" aria-label="当前实测体重" style="max-width:200px">
               <template #append>kg</template>
             </ElInput>
-            <ElButton :loading="busy" :disabled="!kg" @click="weigh">登记本次体重</ElButton>
+            <ElButton :icon="actionIcon.weight" :loading="busy" :disabled="!kg" @click="weigh">登记本次体重</ElButton>
           </div>
           <WeightHistory v-if="detail.weights" :key="detail.id + detail.rowVersion + (detail.weights[0]?.id || '')" :points="detail.weights" :compact="compact"
             :editable="!!s.manager && !busy" @correct="(point)=>correction?.open('WEIGHT',point.id,time(point.measuredAt))"/>
@@ -330,7 +331,7 @@ onMounted(() => run(() => load(props.target)))
           <ElTable :data="detail.cases">
             <ElTableColumn label="病例 / 时间" min-width="118">
               <template #default="{ row: c }">
-                <ElButton v-if="c.caseId" class="case-code" type="primary" link @click="emit('open', 'casebook', c.caseId)">{{ c.caseNo }}</ElButton>
+                <ElButton :icon="actionIcon.caseFile" v-if="c.caseId" class="case-code" type="primary" link @click="emit('open', 'casebook', c.caseId)">{{ c.caseNo }}</ElButton>
                 <strong v-else>{{ c.caseNo }}</strong>
                 <div>{{ time(c.occurredAt) }}</div>
               </template>
@@ -343,7 +344,7 @@ onMounted(() => run(() => load(props.target)))
             </ElTableColumn>
             <ElTableColumn v-if="detail.cases.some(c => c.linkId)" label="操作" width="132">
               <template #default="{ row: c }">
-                <ElButton v-if="c.linkId" link type="primary" :disabled="busy"
+                <ElButton :icon="actionIcon.edit" v-if="c.linkId" link type="primary" :disabled="busy"
                   @click="correction?.open('CASE',c.linkId,c.caseNo+' · '+time(c.occurredAt))">更正关联与历史</ElButton>
               </template>
             </ElTableColumn>
@@ -355,10 +356,10 @@ onMounted(() => run(() => load(props.target)))
           <div class="mz-record-stack">
             <div v-for="c in detail.candidates" :key="c.incidentId" class="mz-action-group heading">
               <div>
-                <ElButton link type="primary" @click="emit('open', 'casebook', c.caseId!)">{{ c.caseNo }}</ElButton>
+                <ElButton :icon="actionIcon.caseFile" link type="primary" @click="emit('open', 'casebook', c.caseId!)">{{ c.caseNo }}</ElButton>
                 <p>{{ time(c.occurredAt) }}</p>
               </div>
-              <ElButton :disabled="busy" @click="associate(c)">关联个体</ElButton>
+              <ElButton :icon="actionIcon.link" :disabled="busy" @click="associate(c)">关联个体</ElButton>
             </div>
           </div>
         </section>
@@ -372,7 +373,7 @@ onMounted(() => run(() => load(props.target)))
           ><ElSelect v-model="selection" filterable no-data-text="没有可登记的存栏"
             ><ElOption v-for="p in positions" :key="p.key" :value="p.key" :label="p.label" /></ElSelect
         ></ElFormItem>
-        <ElButton type="primary" :loading="busy" native-type="submit">确认登记</ElButton>
+        <ElButton :icon="actionIcon.check" type="primary" :loading="busy" native-type="submit">确认登记</ElButton>
       </ElForm>
       <ElAlert v-if="error" type="error" :title="error" :closable="false" />
     </MzDrawer>

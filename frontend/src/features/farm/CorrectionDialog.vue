@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { HistoryIcon } from '@hugeicons/core-free-icons'
 import { computed, onUnmounted, ref } from 'vue'
@@ -111,8 +112,8 @@ async function save(){
     </div>
     <template #footer>
       <div class="mz-form-actions">
-        <ElButton :disabled="busy" @click="visible=false">关闭</ElButton>
-        <ElButton type="primary" :disabled="!detail" :loading="busy" @click="save">{{pending?'原编号重试':'确认更正'}}</ElButton>
+        <ElButton :icon="actionIcon.cancel" :disabled="busy" @click="visible=false">关闭</ElButton>
+        <ElButton :icon="pending ? actionIcon.retry : actionIcon.check" type="primary" :disabled="!detail" :loading="busy" @click="save">{{pending?'原编号重试':'确认更正'}}</ElButton>
       </div>
     </template>
   </MzDialog>

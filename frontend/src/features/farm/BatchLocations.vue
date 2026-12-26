@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { Route01Icon } from '@hugeicons/core-free-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
@@ -112,8 +113,8 @@ onMounted(() => query())
         :disabled="loading"
         :disabled-date="(date: Date) => date.getTime() > Date.now()"
       />
-      <ElButton type="primary" :disabled="!chosen || loading" @click="selectedTime">查询存栏</ElButton>
-      <ElButton :disabled="loading" @click="allLocations">全部轨迹</ElButton>
+      <ElButton :icon="actionIcon.search" type="primary" :disabled="!chosen || loading" @click="selectedTime">查询存栏</ElButton>
+      <ElButton :icon="actionIcon.list" :disabled="loading" @click="allLocations">全部轨迹</ElButton>
     </div>
     <p class="mz-detail-note">时间按 {{ zone }} 显示。区间含开始时刻，不含结束时刻。</p>
     <ElAlert v-if="error" type="error" :title="error" :closable="false" />
@@ -146,17 +147,17 @@ onMounted(() => query())
             <small>流水　{{ p.eventId }}</small>
             <small v-if="p.correctsId">原流水　{{ p.correctsId }}</small>
             <div class="mz-action-group">
-              <ElButton link type="primary" :disabled="loading" @click="emit('ledger', p.correctsId || p.eventId)">
+              <ElButton :icon="actionIcon.tracking" link type="primary" :disabled="loading" @click="emit('ledger', p.correctsId || p.eventId)">
                 查看原单与更正入口
               </ElButton>
-              <ElButton v-if="!at" link type="primary" :disabled="loading" @click="inspect(p.fromAt)">
+              <ElButton :icon="actionIcon.view" v-if="!at" link type="primary" :disabled="loading" @click="inspect(p.fromAt)">
                 查看此时全部栏位
               </ElButton>
             </div>
           </ElTimelineItem>
         </ElTimeline>
       </section>
-      <ElButton v-if="cursor" :loading="loading" @click="query('', true)">加载更早流水</ElButton>
+      <ElButton :icon="actionIcon.older" v-if="cursor" :loading="loading" @click="query('', true)">加载更早流水</ElButton>
     </template>
   </MzDrawer>
 </template>

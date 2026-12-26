@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { Activity01Icon, ClipboardPenIcon, ClipboardListIcon } from '@hugeicons/core-free-icons'
 import { ref, computed, onBeforeUnmount, watch } from 'vue'
@@ -69,14 +70,14 @@ function locate(row:Sensor){
 }
 </script>
 <template>
-  <ElButton @click="visible=true;refresh()">环境设备{{error ? " · 状态未知" : stale.length ? " · "+stale.length+" 台超时" : ""}}</ElButton>
+  <ElButton :icon="actionIcon.sensor" @click="visible=true;refresh()">环境设备{{error ? " · 状态未知" : stale.length ? " · "+stale.length+" 台超时" : ""}}</ElButton>
   <MzDrawer v-model="visible" title="环境设备" size="min(620px,100vw)" :close-on-click-modal="!busy">
     <div class="mz-detail-stack">
       <div class="mz-detail-note">手动导入采集记录。时效按设备登记的分钟数计算，不代表实时在线状态。采集时间按浏览器所在时区填写。</div>
       <section class="mz-detail-block">
         <div class="header mz-action-group">
           <h3 class="mz-section-title"><HugeiconsIcon :icon="Activity01Icon" :size="18" aria-hidden="true" />采集状态</h3>
-          <ElButton :loading="busy" @click="refresh()">刷新设备</ElButton>
+          <ElButton :icon="actionIcon.refresh" :loading="busy" @click="refresh()">刷新设备</ElButton>
         </div>
         <ElAlert v-if="error" :title="error" type="error" :closable="false"/>
         <ElAlert v-if="!error && stale.length" type="warning" :closable="false"
@@ -88,7 +89,7 @@ function locate(row:Sensor){
             <template #default="{ row }">
               <strong>{{ row.code }}</strong>
               <div>{{ row.house }} / {{ row.pen }}</div>
-              <ElButton link type="primary" @click="locate(row as Sensor)">定位栏位</ElButton>
+              <ElButton :icon="actionIcon.locate" link type="primary" @click="locate(row as Sensor)">定位栏位</ElButton>
             </template>
           </ElTableColumn>
           <ElTableColumn label="指标 / 时效" min-width="110">
@@ -121,7 +122,7 @@ function locate(row:Sensor){
           <ElSelect v-model="quality" placeholder="数据质量" :disabled="busy">
             <ElOption label="有效" value="VALID"/><ElOption label="待核对" value="SUSPECT"/>
           </ElSelect>
-          <ElButton type="primary" :loading="busy" :disabled="!selected || !quality || !sampledAt || !reading" @click="submit">保存读数</ElButton>
+          <ElButton :icon="actionIcon.save" type="primary" :loading="busy" :disabled="!selected || !quality || !sampledAt || !reading" @click="submit">保存读数</ElButton>
         </div>
       </section>
       <section class="mz-detail-block">
@@ -135,7 +136,7 @@ function locate(row:Sensor){
             <ElOption label="温度 ℃" value="TEMPERATURE"/><ElOption label="相对湿度 %" value="HUMIDITY"/>
           </ElSelect>
           <ElInputNumber v-model="maxAge" :min="1" :max="1440" :precision="0" :disabled="busy" placeholder="时效（分钟）" style="width:100%"/>
-          <ElButton :disabled="!code || !penId || !metric || !maxAge" :loading="busy" @click="register">确认登记</ElButton>
+          <ElButton :icon="actionIcon.check" :disabled="!code || !penId || !metric || !maxAge" :loading="busy" @click="register">确认登记</ElButton>
         </div>
       </section>
     </div>

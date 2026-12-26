@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
-import { ClipboardListIcon, CheckListIcon, HistoryIcon, FileValidationIcon, AlertCircleIcon, AttachmentIcon, Clock01Icon } from '@hugeicons/core-free-icons'
+import { ClipboardListIcon, CheckListIcon, HistoryIcon, FileValidationIcon, AlertCircleIcon, AttachmentIcon, Clock01Icon, StethoscopeIcon, Calendar01Icon, Progress01Icon, CheckmarkCircle01Icon, CancelCircleIcon, GridViewIcon } from '@hugeicons/core-free-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useCompactTable } from '@/shared/utils/useCompactTable'
@@ -47,13 +48,13 @@ const emit = defineEmits<{ changed: []; open: [page: string, id: string] }>()
 const tabs = computed(() =>
   props.incidents
     ? [
-        { label: '异常列表', value: 'incidents' },
-        ...(s.manager ? [{ label: '兽医值班', value: 'vet-shifts' }] : []),
+        { label: '异常列表', value: 'incidents', icon: AlertCircleIcon },
+        ...(s.manager ? [{ label: '兽医值班', value: 'vet-shifts', icon: StethoscopeIcon }] : []),
       ]
     : [
-        { label: '巡检任务', value: 'inspection-tasks' },
-        { label: '巡检记录', value: 'inspection-records' },
-        ...(s.manager ? [{ label: '巡检计划', value: 'inspection-plans' }] : []),
+        { label: '巡检任务', value: 'inspection-tasks', icon: CheckListIcon },
+        { label: '巡检记录', value: 'inspection-records', icon: HistoryIcon },
+        ...(s.manager ? [{ label: '巡检计划', value: 'inspection-plans', icon: Calendar01Icon }] : []),
       ],
 )
 const tab = ref(tabs.value[0]!.value)
@@ -68,7 +69,15 @@ const loading = ref(false),
   error = ref(''),
   query = ref('')
 const stage = ref('处理中')
-const stages = ['处理中', '待接诊', '待补充', '待复核', '已分流', '已撤销', '全部']
+const stages = [
+  { label: '处理中', icon: Progress01Icon },
+  { label: '待接诊', icon: Clock01Icon },
+  { label: '待补充', icon: AttachmentIcon },
+  { label: '待复核', icon: FileValidationIcon },
+  { label: '已分流', icon: CheckmarkCircle01Icon },
+  { label: '已撤销', icon: CancelCircleIcon },
+  { label: '全部', icon: GridViewIcon },
+].map(item => ({ ...item, value: item.label }))
 const today = ref(props.target.startsWith('today|'))
 function matches(r: FieldRow) {
   if (tasks.value && today.value) {
@@ -284,23 +293,31 @@ const focus = useCompactTable()
         <p>{{ s.farm?.name }} · {{ s.manager ? '全场' : '我的责任区' }}</p>
       </div>
       <div class="mz-action-group">
-        <ElButton v-if="triage" @click="stage = '待接诊'">待接诊 · {{ rows.filter((r) => r.canTriage && r.status === 'WAITING').length }}</ElButton>
-        <ElButton v-else-if="incidents" type="primary" :disabled="loading" @click="edit('临时上报')">临时上报</ElButton>
-        <ElButton v-else-if="!s.manager" @click="emit('open', 'incidents', '')">前往异常上报</ElButton>
+        <ElButton :icon="actionIcon.enter" v-if="triage" @click="stage = '待接诊'">待接诊 · {{ rows.filter((r) => r.canTriage && r.status === 'WAITING').length }}</ElButton>
+        <ElButton :icon="actionIcon.report" v-else-if="incidents" type="primary" :disabled="loading" @click="edit('临时上报')">临时上报</ElButton>
+        <ElButton :icon="actionIcon.report" v-else-if="!s.manager" @click="emit('open', 'incidents', '')">前往异常上报</ElButton>
       </div>
     </header>
     <ElCard shadow="never" class="mz-list-surface">
       <div class="toolbar mz-list-toolbar">
         <ElSelect v-if="triage && focus" v-model="stage" aria-label="接诊状态"
-          ><ElOption v-for="item in stages" :key="item" :value="item" :label="item"
+          ><ElOption v-for="item in stages" :key="item.value" :value="item.value" :label="item.label"
         /></ElSelect>
         <ElSegmented
           v-else-if="triage"
           v-model="stage"
           :options="stages"
           style="max-width: 100%; overflow: auto"
-        />
-        <ElSegmented v-else-if="tabs.length > 1" v-model="tab" :options="tabs" :disabled="loading" />
+        >
+          <template #default="{ item }">
+            <span class="mz-option-label"><HugeiconsIcon :icon="item.icon" :size="16" aria-hidden="true" />{{ item.label }}</span>
+          </template>
+        </ElSegmented>
+        <ElSegmented v-else-if="tabs.length > 1" v-model="tab" :options="tabs" :disabled="loading">
+          <template #default="{ item }">
+            <span class="mz-option-label"><HugeiconsIcon :icon="item.icon" :size="16" aria-hidden="true" />{{ item.label }}</span>
+          </template>
+        </ElSegmented>
         <h2 v-else class="mz-section-title">
           <HugeiconsIcon :icon="AlertCircleIcon" :size="18" aria-hidden="true" />异常列表
         </h2>
@@ -317,8 +334,8 @@ const focus = useCompactTable()
             clearable
             class="field-search"
           />
-          <ElButton @click="load()" :loading="loading">刷新</ElButton>
-          <ElButton v-if="create && !reports" type="primary" @click="edit(create)" :disabled="loading">{{
+          <ElButton :icon="actionIcon.refresh" @click="load()" :loading="loading">刷新</ElButton>
+          <ElButton :icon="actionIcon.byLabel(create)" v-if="create && !reports" type="primary" @click="edit(create)" :disabled="loading">{{
             create
           }}</ElButton>
         </div>
@@ -391,11 +408,11 @@ const focus = useCompactTable()
             ></ElTableColumn
           >
         </template>
-        <ElTableColumn label="操作" :width="focus ? 72 : 226" fixed="right"
+        <ElTableColumn label="操作" :width="focus ? 84 : 226" fixed="right"
           ><template #default="{ row }">
-            <ElButton link type="primary" :disabled="loading" @click="inspect(row as FieldRow)">查看</ElButton>
+            <ElButton :icon="actionIcon.view" link type="primary" :disabled="loading" @click="inspect(row as FieldRow)">查看</ElButton>
             <template v-if="!focus"
-              ><ElButton
+              ><ElButton :icon="actionIcon.byLabel(a)"
                 v-for="a in actions(row as FieldRow).slice(0, 1)"
                 :key="a"
                 type="primary"
@@ -475,7 +492,7 @@ const focus = useCompactTable()
       <section v-if="incidentsForRecord.length" class="mz-detail-block">
         <h2 class="mz-section-title"><HugeiconsIcon :icon="AlertCircleIcon" :size="18" aria-hidden="true" />关联异常</h2>
         <div class="mz-action-group">
-          <ElButton v-for="r in incidentsForRecord" :key="r.id" type="primary" plain
+          <ElButton :icon="actionIcon.caseFile" v-for="r in incidentsForRecord" :key="r.id" type="primary" plain
             @click="emit('open', 'incidents', r.id)">{{ r.id.slice(0, 8).toUpperCase() }} · {{ options[r.status] }}</ElButton>
         </div>
       </section>
@@ -525,10 +542,10 @@ const focus = useCompactTable()
         </section>
       </template>
       <div v-if="detail.files?.length || actions(detail).length" class="mz-action-group">
-        <ElButton v-if="detail.files?.length" @click="photos"
+        <ElButton :icon="actionIcon.image" v-if="detail.files?.length" @click="photos"
           >查看图片（{{ detail.files.length }}）</ElButton
         >
-        <ElButton v-for="(a, index) in actions(detail)" :key="a" :disabled="loading" :type="index === 0 ? 'primary' : 'default'" @click="edit(a, detail)">{{
+        <ElButton :icon="actionIcon.byLabel(a)" v-for="(a, index) in actions(detail)" :key="a" :disabled="loading" :type="index === 0 ? 'primary' : 'default'" @click="edit(a, detail)">{{
           a
         }}</ElButton>
       </div>
@@ -574,5 +591,10 @@ time { color: var(--mz-muted); margin-left: var(--mz-action-gap); }
   .toolbar > .el-segmented { overflow-x: auto; min-height: 44px; }
   .toolbar > .mz-action-group { width: 100%; }
   .field-search { flex: 1 1 160px; }
+}
+@media (max-width: 375px) {
+  .toolbar > .el-segmented { width: 100%; }
+  .toolbar :deep(.el-segmented__item) { padding-inline: 3px; }
+  .toolbar .mz-option-label { gap: 3px; }
 }
 </style>

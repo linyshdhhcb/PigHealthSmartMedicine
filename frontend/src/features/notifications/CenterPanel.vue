@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import TransferInbox from './TransferInbox.vue'
-import { Audit01Icon, Clock01Icon, Exchange01Icon, HistoryIcon, Task01Icon, UserIcon } from '@hugeicons/core-free-icons'
+import { Audit01Icon, Clock01Icon, Exchange01Icon, HistoryIcon, Task01Icon, UserIcon, Alert02Icon, Notification02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { ElTimeline, ElTimelineItem } from 'element-plus'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
@@ -463,18 +464,21 @@ async function submit() {
           v-if="!audit"
           v-model="tab"
           :options="[
-            { label: '待办', value: 'work-items' },
-            { label: '通知', value: 'notifications' },
-          ]"
-        />
+            { label: '待办', value: 'work-items', icon: Task01Icon },
+            { label: '通知', value: 'notifications', icon: Notification02Icon },
+          ]">
+          <template #default="{ item }">
+            <span class="mz-option-label"><HugeiconsIcon :icon="item.icon" :size="16" aria-hidden="true" />{{ item.label }}</span>
+          </template>
+        </ElSegmented>
         <ReportExport
           v-if="audit && s.platform && auditQuery && !error && !loading"
           :filters="{ audit: auditQuery }"
         />
-        <ElButton v-if="!audit && (s.platform || s.farm)" @click="personal = !personal">{{
+        <ElButton :icon="personal ? actionIcon.back : actionIcon.inbox" v-if="!audit && (s.platform || s.farm)" @click="personal = !personal">{{
           personal ? '返回当前空间' : '个人收件箱'
         }}</ElButton>
-        <ElButton v-if="task && s.manager && !personal" type="primary" @click="edit('分派任务')"
+        <ElButton :icon="actionIcon.assign" v-if="task && s.manager && !personal" type="primary" @click="edit('分派任务')"
           >分派任务</ElButton
         >
       </div>
@@ -498,8 +502,8 @@ async function submit() {
           :placeholder="audit ? '结束时间之前' : '截止时间之前'"
         />
         <div class="mz-action-group">
-          <ElButton type="primary" plain @click="search" :loading="loading">查询</ElButton>
-          <ElButton @click="reset">重置</ElButton>
+          <ElButton :icon="actionIcon.search" type="primary" plain @click="search" :loading="loading">查询</ElButton>
+          <ElButton :icon="actionIcon.reset" @click="reset">重置</ElButton>
         </div>
       </div>
       <ElAlert v-if="error" type="error" :title="error" :closable="false" />
@@ -583,9 +587,9 @@ async function submit() {
             ></ElTableColumn
           >
         </template>
-        <ElTableColumn :width="compact ? 72 : 83" label="操作" fixed="right"
+        <ElTableColumn width="84" label="操作" fixed="right"
           ><template #default="{ row }"
-            ><ElButton link type="primary" :disabled="loading" @click="inspect(row as Entry)"
+            ><ElButton :icon="actionIcon.view" link type="primary" :disabled="loading" @click="inspect(row as Entry)"
               >详情</ElButton
             ></template
           ></ElTableColumn
@@ -598,9 +602,9 @@ async function submit() {
         /></template>
       </ElTable>
       <div class="pages mz-action-group">
-        <ElButton :disabled="loading || !history.length" @click="back">上一页</ElButton
+        <ElButton :icon="actionIcon.prev" :disabled="loading || !history.length" @click="back">上一页</ElButton
         ><span>第 {{ history.length + 1 }} 页</span
-        ><ElButton :disabled="loading || !next" @click="forward">下一页</ElButton>
+        ><ElButton :icon="actionIcon.next" :disabled="loading || !next" @click="forward">下一页</ElButton>
       </div>
     </ElCard>
   </section>
@@ -667,9 +671,9 @@ async function submit() {
         </ElTimeline>
       </section>
       <div v-if="!audit && s.manager && !personal && task && detail.status==='OPEN'" class="mz-action-group">
-        <ElButton v-if="detail.kind==='INCIDENT'" @click="edit('催办')">催办待接诊上报</ElButton>
-        <ElButton v-if="detail.kind==='CASE'" @click="edit('请求复查')">请求复查</ElButton>
-        <ElButton v-if="detail.login && ['DUTY','CASE'].includes(detail.kind)" @click="edit('发起交接')">发起交接</ElButton>
+        <ElButton :icon="actionIcon.report" v-if="detail.kind==='INCIDENT'" @click="edit('催办')">催办待接诊上报</ElButton>
+        <ElButton :icon="actionIcon.review" v-if="detail.kind==='CASE'" @click="edit('请求复查')">请求复查</ElButton>
+        <ElButton :icon="actionIcon.transfer" v-if="detail.login && ['DUTY','CASE'].includes(detail.kind)" @click="edit('发起交接')">发起交接</ElButton>
       </div>
       <template v-if="audit">
         <article v-for="(change, i) in changes" :key="i" class="mz-detail-block">
@@ -713,59 +717,59 @@ async function submit() {
         "
         class="mz-action-group"
       >
-        <ElButton v-if="detail.kind === 'INVITATION'" type="primary" @click="emit('invite')"
+        <ElButton :icon="actionIcon.invite" v-if="detail.kind === 'INVITATION'" type="primary" @click="emit('invite')"
           >处理邀请</ElButton
         >
-        <ElButton
+        <ElButton :icon="actionIcon.book"
           v-else-if="detail.kind === 'CATALOG_REVIEW'"
           type="primary"
           @click="openBusiness('catalogReviews', detail.sourceId)"
           >查看目录复核</ElButton
         >
-        <ElButton
+        <ElButton :icon="actionIcon.book"
           v-else-if="detail.kind === 'DOCUMENT_REVIEW'"
           type="primary"
           @click="openBusiness('reviews', detail.sourceId)"
           >查看专业复核</ElButton
         >
-        <ElButton v-else-if="detail.kind === 'HEALTH_SIGNAL'" type="primary"
+        <ElButton :icon="actionIcon.warning" v-else-if="detail.kind === 'HEALTH_SIGNAL'" type="primary"
           @click="openBusiness('dashboard', detail.sourceId)">核对健康预警</ElButton>
-        <ElButton
+        <ElButton :icon="actionIcon.tracking"
           v-else-if="detail.kind === 'STOCK_REVIEW'"
           type="primary"
           @click="openBusiness('stock-reviews', detail.sourceId)"
           >查看历史核查</ElButton
         >
-        <ElButton
+        <ElButton :icon="actionIcon.plan"
           v-else-if="detail.kind === 'PREVENTION'"
           type="primary"
           @click="openBusiness('prevention', detail.sourceId)"
           >查看防疫任务</ElButton
-        ><ElButton
+        ><ElButton :icon="actionIcon.prescription"
           v-else-if="['RX_EXECUTION', 'RX_REVIEW'].includes(detail.kind)"
           type="primary"
           @click="openBusiness('prescriptions', detail.sourceId)"
           >查看处方</ElButton
         >
-        <ElButton
+        <ElButton :icon="actionIcon.task"
           v-else-if="detail.kind === 'EXECUTION'"
           type="primary"
           @click="openBusiness('care', detail.sourceId)"
           >查看处置任务</ElButton
         >
-        <ElButton
+        <ElButton :icon="actionIcon.assign"
           v-else-if="detail.kind === 'CASE' && detail.status === 'UNASSIGNED' && s.manager"
           type="primary"
           @click="edit('改派')"
           >改派责任兽医</ElButton
         >
-        <ElButton
+        <ElButton :icon="actionIcon.caseFile"
           v-else-if="['CONSULT', 'CASE'].includes(detail.kind)"
           type="primary"
           @click="openBusiness('casebook', detail.sourceId)"
           >查看病例</ElButton
         >
-        <ElButton
+        <ElButton :icon="actionIcon.view"
           v-else-if="['INSPECTION', 'INCIDENT', 'INFO'].includes(detail.kind)"
           type="primary"
           @click="
@@ -773,19 +777,19 @@ async function submit() {
           "
           >查看业务详情</ElButton
         >
-        <ElButton
+        <ElButton :icon="actionIcon.transfer"
           v-else-if="detail.kind !== 'DUTY'"
           type="primary"
           @click="emit('source', detail.sourceId)"
           >查看管理交接</ElButton
         >
         <template v-else>
-          <ElButton v-if="s.me?.user.login === detail.login" type="primary" @click="edit('办结')"
+          <ElButton :icon="actionIcon.check" v-if="s.me?.user.login === detail.login" type="primary" @click="edit('办结')"
             >办结</ElButton
           >
           <template v-if="s.manager"
-            ><ElButton type="primary" @click="edit('改派')">改派</ElButton
-            ><ElButton @click="edit('取消任务')">取消任务</ElButton></template
+            ><ElButton :icon="actionIcon.assign" type="primary" @click="edit('改派')">改派</ElButton
+            ><ElButton :icon="actionIcon.remove" @click="edit('取消任务')">取消任务</ElButton></template
           >
         </template>
       </div>
@@ -806,10 +810,13 @@ async function submit() {
           ><ElSegmented
             v-model="form.priority"
             :options="[
-              { label: '普通', value: 'NORMAL' },
-              { label: '紧急', value: 'URGENT' },
-            ]"
-        /></ElFormItem>
+              { label: '普通', value: 'NORMAL', icon: Clock01Icon },
+              { label: '紧急', value: 'URGENT', icon: Alert02Icon },
+            ]">
+            <template #default="{ item }">
+              <span class="mz-option-label"><HugeiconsIcon :icon="item.icon" :size="16" aria-hidden="true" />{{ item.label }}</span>
+            </template>
+          </ElSegmented></ElFormItem>
         <ElFormItem label="截止时间"
           ><ElDatePicker v-model="form.dueAt" type="datetime" placeholder="选择未来时间"
         /></ElFormItem>
@@ -842,8 +849,8 @@ async function submit() {
       <ElAlert v-if="formError" type="error" :title="formError" :closable="false" />
     </ElForm>
     <template #footer
-      ><ElButton :disabled="saving" @click="formOpen = false">取消</ElButton
-      ><ElButton type="primary" :loading="saving" @click="submit">确认</ElButton></template
+      ><ElButton :icon="actionIcon.cancel" :disabled="saving" @click="formOpen = false">取消</ElButton
+      ><ElButton :icon="actionIcon.check" type="primary" :loading="saving" @click="submit">确认</ElButton></template
     >
   </MzDialog>
 </template>

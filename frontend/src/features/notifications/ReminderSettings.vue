@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { HistoryIcon, Notification02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { computed, onMounted, ref } from 'vue'
@@ -42,7 +43,7 @@ onMounted(() => sync())
   <section class="reminders" v-loading="busy" aria-label="外部待办提醒">
     <div class="line heading">
       <h3 class="mz-section-title"><HugeiconsIcon :icon="Notification02Icon" :size="18" aria-hidden="true" />外部待办提醒</h3>
-      <ElButton link :disabled="busy" @click="sync()">刷新提醒</ElButton>
+      <ElButton :icon="actionIcon.refresh" link :disabled="busy" @click="sync()">刷新提醒</ElButton>
     </div>
     <p>本人主动订阅，覆盖此账号所有空间。只发送固定待办提示，不发送病例、猪场或处方详情；请登录牧知查看。退订不影响站内消息。</p>
     <ElAlert v-if="error" :title="error" type="error" :closable="false" />
@@ -57,13 +58,21 @@ onMounted(() => sync())
         <p v-else>仅向您已核验的邮箱发送；邮箱变更或再次核验会自动退订，需重新同意。</p>
         <p v-if="channel.channel === 'EMAIL' && !channel.eligible" class="warn">请先进入个人中心核验邮箱。</p>
         <div class="mz-action-group actions">
-          <ElPopconfirm v-if="channel.subscriptionId" title="退订并取消尚未发送的提醒？" confirm-button-text="退订" cancel-button-text="返回" @confirm="sync('/' + channel.subscriptionId + '/stop')">
-            <template #reference><ElButton :disabled="busy">退订提醒</ElButton></template>
+          <ElPopconfirm :width="244" v-if="channel.subscriptionId" title="退订并取消尚未发送的提醒？" @confirm="sync('/' + channel.subscriptionId + '/stop')">
+            <template #reference><ElButton :icon="actionIcon.bellOff" :disabled="busy">退订提醒</ElButton></template>
+            <template #actions="{ confirm, cancel }">
+              <ElButton size="small" :icon="actionIcon.cancel" text @click="cancel">返回</ElButton>
+              <ElButton size="small" :icon="actionIcon.check" type="primary" @click="confirm">退订</ElButton>
+            </template>
           </ElPopconfirm>
-          <ElPopconfirm v-else :title="channel.channel === 'EMAIL' ? '同意向已核验邮箱发送固定待办提醒？' : '同意向组织网关发送账号标识和固定待办提醒？'" confirm-button-text="同意订阅" cancel-button-text="返回" @confirm="sync('', { channel: channel.channel })">
-            <template #reference><ElButton type="primary" :disabled="busy || !channel.configured || !channel.eligible">订阅提醒</ElButton></template>
+          <ElPopconfirm :width="244" v-else :title="channel.channel === 'EMAIL' ? '同意向已核验邮箱发送固定待办提醒？' : '同意向组织网关发送账号标识和固定待办提醒？'" @confirm="sync('', { channel: channel.channel })">
+            <template #reference><ElButton :icon="actionIcon.bell" type="primary" :disabled="busy || !channel.configured || !channel.eligible">订阅提醒</ElButton></template>
+            <template #actions="{ confirm, cancel }">
+              <ElButton size="small" :icon="actionIcon.cancel" text @click="cancel">返回</ElButton>
+              <ElButton size="small" :icon="actionIcon.check" type="primary" @click="confirm">同意订阅</ElButton>
+            </template>
           </ElPopconfirm>
-          <ElButton link type="primary" @click="selected = channel.channel">投递记录 {{ channel.items.length }}</ElButton>
+          <ElButton :icon="actionIcon.history" link type="primary" @click="selected = channel.channel">投递记录 {{ channel.items.length }}</ElButton>
         </div>
       </article>
     </div>
@@ -84,7 +93,14 @@ onMounted(() => sync())
         <ElTableColumn label="创建时间" min-width="160"><template #default="{row}">{{ time(row.createdAt) }}</template></ElTableColumn>
         <ElTableColumn label="尝试" width="70" prop="attempt" />
         </template>
-        <ElTableColumn label="操作" width="110" fixed="right"><template #default="{row}"><ElButton link type="primary" @click="inspect(row as Delivery)">详情</ElButton><ElButton v-if="row.retryable" link type="primary" :disabled="busy" @click="sync('/deliveries/' + row.id + '/retry')">重试</ElButton></template></ElTableColumn>
+        <ElTableColumn label="操作" :width="compact ? 84 : 150" fixed="right">
+          <template #default="{row}">
+            <div class="mz-action-group">
+              <ElButton :icon="actionIcon.view" link type="primary" @click="inspect(row as Delivery)">详情</ElButton>
+              <ElButton :icon="actionIcon.retry" v-if="row.retryable" link type="primary" :disabled="busy" @click="sync('/deliveries/' + row.id + '/retry')">重试</ElButton>
+            </div>
+          </template>
+        </ElTableColumn>
       </ElTable>
       <ElEmpty v-else class="reminder-empty" image="/icons/inbox.svg" :image-size="50" description="暂无符合条件的外部提醒" />
       <ElAlert v-if="current.channel === 'EMAIL'" title="若 SMTP 接收后连接中断，系统不会自动或手工重复发送结果未知的提醒；请以邮件和站内消息为准。" type="info" :closable="false" />
@@ -100,7 +116,7 @@ onMounted(() => sync())
         <ElDescriptionsItem v-if="detail.sentAt" label="通道接收">{{ time(detail.sentAt) }}</ElDescriptionsItem>
         <ElDescriptionsItem v-if="detail.failedAt" label="失败时间">{{ time(detail.failedAt) }}</ElDescriptionsItem>
       </ElDescriptions>
-      <template #footer><ElButton @click="drawer = false">关闭</ElButton></template>
+      <template #footer><ElButton :icon="actionIcon.cancel" @click="drawer = false">关闭</ElButton></template>
     </MzDrawer>
   </section>
 </template>

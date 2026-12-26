@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import {ref,onMounted} from 'vue'
 import {ElTable,ElTableColumn,ElButton,ElMessage,ElPopconfirm,ElCollapse,ElCollapseItem,ElAlert} from 'element-plus'
 import {useSession} from '@/stores/session'
@@ -41,12 +42,16 @@ defineExpose({load})
           {{status[row.status]}}
           <template v-if="row.status==='OPEN'">
             <template v-if="row.mine">
-              <ElPopconfirm :title="row.kind==='CASE'?'接任将暂停执行并结束原会诊，需重新确认。继续吗？':'接收后按原期限办理，确认吗？'" @confirm="handle(row.id,'accept')">
-                <template #reference><ElButton link type="primary" :disabled="saving">接收</ElButton></template>
+              <ElPopconfirm :width="244" :title="row.kind==='CASE'?'接任将暂停执行并结束原会诊，需重新确认。继续吗？':'接收后按原期限办理，确认吗？'" @confirm="handle(row.id,'accept')">
+                <template #reference><ElButton :icon="actionIcon.check" link type="primary" :disabled="saving">接收</ElButton></template>
+                <template #actions="{ confirm, cancel }">
+                  <ElButton size="small" :icon="actionIcon.cancel" text @click="cancel">取消</ElButton>
+                  <ElButton size="small" :icon="actionIcon.check" type="primary" @click="confirm">确定</ElButton>
+                </template>
               </ElPopconfirm>
-              <ElButton link :disabled="saving" @click="handle(row.id,'decline')">拒绝</ElButton>
+              <ElButton :icon="actionIcon.reject" link :disabled="saving" @click="handle(row.id,'decline')">拒绝</ElButton>
             </template>
-            <ElButton v-else-if="s.manager" link :disabled="saving" @click="handle(row.id,'cancel')">撤回</ElButton>
+            <ElButton :icon="actionIcon.undo" v-else-if="s.manager" link :disabled="saving" @click="handle(row.id,'cancel')">撤回</ElButton>
           </template>
         </template></ElTableColumn>
       </ElTable>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { computed, ref, watch } from 'vue'
 import { ElButton, ElOption, ElSelect } from 'element-plus'
 import { HugeiconsIcon } from '@hugeicons/vue'
@@ -20,7 +21,7 @@ watch(()=>props.kind,()=>{selection.value=''})
       <ElOption v-for="row in rows" :key="row.id" :value="row.id"
         :label="[row.code,row.house,row.name].filter(Boolean).join(' · ')"/>
     </ElSelect>
-    <ElButton :disabled="!selected"
+    <ElButton :icon="actionIcon.edit" :disabled="!selected"
       @click="selected && dialog?.open(kind==='houses'?'HOUSE':'PEN',selected.id,selected.code)">更正名称与历史</ElButton>
     <CorrectionDialog ref="dialog" @saved="$emit('saved',selection)"/>
   </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import { ref, computed } from 'vue'
 import {
@@ -143,8 +144,8 @@ async function submit() {
       /></ElFormItem>
     </ElForm>
     <template #footer
-      ><ElButton @click="visible = false">取消</ElButton
-      ><ElButton
+      ><ElButton :icon="actionIcon.cancel" @click="visible = false">取消</ElButton
+      ><ElButton :icon="actionIcon.check"
         :type="action === 'withdraw' ? 'danger' : 'primary'"
         :loading="busy"
         :disabled="

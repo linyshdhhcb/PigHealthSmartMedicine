@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
-import { CheckListIcon } from '@hugeicons/core-free-icons'
+import { CheckListIcon, CheckmarkCircle01Icon, AlertCircleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { computed, reactive, ref, watch } from 'vue'
 import {
@@ -403,8 +404,8 @@ async function save() {
           <div class="field-pair">
             <ElFormItem v-for="(check, i) in checks" :key="check" :label="check">
               <ElRadioGroup v-model="form.answers[i]" size="large">
-                <ElRadioButton value="NORMAL">正常</ElRadioButton>
-                <ElRadioButton value="ABNORMAL">异常</ElRadioButton>
+                <ElRadioButton value="NORMAL"><span class="mz-option-label"><HugeiconsIcon :icon="CheckmarkCircle01Icon" :size="16" aria-hidden="true" />正常</span></ElRadioButton>
+                <ElRadioButton value="ABNORMAL"><span class="mz-option-label"><HugeiconsIcon :icon="AlertCircleIcon" :size="16" aria-hidden="true" />异常</span></ElRadioButton>
               </ElRadioGroup>
             </ElFormItem>
           </div>
@@ -424,11 +425,11 @@ async function save() {
             :stock="pos?.count ?? row?.stock"
             @busy="(v) => (uploads += v ? 1 : -1)"
           />
-          <ElButton v-if="i > 0" :disabled="uploading" @click="form.reports.splice(i, 1)"
+          <ElButton :icon="actionIcon.remove" v-if="i > 0" :disabled="uploading" @click="form.reports.splice(i, 1)"
             >移除此条</ElButton
           >
         </template>
-        <ElButton
+        <ElButton :icon="actionIcon.add"
           v-if="mode === '填写巡检' && form.reports.length < 10"
           type="primary"
           plain
@@ -458,13 +459,13 @@ async function save() {
       <ElAlert v-if="error" :title="error" type="error" :closable="false" />
     </ElForm>
     <template #footer>
-      <ElButton v-if="draftKey && !pending" :disabled="busy || uploading" link @click="restart"
+      <ElButton :icon="actionIcon.clear" v-if="draftKey && !pending" :disabled="busy || uploading" link @click="restart"
         >清空草稿</ElButton
       >
-      <ElButton :disabled="busy || uploading" @click="open = false">{{
+      <ElButton :icon="draftKey ? actionIcon.save : actionIcon.cancel" :disabled="busy || uploading" @click="open = false">{{
         draftKey ? '保存草稿并关闭' : '取消'
       }}</ElButton>
-      <ElButton type="primary" :disabled="uploading" :loading="busy" @click="save">{{
+      <ElButton :icon="pending ? retry ? actionIcon.retry : actionIcon.verify : actionIcon.send" type="primary" :disabled="uploading" :loading="busy" @click="save">{{
         pending
           ? retry
             ? '按原文重试'

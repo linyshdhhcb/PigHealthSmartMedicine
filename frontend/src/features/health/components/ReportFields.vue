@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { Alert02Icon, Clock01Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/vue'
+import * as actionIcon from '@/shared/utils/action-icons'
 import {
   ElFormItem,
   ElCheckbox,
@@ -48,10 +51,13 @@ async function upload(file: UploadRawFile) {
       ><ElSegmented
         v-model="data.priority"
         :options="[
-          { value: 'NORMAL', label: '普通' },
-          { value: 'HIGH', label: '紧急' },
-        ]"
-    /></ElFormItem>
+          { value: 'NORMAL', label: '普通', icon: Clock01Icon },
+          { value: 'HIGH', label: '紧急', icon: Alert02Icon },
+        ]">
+        <template #default="{ item }">
+          <span class="mz-option-label"><HugeiconsIcon :icon="item.icon" :size="16" aria-hidden="true" />{{ item.label }}</span>
+        </template>
+      </ElSegmented></ElFormItem>
     <ElFormItem label="受影响数量（头）">
       <div class="mz-action-group">
         <ElInputNumber v-if="!data.countUnknown" v-model="data.affectedCount" :min="1" :precision="0" />
@@ -85,7 +91,7 @@ async function upload(file: UploadRawFile) {
         accept="image/jpeg,image/png"
         :disabled="busy || uploading || data.attachmentIds.length >= 6"
       >
-        <ElButton :loading="uploading" :disabled="data.attachmentIds.length >= 6">添加图片</ElButton>
+        <ElButton :icon="actionIcon.uploadImage" :loading="uploading" :disabled="data.attachmentIds.length >= 6">添加图片</ElButton>
       </ElUpload>
       <ElCheckbox v-model="data.attachmentPending">附件待补</ElCheckbox>
       <ElTag
