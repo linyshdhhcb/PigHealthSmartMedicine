@@ -1,5 +1,11 @@
 # 牧知 · PigHealthSmartMedicine V2
 
+## 牧知官网与工作台
+
+Web 默认首页为[牧知官网](http://127.0.0.1:5173/)，访客可浏览[疾病百科](http://127.0.0.1:5173/diseases)、[药品查询](http://127.0.0.1:5173/medicines)。[注册普通账号](http://127.0.0.1:5173/register)或登录后可使用[智能问答](http://127.0.0.1:5173/ask)。首次部署须先初始化受控平台管理员。注册不分配猪场权限。
+
+已有员工可直接访问[工作台](http://127.0.0.1:5173/workspace)。部署时配置 Web 历史路由回退到 `index.html`，保留 `/api` 独立转发。权限、公开内容维护和验收见[官网接口](docs/api/portal.md)。
+
 ## 数据库 V96
 
 [同场 64 人持续读写](docs/engineering/v96-perf64.md)和[并发与页面性能报告](docs/engineering/v96-performance.md)记录了优化对照及隔离环境复跑方法。后端为新建的应用池连接设置 `jit=off` 和 `join_collapse_limit=4`，不修改 PostgreSQL 全局配置。若需比较大型统计查询，可在隔离实例把 `spring.datasource.hikari.connection-init-sql` 设为 `SET jit = DEFAULT; SET join_collapse_limit = DEFAULT`，重启该实例后复测。已自定义连接初始化语句的部署应先检查实际生效值。
