@@ -72,3 +72,37 @@ test('WeChat consent is opt-in and stale callbacks cannot claim success in anoth
  assert.equal(view.permissionHint.value,'')
  assert.equal(calls.filter(c=>c.method==='POST').length,1)
 })
+
+test('authorization interrupted during login never submits after returning to page',async t=>{
+ let sent=0,resolveLogin,req
+ const {view,hooks}=await setup({session:{todoTemplateId:'fixture',field:async()=>sent++}})
+ t.after(()=>delete globalThis.uni)
+ uni.login=()=>new Promise(resolve=>{resolveLogin=resolve})
+ uni.requestSubscribeMessage=r=>{req=r}
+ view.requestReminder()
+ const pending=req.success({fixture:'accept'})
+ hooks.hide()
+ view.hidden.value=false
+ view.requestReminder()
+ resolveLogin({code:'stale'})
+ await pending
+ assert.equal(sent,0)
+ assert.equal(view.requesting.value,true)
+ req.fail()
+ assert.equal(view.requesting.value,false)
+})
+
+test('unknown consent response after a network interruption never resubmits',async t=>{
+ let sent=0,req
+ const {view}=await setup({session:{todoTemplateId:'fixture',field:async()=>{sent++;throw Error('offline')}}})
+ t.after(()=>delete globalThis.uni)
+ uni.login=async()=>({code:'fixture'})
+ uni.requestSubscribeMessage=r=>{req=r}
+ view.requestReminder()
+ view.requestReminder()
+ await req.success({fixture:'accept'})
+ await flush()
+ assert.equal(sent,1)
+ assert.match(view.permissionHint.value,/未确认登记结果/)
+ assert.equal(view.requesting.value,false)
+})

@@ -30,25 +30,34 @@ const channels = computed(() => reminderChannels(reminders.value))
 const templateId = todoTemplateId
 const requesting = ref(false)
 const permissionHint = ref('')
-watch(scope, () => { permissionHint.value = '' })
+let permissionEpoch = 0
+function invalidateConsent() {
+  permissionEpoch++
+  requesting.value = false
+  permissionHint.value = ''
+}
+watch(scope, invalidateConsent, {flush:'sync'})
 function requestReminder() {
   if (!templateId || !farm.value || !me.value || requesting.value || hidden.value) return
-  const current = scope.value
+  const current = scope.value, attempt = ++permissionEpoch
+  const live = () => attempt === permissionEpoch && current === scope.value && !hidden.value
   requesting.value = true
+  permissionHint.value = ''
   function finish(message:string) {
+    if (!live()) return
     requesting.value = false
-    if (!hidden.value && current === scope.value) permissionHint.value = message
+    permissionHint.value = message
   }
   if (typeof uni.requestSubscribeMessage !== 'function') return finish('当前环境暂不支持微信订阅')
   try {
     uni.requestSubscribeMessage({
       tmplIds:[templateId],
       async success(result) {
-        if (current !== scope.value || hidden.value) return finish('')
+        if (!live()) return
         if (Reflect.get(result, templateId) !== 'accept') return finish('本次未授权，仍可查看站内待办')
         try {
           const {code} = await uni.login({provider:'weixin'})
-          if (!code || current !== scope.value || hidden.value) return finish('未登记提醒，请重试')
+          if (!code || !live()) return finish('未登记提醒，请重试')
           await field('/wechat-reminders','POST',{code,templateId})
           finish('已授权当前猪场一次提醒，实际送达以微信为准')
         } catch { finish('未确认登记结果，请查看站内待办。不会自动重发。') }
@@ -279,6 +288,7 @@ function reload() {
   })
 }
 onHide(() => {
+  invalidateConsent()
   password.value = ''
   invite.value = ''
   hidden.value = true
