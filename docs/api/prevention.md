@@ -1,5 +1,7 @@
 # F22 防疫计划与执行
 
+Web 可按设备本地日期筛选执行窗口与该日有交集的目标，窗口结束时刻不包含在内。计划覆盖率按已确认且未取消的可见目标累计完成头次除以目标头次，跨计划不按耳标去重。漏执行只统计服务端标记 MISSED 且尚有剩余量的目标。
+
 [OpenAPI](prevention.openapi.yaml) · [计划列表](../design/previews/prevention.png) · [窄屏调整](../design/previews/prevention-small.png) · [图标](../design/previews/prevention-icon.png)
 
 ## 操作与核算

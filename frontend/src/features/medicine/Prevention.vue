@@ -22,6 +22,7 @@ import {
   } from 'element-plus'
 import { useSession } from '@/stores/session'
 import { time, err } from '@/shared/utils/format'
+import { onDay, progress } from './prevention-window'
 type Item = {
   id: string
   title: string
@@ -153,9 +154,14 @@ const positions = computed(() => directory.value?.balances.filter((b) => b.count
 const batches = computed(() =>
   Array.from(new Map(positions.value.map((b) => [b.batchId, b.code])).entries()),
 )
-const shown = computed(() =>
-  rows.value.filter((x) => (x.title + x.code + x.batch + x.pen).includes(filter.value)),
+const day = ref<Date>()
+const missedOnly = ref(false)
+const scheduled = computed(() =>
+  rows.value.filter((x) => onDay(x,day.value) && (x.title + x.code + x.batch + x.pen).includes(filter.value)),
 )
+const stats = computed(() => progress(scheduled.value))
+const shown = computed(() => missedOnly.value ? scheduled.value.filter(x =>
+  !['DRAFT','CANCELLED'].includes(x.status) && x.blocked==='MISSED' && x.completed<x.targetCount) : scheduled.value)
 const siblings = computed(() => rows.value.filter((x) => x.planId === d.value?.planId))
 const unfinished = computed(() =>
   siblings.value.filter((x) => !['CLOSED', 'CANCELLED'].includes(x.status)),
@@ -348,7 +354,12 @@ onMounted(() => run(() => load(props.target)))
         v-model.trim="filter"
         clearable
         placeholder="搜索计划、批次或栏位"
-        style="max-width: 320px" /></div></div>
+        style="max-width: 320px" /></div>
+        <ElDatePicker v-model="day" type="date" clearable placeholder="执行窗口包含日期" aria-label="执行窗口包含日期"/>
+        <ElSwitch v-model="missedOnly" active-text="只看漏执行"/>
+      </div>
+      <p>计划覆盖率 {{stats.percent}} · 完成 {{stats.completed}} / {{stats.total}} 头次 · 错过窗口 {{stats.missed}} 项，剩余 {{stats.missingCount}} 头次</p>
+      <p>按设备本地日期和搜索范围汇总已确认、未取消的任务，统计各任务累计进度。同一个体参与多项计划按多头次计。漏执行开关仅筛选明细。</p>
       <ElTable :data="shown">
         <ElTableColumn label="计划" min-width="170"
           ><template #default="{ row }"
