@@ -49,7 +49,9 @@ test('unknown and stale deliveries cannot invoke retry; server retryable control
 })
 
 test('WeChat consent is opt-in and stale callbacks cannot claim success in another farm',async t=>{
- const {view,scope,calls,hooks}=await setup({session:{todoTemplateId:'fixture'}})
+ const {view,scope,calls,hooks}=await setup({session:{todoTemplateId:'fixture',
+   field:async(path,method,body)=>calls.push({path,method,body})}})
+ uni.login=async()=>({code:'test-code'})
  t.after(()=>delete globalThis.uni)
  let req
  uni.requestSubscribeMessage=r=>{req=r}
@@ -60,12 +62,13 @@ test('WeChat consent is opt-in and stale callbacks cannot claim success in anoth
  req.success({fixture:'reject'})
  assert.match(view.permissionHint.value,/未授权/)
  view.requestReminder()
- req.success({fixture:'accept'})
+ await req.success({fixture:'accept'})
+ assert.deepEqual(calls.at(-1),{path:'/wechat-reminders',method:'POST',body:{code:'test-code',templateId:'fixture'}})
  assert.match(view.permissionHint.value,/已授权/)
  view.requestReminder()
  scope.value='G'
  await flush()
  req.success({fixture:'accept'})
  assert.equal(view.permissionHint.value,'')
- assert.equal(calls.filter(c=>c.method==='POST').length,0)
+ assert.equal(calls.filter(c=>c.method==='POST').length,1)
 })

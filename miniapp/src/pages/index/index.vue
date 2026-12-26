@@ -32,7 +32,7 @@ const requesting = ref(false)
 const permissionHint = ref('')
 watch(scope, () => { permissionHint.value = '' })
 function requestReminder() {
-  if (!templateId || !me.value || requesting.value || hidden.value) return
+  if (!templateId || !farm.value || !me.value || requesting.value || hidden.value) return
   const current = scope.value
   requesting.value = true
   function finish(message:string) {
@@ -43,9 +43,15 @@ function requestReminder() {
   try {
     uni.requestSubscribeMessage({
       tmplIds:[templateId],
-      success(result) {
-        const state = Reflect.get(result, templateId)
-        finish(state === 'accept' ? '微信已授权本次提醒，实际送达以微信为准' : '本次未授权，仍可查看站内待办')
+      async success(result) {
+        if (current !== scope.value || hidden.value) return finish('')
+        if (Reflect.get(result, templateId) !== 'accept') return finish('本次未授权，仍可查看站内待办')
+        try {
+          const {code} = await uni.login({provider:'weixin'})
+          if (!code || current !== scope.value || hidden.value) return finish('未登记提醒，请重试')
+          await field('/wechat-reminders','POST',{code,templateId})
+          finish('已授权当前猪场一次提醒，实际送达以微信为准')
+        } catch { finish('未确认登记结果，请查看站内待办。不会自动重发。') }
       },
       fail(){ finish('微信授权失败，请检查订阅消息设置') },
     })
@@ -362,7 +368,8 @@ onShow(() => {
             <button size="mini" :disabled="busy" @tap="reminder()">{{ reminders ? '刷新' : '查看设置' }}</button>
           </view>
           <view class="muted">仅固定待办提示，不含业务详情。站内通知始终保留。</view>
-          <view v-if="templateId" class="reminder-channel">
+          <view v-if="templateId && farm" class="reminder-channel">
+            <view class="muted">仅提醒本场下一条个人待办，24 小时内有效。重新授权覆盖上次，切场或退出后失效。</view>
             <button size="mini" :disabled="busy || requesting" @tap="requestReminder">授权一次微信待办提醒</button>
             <view v-if="permissionHint" class="muted">{{permissionHint}}</view>
           </view>
