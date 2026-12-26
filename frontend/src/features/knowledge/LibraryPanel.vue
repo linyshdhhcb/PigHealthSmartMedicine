@@ -74,6 +74,18 @@ const coverage = computed(() => {
   const count = new Set(rows.value.filter(r => r.liveRevision).map(r => r.sourceId)).size
   return count + '/' + total + '（' + (100 * count / total).toFixed(1) + '%）'
 })
+const formatCoverage = computed(() => {
+  const groups = new Map<string,{sources:Set<string>; published:Set<string>}>()
+  for (const row of rows.value) {
+    if (typeof row.liveRevision !== 'boolean') return []
+    const name = row.profile?.split('/').pop()?.toUpperCase() || '未分类'
+    const group = groups.get(name) ?? {sources:new Set<string>(),published:new Set<string>()}
+    group.sources.add(row.sourceId)
+    if (row.liveRevision) group.published.add(row.sourceId)
+    groups.set(name, group)
+  }
+  return [...groups].map(([name,g])=>name+' '+g.published.size+'/'+g.sources.size)
+})
 const duplicates = computed(() => {
   const seen = new Set<string>(), repeated = new Set<string>()
   for (const row of rows.value) {
@@ -325,6 +337,7 @@ watch(drawer, (open) => {
         已发布来源覆盖率 {{ coverage }}
       </p>
       <p v-if="library">{{ queues.slice(0,4).map(q=>q.label+' '+q.count).join(' · ') }}</p>
+      <p v-if="library && formatCoverage.length">按原件格式统计已发布来源 / 全部来源（跨格式分别计入） · {{formatCoverage.join(' · ')}}</p>
       <ReviewBatch v-if="library" :key="selected" :rows="rows" @changed="refresh(false)"/>
       <ElEmpty
         v-if="!matches.length"
