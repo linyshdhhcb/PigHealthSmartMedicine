@@ -1,6 +1,8 @@
 # 牧知 · PigHealthSmartMedicine V2
 
-## 数据库 V91
+## 数据库 V92
+
+V92 扩展异常状态约束，保留已撤销上报。启动新版后端会自动迁移目标库，请先确认连接并备份。以下结构资料对应 V91 基线。
 
 [九域 ER 图与升级回退步骤](docs/database/v91-domains.md) · [触发器与函数](docs/database/v91-triggers.md) · [结构取舍](docs/engineering/decisions/0002-database-boundaries.md)
 
@@ -91,7 +93,7 @@ pwsh -NoProfile -File scripts/seed-demo.ps1 -ConfirmLocalDemo
 
 ### 四角色联动演示
 
-如需复现已完成的业务记录，可选用[双场四角色浏览器演示快照](deploy/demo-browser-v91.md)。请使用单独的全新 V91 库，与下方自动故事脚本二选一。
+如需复现已完成的业务记录，可选用[双场四角色浏览器演示快照](deploy/demo-browser-v92.md)。请使用单独的全新 V92 库，与下方自动故事脚本二选一。
 
 
 在 Windows 本机启动开发后端、初始化上表账号后，使用装有 `requests` 的 Python 3.10+ 运行以下命令。仅供专用本地演示环境使用。平台文章会对本机所有猪场可见，脚本会产生站内消息和审计记录。

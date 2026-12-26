@@ -1,4 +1,4 @@
--- Synthetic local Web walkthrough. Run after demo-seed.sql in a fresh V91 demo DB.
+-- Synthetic local Web walkthrough. Run after demo-seed.sql in a fresh V92 demo DB.
 \set ON_ERROR_STOP on
 BEGIN;
 SET LOCAL search_path = pg_catalog, public;
@@ -7,11 +7,11 @@ DO $$
 BEGIN
  IF current_setting('muzhi.local_demo') <> 'local-only' OR current_user <> 'pighealth'
  OR inet_server_addr() IS NOT NULL OR current_database() !~ '^muzhi_qa_demo_[a-z0-9_]+$'
- OR (SELECT max(version::int) FROM flyway_schema_history WHERE success) IS DISTINCT FROM 91
+ OR (SELECT max(version::int) FROM flyway_schema_history WHERE success) IS DISTINCT FROM 92
  OR EXISTS (SELECT FROM public.work_item) OR EXISTS (SELECT FROM public.incident_event)
  OR EXISTS (SELECT FROM public.clinical_case) OR EXISTS (SELECT FROM public.health_article)
  OR EXISTS (SELECT FROM public.herd_batch) OR (SELECT count(*) FROM account) <> 4 THEN
- RAISE EXCEPTION 'Requires a fresh isolated V91 demo database';
+ RAISE EXCEPTION 'Requires a fresh isolated V92 demo database';
  END IF;
 END $$;
 
@@ -375,6 +375,24 @@ INSERT INTO public.notification (id, work_id, recipient, event, round_no, create
 INSERT INTO public.notification (id, work_id, recipient, event, round_no, created_at, read_at) VALUES ('42dfa6c8-d2a3-4e04-b553-42d5bd580eba', '8ed043ca-baaa-426a-916e-6a0e833af005', 'a2740000-0000-4000-8000-000000000003', 'DONE', 3, '2026-12-26 11:40:22.110156+00', NULL);
 INSERT INTO public.notification (id, work_id, recipient, event, round_no, created_at, read_at) VALUES ('01d64515-8d08-4a9c-988f-b9936f3e6f99', '8ed043ca-baaa-426a-916e-6a0e833af005', 'a2740000-0000-4000-8000-000000000002', 'DONE', 3, '2026-12-26 11:40:22.110156+00', NULL);
 INSERT INTO public.notification (id, work_id, recipient, event, round_no, created_at, read_at) VALUES ('d21d0334-ab2c-4d15-95c5-c0326557040f', '8ed043ca-baaa-426a-916e-6a0e833af005', 'a2740000-0000-4000-8000-000000000004', 'TRIAGE_CLOSE', 3, '2026-12-26 11:40:22.110156+00', NULL);
+-- Withdrawals recorded via Web and the miniapp page against the isolated demo.
+INSERT INTO public.incident (id, farm_id, record_id, reporter, batch_id, pen_id, house_id, snapshot, occurred_at, received_at, affected_count, count_unknown, discrepancy, priority, description, attachment_pending, status, first_accepted_at, duplicate_of_id, feedback, closed_at) VALUES ('e709252b-e198-4954-8f9f-37c1d62b8031', 'a2740000-0000-4000-8000-000000000010', NULL, 'a2740000-0000-4000-8000-000000000004', 'e3bdc5f7-ceba-49b5-aaea-5e9b3e39906f', 'a2740000-0000-4000-8000-000000000013', 'a2740000-0000-4000-8000-000000000012', '{"pen_id": "a2740000-0000-4000-8000-000000000013", "farm_id": "a2740000-0000-4000-8000-000000000010", "batch_id": "e3bdc5f7-ceba-49b5-aaea-5e9b3e39906f", "house_id": "a2740000-0000-4000-8000-000000000012", "pen_name": "演示一栏", "batch_code": "QY-2612-A", "head_count": 42, "house_name": "演示一舍", "stock_event_id": "5a03def7-8a69-41a3-bf71-6379dac050fc", "location_version": 2}', '2026-12-26 12:03:50.506+00', '2026-12-26 12:03:50.533342+00', NULL, true, NULL, 'NORMAL', '晚间巡栏发现料槽余料多，怀疑采食减少，待核实加料时间。', false, 'WITHDRAWN', NULL, NULL, NULL, '2026-12-26 12:03:52.942999+00');
+INSERT INTO public.incident (id, farm_id, record_id, reporter, batch_id, pen_id, house_id, snapshot, occurred_at, received_at, affected_count, count_unknown, discrepancy, priority, description, attachment_pending, status, first_accepted_at, duplicate_of_id, feedback, closed_at) VALUES ('ed3276a8-cefb-4fa3-ae39-ee725b096413', 'a2740000-0000-4000-8000-000000000010', NULL, 'a2740000-0000-4000-8000-000000000004', '38178f5a-06b8-4c4e-b939-d74bca803145', 'd67e09be-2d4e-4c39-a122-6d1dc7995b09', 'a2740000-0000-4000-8000-000000000012', '{"pen_id": "d67e09be-2d4e-4c39-a122-6d1dc7995b09", "farm_id": "a2740000-0000-4000-8000-000000000010", "batch_id": "38178f5a-06b8-4c4e-b939-d74bca803145", "house_id": "a2740000-0000-4000-8000-000000000012", "pen_name": "青禾育成二栏", "batch_code": "QY-2612-B", "head_count": 17, "house_name": "演示一舍", "stock_event_id": "82346fe9-7a1b-4b77-8ff5-c7f636e2febb", "location_version": 2}', '2026-12-26 12:01:37.451+00', '2026-12-26 12:01:51.53538+00', 1, false, '', 'NORMAL', '晚班交接时二栏饮水器下方有积水，疑似一头采食后吐水，待核对现场。', false, 'WITHDRAWN', NULL, NULL, NULL, '2026-12-26 12:02:13.764466+00');
+INSERT INTO public.incident_event (id, farm_id, incident_id, actor_id, action, note, happened_at, feedback) OVERRIDING SYSTEM VALUE VALUES (7, 'a2740000-0000-4000-8000-000000000010', 'ed3276a8-cefb-4fa3-ae39-ee725b096413', 'a2740000-0000-4000-8000-000000000004', 'WITHDRAW', '与接班员核实，积水来自饮水器接头渗漏，已报修，现场未见猪只吐水。', '2026-12-26 12:02:16.034229+00', NULL);
+INSERT INTO public.incident_event (id, farm_id, incident_id, actor_id, action, note, happened_at, feedback) OVERRIDING SYSTEM VALUE VALUES (8, 'a2740000-0000-4000-8000-000000000010', 'e709252b-e198-4954-8f9f-37c1d62b8031', 'a2740000-0000-4000-8000-000000000004', 'WITHDRAW', '核对值班记录，刚补过料，误把新料当作余料。', '2026-12-26 12:03:54.109598+00', NULL);
+INSERT INTO public.work_item (id, space, farm_id, kind, source_id, title, assignee, queue, pen_id, role, priority, status, round_no, row_version, due_at, created_at, closed_at, resolution, reminded_round) VALUES ('6a0df9e6-766a-46f6-8a45-626c86e671f9', 'FARM', 'a2740000-0000-4000-8000-000000000010', 'INCIDENT', 'ed3276a8-cefb-4fa3-ae39-ee725b096413', '异常上报 · QY-2612-B', NULL, 'MANAGER', 'd67e09be-2d4e-4c39-a122-6d1dc7995b09', 'VET', 'NORMAL', 'CANCELLED', 1, 2, '2026-12-26 14:01:51.486994+00', '2026-12-26 12:01:51.486994+00', '2026-12-26 12:02:13.764466+00', 'WITHDRAWN', 0);
+INSERT INTO public.work_item (id, space, farm_id, kind, source_id, title, assignee, queue, pen_id, role, priority, status, round_no, row_version, due_at, created_at, closed_at, resolution, reminded_round) VALUES ('2131f851-a860-4e68-9797-1e1da76d37e2', 'FARM', 'a2740000-0000-4000-8000-000000000010', 'INCIDENT', 'e709252b-e198-4954-8f9f-37c1d62b8031', '异常上报 · QY-2612-A', NULL, 'MANAGER', 'a2740000-0000-4000-8000-000000000013', 'VET', 'NORMAL', 'CANCELLED', 1, 2, '2026-12-26 14:03:50.512297+00', '2026-12-26 12:03:50.512297+00', '2026-12-26 12:03:52.942999+00', 'WITHDRAWN', 0);
+INSERT INTO public.notification (id, work_id, recipient, event, round_no, created_at, read_at) VALUES ('e703191f-a403-47ea-a58e-720adabb3bbc', '6a0df9e6-766a-46f6-8a45-626c86e671f9', 'a2740000-0000-4000-8000-000000000002', 'UNASSIGNED', 1, '2026-12-26 12:01:51.486994+00', NULL);
+INSERT INTO public.notification (id, work_id, recipient, event, round_no, created_at, read_at) VALUES ('21f664b9-2dce-4053-8079-fe79d7a84e81', '6a0df9e6-766a-46f6-8a45-626c86e671f9', 'a2740000-0000-4000-8000-000000000002', 'CANCELLED', 1, '2026-12-26 12:02:13.764466+00', NULL);
+INSERT INTO public.notification (id, work_id, recipient, event, round_no, created_at, read_at) VALUES ('6ef349d8-d377-4bff-b13e-5e791aed20e8', '6a0df9e6-766a-46f6-8a45-626c86e671f9', 'a2740000-0000-4000-8000-000000000004', 'TRIAGE_WITHDRAW', 1, '2026-12-26 12:02:13.764466+00', NULL);
+INSERT INTO public.notification (id, work_id, recipient, event, round_no, created_at, read_at) VALUES ('2ab5d249-605f-487e-b468-dc5f013e03aa', '2131f851-a860-4e68-9797-1e1da76d37e2', 'a2740000-0000-4000-8000-000000000002', 'UNASSIGNED', 1, '2026-12-26 12:03:50.512297+00', NULL);
+INSERT INTO public.notification (id, work_id, recipient, event, round_no, created_at, read_at) VALUES ('e8aa6f43-2331-42cb-accf-4994abb41678', '2131f851-a860-4e68-9797-1e1da76d37e2', 'a2740000-0000-4000-8000-000000000002', 'CANCELLED', 1, '2026-12-26 12:03:52.942999+00', NULL);
+INSERT INTO public.notification (id, work_id, recipient, event, round_no, created_at, read_at) VALUES ('a2c7bf4f-c11a-484c-8349-c64ddd47e5ab', '2131f851-a860-4e68-9797-1e1da76d37e2', 'a2740000-0000-4000-8000-000000000004', 'TRIAGE_WITHDRAW', 1, '2026-12-26 12:03:52.942999+00', NULL);
+INSERT INTO audit_event(id,actor,farm_id,action,subject,reason,request_id,happened_at)
+SELECT gen_random_uuid(),actor_id,farm_id,
+       'POST /api/v1/farms/' || farm_id || '/incidents/' || incident_id || '/withdraw',
+       incident_id,note,gen_random_uuid(),happened_at
+FROM incident_event WHERE action='WITHDRAW';
 SET CONSTRAINTS ALL IMMEDIATE;
 ALTER TABLE public.incident_supplement ENABLE TRIGGER finish_info;
 ALTER TABLE public.case_incident ENABLE TRIGGER case_inbox;
@@ -384,7 +402,7 @@ ALTER TABLE public.invitation ENABLE TRIGGER invite_work;
 ALTER TABLE public.manager_handover ENABLE TRIGGER transfer_work;
 ALTER TABLE public.prevention_target ENABLE TRIGGER snapshot;
 ALTER SEQUENCE public.clinical_number RESTART WITH 2;
-ALTER SEQUENCE public.incident_event_id_seq RESTART WITH 7;
+ALTER SEQUENCE public.incident_event_id_seq RESTART WITH 9;
 INSERT INTO audit_event(id,actor,farm_id,action,subject,reason,request_id)
 VALUES (gen_random_uuid(),'a2740000-0000-4000-8000-000000000001',NULL,'LOCAL_DEMO_SEED','a2740000-0000-4000-8000-000000000010','Synthetic two-farm browser walkthrough',current_setting('muzhi.trace')::uuid);
 COMMIT;
