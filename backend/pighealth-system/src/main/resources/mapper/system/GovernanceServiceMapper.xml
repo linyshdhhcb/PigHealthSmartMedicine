@@ -15,21 +15,25 @@
     select account_id from admin_grant where id=#{id} and revoked_at is null for update
   </select>
 
-  <update id="updateAdminFlag">
+  <select id="changeAdminGrant" resultType="java.util.UUID" affectData="true" flushCache="true">
+    with changed as (
     update account set admin=#{promote},row_version=row_version+1,challenge_digest=null
     where id=#{actor} and enabled and password_hash is not null and admin&lt;&gt;#{promote} and row_version=#{version}
-  </update>
+      and admin=exists(select 1 from admin_grant where account_id=#{actor} and revoked_at is null)
+    returning id)
+    <choose>
+      <when test="promote">
+        insert into admin_grant(account_id,granted_by) select id,#{operator} from changed returning id
+      </when>
+      <otherwise>
+        update admin_grant set revoked_at=now(),revoked_by=#{operator}
+        where id=#{id} and account_id in (select id from changed) and revoked_at is null returning id
+      </otherwise>
+    </choose>
+  </select>
 
   <update id="revokeSessionsForAdminChange">
     update device_session set revoked_at=now() where account_id=#{actor} and revoked_at is null
-  </update>
-
-  <select id="insertAdminGrant" resultType="java.util.UUID" affectData="true" flushCache="true">
-    insert into admin_grant(account_id,granted_by) values(#{actor},#{grantedBy}) returning id
-  </select>
-
-  <update id="revokeAdminGrant">
-    update admin_grant set revoked_at=now(),revoked_by=#{revokedBy} where id=#{id}
   </update>
 
   <select id="insertAccount" resultType="java.util.UUID" affectData="true" flushCache="true">

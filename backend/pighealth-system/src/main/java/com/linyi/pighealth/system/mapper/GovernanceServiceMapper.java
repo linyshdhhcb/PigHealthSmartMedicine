@@ -10,10 +10,10 @@ public interface GovernanceServiceMapper {
     List<Map<String,Object>> findAccounts();
     List<Map<String,Object>> findFarms();
     List<UUID> lockAdminGrant(@Param("id") UUID id);
-    int updateAdminFlag(@Param("promote") boolean promote, @Param("actor") UUID actor, @Param("version") long version);
+    UUID changeAdminGrant(@Param("promote") boolean promote, @Param("actor") UUID actor,
+                          @Param("version") long version, @Param("operator") UUID operator,
+                          @Param("id") UUID id);
     int revokeSessionsForAdminChange(@Param("actor") UUID actor);
-    UUID insertAdminGrant(@Param("actor") UUID actor, @Param("grantedBy") UUID grantedBy);
-    int revokeAdminGrant(@Param("revokedBy") UUID revokedBy, @Param("id") UUID id);
     UUID insertAccount(@Param("login") String login);
     int setChallenge(@Param("digest") String digest, @Param("actor") UUID actor);
     int toggleAccount(@Param("enabled") boolean enabled, @Param("actor") UUID actor, @Param("version") long version);

@@ -5331,10 +5331,19 @@ class FarmAccessTest {
         var promoted = sign("staff");
         send("GET", "/platform/accounts", null, 200);
         String path = "/platform/admin-grants/" + grant + "/revoke";
+        String state = "select a.admin and g.revoked_at is null from account a "
+                + "join admin_grant g on a.id=g.account_id where a.id=? and g.id=?";
+        assertThat(db.queryForObject(state, Boolean.class, target, UUID.fromString(grant))).isTrue();
         version = 2;
         send("POST", path, Map.of("reason", "test"), 403);
         token = admin;
+        version = 1;
+        send("POST", path, Map.of("reason", "test"), 412);
+        assertThat(db.queryForObject(state, Boolean.class, target, UUID.fromString(grant))).isTrue();
+        version = 2;
         post(path, Map.of("reason", "test"));
+        assertThat(db.queryForObject(state.replace("a.admin and g.revoked_at is null",
+                "not a.admin and g.revoked_at is not null"), Boolean.class, target, UUID.fromString(grant))).isTrue();
         token = promoted;
         send("GET", "/platform/accounts", null, 401);
     }

@@ -65,16 +65,11 @@ public class GovernanceService {
                                         .orElseThrow(() -> new ApiError(404, "NOT_FOUND"));
                     // A different enabled administrator must remain in control.
                     require(!account.equals(u.id()), 403, "ACTION_FORBIDDEN");
-                    require(
-                            persistence.updateAdminFlag(promote, account, access.version())
-                                    == 1,
-                            412,
-                            "VERSION_MISMATCH");
+                    UUID grant = persistence.changeAdminGrant(
+                            promote, account, access.version(), u.id(), id);
+                    require(grant != null, 412, "VERSION_MISMATCH");
                     persistence.revokeSessionsForAdminChange(account);
-                    if (promote)
-                        return persistence.insertAdminGrant(account, u.id());
-                    persistence.revokeAdminGrant(u.id(), id);
-                    return id;
+                    return grant;
                 });
     }
 
