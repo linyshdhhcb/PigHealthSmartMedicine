@@ -75,10 +75,9 @@ public class Access {
             require(token != null, 401, "SESSION_EXPIRED");
             webCookie.verifyRequest(request);
         }
-        User user = findUser(token);
+        User user = findUser(token, header == null);
         require(user != null, 401, "SESSION_EXPIRED");
         if (header == null) {
-            require(Boolean.TRUE.equals(mapper.isWebSession(user.sessionId(), user.id())), 401, "SESSION_EXPIRED");
             boolean restore = "GET".equals(request.getMethod())
                     && (request.getContextPath() + "/api/v1/me").equals(request.getRequestURI());
             webCookie.bindExpectedSession(request, user.sessionId(), restore);
@@ -94,9 +93,8 @@ public class Access {
         webCookie.verifyRequest(request);
         String token = webCookie.token(request);
         if (token == null) return null;
-        User user = findUser(token);
+        User user = findUser(token, true);
         if (user == null) return null;
-        require(Boolean.TRUE.equals(mapper.isWebSession(user.sessionId(), user.id())), 401, "SESSION_EXPIRED");
         // A fresh login can replace an older browser session before the tab knows its ID.
         // Explicit logout must name the live session, even after another tab has logged in.
         boolean replacing = "POST".equals(request.getMethod())
@@ -106,13 +104,19 @@ public class Access {
         return user;
     }
 
-    private User findUser(String token) {
-        return mapper.findSession(digest(token)).stream()
-                .map(r -> new User((UUID) r.get("account_id"), (UUID) r.get("session_id"),
-                        (String) r.get("login_norm"), (Boolean) r.get("admin"),
-                        (UUID) r.get("active_space_id"), ((Number) r.get("context_epoch")).longValue(),
-                        WebSessionCookie.expiration(r.get("expires_at"))))
-                .findFirst().orElse(null);
+    private User findUser(String token, boolean cookie) {
+        // GET/HEAD never mutate the session. A switch, logout or other write must
+        // obtain the exclusive lock up front, before validating the old context.
+        String method = request.getMethod();
+        boolean shared = "GET".equals(method) || "HEAD".equals(method);
+        var rows = mapper.findSession(digest(token), shared);
+        if (rows.isEmpty()) return null;
+        var r = rows.getFirst();
+        if (cookie) require("WEB".equals(r.get("channel")), 401, "SESSION_EXPIRED");
+        return new User((UUID) r.get("account_id"), (UUID) r.get("session_id"),
+                (String) r.get("login_norm"), (Boolean) r.get("admin"),
+                (UUID) r.get("active_space_id"), ((Number) r.get("context_epoch")).longValue(),
+                WebSessionCookie.expiration(r.get("expires_at")));
     }
 
     private void verified(User user) {

@@ -32,16 +32,42 @@ class ApiSecurityControlTest {
     private final Access access = new Access(mapper, request, new WebSessionCookie(""));
 
     private void browser() {
+        browser("WEB");
+    }
+
+    private void browser(String channel) {
         String value = Access.secret();
         request.setAttribute("requestId", UUID.randomUUID());
         request.setCookies(new Cookie(WebSessionCookie.NAME, value));
         request.addHeader(WebSessionCookie.MARKER, "1");
         request.addHeader("Origin", "http://localhost");
-        when(mapper.findSession(Access.digest(value))).thenReturn(List.of(Map.of(
+        when(mapper.findSession(eq(Access.digest(value)), anyBoolean())).thenReturn(List.of(Map.of(
                 "account_id", actor, "session_id", session, "login_norm", "fixture",
                 "admin", false, "active_space_id", farm, "context_epoch", 4L,
-                "expires_at", Instant.now().plusSeconds(60))));
-        when(mapper.isWebSession(session, actor)).thenReturn(true);
+                "expires_at", Instant.now().plusSeconds(60), "channel", channel)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET","HEAD","POST","PUT","DELETE","PATCH"})
+    void cookieChannelIsVerifiedOnTheLockedRowBeforeTracing(String method) {
+        browser();
+        request.setMethod(method);
+        request.addHeader(WebSessionCookie.SESSION_ID, session.toString());
+        assertThat(access.user().id()).isEqualTo(actor);
+        verify(mapper).findSession(anyString(), eq("GET".equals(method) || "HEAD".equals(method)));
+        verify(mapper, never()).isWebSession(any(), any());
+        verify(mapper).setTrace(request.getAttribute("requestId").toString());
+    }
+
+    @Test
+    void miniappTokenInCookieCannotAuthenticateOrLogout() {
+        browser("MINIAPP");
+        request.addHeader(WebSessionCookie.SESSION_ID, session.toString());
+        assertThatThrownBy(access::currentWebForLogout).hasMessage("SESSION_EXPIRED");
+        request.setMethod("GET");
+        assertThatThrownBy(access::user).hasMessage("SESSION_EXPIRED");
+        assertThat(request.getAttribute("verifiedActor")).isNull();
+        verify(mapper, never()).setTrace(any());
     }
 
     @Test

@@ -6,11 +6,21 @@
     <result column="subject" property="subject"/>
   </resultMap>
 
-  <select id="findSession" resultType="map">
-    select a.id as account_id,s.id as session_id,a.login_norm,a.admin,s.active_space_id,s.context_epoch,s.expires_at
-    from device_session s join account a on a.id=s.account_id
-    where s.token_digest=#{digest} and s.revoked_at is null and s.expires_at&gt;now() and a.enabled
-    for share of a for update of s
+  <select id="findSession" resultType="map" useCache="false" flushCache="true">
+    <!-- Account and session changes must still exclude readers until commit.
+         Check wall time again after any lock wait, even if the holder made no change. -->
+    with locked_session as materialized (
+      select a.id as account_id,s.id as session_id,a.login_norm,a.admin,s.active_space_id,
+             s.context_epoch,s.expires_at,s.channel
+      from account a join device_session s on s.account_id=a.id
+      where s.token_digest=#{digest} and s.revoked_at is null and s.expires_at&gt;now() and a.enabled
+      for share of a
+      <choose>
+        <when test="shared">for share of s</when>
+        <otherwise>for update of s</otherwise>
+      </choose>
+    )
+    select * from locked_session where expires_at&gt;clock_timestamp()
   </select>
   <select id="setTrace" resultType="string" affectData="true" flushCache="true">
     select set_config('muzhi.trace',#{trace},true)

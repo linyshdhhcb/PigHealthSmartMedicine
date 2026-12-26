@@ -8,7 +8,7 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface AccessMapper {
-    List<Map<String,Object>> findSession(@Param("digest") String digest);
+    List<Map<String,Object>> findSession(@Param("digest") String digest, @Param("shared") boolean shared);
     String setTrace(@Param("trace") String trace);
     List<UUID> lockActiveFarm(@Param("farm") UUID farm, @Param("write") boolean write);
     List<Map<String,Object>> findGrants(@Param("farm") UUID farm, @Param("actor") UUID actor);

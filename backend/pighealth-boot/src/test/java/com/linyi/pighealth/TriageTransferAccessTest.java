@@ -37,7 +37,7 @@ class TriageTransferAccessTest {
         request.addHeader("X-Context-Version", "2");
         request.addHeader("Idempotency-Key", key.toString());
         request.addHeader("If-Match", "\"7\"");
-        when(identities.findSession(Access.digest(session))).thenReturn(List.of(Map.of(
+        when(identities.findSession(Access.digest(session), false)).thenReturn(List.of(Map.of(
                 "account_id", actor, "session_id", UUID.randomUUID(), "login_norm", "fixture",
                 "admin", false, "active_space_id", farm, "context_epoch", 2L,
                 "expires_at", Instant.now().plusSeconds(60))));
