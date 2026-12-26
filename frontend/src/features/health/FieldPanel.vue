@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ElAlert,
   ElButton,
@@ -22,7 +22,7 @@ import {
 import TriageDialog from '@/features/health/components/TriageDialog.vue'
 import FieldEditor from '@/features/health/components/FieldEditor.vue'
 import { useSession } from '@/stores/session'
-import { type Row } from '@/types/session'
+import { fieldOptions } from './field-options'
 import { options } from '@/shared/constants/work-status'
 import { time, err } from '@/shared/utils/format'
 import { type FieldRow, type Candidate, type Position } from '@/features/health/model'
@@ -115,28 +115,10 @@ async function load(target = '') {
   rows.value = []
   query.value = ''
   try {
-    const [list, dir, people] = await Promise.all([
-      s.api<FieldRow[]>(s.base + '/' + tab.value),
-      s.api<Record<string, Row[]>>(s.base + '/directory'),
-      s.manager ? s.api<Candidate[]>(s.base + '/duty-candidates') : Promise.resolve([] as Candidate[]),
-    ])
+    const list = await s.api<FieldRow[]>(s.base + '/' + tab.value)
     if (start !== generation) return
-    candidates.value = people
-    positions.value = dir
-      .balances!.filter((x) => x.count > 0)
-      .map((b) => {
-        const pen = dir.pens!.find((p) => p.id === b.penId)!
-        const house = dir.houses!.find((h) => h.id === pen.houseId)!
-        return {
-          penId: b.penId,
-          batchId: b.batchId,
-          houseId: house.id,
-          count: b.count,
-          label: [house.name, pen.name, b.code, b.count + ' 头'].join(' · '),
-        }
-      })
     rows.value = list
-    if (target === 'new-incident' && reports.value) edit('临时上报')
+    if (target === 'new-incident' && reports.value) await edit('临时上报')
     else if (target && !target.startsWith('today|')) {
       const hit = list.find((x) => x.id === target)
       if (!hit) throw new Error('该事项已移交或无权访问，请刷新待办')
@@ -206,10 +188,29 @@ const commands: Record<string, string> = {
   申请复核: 'request-review',
   改派补充: 'info-reassign',
 }
-function edit(a: string, r?: FieldRow) {
-  if (r && commands[a]) return dialog.value?.show(r, a, commands[a])
-  drawer.value = false
-  editor.value?.show(a, r)
+async function edit(action: string, row?: FieldRow) {
+  const start = generation
+  const fromDrawer = drawer.value
+  loading.value = true
+  try {
+    const options = await fieldOptions(s, action)
+    if (start !== generation) return
+    positions.value = options.positions
+    candidates.value = options.candidates
+    // The editors validate drafts and plan assignments synchronously in show().
+    await nextTick()
+    if (start !== generation || (fromDrawer && (!drawer.value || detail.value !== row))) return
+    const command = commands[action]
+    if (row && command) await dialog.value?.show(row, action, command)
+    else {
+      drawer.value = false
+      editor.value?.show(action, row)
+    }
+  } catch (e) {
+    if (start === generation) ElMessage.error(err(e))
+  } finally {
+    if (start === generation) loading.value = false
+  }
 }
 async function inspect(r: FieldRow) {
   const start = generation
@@ -375,13 +376,14 @@ onUnmounted(() => small.removeEventListener('change', responsive))
         </template>
         <ElTableColumn label="操作" :width="focus ? 72 : 226" fixed="right"
           ><template #default="{ row }">
-            <ElButton link type="primary" @click="inspect(row as FieldRow)">查看</ElButton>
+            <ElButton link type="primary" :disabled="loading" @click="inspect(row as FieldRow)">查看</ElButton>
             <template v-if="!focus"
               ><ElButton
                 v-for="a in actions(row as FieldRow).slice(0, 1)"
                 :key="a"
                 type="primary"
                 link
+                :disabled="loading"
                 @click="edit(a, row as FieldRow)"
                 >{{ a }}</ElButton
               ></template
@@ -509,7 +511,7 @@ onUnmounted(() => small.removeEventListener('change', responsive))
         <ElButton v-if="detail.files?.length" @click="photos"
           >查看图片（{{ detail.files.length }}）</ElButton
         >
-        <ElButton v-for="(a, index) in actions(detail)" :key="a" :type="index === 0 ? 'primary' : 'default'" @click="edit(a, detail)">{{
+        <ElButton v-for="(a, index) in actions(detail)" :key="a" :disabled="loading" :type="index === 0 ? 'primary' : 'default'" @click="edit(a, detail)">{{
           a
         }}</ElButton>
       </div>
