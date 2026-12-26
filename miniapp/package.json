@@ -24,7 +24,7 @@
     "@uni-helper/uni-app-types": "1.6.0",
     "sharp": "0.35.6",
     "typescript": "~5.6.3",
-    "vite": "5.4.21",
+    "vite": "6.4.6",
     "vue-tsc": "2.2.12"
   },
   "overrides": {
@@ -32,6 +32,12 @@
     "adm-zip": "0.6.1",
     "jpeg-js": "0.4.4",
     "@intlify/message-resolver": "9.1.11",
-    "@vue/server-renderer": "3.5.48"
+    "@vue/server-renderer": "3.5.48",
+    "@dcloudio/vite-plugin-uni": {
+      "vite": "$vite",
+      "@vitejs/plugin-vue": "5.2.4",
+      "@vitejs/plugin-vue-jsx": "4.2.0",
+      "@vitejs/plugin-legacy": "6.1.2"
+    }
   }
 }
