@@ -1,15 +1,22 @@
--- Read-only acceptance checks immediately after a V96 snapshot import or Web replay.
+-- Read-only acceptance checks immediately after a V96 snapshot import or Web replay on V96 or V97.
 \set ON_ERROR_STOP on
 BEGIN READ ONLY;
 SET LOCAL search_path = pg_catalog, public;
 DO $$
+DECLARE
+ schema_version integer := coalesce((SELECT max(version::int) FROM flyway_schema_history WHERE success),0);
 BEGIN
  IF current_database() !~ '^muzhi_qa_demo_[a-z0-9_]+$' OR current_user <> 'pighealth'
- OR inet_server_addr() IS NOT NULL OR (SELECT max(version::int) FROM flyway_schema_history WHERE success) IS DISTINCT FROM 96
+ OR inet_server_addr() IS NOT NULL OR schema_version NOT IN (96,97)
  OR EXISTS (SELECT FROM identity_binding) OR EXISTS (SELECT FROM reminder_subscription)
  OR EXISTS (SELECT FROM wechat_once) OR (SELECT count(*) FROM account) <> 5
  OR EXISTS (SELECT FROM device_session WHERE revoked_at IS NULL) THEN
-    RAISE EXCEPTION 'Expected an unused isolated V96 fixture with no live sessions, bindings or external deliveries';
+    RAISE EXCEPTION 'Expected an unused isolated V96 or V97 fixture with no live sessions, bindings or external deliveries';
+ END IF;
+ IF schema_version = 97 THEN
+   IF EXISTS (SELECT FROM public.portal_conversation) OR EXISTS (SELECT FROM public.portal_turn) THEN
+     RAISE EXCEPTION 'Personal portal history must be empty in a new fixture';
+   END IF;
  END IF;
 
  IF (SELECT count(*) FROM farm) <> 2 OR (SELECT count(*) FROM house) <> 8 OR (SELECT count(*) FROM pen) <> 28

@@ -22,7 +22,7 @@ $source = Join-Path $deploy 'demo-handbook.md'
 $digest = 'ef874a29fd899c4927ab8405501de2a096814be7b75de2537cc9565809ed7549'
 if ((Get-FileHash $source).Hash -ne $digest) { throw 'Unexpected handbook content.' }
 $baseline = docker exec $pg psql -X -U pighealth -d $Database -Atc 'select max(version::int) from flyway_schema_history where success and not exists(select from account) and not exists(select from farm)'
-if ($LASTEXITCODE -or $baseline -notin @('92','96')) { throw 'Expected an empty V92 or V96 database.' }
+if ($LASTEXITCODE -or $baseline -notin @('92','96','97')) { throw 'Expected an empty V92, V96 or V97 database.' }
 
 # Restore only this original. Never replace an existing object with different bytes.
 $restore = @'
@@ -44,7 +44,7 @@ if ($LASTEXITCODE) { throw 'Could not restore or verify the local handbook.' }
 
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
 $files = @('demo-seed.sql', 'demo-browser-v92.sql')
-if ($baseline -eq '96' -and !$BaselineOnly) { $files += 'demo-browser-v96.sql' }
+if ($baseline -in @('96','97') -and !$BaselineOnly) { $files += 'demo-browser-v96.sql' }
 foreach ($name in $files) {
     Get-Content -Raw -Encoding utf8 (Join-Path $deploy $name) |
         docker exec -i $pg psql -X -q -U pighealth -d $Database -v ON_ERROR_STOP=1 -v MUZHI_LOCAL_DEMO=local-only

@@ -1,14 +1,16 @@
 -- 2026-12-27. Fictional local-only business records from the V96 Web replay.
--- Requires the unmodified v92 fixture on a newly migrated V96 database.
+-- Requires the unmodified v92 fixture on a newly migrated V96 or V97 database.
 \set ON_ERROR_STOP on
 BEGIN;
 SET LOCAL search_path = pg_catalog, public;
 SELECT set_config('muzhi.local_demo', :'MUZHI_LOCAL_DEMO', true);
 DO $$
+DECLARE
+ schema_version integer := coalesce((SELECT max(version::int) FROM flyway_schema_history WHERE success),0);
 BEGIN
  IF current_setting('muzhi.local_demo') <> 'local-only' OR current_user <> 'pighealth'
  OR inet_server_addr() IS NOT NULL OR current_database() !~ '^muzhi_qa_demo_[a-z0-9_]+$'
- OR coalesce((SELECT max(version::int) FROM flyway_schema_history WHERE success),0) <> 96
+ OR schema_version NOT IN (96,97)
  OR (SELECT count(*) FROM account) <> 5
  OR (SELECT count(*) FROM account WHERE enabled AND login_norm IN
     ('demo_manager','demo_admin','demo_vet','demo_worker','demo_consult')) <> 5
@@ -22,7 +24,12 @@ BEGIN
  OR (SELECT count(*) FROM herd_batch) <> 2 OR (SELECT count(*) FROM incident) <> 4
  OR (SELECT count(*) FROM clinical_case) <> 1 OR (SELECT count(*) FROM health_article) <> 1
  OR (SELECT max(id) FROM incident_event) IS DISTINCT FROM 8 THEN
- RAISE EXCEPTION 'Requires the untouched V92 browser fixture in a new isolated V96 demo database';
+ RAISE EXCEPTION 'Requires the untouched V92 browser fixture in a new isolated V96 or V97 demo database';
+ END IF;
+ IF schema_version = 97 THEN
+   IF EXISTS (SELECT FROM public.portal_conversation) OR EXISTS (SELECT FROM public.portal_turn) THEN
+     RAISE EXCEPTION 'Personal portal history must be empty in a new fixture';
+   END IF;
  END IF;
 END $$;
 

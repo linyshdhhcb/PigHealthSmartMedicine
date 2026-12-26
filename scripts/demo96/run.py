@@ -1,4 +1,4 @@
-"""Build a local V96 story through real Web sessions and production commands."""
+"""Build the local V96 story on V96 or V97 through real Web sessions and production commands."""
 import argparse
 from collections import Counter
 from contextlib import ExitStack
@@ -52,8 +52,12 @@ class Demo:
            (select count(*) from account), (select count(*) from farm),
            (select count(*) from farm where code='QY-EAST' and status='ACTIVE'),
            current_database()""", (self.farm, ["demo_"+k for k in ROLES]))[0]
-        check(counts == (96, 1, 0, 0, 0, 5, 5, 2, 1, db.info.dbname),
+        check(counts[0] in (96, 97) and counts[1:] == (1, 0, 0, 0, 5, 5, 2, 1, db.info.dbname),
               "Expected the two local farms and five accounts without bindings or deliveries")
+        if counts[0] == 97:
+            check(self.rows("""select not exists(select from public.portal_conversation)
+                               and not exists(select from public.portal_turn)""") == [(True,)],
+                  "Personal portal history must be empty before demo replay")
 
     def rows(self, sql, params=()):
         with self.db.cursor() as cur:
