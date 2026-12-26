@@ -1,0 +1,44 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<div id="app"></div><script type="module">
+import {createApp,h,ref} from 'vue'
+import {createPinia} from 'pinia'
+import 'element-plus/dist/index.css'
+import 'element-plus/theme-chalk/dark/css-vars.css'
+import '@/styles/index.css'
+import {useSession} from '@/stores/session'
+import Supply from '@/features/medicine/components/SupplyPanel.vue'
+import Signal from '@/features/dashboard/components/HealthSignals.vue'
+import Sensor from '@/features/farm/smart-farm/SensorPanel.vue'
+import Case from '@/features/clinical/CasePanel.vue'
+
+const params=new URLSearchParams(location.search)
+document.documentElement.classList.toggle('dark',params.has('dark'))
+const app=createApp({setup(){
+  const session=useSession()
+  session.me={user:{spaceId:'farm'},spaces:[{id:'farm'}]}
+  const events=ref([])
+  const at='2026-12-26T00:00:00Z'
+  const detail={id:'example',caseNo:'QA-1',owner:true,phase:'CLOSED',roundId:'r1',roundNo:1,
+    vet:'测试医生',sources:[],notes:[],files:[],consultations:[],rounds:[{roundNo:1,openedAt:at,closedAt:at,summary:'测试结论'}],
+    reviews:[],plans:[],tasks:[],related:[{caseNo:'PRIVATE',id:'omit'}]}
+  let reads=0
+  session.api=async(path,method,body)=>{
+    if(method==='POST'){events.value.push(body);return 'ok'}
+    if(path.endsWith('/sensors')) return [{id:'sensor',code:'A01',pen:'甲栏',house:'一舍',metric:'TEMPERATURE',state:'STALE',sampledAt:at,reading:18,maxAge:30}]
+    if(path.endsWith('/health-signals'))return {settings:{version:0},entries:[{id:'alert',day:'2026-12-26',house:'一舍',observed:2,threshold:2,status:'OPEN',version:1,createdAt:at}]}
+    if(path.endsWith('/supply'))return [{receiptId:'original',version:1,received:3,returned:1,supplier:'测试商',reference:'PRO-1'}]
+    if(path.endsWith('/owner-access'))return {caseId:'example',remainingMs:30000}
+    if(path.endsWith('/casebook'))return [detail]
+    if(path.endsWith('/cases/example')){
+      if(++reads>1 && params.has('revoked'))return {...detail,owner:false}
+      return detail
+    }
+    throw Error('无其他测试数据')
+  }
+  return ()=>params.has('case')?h(Case,{target:'example'}):h('main',{style:'padding:16px'},[
+    h(Sensor,{houses:[],asOf:at}),h(Signal),h(Supply,{lot:{id:'lot',lotNo:'LOT',unit:'盒'},locked:false,onSubmit:data=>events.value.push(data)}),
+    h('output',JSON.stringify(events.value))
+  ])
+}})
+app.use(createPinia()).mount('#app')
+</script></html>
