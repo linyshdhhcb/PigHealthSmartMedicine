@@ -1,0 +1,36 @@
+/* Keep the final state as the default, including when the input method changes mid-transition. */
+:root {
+  --mz-ease-out: cubic-bezier(.22, 1, .36, 1);
+}
+
+.el-button.mz-press,
+.mz-form-actions > .el-button--primary {
+  transition: transform var(--mz-feedback, 0s) var(--mz-ease-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-mz-keyboard]) {
+    --mz-feedback: 140ms;
+    --mz-shift: 180ms;
+    --mz-arrival: 220ms;
+  }
+
+  :root:not([data-mz-keyboard]) :is(.el-button.mz-press, .mz-form-actions > .el-button--primary):active:not(:disabled, .is-disabled, .is-loading) {
+    transform: scale(.98);
+    transition-duration: 80ms;
+  }
+
+  /* Only new labels or values enter. The previous content is removed immediately. */
+  :root:not([data-mz-keyboard]) .mz-reveal {
+    transition:
+      transform var(--mz-shift) var(--mz-ease-out),
+      opacity var(--mz-shift) var(--mz-ease-out),
+      filter var(--mz-shift) var(--mz-ease-out);
+
+    @starting-style {
+      transform: translateY(4px);
+      opacity: .55;
+      filter: blur(1.5px);
+    }
+  }
+}

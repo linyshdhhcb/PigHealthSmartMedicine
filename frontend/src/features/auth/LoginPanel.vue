@@ -38,7 +38,7 @@ function submit() {
       <p>生猪健康管理智慧医药系统</p>
     </section>
     <ElCard shadow="never" class="entry">
-      <h2>{{ reset ? '激活账号或重置密码' : '登录牧知' }}</h2>
+      <h2><span :key="reset ? 'reset' : 'login'" class="mz-reveal">{{ reset ? '激活账号或重置密码' : '登录牧知' }}</span></h2>
       <ElForm label-position="top" @submit.prevent="submit">
         <ElFormItem v-if="reset" label="一次性验证码"
           ><ElInput
@@ -60,7 +60,7 @@ function submit() {
         /></ElFormItem>
         <ElAlert v-if="s.error" type="error" :title="s.error" :closable="false" />
         <ElButton
-          class="submit"
+          class="submit mz-press"
           size="large"
           type="primary"
           native-type="submit"
@@ -118,12 +118,22 @@ p {
   padding: 14px;
   border-radius: 20px;
   box-shadow: 0 20px 70px #15463420;
+  transition:
+    transform var(--mz-arrival, 0s) var(--mz-ease-out),
+    opacity var(--mz-arrival, 0s) var(--mz-ease-out);
+}
+@starting-style {
+  .entry {
+    transform: translateY(6px);
+    opacity: .7;
+  }
 }
 h2 {
   font-size: 23px;
   font-weight: 600;
   margin-bottom: 22px;
 }
+h2 span { display: inline-block; }
 .submit {
   width: 100%;
   margin: 8px 0 20px;
@@ -139,5 +149,7 @@ h2 {
   p {
     font-size: 16px;
   }
+  .entry { --el-component-size: 44px; }
+  .entry .el-button { min-height: 44px; }
 }
 </style>

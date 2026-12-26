@@ -4,6 +4,9 @@ import FailurePanel from '@/features/dashboard/components/FailurePanel.vue'
 import HealthSignals from '@/features/dashboard/components/HealthSignals.vue'
 import ReportExport from '@/features/reporting/ReportExport.vue'
 import { defineAsyncComponent, computed, onMounted, ref } from 'vue'
+import { HugeiconsIcon } from '@hugeicons/vue'
+import ArrowDown01Icon from '@hugeicons/core-free-icons/ArrowDown01Icon'
+import ArrowRight01Icon from '@hugeicons/core-free-icons/ArrowRight01Icon'
 import {
   ElSegmented,
   ElAlert,
@@ -234,6 +237,7 @@ async function load() {
     board.value = data
   } catch (e) {
     board.value = undefined
+    trends.value = false
     error.value = err(e)
   } finally {
     busy.value = false
@@ -299,15 +303,14 @@ onMounted(load)
               : '正在读取当前猪场'
         }}
       </p>
-      <div class="line">
-        <ElSegmented v-if="!platform && perspectives.length>2" v-model="perspective" :options="perspectives" aria-label="首页快捷入口排序" />
-        <ElButton
-          v-for="[name, key] in shortcuts"
-          :key="key"
-          @click="shortcut(key!)"
-          :disabled="busy || !board"
-          >{{ name }}</ElButton
-        >
+      <div class="line shortcuts">
+        <ElSegmented v-if="!platform && perspectives.length > 2" v-model="perspective"
+          class="shortcut-order" :options="perspectives" aria-label="首页快捷入口排序" />
+        <TransitionGroup name="shortcut">
+          <span v-for="[name, key] in shortcuts" :key="key" class="shortcut">
+            <ElButton class="mz-press" @click="shortcut(key!)" :disabled="busy || !board">{{ name }}</ElButton>
+          </span>
+        </TransitionGroup>
       </div>
     </header>
     <div class="line filters">
@@ -336,11 +339,13 @@ onMounted(load)
         /></ElSelect>
       </template>
       <template v-if="platform"><FailurePanel /><ReportExport permissions /></template>
-      <ElButton v-else-if="s.manager" :disabled="busy" @click="trends = !trends">{{
-        trends ? '收起分析' : '高级数据分析'
-      }}</ElButton>
+      <ElButton v-else-if="s.manager" class="analysis-toggle mz-press" :disabled="busy || !board"
+        :aria-expanded="trends" @click="trends = !trends">
+        {{ trends ? '收起分析' : '高级数据分析' }}
+        <HugeiconsIcon class="analysis-arrow" :icon="ArrowDown01Icon" :size="16" aria-hidden="true" />
+      </ElButton>
       <HealthSignals v-if="!platform && (s.manager || vet)" :target="signalId" @open="emit('open','casebook',$event)"/>
-      <ElButton type="primary" :loading="busy" @click="load">刷新概览</ElButton>
+      <ElButton class="mz-press" type="primary" :loading="busy" @click="load">刷新概览</ElButton>
     </div>
     <ElAlert v-if="error" :title="error" type="error" />
     <template v-if="board">
@@ -366,13 +371,15 @@ onMounted(load)
         "
       />
       <div class="metrics">
-        <ElCard v-for="m in metrics" :key="m.key" shadow="hover">
+        <ElCard v-for="m in metrics" :key="m.key" shadow="never">
           <div class="caption">
             <img :src="'/icons/' + m.icon + '.svg'" alt="" width="40" height="40" />{{ m.name }}
           </div>
-          <ElButton link type="primary" :disabled="busy" @click="inspect(m)"
-            ><strong>{{ m.value }}</strong></ElButton
-          >
+          <ElButton class="metric-link" link type="primary" :aria-label="m.name + ' ' + m.value"
+            :disabled="busy" @click="inspect(m)">
+            <strong :key="m.value" class="mz-reveal">{{ m.value }}</strong>
+            <HugeiconsIcon class="metric-arrow" :icon="ArrowRight01Icon" :size="18" aria-hidden="true" />
+          </ElButton>
           <p>{{ m.hint }}</p>
         </ElCard>
       </div>
@@ -461,8 +468,39 @@ header {
     linear-gradient(90deg, #dff6ee 5%, #e2f7efee 32%, transparent 80%),
     url('/brand/farm.webp') center 61% / cover;
 }
-header .line {
+.shortcuts {
   max-width: 68%;
+  --el-color-primary: var(--mz-control-primary);
+}
+/* The built-in selection indicator otherwise keeps sliding after keyboard input. */
+.shortcut-order :deep(*) {
+  transition-duration: var(--mz-shift, 0s);
+  transition-timing-function: var(--mz-ease-out);
+}
+.shortcut { display: flex; }
+.shortcut-move {
+  transition: transform var(--mz-arrival, 0s) var(--mz-ease-out);
+}
+.analysis-toggle { min-width: 140px; }
+.filters .mz-press.el-button--primary {
+  --el-color-primary: var(--mz-control-primary);
+  --el-color-primary-light-3: var(--mz-control-primary-hover);
+}
+.analysis-arrow, .metric-arrow {
+  margin-left: 5px;
+  flex: none;
+  transition: transform var(--mz-feedback, 0s) var(--mz-ease-out);
+}
+.analysis-toggle[aria-expanded="true"] .analysis-arrow { transform: rotate(180deg); }
+.metric-link {
+  max-width: 100%;
+  min-height: 44px;
+  --el-color-primary: var(--mz-primary);
+  --el-button-hover-link-text-color: var(--mz-primary-hover);
+  --el-button-outline-color: var(--mz-primary);
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .metric-link:enabled:hover:not(:focus-visible) .metric-arrow { transform: translateX(3px); }
 }
 h1,
 h2,
@@ -478,12 +516,13 @@ h1,
 h2,
 .caption,
 b {
-  color: #153e33;
+  color: var(--mz-heading);
   margin: 0;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 h1 {
+  color: #153e33;
   font-size: 22px;
 }
 h2 {
@@ -491,12 +530,13 @@ h2 {
   margin-right: auto;
 }
 p {
-  color: #48635c;
+  color: var(--mz-text);
   line-height: 1.6;
   font-size: 14px;
   margin: 8px 0;
   overflow-wrap: anywhere;
 }
+header p { color: #37564e; }
 .metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -507,6 +547,7 @@ strong {
   font-weight: 650;
   line-height: 1.6;
   white-space: normal;
+  overflow-wrap: anywhere;
 }
 article {
   padding: 16px 0;
@@ -536,9 +577,11 @@ article > div {
   header {
     padding: 14px;
   }
-  header .line {
+  .shortcuts {
     max-width: 100%;
   }
+  .shortcuts .el-segmented, .board .line .el-button { min-height: 44px; }
+  .filters { --el-input-height: 44px; --el-component-size: 44px; }
   .board {
     gap: 10px;
     grid-template-columns: minmax(0, 1fr);

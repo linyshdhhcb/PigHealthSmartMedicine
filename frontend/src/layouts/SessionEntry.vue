@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch } from 'vue'
+import { onMounted, onUnmounted, watch } from 'vue'
 import { ElAlert, ElButton, ElCard, ElConfigProvider, ElSkeleton } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import LoginPanel from '@/features/auth/LoginPanel.vue'
@@ -9,6 +9,21 @@ import { lazyPanel } from './lazyPanel'
 const s = useSession()
 const loadWorkspace = () => import('./WorkspaceView.vue')
 const WorkspaceView = lazyPanel(loadWorkspace)
+
+// Capture before Element Plus handles the event, including in teleported forms.
+// Only the input method matters. A keyboard-triggered click has no pointerdown.
+function markInput(event: Event) {
+  document.documentElement.toggleAttribute('data-mz-keyboard', event.type === 'keydown')
+}
+onMounted(() => {
+  document.addEventListener('keydown', markInput, true)
+  document.addEventListener('pointerdown', markInput, true)
+})
+onUnmounted(() => {
+  document.removeEventListener('keydown', markInput, true)
+  document.removeEventListener('pointerdown', markInput, true)
+  document.documentElement.removeAttribute('data-mz-keyboard')
+})
 
 // Fetch only the static module during password verification. Business requests
 // still require a verified identity and the workspace's current scope.

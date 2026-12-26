@@ -176,13 +176,24 @@ const menu = computed(() => [
 async function revealActiveNavigation() {
   await nextTick()
   const nav = workNavigation.value?.$el as HTMLElement | undefined
-  const active = nav?.querySelector<HTMLElement>('.el-menu-item.is-active')
-  if (!nav || !active) return
+  if (!nav) return
+  const active = nav.querySelector<HTMLElement>('.work-tab[aria-current="page"]')
+  if (!active || !nav.clientWidth) {
+    delete nav.dataset.marker
+    return
+  }
   const view = nav.getBoundingClientRect(), item = active.getBoundingClientRect()
-  if (item.left < view.left || item.right > view.right)
+  const recenter = item.left < view.left || item.right > view.right
+  // Store the marker in scroll coordinates. Never fly across offscreen tabs.
+  const x = item.left - view.left + nav.scrollLeft
+  const previous = Number(nav.dataset.marker) - nav.scrollLeft
+  nav.toggleAttribute('data-slide', !recenter && previous >= 0 && previous <= view.width)
+  nav.dataset.marker = String(x + item.width / 2)
+  nav.style.setProperty('--work-marker', `translateX(${x}px) scaleX(${item.width})`)
+  if (recenter)
     nav.scrollLeft += item.left - view.left - Math.max(0, (view.width - item.width) / 2)
 }
-watch([page, menu], revealActiveNavigation, { flush: 'post' })
+watch([page, menu, workNavigation, () => s.restoreState], revealActiveNavigation, { flush: 'post' })
 window.addEventListener('resize', revealActiveNavigation)
 onUnmounted(() => window.removeEventListener('resize', revealActiveNavigation))
 const fields: Record<string, string[]> = {
@@ -534,6 +545,7 @@ function act(label: string, row?: Row) {
         </ElSelect>
         <ElBadge class="work-messages" :value="counts.unread" :hidden="!counts.unread" :max="99">
           <ElButton
+            class="mz-press"
             :disabled="s.busy"
             :type="page === 'center' ? 'primary' : 'default'"
             @click="navigate('center')"
@@ -541,7 +553,7 @@ function act(label: string, row?: Row) {
             <img src="/icons/inbox.svg" alt="" width="26" />消息中心 · {{ counts.pending }} 待办
           </ElButton>
         </ElBadge>
-        <ElButton class="work-invite" plain type="primary" :disabled="s.busy" @click="act('处理邀请')">处理邀请</ElButton>
+        <ElButton class="work-invite mz-press" plain type="primary" :disabled="s.busy" @click="act('处理邀请')">处理邀请</ElButton>
         <div class="work-user">
           <ElButton link class="profile-trigger" aria-label="进入个人中心" :disabled="s.busy" @click="openProfile">
             <ElAvatar :size="38" :src="profileAvatar" class="header-avatar">{{ profileName.slice(0, 1).toUpperCase() }}</ElAvatar>
@@ -551,11 +563,12 @@ function act(label: string, row?: Row) {
         </div>
       </header>
       <section class="work-content">
-        <ElMenu ref="workNavigation" class="work-navigation" mode="horizontal" :ellipsis="false" aria-label="业务导航" :default-active="page" @select="navigate"
-          ><ElMenuItem v-for="key in menu" :key="key" :index="key" :disabled="s.busy">{{
-            labels[key]
-          }}</ElMenuItem></ElMenu
-        >
+        <ElMenu ref="workNavigation" class="work-navigation" mode="horizontal" :ellipsis="false" aria-label="业务导航" :default-active="page" @select="navigate">
+          <ElMenuItem v-for="key in menu" :key="key" :index="key" class="work-tab"
+            :aria-current="page === key ? 'page' : undefined" :disabled="s.busy">
+            {{ labels[key] }}
+          </ElMenuItem>
+        </ElMenu>
         <ElAlert v-if="s.error" :title="s.error" type="error" :closable="false" />
         <ElButton v-if="returnFilter" link type="primary" :disabled="s.busy" @click="navigate('center')">
           返回{{ returnFilter.tab === 'notifications' ? '站内通知' : '统一待办' }}
@@ -820,8 +833,41 @@ function act(label: string, row?: Row) {
 .header-avatar { background: var(--mz-primary); color: var(--el-color-white); font-weight: 500; flex: 0 0 auto; }
 .profile-name { display: inline-block; max-width: 136px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 8px; color: var(--mz-heading); }
 .work-content { width: min(1400px, calc(100% - 48px)); margin: 24px auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; min-width: 0; }
-.work-navigation { --el-menu-horizontal-height: 48px; --el-menu-bg-color: var(--mz-surface); --el-menu-text-color: var(--mz-text); --el-menu-hover-bg-color: var(--mz-row-hover); --el-menu-active-color: var(--mz-primary); border-bottom: 1px solid var(--mz-row-line); width:100%; max-width:100%; min-width:0; overflow-x:auto; overflow-y:hidden; flex-wrap:nowrap; scrollbar-width:thin; }
-.work-navigation :deep(.el-menu-item) { flex:0 0 auto; }
+.work-navigation {
+  --el-menu-horizontal-height: 48px;
+  --el-menu-bg-color: var(--mz-surface);
+  --el-menu-text-color: var(--mz-text);
+  --el-menu-hover-bg-color: var(--mz-row-hover);
+  --el-menu-active-color: var(--mz-primary);
+  --el-transition-duration: 0s;
+  border-bottom: 1px solid var(--mz-row-line);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex-wrap: nowrap;
+  scrollbar-width: thin;
+}
+.work-tab { flex: 0 0 auto; }
+.work-navigation .work-tab:focus-visible { outline: 2px solid var(--mz-primary); outline-offset: -3px; }
+@media (forced-colors: none) {
+  .work-navigation[data-marker] .work-tab[aria-current] { border-bottom-color: transparent; }
+  .work-navigation[data-marker]::after {
+    content: '';
+    position: absolute;
+    inset: auto auto 0 0;
+    width: 1px;
+    height: 2px;
+    background: var(--mz-primary);
+    pointer-events: none;
+    transform-origin: left center;
+    transform: var(--work-marker);
+  }
+  .work-navigation[data-slide]::after {
+    transition: transform var(--mz-shift, 0s) var(--mz-ease-out);
+  }
+}
 .heading { margin-bottom: 16px; }
 @media (max-width: 760px) {
   .work-header { padding: 12px 16px; gap: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
