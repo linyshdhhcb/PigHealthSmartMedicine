@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.ai.mapper.PortalHistoryMapper">
+  <sql id="conversation">
+    select id, title, row_version as version, updated_at as "updatedAt", turn_count as "turnCount"
+      from portal_conversation where owner_id=#{owner}
+  </sql>
+
+  <select id="list" resultType="com.linyi.pighealth.ai.mapper.PortalHistoryMapper$Conversation" useCache="false">
+    <include refid="conversation"/>
+    order by updated_at desc, id desc limit 20 offset #{offset}
+  </select>
+
+  <select id="find" resultType="com.linyi.pighealth.ai.mapper.PortalHistoryMapper$Conversation"
+          useCache="false" flushCache="true">
+    <include refid="conversation"/> and id=#{id}
+    <if test="lock">for update</if>
+  </select>
+
+  <sql id="turn">
+    select id, conversation_id as "conversationId", sequence_no as "sequence",
+           question, answer::text as "answerJson", created_at as "createdAt"
+      from portal_turn where owner_id=#{owner}
+  </sql>
+
+  <select id="turns" resultType="com.linyi.pighealth.ai.mapper.PortalHistoryMapper$StoredTurn" useCache="false">
+    <include refid="turn"/> and conversation_id=#{id}
+    <if test="before != null">and sequence_no &lt; #{before}</if>
+    order by sequence_no desc limit #{limit}
+  </select>
+
+  <select id="byRequest" resultType="com.linyi.pighealth.ai.mapper.PortalHistoryMapper$StoredTurn"
+          useCache="false" flushCache="true">
+    <include refid="turn"/> and request_id=#{requestId}
+  </select>
+
+  <select id="create" resultType="java.util.UUID" affectData="true" flushCache="true" useCache="false">
+    insert into portal_conversation(owner_id,title) values(#{owner},#{title}) returning id
+  </select>
+
+  <update id="rename">
+    update portal_conversation
+       set title=#{title}, row_version=row_version+1, updated_at=clock_timestamp()
+     where owner_id=#{owner} and id=#{id} and row_version=#{version}
+  </update>
+
+  <delete id="remove">
+    delete from portal_conversation where owner_id=#{owner} and id=#{id} and row_version=#{version}
+  </delete>
+
+  <!-- Lock only for the final write. A retry never advances the version or consumes a sequence number. -->
+  <update id="append">
+    with target as (
+      select owner_id, id, turn_count from portal_conversation
+       where owner_id=#{owner} and id=#{id} and row_version=#{version} for update
+    ), saved as (
+      insert into portal_turn(owner_id,conversation_id,request_id,sequence_no,question,answer)
+      select owner_id, id, #{requestId}, turn_count+1, #{question}, cast(#{answerJson} as jsonb)
+        from target
+      on conflict (owner_id,request_id) do nothing
+      returning owner_id, conversation_id, sequence_no, created_at
+    )
+    update portal_conversation c
+       set row_version=c.row_version+1, turn_count=s.sequence_no, updated_at=s.created_at
+      from saved s where c.owner_id=s.owner_id and c.id=s.conversation_id
+  </update>
+</mapper>
