@@ -82,7 +82,11 @@
   </sql>
   <sql id="visibility">
     <if test="messages">join notification n on n.work_id=w.id and n.recipient=#{actor} and n.round_no=w.round_no</if>
-    where w.space=#{space} and w.farm_id is not distinct from #{farm}::uuid
+    where w.space=#{space}
+    <choose>
+      <when test="farm != null">and w.farm_id=#{farm}</when>
+      <otherwise>and w.farm_id is null</otherwise>
+    </choose>
     <if test="!manager and space != 'PLATFORM'">
       and ((w.assignee=#{actor} or (w.queue='VET' and exists(select from on_call v where
         v.farm_id=w.farm_id and v.pen_id=w.pen_id and v.account_id=#{actor})))
@@ -123,7 +127,7 @@
     <bind name="useCandidates" value="farm != null and !manager"/>
     <if test="useCandidates">
       with badge_work as materialized (
-        select w.id,w.space,w.farm_id,w.assignee,w.pen_id,w.queue,w.role,w.kind,w.source_id,w.round_no,w.current_status
+        select w.id,w.space,w.farm_id,w.assignee,w.pen_id,w.queue,w.role,w.kind,w.source_id,w.round_no,w.status,w.current_status
         from work_state w join (
           select id from work_item where space=#{space} and farm_id=#{farm} and status='OPEN'
             and (assignee=#{actor} or queue='VET')
@@ -135,11 +139,15 @@
     </if>
     <bind name="messages" value="false"/>
     select (select count(*) <include refid="countVisible"/>
-      and w.current_status in ('OPEN','UNASSIGNED')) as pending,
+      and w.status='OPEN' and w.current_status in ('OPEN','UNASSIGNED')) as pending,
     <bind name="messages" value="true"/>
       (select count(*) <include refid="countVisible"/> and n.read_at is null) as unread
   </select>
   <select id="findVisible" resultType="map">
+    <!-- Compute overdue from the authorized page. Using w.current_status again
+         in the projection would inline its full set of grant checks twice. -->
+    select page.*,page.status in ('OPEN','UNASSIGNED') and page."dueAt"&lt;=now() as overdue
+    from (
     select <include refid="itemId"/> as id, <include refid="createdAt"/> as "createdAt",
       <if test="messages">n.read_at as "readAt",n.event,</if>
       w.id as "workId",w.kind,
@@ -150,17 +158,21 @@
       w.source_id as "sourceId",w.due_at as "dueAt",
       w.row_version as "rowVersion",w.priority,w.round_no as round,w.current_status as status,
       w.closed_at as "closedAt",w.resolution,w.role,w.pen_id as "penId",p.name as pen,
-      a.login_norm as login,w.current_status in ('OPEN','UNASSIGNED') and w.due_at&lt;=now() as overdue
+      a.login_norm as login
     <include refid="visible"/>
     <choose>
-      <when test="id != null">and <include refid="itemId"/>=#{id}</when>
+      <when test="id != null">and <include refid="itemId"/>=#{id} limit 1</when>
       <otherwise>
         <if test="query.status != null">
           <choose>
             <when test="query.status == 'READ'">and n.read_at is not null</when>
             <when test="query.status == 'UNREAD'">and n.read_at is null</when>
-            <when test="query.status == 'PENDING'">and w.current_status in ('OPEN','UNASSIGNED')</when>
-            <when test="query.status == 'OVERDUE'">and w.current_status in ('OPEN','UNASSIGNED') and w.due_at&lt;=now()</when>
+            <!-- The view can only derive OPEN/UNASSIGNED from a physically OPEN
+                 row. Pre-filter for partial indexes, then verify current grants. -->
+            <when test="query.status == 'PENDING' or query.status == 'OVERDUE'">
+              and w.status='OPEN' and w.current_status in ('OPEN','UNASSIGNED')
+              <if test="query.status == 'OVERDUE'">and w.due_at&lt;=now()</if>
+            </when>
             <otherwise>and w.current_status=#{query.status}</otherwise>
           </choose>
         </if>
@@ -173,6 +185,7 @@
         order by <include refid="createdAt"/> desc,<include refid="itemId"/> desc limit #{limit}
       </otherwise>
     </choose>
+    ) page order by page."createdAt" desc,page.id desc
   </select>
   <update id="markRead">
     <bind name="messages" value="true"/>

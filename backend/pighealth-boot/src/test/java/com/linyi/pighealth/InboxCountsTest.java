@@ -37,6 +37,42 @@ class InboxCountsTest {
     }
 
     @Test
+    void pendingCursorAndOverdueFlagRespectTheSameScopeAndClosedHistory() throws Exception {
+        var client = new FarmAccessTest();
+        client.mvc = mvc;
+        client.db = db;
+        client.json = json;
+        var f = client.fieldSetup();
+        client.token = f.owner();
+        String jobs = f.path() + "/work-items";
+        for (int i = 0; i < 3; i++) {
+            var id = UUID.fromString(client.post(jobs, Map.of("memberId", f.workerId(), "penId", f.pen(),
+                    "role", "WORKER", "priority", "NORMAL", "title", "round " + i,
+                    "dueAt", OffsetDateTime.now().plusHours(2).toString())).asText());
+            db.update("update work_item set created_at=now()-? * interval '1 day', "
+                    + "due_at=now() + (? - 1) * interval '1 hour' where id=?", i+1, i, id);
+            if (i == 1) {
+                db.update("update work_item set status='DONE',closed_at=now(),resolution='done' where id=?", id);
+            }
+        }
+        client.token = f.worker();
+        var page = client.send("GET", jobs + "?status=PENDING&limit=1", null, 200);
+        assertThat(page.at("/items/0/title").asText()).isEqualTo("round 0");
+        assertThat(page.at("/items/0/overdue").booleanValue()).isTrue();
+        var next = client.send("GET", jobs + "?status=PENDING&limit=1&cursor="
+                + page.get("nextCursor").asText(), null, 200);
+        assertThat(next.at("/items/0/title").asText()).isEqualTo("round 2");
+        assertThat(next.at("/items/0/overdue").booleanValue()).isFalse();
+        assertThat(next.get("hasMore").asBoolean()).isFalse();
+        var overdue = client.send("GET", jobs + "?status=OVERDUE", null, 200);
+        assertThat(overdue.get("items").findValuesAsText("title")).containsExactly("round 0");
+        assertThat(checkCounts(client, f.path()).get("pending").asInt()).isEqualTo(2);
+        client.token = f.vet();
+        client.send("GET", jobs + "/" + page.get("nextCursor").asText(), null, 404);
+        assertThat(checkCounts(client, f.path()).get("pending").asInt()).isZero();
+    }
+
+    @Test
     void badgesMatchVisibleWorkAndUnreadEventsAcrossTriageAndClosure() throws Exception {
         var client = new FarmAccessTest();
         client.mvc = mvc;

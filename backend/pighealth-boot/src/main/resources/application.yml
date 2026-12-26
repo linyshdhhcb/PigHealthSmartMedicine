@@ -14,6 +14,10 @@ spring:
     url: ${DB_URL:jdbc:postgresql://127.0.0.1:15432/pighealth}
     username: ${DB_USER:pighealth}
     password: ${DB_PASSWORD}
+    # Limit join search in expanded permission views. Short OLTP queries cannot
+    # amortize LLVM compilation. Apply to this pool only, never the database.
+    hikari:
+      connection-init-sql: "SET jit = off; SET join_collapse_limit = 4"
   data:
     redis:
       host: ${REDIS_HOST:127.0.0.1}
