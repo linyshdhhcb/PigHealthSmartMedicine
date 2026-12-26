@@ -9,6 +9,7 @@ import {useSession} from '@/stores/session'
 import Library from '@/features/knowledge/LibraryPanel.vue'
 import Models from '@/features/ai/ModelPanel.vue'
 import Supply from '@/features/medicine/components/SupplyPanel.vue'
+import InventoryTrend from '@/features/medicine/components/InventoryTrend.vue'
 import Signal from '@/features/dashboard/components/HealthSignals.vue'
 import Sensor from '@/features/farm/smart-farm/SensorPanel.vue'
 import Case from '@/features/clinical/CasePanel.vue'
@@ -32,7 +33,12 @@ const app=createApp({setup(){
     if(path.endsWith('/metadata')){Object.assign(revision,body);return 'revision'}
     if(path.endsWith('/knowledge-bases'))return [{id:'base',title:'示例库',code:'T',audience:'ALL',sourceCount:1}]
     if(path.endsWith('/revisions'))return [{...revision}]
-    if(path.endsWith('/model-endpoints')||path.endsWith('/farms'))return []
+    if(path.endsWith('/knowledge-formats'))return {maxBytes:8388608,formats:[
+      {label:'PDF',extension:'pdf',contentType:'application/pdf',previewMode:'pdf'},
+      {label:'Markdown',extension:'md',contentType:'text/markdown',previewMode:'markdown'},
+    ]}
+    if(path.endsWith('/model-endpoints'))return [{ref:'fixture',purpose:'CHAT',configured:true}]
+    if(path.endsWith('/farms'))return []
     if(path.endsWith('/model-profiles'))return [{id:'profile',purpose:'CHAT',title:'示例',revision:1,permittedScope:'PUBLIC'}]
     if(path.endsWith('/calls'))return [{operation:'REWRITE',outcome:'OK',promptTokens:101,completionTokens:3,costCny:'0.00001962',inputChars:76,durationMs:15,createdAt:at}]
     if(method==='POST'){events.value.push(body);return 'ok'}
@@ -49,6 +55,9 @@ const app=createApp({setup(){
   }
   if(params.has('library'))return ()=>h(Library)
   if(params.has('model'))return ()=>h(Models)
+  if(params.has('trend'))return ()=>h(InventoryTrend,{unit:'瓶',rows:[
+    {day:'2026-12-26',received:140,issued:48,prescriptionIssued:5,reversed:0,adjustment:-2,netChange:90},
+  ]})
   return ()=>params.has('case')?h(Case,{target:'example'}):h('main',{style:'padding:16px'},[
     h(Sensor,{houses:[],asOf:at}),h(Signal),h(Supply,{lot:{id:'lot',lotNo:'LOT',unit:'盒'},locked:false,onSubmit:data=>events.value.push(data)}),
     h('output',JSON.stringify(events.value))

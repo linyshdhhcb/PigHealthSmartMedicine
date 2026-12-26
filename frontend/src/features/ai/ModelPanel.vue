@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, useId } from 'vue'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { AiChipIcon, Analytics01Icon, Clock01Icon, Settings01Icon } from '@hugeicons/core-free-icons'
 import {
@@ -22,6 +22,7 @@ import {
   ElTag,
 } from 'element-plus'
 import { useSession } from '@/stores/session'
+import { useCompactTable } from '@/shared/utils/useCompactTable'
 import { time, err } from '@/shared/utils/format'
 import { pricedSubtotal, summarizeCalls } from './call-summary'
 type Kind = 'CHAT' | 'EMBEDDING' | 'RERANK'
@@ -74,9 +75,17 @@ type Profile = ReturnType<typeof blank> & {
   rowVersion: number
   endpointUrl: string
 }
+const versionForm = useId()
 const s = useSession(),
   admin = s.platform,
   path = s.base + '/model-profiles'
+const compact = useCompactTable(admin ? 1120 : 760)
+function modelStatus(profile: Profile) {
+  if (!admin) return '可用'
+  if (!profile.configured) return '服务未就绪'
+  if (profile.enabled) return '已启用'
+  return profile.verifiedAt ? '已验证 · 停用' : '待测试'
+}
 const profiles = ref<Profile[]>([]),
   farms = ref<Farm[]>([]),
   endpoints = ref<Endpoint[]>([]),
@@ -189,41 +198,49 @@ function logs(p: Profile) {
         <ElButton :disabled="busy || !options.length" type="primary" @click="edit()">新增配置</ElButton>
       </div>
       <ElTable :data="rows" :empty-text="busy ? '正在加载模型…' : '暂无模型'" aria-label="模型配置">
-        <ElTableColumn label="配置名称" min-width="156">
+        <ElTableColumn :label="compact ? '配置与版本' : '配置名称'" min-width="156">
           <template #default="{ row: p }">
             <strong>{{ p.title }} · V{{ p.revision }}</strong>
             <p v-if="admin">{{ p.code }}</p>
+            <div v-if="compact" class="model-details">
+              <ElTag :type="!admin || (p.enabled && p.configured) ? 'success' : 'info'">{{ modelStatus(p as Profile) }}</ElTag>
+              <p>数据范围 · {{ scopes[(p as Profile).permittedScope] }}</p>
+              <p v-if="p.farmId">{{ farms.find((f) => f.id === p.farmId)?.name }}</p>
+              <p>模型版本 · <span v-if="admin">{{ p.modelName }} </span>{{ p.modelRevision }} {{ p.dimensions ? p.dimensions + ' 维' : '' }}</p>
+              <template v-if="admin">
+                <p>服务端点 · {{ p.endpointRef }}</p>
+                <p>{{ p.endpointUrl }}</p>
+                <p>输入 {{ p.maxInputChars }} 字符 · 超时 {{ p.timeoutSeconds }} 秒</p>
+              </template>
+            </div>
           </template>
         </ElTableColumn>
-        <ElTableColumn label="状态" min-width="110">
+        <ElTableColumn v-if="!compact" label="状态" min-width="110">
           <template #default="{ row: p }">
-            <ElTag :type="!admin || (p.enabled && p.configured) ? 'success' : 'info'">{{
-              !admin ? '可用' : !p.configured ? '服务未就绪' : p.enabled ? '已启用'
-                : p.verifiedAt ? '已验证 · 停用' : '待测试'
-            }}</ElTag>
+            <ElTag :type="!admin || (p.enabled && p.configured) ? 'success' : 'info'">{{ modelStatus(p as Profile) }}</ElTag>
           </template>
         </ElTableColumn>
-        <ElTableColumn label="数据范围" min-width="116">
+        <ElTableColumn v-if="!compact" label="数据范围" min-width="116">
           <template #default="{ row: p }">
             {{ scopes[(p as Profile).permittedScope] }}
             <p v-if="p.farmId">{{ farms.find((f) => f.id === p.farmId)?.name }}</p>
           </template>
         </ElTableColumn>
-        <ElTableColumn label="模型版本" min-width="138">
+        <ElTableColumn v-if="!compact" label="模型版本" min-width="138">
           <template #default="{ row: p }">
             <p v-if="admin">{{ p.modelName }}</p>
             {{ p.modelRevision }} {{ p.dimensions ? p.dimensions + ' 维' : '' }}
           </template>
         </ElTableColumn>
-        <ElTableColumn v-if="admin" label="服务端点" min-width="180">
+        <ElTableColumn v-if="admin && !compact" label="服务端点" min-width="180">
           <template #default="{ row: p }">{{ p.endpointRef }}<p>{{ p.endpointUrl }}</p></template>
         </ElTableColumn>
-        <ElTableColumn v-if="admin" label="调用限制" min-width="132">
+        <ElTableColumn v-if="admin && !compact" label="调用限制" min-width="132">
           <template #default="{ row: p }">输入 {{ p.maxInputChars }} 字符<p>超时 {{ p.timeoutSeconds }} 秒</p></template>
         </ElTableColumn>
-        <ElTableColumn v-if="admin" label="操作" width="174">
+        <ElTableColumn v-if="admin" label="操作" :width="compact ? 90 : 174">
           <template #default="{ row: p }">
-            <div class="model-actions">
+            <div class="model-actions" :class="{ 'model-actions--compact': compact }">
               <ElButton link type="primary" :disabled="busy || !p.configured" @click="change(p as Profile, 'probe')">测试连接</ElButton>
               <ElButton link :type="p.enabled ? 'danger' : 'primary'"
                 :disabled="busy || (!p.enabled && (!p.verifiedAt || !p.configured))"
@@ -235,14 +252,14 @@ function logs(p: Profile) {
         </ElTableColumn>
       </ElTable>
     </ElCard>
-    <MzDialog v-model="editing" :title="kinds[kind] + ' · 新版本'" :title-icon="Settings01Icon" width="min(540px,95vw)" top="5vh">
-      <ElForm label-position="top" @submit.prevent="save">
+    <MzDialog v-model="editing" :title="kinds[kind] + ' · 新版本'" :title-icon="Settings01Icon" width="min(660px,95vw)" top="5vh">
+      <ElForm :id="versionForm" class="model-form" label-position="top" @submit.prevent="save">
         <h3 class="mz-section-title"><HugeiconsIcon :icon="AiChipIcon" :size="18" aria-hidden="true" />模型与服务</h3>
         <ElFormItem label="配置编码 · 同编码自动递增版本"
           ><ElInput v-model.trim="form.code" maxlength="32" placeholder="字母、数字、下划线或短横线"
         /></ElFormItem>
         <ElFormItem label="显示名称"><ElInput v-model.trim="form.title" maxlength="100" /></ElFormItem>
-        <ElFormItem label="服务端点"
+        <ElFormItem label="服务端点" class="model-endpoint"
           ><ElSelect v-model="form.endpointRef"
             ><ElOption
               v-for="o in options"
@@ -277,9 +294,12 @@ function logs(p: Profile) {
         <ElFormItem label="超时秒数"
           ><ElInputNumber v-model="form.timeoutSeconds" :precision="0" :min="1" :max="120"
         /></ElFormItem>
-        <ElButton type="primary" native-type="submit" :loading="busy">保存版本</ElButton>
-      </ElForm></MzDialog
-    >
+      </ElForm>
+      <template #footer>
+        <ElButton :disabled="busy" @click="editing = false">取消</ElButton>
+        <ElButton type="primary" native-type="submit" :form="versionForm" :loading="busy">保存版本</ElButton>
+      </template>
+    </MzDialog>
     <MzDrawer v-model="history" title="最近 50 次调用" :title-icon="AiChipIcon" size="min(780px,100%)">
       <div class="mz-detail-stack">
         <section v-if="calls.length" class="mz-detail-block">
@@ -332,7 +352,18 @@ function logs(p: Profile) {
 <style scoped>
 .model-toolbar { justify-content:space-between; margin:var(--mz-block-gap) 0; }
 .model-actions { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:0 var(--mz-action-gap); }
-.el-form .mz-section-title { margin-bottom:var(--mz-block-gap); }
+.model-actions--compact { grid-template-columns:minmax(0,1fr); }
+.model-details { display:grid; justify-items:start; gap:6px; margin-top:8px; }
+.model-details p { min-width:0; }
+.model-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.model-form > .el-form-item { margin:0; min-width:0; }
+.model-form .el-input-number { width:100%; }
+.model-form .mz-section-title, .model-endpoint { grid-column:1 / -1; }
+.model-form .mz-section-title:not(:first-child) { padding-top:16px; border-top:1px solid var(--mz-card-line); }
+.model-endpoint p { min-width:0; margin-top:6px; }
+@media (max-width:640px) {
+  .model-form { grid-template-columns:minmax(0,1fr); }
+}
 strong { color:var(--mz-heading); font-weight:600; overflow-wrap:anywhere; }
 .el-table p, .el-form p, .mz-detail-block > p { color:var(--mz-muted); line-height:1.6; overflow-wrap:anywhere; }
 .el-table p.diagnosis { color:var(--mz-attention); }

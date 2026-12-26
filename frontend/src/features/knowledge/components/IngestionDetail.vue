@@ -2,7 +2,8 @@
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { Alert02Icon, BookOpen01Icon, DashboardSpeed01Icon, FileViewIcon, InformationCircleIcon, Layers01Icon, LinkSquare01Icon, TransactionHistoryIcon } from '@hugeicons/core-free-icons'
 import { computed, ref, watch } from 'vue'
-import { ElAlert, ElButton, ElCollapse, ElCollapseItem, ElEmpty, ElInputNumber, ElMessage, ElPagination, ElRadioButton, ElRadioGroup, ElTabPane, ElTabs, ElTag, ElTimeline, ElTimelineItem } from 'element-plus'
+import { useCompactTable } from '@/shared/utils/useCompactTable'
+import { ElAlert, ElButton, ElCollapse, ElCollapseItem, ElDescriptions, ElDescriptionsItem, ElEmpty, ElInputNumber, ElMessage, ElPagination, ElRadioButton, ElRadioGroup, ElTabPane, ElTabs, ElTag, ElTimeline, ElTimelineItem } from 'element-plus'
 import RichTextView from '@/shared/components/rich-text/RichTextView.vue'
 import PublicationPanel from './PublicationPanel.vue'
 import { time } from '@/shared/utils/format'
@@ -20,6 +21,8 @@ const chunk=computed(()=>props.job.chunks?.[chunkPage.value-1])
 const ranges=computed(()=>decodeRanges(chunk.value?.ranges))
 const detailSections=ref<string[]>([])
 const humanFormat=computed(()=>props.job.profile?.split('/').pop()?.toUpperCase()||'—')
+const compact = useCompactTable()
+const columns = computed(() => compact.value ? 1 : 2)
 const metrics=computed(()=>[
   {label:'内容分块',value:report.value?.chunks?.count??props.job.chunks?.length,unit:'个'},
   {label:'识别表格',value:report.value?.capabilities?.grids,unit:'个'},
@@ -56,13 +59,13 @@ function chunkLabel(kind?:string) {
           <p v-if="libraryTitle" class="document-library">{{libraryTitle}}</p>
         </div>
       </div>
-      <dl class="document-meta">
-        <div><dt>来源标识</dt><dd>{{job.sourceKey}}</dd></div>
-        <div><dt>资料版本</dt><dd>V{{job.revision}} · {{humanFormat}}</dd></div>
-        <div><dt>提交人</dt><dd>{{job.submitter||'—'}}</dd></div>
-        <div><dt>登记时间</dt><dd>{{time(job.createdAt)}}</dd></div>
-        <div><dt>处理状态</dt><dd>{{stageLabel(job.state)}} · 第 {{job.attempt}} 次</dd></div>
-      </dl>
+      <ElDescriptions class="mz-facts document-meta" border :column="columns" label-width="96px">
+        <ElDescriptionsItem label="来源标识">{{ job.sourceKey }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="资料版本">V{{ job.revision }} · {{ humanFormat }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="提交人">{{ job.submitter || '—' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="登记时间">{{ time(job.createdAt) }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="处理状态" :span="columns">{{ stageLabel(job.state) }} · 第 {{ job.attempt }} 次</ElDescriptionsItem>
+      </ElDescriptions>
       <div class="document-actions">
         <ElButton type="primary" @click="emit('preview')">预览原件</ElButton>
         <ElButton @click="emit('download')">下载原件</ElButton>
@@ -231,11 +234,10 @@ function chunkLabel(kind?:string) {
 .document-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
 .document-status{flex:none;height:28px;padding-inline:10px;margin-top:1px}
 .document-library{margin-top:5px!important;color:var(--mz-muted);font-size:13px}
-.document-meta{display:grid;grid-template-columns:.85fr .68fr .85fr 1.25fr 1.2fr;gap:8px 16px;margin:16px 0 14px}
-.document-meta div,.technical-meta div,.coverage-summary div{min-width:0}
-.document-meta dt,.technical-meta dt,.coverage-summary dt{color:var(--mz-muted);font-size:13px}
-.document-meta dd,.technical-meta dd,.coverage-summary dd{margin:4px 0 0;color:var(--mz-heading);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.document-meta dd{font-weight:500}
+.document-meta{margin:16px 0}
+.technical-meta div,.coverage-summary div{min-width:0}
+.technical-meta dt,.coverage-summary dt{color:var(--mz-muted);font-size:13px}
+.technical-meta dd,.coverage-summary dd{margin:4px 0 0;color:var(--mz-heading);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .document-actions{display:flex;align-items:center;flex-wrap:wrap;gap:var(--mz-action-gap);margin-bottom:12px}
 .document-actions .el-button{margin:0}
 .ingestion-detail :deep(.el-button:focus-visible),.ingestion-detail :deep(.el-input__inner:focus-visible),.ingestion-detail :deep(.el-tabs__item:focus-visible){outline:2px solid var(--mz-primary);outline-offset:2px}
@@ -310,11 +312,9 @@ function chunkLabel(kind?:string) {
 .range-location{font-size:13px;color:var(--mz-primary)}
 .range-offset{font-size:12px;color:var(--mz-muted);margin:4px 0 9px!important}
 .range-row pre{padding:10px 12px;font-size:13px}
-@media(max-width:760px){.document-meta{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){
   .document-heading{gap:10px}.document-mark{width:36px;height:36px;flex-basis:36px}
   .document-title-row{flex-direction:column;gap:7px}
-  .document-meta{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin:14px 0}
   .document-actions .el-button{min-height:44px}
   .metric-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
   .quality-metric{padding:11px 13px}.quality-metric:nth-child(3){border-left:0}

@@ -9,6 +9,8 @@ import {
   ElDatePicker,
   ElButton,
   ElCard,
+  ElCollapse,
+  ElCollapseItem,
   ElEmpty,
   ElForm,
   ElFormItem,
@@ -55,6 +57,7 @@ const libraries = ref<Base[]>([]),
   tab = ref('quality')
 const formats = ref<KnowledgeFormatManifest>()
 const formatsLoading = ref(false), formatsError = ref(''), formatsLegacy = ref(false)
+const newRevision = ref(false)
 const formatAccept = computed(()=>formats.value?.formats.map(f=>'.'+f.extension).join(',')??'')
 const formatLimit = computed(()=>formats.value ? formats.value.maxBytes / 1024 / 1024 : 0)
 async function loadFormats() {
@@ -190,6 +193,7 @@ function blank() {
 }
 function open(create: boolean, previous?: Job) {
   creating.value = create
+  newRevision.value = !!previous
   form.value = blank()
   file.value = undefined
   contentMode.value = 'file'
@@ -418,19 +422,21 @@ watch(drawer, (open) => {
       </div>
     </ElCard>
   </div>
-  <MzDialog :model-value="!!editing" @close="editing=undefined" title="版本主题与有效期" width="min(450px,95vw)">
+  <MzDialog :model-value="!!editing" @close="editing=undefined" title="版本主题与有效期" :title-icon="Clock01Icon" width="min(450px,95vw)">
     <ElForm label-position="top">
       <ElFormItem label="主题" required><ElInput v-model="topic" maxlength="60"/></ElFormItem>
       <ElFormItem label="有效期末日（北京时间）">
-        <ElDatePicker v-model="until" type="date" value-format="YYYY-MM-DD" :clearable="!editing?.validUntil"/>
+        <ElDatePicker v-model="until" style="width: 100%" type="date" value-format="YYYY-MM-DD" :clearable="!editing?.validUntil"/>
       </ElFormItem>
-      <p>到期后退出检索。已有期限只能缩短，延期请提交新版复核。</p>
+      <p class="mz-detail-note">到期后退出检索。已有期限只能缩短，延期请提交新版复核。</p>
     </ElForm>
     <template #footer><ElButton type="primary" :loading="busy" :disabled="!topic.trim() || !!editing?.validUntil && (!until || until>editing.validUntil)" @click="saveMetadata">保存</ElButton></template>
   </MzDialog>
   <MzDialog
     v-model="visible"
-    :title="creating ? '新建知识库' : '登记文档'"
+    destroy-on-close
+    :title="creating ? '新建知识库' : newRevision ? '上传新版' : '登记文档'"
+    :title-icon="creating ? FolderLibraryIcon : FileAttachmentIcon"
     :width="creating ? 'min(480px,94vw)' : contentMode === 'file' ? 'min(680px,94vw)' : 'min(900px,96vw)'"
     :close-on-click-modal="false"
     :close-on-press-escape="!busy"
@@ -461,19 +467,28 @@ watch(drawer, (open) => {
       </ElFormItem>
       <ElFormItem v-if="!creating && contentMode === 'file'" label="原件" required>
         <div class="format-picker">
-          <ElUpload :accept="formatAccept" :before-upload="choose" :show-file-list="false" :disabled="!formats || formatsLoading">
-            <ElButton :disabled="!formats || formatsLoading">选择原件</ElButton>
-          </ElUpload>
-          <p v-if="file">{{ file.name }} · {{ Math.max(1, Math.round(file.size/1024)) }} KiB</p>
+          <div class="mz-action-group">
+            <ElUpload :accept="formatAccept" :before-upload="choose" :show-file-list="false" :disabled="!formats || formatsLoading">
+              <ElButton :disabled="!formats || formatsLoading"><HugeiconsIcon :icon="FileAttachmentIcon" :size="16" aria-hidden="true" />选择原件</ElButton>
+            </ElUpload>
+            <span v-if="formats">单文件最多 {{ formatLimit }} MiB</span>
+          </div>
+          <p v-if="file" class="mz-detail-note">{{ file.name }} · {{ Math.max(1, Math.round(file.size/1024)) }} KiB</p>
           <ElAlert v-if="formatsError" type="warning" :title="formatsError" :closable="false"/>
           <ElButton v-if="formatsError" link type="primary" @click="loadFormats">重试格式清单</ElButton>
           <p v-if="formatsLoading">正在读取服务器支持格式…</p>
           <template v-if="formats">
             <ElAlert v-if="formatsLegacy" type="info" :closable="false" title="服务器尚未提供新版清单，暂保留原有 PDF、Markdown、TXT 支持"/>
-            <p>已验证支持 {{ formats.formats.length }} 种扩展名 · 单文件最多 {{formatLimit}} MiB · 上传后统一解析、分块及独立复核</p>
-            <div class="format-tags" aria-label="支持上传的原件格式">
-              <ElTag v-for="f in formats.formats" :key="f.extension" effect="plain">{{f.label}} · .{{f.extension}}</ElTag>
-            </div>
+            <p>上传后统一解析、分块并独立复核。</p>
+            <ElCollapse>
+              <ElCollapseItem name="formats" :title="`支持的原件格式（${formats.formats.length} 种）`">
+                <dl class="format-list" aria-label="支持上传的原件格式">
+                  <div v-for="f in formats.formats" :key="f.extension">
+                    <dt>{{ f.label }}</dt><dd>.{{ f.extension }}</dd>
+                  </div>
+                </dl>
+              </ElCollapseItem>
+            </ElCollapse>
           </template>
         </div>
       </ElFormItem>
@@ -491,7 +506,7 @@ watch(drawer, (open) => {
       }}</ElButton></template
     >
   </MzDialog>
-  <MzDrawer v-model="drawer" class="ingestion-detail-drawer" title="入库详情" size="min(100vw,880px)" :close-on-click-modal="false" destroy-on-close>
+  <MzDrawer v-model="drawer" class="ingestion-detail-drawer" title="入库详情" :title-icon="BookOpen01Icon" size="min(100vw,880px)" :close-on-click-modal="false" destroy-on-close>
     <div v-if="detailLoading" class="detail-pending" role="status" aria-label="正在加载入库详情">
       <p>正在读取入库详情…</p><ElSkeleton animated :rows="7"/>
     </div>
@@ -505,13 +520,14 @@ watch(drawer, (open) => {
   <AttachmentPreview v-if="original && drawer" v-model="originalOpen" :source="original" />
 </template>
 <style scoped>
-:global(.ingestion-detail-drawer > .el-drawer__header) { margin-bottom: 0; padding-bottom: 4px; }
 .detail-pending{display:grid;gap:16px;color:var(--mz-text);}
 .detail-pending>.el-button{justify-self:start;margin:0;}
-.format-picker{width:100%;display:grid;gap:8px;}
-.format-picker p{margin:0;color:var(--el-text-color-secondary);line-height:1.6;}
-.format-tags{display:flex;flex-wrap:wrap;gap:6px;}
-.format-tags :deep(.el-tag){max-width:100%;white-space:normal;height:auto;min-height:24px;}
+.format-picker { width:100%; display:grid; grid-template-columns:minmax(0,1fr); gap:10px; color:var(--mz-muted); line-height:1.6; }
+.format-picker svg { margin-right:6px; color:var(--mz-primary); }
+.format-picker .el-collapse { --el-collapse-header-font-size:14px; --el-collapse-border-color:var(--mz-card-line); }
+.format-list { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap:1px; padding:1px; background:var(--mz-card-line); border-radius:var(--mz-radius); overflow:hidden; }
+.format-list div { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; background:var(--mz-row-hover); font-size:14px; color:var(--mz-heading); overflow-wrap:anywhere; }
+.format-list dd { color:var(--mz-primary); }
 article { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 strong { font-weight: 600; color: var(--mz-heading); overflow-wrap: anywhere; }
 .library-toolbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto auto; }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { HugeiconsIcon } from '@hugeicons/vue'
-import { BookEditIcon, BookOpen01Icon, Clock01Icon, FileAttachmentIcon } from '@hugeicons/core-free-icons'
+import { Add01Icon, BookEditIcon, BookOpen01Icon, Clock01Icon, FileAttachmentIcon, RefreshIcon } from '@hugeicons/core-free-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { defineAsyncComponent, computed, onMounted, ref, watch } from 'vue'
@@ -159,13 +159,13 @@ onMounted(() => run(load))
         <p>{{ admin ? '撰写、发布与维护面向猪场的科普文章' : '阅读平台发布的猪场健康与养殖管理科普资料' }}</p>
       </div>
       <div class="mz-action-group">
-        <ElButton :disabled="busy" @click="run(load)">刷新</ElButton>
-        <ElButton v-if="admin" type="primary" :disabled="busy" @click="begin()">新建文章</ElButton>
+        <ElButton :disabled="busy" @click="run(load)"><HugeiconsIcon :icon="RefreshIcon" :size="16" aria-hidden="true" />刷新</ElButton>
+        <ElButton v-if="admin" type="primary" :disabled="busy" @click="begin()"><HugeiconsIcon :icon="Add01Icon" :size="16" aria-hidden="true" />新建文章</ElButton>
       </div>
     </header>
     <ElAlert v-if="problem" type="error" :title="problem" :closable="false" />
     <ElCard shadow="never" class="mz-list-surface">
-      <ElForm class="mz-list-toolbar" @submit.prevent>
+      <ElForm class="mz-list-toolbar article-filters" :class="{ 'with-status': admin }" @submit.prevent>
         <div class="mz-filter-field">
           <label for="article-search">关键词</label>
           <ElInput id="article-search" v-model="query" placeholder="搜索标题或摘要" maxlength="120" clearable @keyup.enter.prevent="search()" />
@@ -195,7 +195,8 @@ onMounted(() => run(load))
         <ElButton v-else-if="applied.query || applied.category || applied.status" @click="search(true)">清除筛选</ElButton>
       </ElEmpty>
       <article v-for="row in rows" :key="row.id" class="article-row">
-        <ArticlePicture class="article-row-cover" :class="{'no-cover':!row.coverImageId}" :id="row.coverImageId" :article-id="row.id" :alt="row.title + '封面'" />
+        <ArticlePicture v-if="row.coverImageId" class="article-row-cover" :id="row.coverImageId" :article-id="row.id" :alt="row.title + '封面'" />
+        <img v-else class="article-row-icon" src="/icons/document.svg" alt="" width="40" height="40" />
         <div class="article-copy">
           <div class="article-labels">
             <ElTag size="small" effect="light">{{ row.category }}</ElTag>
@@ -203,9 +204,12 @@ onMounted(() => run(load))
           </div>
           <h2>{{ row.title }}</h2>
           <p>{{ row.summary }}</p>
-          <small>{{ row.publishedAt && !admin ? '发布于 ' + time(row.publishedAt) : '更新于 ' + time(row.updatedAt) }} · {{ row.source }}</small>
+          <div class="article-byline">
+            <span class="mz-fact-label"><HugeiconsIcon :icon="Clock01Icon" :size="15" aria-hidden="true" />{{ row.publishedAt && !admin ? '发布于 ' + time(row.publishedAt) : '更新于 ' + time(row.updatedAt) }}</span>
+            <span class="mz-fact-label"><HugeiconsIcon :icon="FileAttachmentIcon" :size="15" aria-hidden="true" />{{ row.source }}</span>
+          </div>
         </div>
-        <ElButton :disabled="busy" @click="open(row)">{{ admin ? '查看详情' : '阅读全文' }}</ElButton>
+        <ElButton :disabled="busy" @click="open(row)"><HugeiconsIcon :icon="BookOpen01Icon" :size="16" aria-hidden="true" />{{ admin ? '查看详情' : '阅读全文' }}</ElButton>
       </article>
       <ElPagination v-if="total > size" v-model:current-page="page" :page-size="size" :total="total" layout="prev, pager, next" :pager-count="5" :disabled="busy" @current-change="run(load)" />
     </ElCard>
@@ -255,7 +259,7 @@ onMounted(() => run(load))
           <p class="article-image-status">图片将插入当前正文光标，封面与正文最多20张不同图片（已使用 {{imageCount}} 张）。</p>
           <ElAlert v-if="imageProblem" type="warning" :title="imageProblem" :closable="false"><ElButton v-if="pendingUpload" text :disabled="imageBusy" @click="retryImage">原编号重试上传</ElButton></ElAlert>
           <RichTextEditor ref="richEditor" :trusted-images="editingImages.trusted" v-model="form.body" label="文章正文" :maxlength="30000" :disabled="busy" placeholder="输入科普正文，使用工具栏排版" /></ElFormItem>
-        <ElFormItem label="资料来源" required><ElInput v-model="form.source" maxlength="300" show-word-limit placeholder="资料名称、作者或出处" /></ElFormItem>
+        <ElFormItem label="资料来源" required><ElInput v-model="form.source" type="textarea" :autosize="{ minRows: 2, maxRows: 5 }" maxlength="300" show-word-limit placeholder="资料名称、作者或出处" /></ElFormItem>
         <div class="mz-form-actions">
           <ElButton :disabled="busy || imageBusy" @click="editor = false">取消</ElButton>
           <ElButton type="primary" native-type="submit" :disabled="!valid" :loading="busy">保存文章</ElButton>
@@ -265,9 +269,11 @@ onMounted(() => run(load))
   </section>
 </template>
 <style scoped>
-.article-total { color: var(--mz-muted); padding: 10px 0; border-bottom: 1px solid var(--mz-row-line); }
+.article-total { color: var(--mz-muted); padding-bottom: 12px; border-bottom: 1px solid var(--mz-row-line); }
+.article-filters { display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 1fr) auto; gap:var(--mz-block-gap); }
+.article-filters.with-status { grid-template-columns:minmax(0, 1.6fr) repeat(2, minmax(0, 1fr)) auto; }
+.article-filters .mz-filter-field { gap:8px; }
 .article-search-actions { align-self: end; }
-.article-select-field { flex: 0 1 180px; width: min(180px, 100%); }
 .article-select-field :deep(.el-select) { width: 100%; }
 .article-row { display: flex; align-items: center; gap: 16px; justify-content: space-between; padding: 18px 4px; border-bottom: 1px solid var(--mz-row-line); }
 .article-copy { min-width: 0; flex:1; }
@@ -275,16 +281,35 @@ onMounted(() => run(load))
 .article-labels { display: flex; flex-wrap: wrap; gap: var(--mz-action-gap); margin-bottom: 6px; }
 .article-row h2 { font-size: 18px; line-height: 24px; font-weight: 600; color: var(--mz-heading); overflow-wrap: anywhere; margin: 0; }
 .article-row p { margin: 6px 0; overflow-wrap: anywhere; }
-.article-row small, .article-byline { color: var(--mz-muted); overflow-wrap: anywhere; }
+.article-row-icon { flex:none; align-self:flex-start; }
+.article-row .el-button svg { margin-right:6px; color:var(--mz-primary); }
+.article-byline { color: var(--mz-muted); overflow-wrap: anywhere; font-size:14px; }
+.article-byline .mz-fact-label { min-width:0; align-items:flex-start; }
+.article-byline svg { margin-top:3px; }
 .article-reading { display: grid; gap: 16px; min-width: 0; color: var(--mz-text); }
-.article-reading h2 { font-size: 24px; line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; color: var(--mz-heading); }
+.article-reading h2 { font-size: var(--mz-title-size); line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; color: var(--mz-heading); }
 .article-summary { padding: 16px; border-radius: var(--mz-radius); background: var(--mz-row-selected); border-left: 3px solid var(--mz-primary); overflow-wrap: anywhere; }
-.article-body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; }
+.article-body { overflow-wrap: anywhere; }
 .article-drawer-actions { margin-top: 24px; flex-wrap: wrap; }
 .article-page :deep(.el-pagination) { justify-content: end; margin-top: 16px; }
+@media(max-width:900px) {
+  .article-filters, .article-filters.with-status { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .article-filters.with-status .mz-filter-field:first-child, .article-search-actions { grid-column:1 / -1; }
+  .article-search-actions .el-button { flex:1; }
+}
 @media(max-width:760px) {
-  .article-row { align-items: flex-start; flex-direction: column; gap: 8px; padding: 16px 0; } .article-row-cover{flex:auto;width:100%;max-height:180px}.article-row-cover.no-cover{display:none}.article-cover-editor{grid-template-columns:minmax(0,1fr)} .article-editor-image-tools{flex-wrap:wrap}.article-editor-image-tools .el-input{flex-basis:100%}
+  .article-row { align-items: flex-start; flex-direction: column; gap: 12px; padding: 16px 0; }
+  .article-row-cover { flex:auto; width:100%; max-height:180px; }
+  .article-row-icon { display:none; }
+  .article-row h2 { font-size:16px; }
+  .article-row .article-byline { gap:4px; font-size:13px; }
+  .article-cover-editor { grid-template-columns: minmax(96px, 34%) 1fr; gap:12px; }
+  .article-editor-image-tools { flex-wrap:wrap; }
+  .article-editor-image-tools .el-input { flex-basis:100%; }
   .article-row .el-button { min-height: 44px; }
   .article-page :deep(.el-form-item) { margin-bottom: 16px; }
+}
+@media(max-width:360px) {
+  .article-filters, .article-filters.with-status { grid-template-columns:minmax(0,1fr); }
 }
 </style>

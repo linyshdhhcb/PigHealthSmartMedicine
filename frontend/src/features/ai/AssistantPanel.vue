@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, useId } from 'vue'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import {
   Add01Icon, AiChat02Icon, CheckListIcon, FileViewIcon,
@@ -81,6 +81,7 @@ type Citation = {
   expired?: boolean
 }
 const props = defineProps<{ target: string }>()
+const creationForm = useId()
 const emit = defineEmits<{ open: [page: string, id: string] }>()
 const mode = ref<'knowledge' | 'stats' | 'case'>('knowledge'),
   house = ref(''),
@@ -666,7 +667,7 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
     </ElCard>
   </section>
   <MzDialog v-model="creating" title="新建个人会话" :title-icon="AiChat02Icon" width="min(95vw,460px)">
-    <ElForm label-position="top" @submit.prevent="create">
+    <ElForm :id="creationForm" label-position="top" @submit.prevent="create">
       <ElFormItem label="会话名称"><ElInput v-model.trim="title" maxlength="120" /></ElFormItem>
       <ElFormItem label="问答类型"
         ><ElRadioGroup v-model="mode"
@@ -696,11 +697,12 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
           ><ElRadio :value="true">仅公共资料</ElRadio></ElRadioGroup
         ></ElFormItem
       >
-      <ElButton type="primary" native-type="submit" :disabled="!title" :loading="busy"
-        >创建</ElButton
-      ></ElForm
-    ></MzDialog
-  >
+    </ElForm>
+    <template #footer>
+      <ElButton :disabled="busy" @click="creating = false">取消</ElButton>
+      <ElButton type="primary" native-type="submit" :form="creationForm" :disabled="!title" :loading="busy">创建</ElButton>
+    </template>
+  </MzDialog>
   <MzDrawer v-model="drawer" title="引用原文" size="min(98vw,620px)" destroy-on-close>
     <BusinessSummary
       v-if="citation?.facts"

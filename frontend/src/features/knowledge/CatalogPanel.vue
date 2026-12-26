@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
-import { defineAsyncComponent, computed, onMounted, onUnmounted, ref } from 'vue'
+import { defineAsyncComponent, computed, onMounted, ref } from 'vue'
+import { useCompactTable } from '@/shared/utils/useCompactTable'
 import {
   ElAlert,
   ElButton,
@@ -130,11 +131,7 @@ const matches = computed(() =>
         .includes(query.value.toLowerCase()),
   ),
 )
-const viewport = window.matchMedia('(max-width: 760px)')
-const compact = ref(viewport.matches)
-function updateLayout() { compact.value = viewport.matches }
-viewport.addEventListener('change', updateLayout)
-onUnmounted(() => viewport.removeEventListener('change', updateLayout))
+const compact = useCompactTable()
 const pageRows = computed(() => matches.value.slice((page.value - 1) * 10, page.value * 10))
 const citations = computed<Evidence[]>(() => JSON.parse(detail.value?.evidence || '[]'))
 function positions(item: Evidence) {

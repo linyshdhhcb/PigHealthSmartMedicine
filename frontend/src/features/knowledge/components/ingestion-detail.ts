@@ -70,6 +70,7 @@ export function decodeRanges(value?: string): OriginalRange[] | null {
   } catch { return null }
 }
 export function qualityVerdict(conclusion?:string) {
+  if (conclusion==='REVIEW_REQUIRED') return { type:'warning' as const, title:'自动质检提示需人工核对', description:'请对照原件核实风险提示。专业复核结果见「复核与发布」。' }
   if (conclusion==='FAILED') return { type:'warning' as const, title:'自动质检未通过，需人工核对', description:'入库处理可以完成，但质量报告仍有待核验项。请对照原件确认缺页、表格、单位与适用范围。' }
   if (['PASSED','PASS','SUCCESS'].includes(conclusion??'')) return { type:'success' as const, title:'自动质检通过', description:'自动检查通过不代替专业复核；请继续核对原件和分块。' }
   return { type:'info' as const, title:conclusion ? '质检结论：'+conclusion : '质量结论未提供', description:'请结合原件、质量报告及独立专业复核判断。' }
