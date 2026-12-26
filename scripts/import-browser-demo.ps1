@@ -1,6 +1,9 @@
 #requires -Version 7.2
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidatePattern('^muzhi_qa_demo_[a-z0-9_]+$')][string]$Database)
+param(
+    [Parameter(Mandatory)][ValidatePattern('^muzhi_qa_demo_[a-z0-9_]+$')][string]$Database,
+    [switch]$BaselineOnly
+)
 $ErrorActionPreference = 'Stop'
 $pg = 'pighealth-v2-postgres-1'
 $storage = 'pighealth-v2-minio-1'
@@ -40,8 +43,11 @@ docker exec $storage sh -c ($restore.Replace("`r",'')) sh $payload $digest
 if ($LASTEXITCODE) { throw 'Could not restore or verify the local handbook.' }
 
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
-foreach ($name in 'demo-seed.sql', 'demo-browser-v92.sql') {
+$files = @('demo-seed.sql', 'demo-browser-v92.sql')
+if ($baseline -eq '96' -and !$BaselineOnly) { $files += 'demo-browser-v96.sql' }
+foreach ($name in $files) {
     Get-Content -Raw -Encoding utf8 (Join-Path $deploy $name) |
         docker exec -i $pg psql -X -q -U pighealth -d $Database -v ON_ERROR_STOP=1 -v MUZHI_LOCAL_DEMO=local-only
     if ($LASTEXITCODE) { throw "Import failed at $name" }
+    Write-Host "Imported $name into $Database"
 }
