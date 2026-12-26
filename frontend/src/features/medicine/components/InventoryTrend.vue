@@ -5,8 +5,16 @@ import { quantityLabel, type InventoryTrendDay } from '../inventory-model'
 const props=defineProps<{rows:InventoryTrendDay[];unit:string}>()
 const sorted=computed(()=>[...props.rows].sort((a,b)=>a.day.localeCompare(b.day)))
 const max=computed(()=>Math.max(1,...sorted.value.flatMap(r=>[Number(r.received),Number(r.issued)])))
-const host=ref<HTMLElement>(),compact=ref(false);let resize:ResizeObserver|undefined
-onMounted(()=>{if(host.value){resize=new ResizeObserver(entries=>{compact.value=(entries[0]?.contentRect.width??720)<500});resize.observe(host.value)}});onUnmounted(()=>resize?.disconnect())
+const host = ref<HTMLElement>()
+const width = ref(720)
+const compact = computed(() => width.value < 500)
+let resize: ResizeObserver | undefined
+onMounted(() => {
+  if (!host.value) return
+  resize = new ResizeObserver(([entry]) => { if (entry) width.value = entry.contentRect.width })
+  resize.observe(host.value)
+})
+onUnmounted(() => resize?.disconnect())
 const viewWidth=computed(()=>compact.value?360:720),left=computed(()=>compact.value?42:50),right=computed(()=>viewWidth.value-30),top=8,bottom=145
 const x=(i:number)=>left.value+i*(right.value-left.value)/Math.max(1,sorted.value.length-1)
 const y=(v:number|string)=>bottom-Number(v)/max.value*(bottom-top)
@@ -27,7 +35,12 @@ function key(e:KeyboardEvent){if(['ArrowLeft','ArrowRight'].includes(e.key)){e.p
     <ElEmpty v-if="!rows.length" :image-size="76" description="当前单位与周期暂无库存流水统计"/>
     <template v-else>
       <div class="trend-legends"><span><i class="trend-receipt"/>入库</span><span><i class="trend-issue"/>出库（含处方）</span><span><i class="trend-rx"/>其中处方扣减</span><span class="trend-unit">计量单位：{{unit}}</span></div>
-      <div class="trend-reading" v-if="active">{{active.day}} · 入库 <b>{{quantityLabel(active.received)}}</b> / 出库 <b>{{quantityLabel(active.issued)}}</b> / 处方扣减 <b>{{quantityLabel(active.prescriptionIssued)}}</b> {{unit}}</div>
+      <div class="trend-reading" v-if="active">
+        <time>{{active.day}}</time>
+        <span>入库 <b>{{quantityLabel(active.received)}}</b></span>
+        <span>出库 <b>{{quantityLabel(active.issued)}}</b></span>
+        <span>处方扣减 <b>{{quantityLabel(active.prescriptionIssued)}}</b></span>
+      </div>
       <svg :viewBox="'0 0 '+viewWidth+' 174'" role="img" tabindex="0" :aria-label="'库存入出库日趋势，单位'+unit+'，方向键切换日期'" @pointermove="pointer" @pointerleave="selected=-1" @keydown="key">
         <g v-for="tick in [0,max/2,max]" :key="tick"><line :x1="left" :x2="right" :y1="y(tick)" :y2="y(tick)" class="trend-grid"/><text :x="left-8" :y="y(tick)+4" text-anchor="end">{{tick.toLocaleString('zh-CN',{maximumFractionDigits:3})}}</text></g>
         <line :x1="x(selectedIndex)" :x2="x(selectedIndex)" :y1="top" :y2="bottom" class="trend-cursor"/>
@@ -37,7 +50,26 @@ function key(e:KeyboardEvent){if(['ArrowLeft','ArrowRight'].includes(e.key)){e.p
         <text v-for="i in labels" :key="i" :x="x(i)" y="166" :text-anchor="i===0?'start':i===sorted.length-1?'end':'middle'">{{sorted[i]?.day.slice(5)}}</text>
       </svg>
       <p class="trend-caption">按当前猪场时区统计真实流水；处方扣减为全部出库的子集，不重复加总。冲销、盘点差额及净变动在下表按有符号数量呈现。</p>
-      <ElTable :data="sorted" row-key="day">
+      <ElTable v-if="width < 710" :data="sorted" row-key="day">
+        <ElTableColumn :label="'每日变动（' + unit + '）'">
+          <template #default="{row}">
+            <div class="trend-day">
+              <strong>{{row.day}}</strong>
+              <ElTag :type="Number(row.netChange)>0?'success':Number(row.netChange)<0?'warning':'info'" effect="plain">
+                净变动 {{quantityLabel(row.netChange,true)}}
+              </ElTag>
+            </div>
+            <dl class="trend-quantities">
+              <div><dt>入库</dt><dd>{{quantityLabel(row.received)}}</dd></div>
+              <div><dt>全部出库</dt><dd>{{quantityLabel(row.issued)}}</dd></div>
+              <div><dt>其中处方</dt><dd>{{quantityLabel(row.prescriptionIssued)}}</dd></div>
+              <div><dt>冲销净值</dt><dd>{{quantityLabel(row.reversed,true)}}</dd></div>
+              <div><dt>盘点净差</dt><dd>{{quantityLabel(row.adjustment,true)}}</dd></div>
+            </dl>
+          </template>
+        </ElTableColumn>
+      </ElTable>
+      <ElTable v-else :data="sorted" row-key="day">
         <ElTableColumn prop="day" label="日期" min-width="110"/>
         <ElTableColumn label="入库" min-width="95"><template #default="{row}">{{quantityLabel(row.received)}}</template></ElTableColumn>
         <ElTableColumn label="全部出库" min-width="105"><template #default="{row}">{{quantityLabel(row.issued)}}</template></ElTableColumn>
@@ -58,7 +90,16 @@ function key(e:KeyboardEvent){if(['ArrowLeft','ArrowRight'].includes(e.key)){e.p
 .trend-issue{background:var(--trend-issued)}
 .trend-rx{background:var(--mz-attention)}
 .trend-unit{margin-left:auto}
-.trend-reading b{color:var(--mz-heading)}
+.trend-reading { padding:10px 12px; background:var(--mz-row-hover); border-radius:var(--mz-radius); }
+.trend-reading b, .trend-day strong, .trend-quantities dd { color:var(--mz-heading); font-weight:600; }
+.trend-day, .trend-quantities div { display:flex; align-items:baseline; flex-wrap:wrap; justify-content:space-between; gap:4px; }
+.trend-quantities { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:6px 16px; color:var(--mz-muted); margin-top:8px; }
+.trend-reading, .trend-quantities, .trend-day { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+@media (max-width:600px) {
+  .trend-reading { justify-content:space-between; gap:6px; }
+  .trend-reading time { width:100%; }
+  .trend-unit { margin-left:0; }
+}
 svg{width:100%;height:auto;max-height:260px;display:block;margin:8px auto;outline-offset:2px;touch-action:pan-y}svg text{font-size:12px;fill:var(--mz-muted)}
 .trend-grid{stroke:var(--el-border-color-light);stroke-width:1;vector-effect:non-scaling-stroke}
 .trend-cursor{stroke:var(--mz-muted);stroke-dasharray:3 4;opacity:.5}

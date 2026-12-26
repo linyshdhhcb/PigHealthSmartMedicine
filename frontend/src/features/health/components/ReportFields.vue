@@ -53,9 +53,11 @@ async function upload(file: UploadRawFile) {
         ]"
     /></ElFormItem>
     <ElFormItem label="受影响数量（头）">
-      <ElInputNumber v-if="!data.countUnknown" v-model="data.affectedCount" :min="1" :precision="0" />
-      <ElCheckbox v-model="data.countUnknown">数量待核实</ElCheckbox></ElFormItem
-    >
+      <div class="mz-action-group">
+        <ElInputNumber v-if="!data.countUnknown" v-model="data.affectedCount" :min="1" :precision="0" />
+        <ElCheckbox v-model="data.countUnknown">数量待核实</ElCheckbox>
+      </div>
+    </ElFormItem>
     <ElFormItem
       v-if="!data.countUnknown"
       :label="
@@ -76,33 +78,29 @@ async function upload(file: UploadRawFile) {
       placeholder="记录实际观察情况、持续时间及变化"
   /></ElFormItem>
   <ElFormItem label="现场图片（选填，每张不超过 8 MB）">
-    <ElUpload
-      :show-file-list="false"
-      :before-upload="upload"
-      accept="image/jpeg,image/png"
-      :disabled="busy || uploading || data.attachmentIds.length >= 6"
-    >
-      <ElButton :loading="uploading" :disabled="data.attachmentIds.length >= 6"
-        >添加图片</ElButton
-      ></ElUpload
-    >
-    <ElCheckbox v-model="data.attachmentPending">附件待补</ElCheckbox>
-    <ElTag
-      v-for="(id, i) in data.attachmentIds"
-      :key="id"
-      :closable="!busy && !uploading"
-      :disable-transitions="true"
-      @close="data.attachmentIds.splice(i, 1)"
-      >图片 {{ i + 1 }} · {{ id.slice(0, 8) }}</ElTag
-    >
-    <ElAlert v-if="error" type="warning" :title="error + '。可先提交文字。'" :closable="false" />
+    <div class="mz-action-group">
+      <ElUpload
+        :show-file-list="false"
+        :before-upload="upload"
+        accept="image/jpeg,image/png"
+        :disabled="busy || uploading || data.attachmentIds.length >= 6"
+      >
+        <ElButton :loading="uploading" :disabled="data.attachmentIds.length >= 6">添加图片</ElButton>
+      </ElUpload>
+      <ElCheckbox v-model="data.attachmentPending">附件待补</ElCheckbox>
+      <ElTag
+        v-for="(id, i) in data.attachmentIds"
+        :key="id"
+        :closable="!busy && !uploading"
+        :disable-transitions="true"
+        @close="data.attachmentIds.splice(i, 1)"
+      >图片 {{ i + 1 }} · {{ id.slice(0, 8) }}</ElTag>
+      <ElAlert v-if="error" type="warning" :title="error + '。可先提交文字。'" :closable="false" />
+    </div>
   </ElFormItem>
 </template>
 <style scoped>
-.el-checkbox {
-  margin-inline: 12px;
-}
-.el-tag {
-  margin: 4px;
+@media (max-width: 760px) {
+  .el-segmented, .el-checkbox { min-height: 44px; }
 }
 </style>

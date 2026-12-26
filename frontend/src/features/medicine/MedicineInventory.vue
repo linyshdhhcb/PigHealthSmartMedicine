@@ -7,7 +7,8 @@ import {
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useCompactTable } from '@/shared/utils/useCompactTable'
 import {ElAlert,ElButton,ElCard,ElCheckbox,ElDescriptions,ElDescriptionsItem,ElDatePicker,ElEmpty,ElForm,ElFormItem,ElInput,ElMessage,ElOption,ElPagination,ElSelect,ElTabPane,ElTabs,ElTable,ElTableColumn,ElTag,ElDropdown,ElDropdownMenu,ElDropdownItem,ElLoading} from 'element-plus'
 import { ApiFailure } from '@/api/errors'
 import { useSession } from '@/stores/session'
@@ -190,8 +191,7 @@ function submitCorrection(){
 }
 function abandon(){run(async()=>{const confirmed=await MzMessageBox.confirm('请先核对相关库存流水、阈值或处方库存来源记录是否已经登记；此操作只放弃重试，不撤销服务端记录。','核对结果',{type:'warning'}).then(()=>true,()=>false);if(confirmed){clearPending();dialog.value=false;thresholdDialog.value=false;expiryDialog.value=false;correcting.value=false;await refresh()}})}
 function rowClass({row}:{row:Event}){return row.id===highlightEvent.value?'inventory-event-highlight':''}
-const compact=ref(false),small=window.matchMedia('(max-width:760px)')
-function responsive(){compact.value=small.matches}responsive();small.addEventListener('change',responsive);onUnmounted(()=>small.removeEventListener('change',responsive))
+const compact = useCompactTable()
 onMounted(()=>run(refresh))
 </script>
 <template>
@@ -305,7 +305,10 @@ onMounted(()=>run(refresh))
   <MzDialog v-model="thresholdDialog" title="设置低库存预警阈值" width="min(470px,94vw)" :close-on-click-modal="false" :show-close="!busy">
    <ElAlert v-if="problem" type="error" :title="problem" :closable="false"/><ElAlert v-if="pending&&!busy" type="warning" :closable="false" title="提交结果未确认，请使用原编号重试。"><ElButton :disabled="busy||!overview" @click="run(send)">原编号重试</ElButton></ElAlert>
    <ElForm label-position="top" :disabled="busy||!!pending" @submit.prevent="submitThreshold">
-    <p v-if="thresholdGroup" class="inventory-meta">{{thresholdGroup.title}} · {{thresholdGroup.unit}} · 实物可用 {{q(thresholdGroup.usableBalance)}} {{thresholdGroup.unit}}</p>
+    <div v-if="thresholdGroup" class="mz-detail-note inventory-summary">
+      <strong>{{ thresholdGroup.title }} · {{ thresholdGroup.unit }}</strong>
+      <span>实物可用 {{ q(thresholdGroup.usableBalance) }} {{ thresholdGroup.unit }}</span>
+    </div>
     <template v-else>
      <ElFormItem label="药品目录" required>
       <ElSelect v-model="thresholdMedicine" filterable placeholder="选择尚未入库的药品">
@@ -321,7 +324,10 @@ onMounted(()=>run(refresh))
    <ElAlert v-if="problem" :title="problem" type="error" :closable="false"/><ElAlert v-if="pending&&!busy" type="warning" :closable="false" title="提交结果未确认，请使用原编号重试。"><ElButton :disabled="busy||!overview" @click="run(send)">原编号重试</ElButton></ElAlert>
    <ElForm label-position="top">
     <template v-if="kind==='NEW'"><ElFormItem required label="目录药品"><ElSelect v-model="medicineId" filterable placeholder="选择已发布的药品" :disabled="!!pending" style="width:100%"><ElOption v-for="m in medicines" :key="m.id" :value="m.id" :label="m.title+' · '+m.code+' · V'+m.revision"/></ElSelect></ElFormItem><ElFormItem required label="实际包装批号"><ElInput v-model="lotNo" maxlength="80" :disabled="!!pending"/></ElFormItem><ElFormItem required label="库存计量单位（如瓶、盒、mL，建档后不可变）"><ElInput v-model="unit" maxlength="24" :disabled="!!pending"/></ElFormItem><ElFormItem label="有效期（可选；不登记将不可用于处方扣减）"><ElDatePicker v-model="expiresOn" type="date" value-format="YYYY-MM-DD" :disabled="!!pending"/></ElFormItem></template>
-    <p v-else class="inventory-meta">{{selected?.title}} · {{selected?.lotNo}}，当前库存 {{q(selected?.balance)}} {{selected?.unit}}</p>
+    <div v-else class="mz-detail-note inventory-summary">
+      <strong>{{ selected?.title }} · {{ selected?.lotNo }}</strong>
+      <span>当前库存 {{ q(selected?.balance) }} {{ selected?.unit }}</span>
+    </div>
     <ElAlert v-if="kind==='REVERSAL'" title="仅允许冲销本批号最后一笔未冲销手工流水，历史不会删除。" type="warning" :closable="false"/>
     <ElFormItem v-else required :label="kind==='COUNT'?'实际盘点数量':'变动数量'"><ElInput v-model="amount" inputmode="decimal" placeholder="最多三位小数" :disabled="!!pending"><template v-if="kind!=='NEW'&&selected" #append>{{selected.unit}}</template></ElInput></ElFormItem>
     <ElFormItem required label="操作原因"><ElInput v-model="reason" type="textarea" maxlength="240" show-word-limit :disabled="!!pending"/></ElFormItem>
@@ -336,6 +342,15 @@ onMounted(()=>run(refresh))
 .inv-gap { margin-top: var(--mz-block-gap); }
 .inventory-count, .inventory-meta { color: var(--mz-muted); font-size: 14px; line-height: 1.6; }
 .inventory-meta { margin: 4px 0 0; overflow-wrap: anywhere; }
+.inventory-summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px var(--mz-action-gap);
+  flex-wrap: wrap;
+  margin-bottom: var(--mz-block-gap);
+}
+.inventory-summary strong { color: var(--mz-heading); font-weight: 600; }
+.inventory-summary + .el-checkbox { margin-bottom: var(--mz-action-gap); }
 .inventory-panel .mz-filter-field { width: min(280px, 100%); }
 .inventory-panel .inv-small-filter { width: min(190px, 100%); }
 .inventory-subtitle { margin: var(--mz-block-gap) 0 var(--mz-action-gap); }
@@ -359,7 +374,7 @@ onMounted(()=>run(refresh))
   font-size: var(--mz-number-size);
   font-weight: 650;
   line-height: 1.6;
-  color: var(--mz-heading);
+  color: var(--mz-primary);
   font-variant-numeric: tabular-nums;
   margin: 4px 0;
 }
@@ -410,6 +425,8 @@ onMounted(()=>run(refresh))
 }
 @media (max-width: 760px) {
   .inventory-metric .el-button { min-height: 44px; }
+  .inventory-summary { flex-direction: column; }
+  .inventory-events .el-button { min-height: 44px; }
   .inventory-panel .mz-filter-field, .inventory-panel .inv-small-filter { width: 100%; }
   .inventory-ledger-head { grid-template-columns: 1fr 1fr; }
   .source-action { grid-template-columns: minmax(0, 1fr); }

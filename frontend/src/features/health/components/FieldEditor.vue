@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
+import { CheckListIcon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/vue'
 import { computed, reactive, ref, watch } from 'vue'
 import {
   ElForm,
@@ -306,7 +308,7 @@ async function save() {
     :close-on-press-escape="!busy && !uploading"
     destroy-on-close
   >
-    <ElForm label-position="top" @submit.prevent="save" :disabled="busy || pending">
+    <ElForm class="field-editor" label-position="top" @submit.prevent="save" :disabled="busy || pending">
       <ElAlert
         v-if="pending"
         type="warning"
@@ -369,33 +371,44 @@ async function save() {
             v-model="form.firstAt"
             :placeholder="mode === '调整计划' ? '留空沿用下次派单时间' : '留空立即派发'"
         /></ElFormItem>
-        <ElFormItem label="间隔天数（0 表示仅一次）"
-          ><ElInputNumber v-model="form.days" :min="0" :max="365" :precision="0"
-        /></ElFormItem>
-        <ElFormItem label="办结时限（分钟）"
-          ><ElInputNumber v-model="form.minutes" :min="1" :max="10080" :precision="0"
-        /></ElFormItem>
+        <div class="field-pair">
+          <ElFormItem label="间隔天数（0 表示仅一次）">
+            <ElInputNumber v-model="form.days" :min="0" :max="365" :precision="0" />
+          </ElFormItem>
+          <ElFormItem label="办结时限（分钟）">
+            <ElInputNumber v-model="form.minutes" :min="1" :max="10080" :precision="0" />
+          </ElFormItem>
+        </div>
         <ElFormItem label="检查项（每行一项）"
           ><ElInput v-model="form.checklist" type="textarea" :rows="4"
         /></ElFormItem>
       </template>
-      <template v-if="mode === '安排值班'"
-        ><ElFormItem label="开始时间"><ElDatePicker v-model="form.startsAt" type="datetime" /></ElFormItem
-        ><ElFormItem label="结束时间"><ElDatePicker v-model="form.endsAt" type="datetime" /></ElFormItem
-      ></template>
-      <ElFormItem v-if="['填写巡检', '临时上报'].includes(mode)" label="现场观察时间"
-        ><ElDatePicker type="datetime" v-model="form.observedAt"
-      /></ElFormItem>
+      <div v-if="mode === '安排值班'" class="field-pair">
+        <ElFormItem label="开始时间"><ElDatePicker v-model="form.startsAt" type="datetime" /></ElFormItem>
+        <ElFormItem label="结束时间"><ElDatePicker v-model="form.endsAt" type="datetime" /></ElFormItem>
+      </div>
+      <div v-if="['填写巡检', '临时上报'].includes(mode)" :class="{ 'field-pair': mode === '填写巡检' }">
+        <ElFormItem label="现场观察时间">
+          <ElDatePicker type="datetime" v-model="form.observedAt" />
+        </ElFormItem>
+        <ElFormItem v-if="mode === '填写巡检'" label="观察数量（头）">
+          <ElInputNumber v-model="form.count" :min="1" :precision="0" />
+        </ElFormItem>
+      </div>
       <template v-if="mode === '填写巡检'">
-        <ElFormItem label="观察数量（头）"
-          ><ElInputNumber v-model="form.count" :min="1" :precision="0"
-        /></ElFormItem>
-        <ElFormItem v-for="(check, i) in checks" :key="check" :label="check"
-          ><ElRadioGroup v-model="form.answers[i]"
-            ><ElRadioButton value="NORMAL">正常</ElRadioButton
-            ><ElRadioButton value="ABNORMAL">异常</ElRadioButton></ElRadioGroup
-          ></ElFormItem
-        >
+        <section v-if="checks.length" class="field-checks">
+          <h3 class="mz-section-title">
+            <HugeiconsIcon :icon="CheckListIcon" :size="18" aria-hidden="true" />检查项
+          </h3>
+          <div class="field-pair">
+            <ElFormItem v-for="(check, i) in checks" :key="check" :label="check">
+              <ElRadioGroup v-model="form.answers[i]" size="large">
+                <ElRadioButton value="NORMAL">正常</ElRadioButton>
+                <ElRadioButton value="ABNORMAL">异常</ElRadioButton>
+              </ElRadioGroup>
+            </ElFormItem>
+          </div>
+        </section>
         <ElFormItem label="巡检备注"
           ><ElInput type="textarea" v-model="form.notes" maxlength="1000"
         /></ElFormItem>
@@ -464,7 +477,19 @@ async function save() {
   </MzDialog>
 </template>
 <style scoped>
-.mz-facts {
-  margin-bottom: 16px;
+.field-editor > :is(.el-alert, .mz-facts, .field-checks) { margin-bottom: 16px; }
+.field-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 224px), 1fr));
+  column-gap: 16px;
 }
+.field-pair > * { min-width: 0; overflow-wrap: anywhere; }
+.field-editor :deep(.el-date-editor),
+.field-pair .el-input-number { width: 100%; }
+.field-checks {
+  padding: 14px 16px 0;
+  border-radius: var(--mz-radius);
+  background: var(--mz-row-hover);
+}
+.field-checks h3 { margin-bottom: 12px; }
 </style>

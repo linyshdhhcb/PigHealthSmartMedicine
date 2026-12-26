@@ -583,14 +583,16 @@ async function submit() {
         <ul v-else class="case-rows" aria-label="病例记录">
           <li v-for="r in shown" :key="r.id" class="case-row" :class="{ selected: r.id === detail?.id }">
             <div class="case-row-title">
-              <h3>{{ r.caseNo }}</h3>
+              <div class="line">
+                <h3>{{ r.caseNo }}</h3>
+                <ElTag :type="statusTone(r) === 'attention' ? 'warning' : r.phase === 'CLOSED' ? 'info' : 'primary'">{{ statusText(r) }}</ElTag>
+              </div>
               <time v-if="r.updatedAt" :datetime="r.updatedAt">{{ time(r.updatedAt) }}</time>
             </div>
             <div class="case-row-bottom">
               <div class="case-meta">
                 <span class="author"><HugeiconsIcon :icon="UserIcon" :size="15" aria-hidden="true" />责任兽医 {{ r.vet || '未分派' }}</span>
                 <span>第 {{ r.roundNo }} 轮</span>
-                <span class="case-status" :data-tone="statusTone(r)">{{ statusText(r) }}</span>
               </div>
               <ElButton
                 :id="'case-view-' + r.id"
@@ -843,16 +845,12 @@ async function submit() {
             title="请先在执行记录中核实历史补录，再复查或结案。"
           />
           <ElTable v-if="detail.tasks?.length" :data="detail.tasks" row-key="id" aria-label="处置任务执行情况">
-            <ElTableColumn label="任务" min-width="108">
-              <template #default="{ row }">V{{ row.revision }} · 任务 {{ row.ordinal }}</template>
-            </ElTableColumn>
-            <ElTableColumn label="执行人" min-width="94">
-              <template #default="{ row }">{{ row.worker || '待分派' }}</template>
-            </ElTableColumn>
-            <ElTableColumn label="状态" min-width="122">
+            <ElTableColumn label="任务与执行情况" min-width="120">
               <template #default="{ row }">
-                <div class="line">
-                  {{ labels[row.status] }}
+                <div class="line task-summary">
+                  <strong>V{{ row.revision }} · 任务 {{ row.ordinal }}</strong>
+                  <ElTag>{{ labels[row.status] }}</ElTag>
+                  <span class="author"><HugeiconsIcon :icon="UserIcon" :size="15" aria-hidden="true" />{{ row.worker || '待分派' }}</span>
                   <ElTag v-if="unfinishedOld.some(task => task === row)" type="warning">旧版待终止</ElTag>
                   <ElTag v-if="row.pendingVerifications" type="info">待核实 {{ row.pendingVerifications }} 条</ElTag>
                 </div>
@@ -919,7 +917,10 @@ async function submit() {
           <p><strong>工作内容</strong>{{ plan.content }}</p>
         </div>
       </div>
-      <p v-else class="mz-detail-note">病例编号　{{ detail?.caseNo }}</p>
+      <div v-else class="line case-reference mz-detail-note">
+        <HugeiconsIcon :icon="FileValidationIcon" :size="18" aria-hidden="true" />
+        病例编号 <strong>{{ detail?.caseNo }}</strong>
+      </div>
       <ElAlert
         v-if="action === 'supersede'"
         type="warning"
@@ -931,6 +932,9 @@ async function submit() {
         title="撤销后立即收回该次会诊的病例访问权限。"
         :closable="false"
       />
+      <h3 v-if="action === 'plans'" class="mz-section-title step-heading">
+        <HugeiconsIcon :icon="BarnsIcon" :size="18" aria-hidden="true" />处置对象
+      </h3>
       <ElFormItem v-if="action === 'plans'" required label="来源异常"
         ><ElSelect v-model="form.incidentId" @change="resetPosition"
           ><ElOption
@@ -963,6 +967,9 @@ async function submit() {
           title="转入栏来自同批次转栏记录。请核实实际处置对象，分栏后同批次可能分布在多个栏位。"
         />
       </template>
+      <h3 v-if="action === 'plans'" class="mz-section-title step-heading">
+        <HugeiconsIcon :icon="ClipboardListIcon" :size="18" aria-hidden="true" />{{ form.additionalTasks.length ? '任务 1' : '执行任务' }}
+      </h3>
       <ElFormItem
         v-if="action === 'plans' || action === 'consultations'"
         :label="action === 'plans' ? '执行人（留空由管理者分派）' : '受邀兽医'"
@@ -1098,15 +1105,19 @@ async function submit() {
 .case-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px var(--mz-action-gap); min-width: 0; }
 .case-meta > span { overflow-wrap: anywhere; }
 .case-meta > span + span { padding-left: var(--mz-action-gap); border-left: 1px solid var(--mz-control-line); }
-.case-status { color: var(--mz-heading); font-weight: 500; }
-.case-status[data-tone='attention'] { color: var(--mz-attention); }
 .case-row-bottom .el-button { flex: 0 0 auto; }
 .case-loading { padding: var(--mz-card-padding); }
 .case-details { gap: var(--mz-block-gap); }
 .detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--mz-action-gap); flex-wrap: wrap; }
 .detail-head p { margin-top: 6px; color: var(--mz-muted); }
 h2:focus-visible { outline: 2px solid var(--mz-primary); outline-offset: 2px; }
-.step-heading { justify-content: space-between; margin-bottom: 12px; }
+.step-heading { margin-bottom: 12px; }
+.line.step-heading { justify-content: space-between; }
+.case-reference, .case-reference + .el-alert, .el-alert + .step-heading { margin-bottom: var(--mz-block-gap); }
+.case-reference svg { color: var(--mz-primary); }
+.case-reference strong { color: var(--mz-heading); font-weight: 600; }
+.task-summary { row-gap: 6px; }
+.task-summary .author { color: var(--mz-muted); }
 .author { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .author svg { flex: none; }
 .author svg, .case-details time { color: var(--mz-muted); }
@@ -1134,9 +1145,9 @@ h2:focus-visible { outline: 2px solid var(--mz-primary); outline-offset: 2px; }
   .layout:not(.mobile-detail) .case-details { display: none; }
   .list-counter .el-button, .detail-head .el-button { min-height: 44px; min-width: 44px; }
   .case-row { padding-block: var(--mz-card-padding); }
-  .case-row-title { flex-direction: column; gap: 4px; }
+  .case-row-title { flex-wrap: wrap; gap: 4px; align-items: center; }
   .case-row-title time { white-space: normal; }
-  .case-row-bottom { align-items: flex-end; }
+  .case-row-bottom { align-items: center; }
   .case-row-bottom .el-button, .case-details .el-button { min-height: 44px; min-width: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .case-row { transition: none; } }

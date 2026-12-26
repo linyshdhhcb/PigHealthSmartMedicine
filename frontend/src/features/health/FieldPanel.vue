@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { HugeiconsIcon } from '@hugeicons/vue'
-import { ClipboardListIcon, CheckListIcon, HistoryIcon, FileValidationIcon, AlertCircleIcon, AttachmentIcon } from '@hugeicons/core-free-icons'
+import { ClipboardListIcon, CheckListIcon, HistoryIcon, FileValidationIcon, AlertCircleIcon, AttachmentIcon, Clock01Icon } from '@hugeicons/core-free-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useCompactTable } from '@/shared/utils/useCompactTable'
 import {
   ElAlert,
   ElButton,
@@ -193,6 +194,13 @@ function state(r: FieldRow) {
         : '值班中'
   return options[r.outcome || r.status] ?? '—'
 }
+function stateTone(row: FieldRow) {
+  return ['UNASSIGNED', 'MOVED', 'ABNORMAL'].includes(row.outcome || row.status) ? 'warning' : 'primary'
+}
+function rowTime(row: FieldRow) {
+  return plans.value && row.status === 'FINISHED' ? '—' :
+    time(row.occurredAt || row.observedAt || row.dueAt || row.nextAt || row.startsAt)
+}
 const dialog = ref<InstanceType<typeof TriageDialog>>()
 const commands: Record<string, string> = {
   撤销上报: 'withdraw',
@@ -264,14 +272,7 @@ function saved(id?: string, change?: RowChange) {
   emit('changed')
   load('', id, change)
 }
-const focus = ref(false)
-const small = window.matchMedia('(max-width:760px)')
-function responsive() {
-  focus.value = small.matches
-}
-responsive()
-small.addEventListener('change', responsive)
-onUnmounted(() => small.removeEventListener('change', responsive))
+const focus = useCompactTable()
 </script>
 <template>
   <div class="field mz-list-page">
@@ -299,7 +300,10 @@ onUnmounted(() => small.removeEventListener('change', responsive))
           :options="stages"
           style="max-width: 100%; overflow: auto"
         />
-        <ElSegmented v-else v-model="tab" :options="tabs" :disabled="loading" />
+        <ElSegmented v-else-if="tabs.length > 1" v-model="tab" :options="tabs" :disabled="loading" />
+        <h2 v-else class="mz-section-title">
+          <HugeiconsIcon :icon="AlertCircleIcon" :size="18" aria-hidden="true" />异常列表
+        </h2>
         <ElSwitch
           v-if="tasks && target.startsWith('today|')"
           v-model="today"
@@ -326,20 +330,21 @@ onUnmounted(() => small.removeEventListener('change', responsive))
           min-width="165"
         >
           <template #default="{ row }">
-            <ElTag v-if="row.priority === 'HIGH'" type="danger" size="small">紧急</ElTag>
-            {{ reports ? row.id.slice(0, 8).toUpperCase() : row.name || row.login }}
-            <ElTag v-if="row.planRevision" size="small" type="info">第 {{ row.planRevision }} 版</ElTag>
-            <p v-if="row.batch">{{ row.house }} / {{ row.pen }} · {{ row.batch }}</p>
-            <p v-if="triage && ['WAITING', 'IN_TRIAGE', 'NEEDS_INFO', 'REVIEW'].includes(row.status)">
-              截止 {{ time(row.dueAt) }}
+            <div class="field-line">
+              <ElTag v-if="row.priority === 'HIGH'" type="danger" size="small">紧急</ElTag>
+              <strong>{{ reports ? row.id.slice(0, 8).toUpperCase() : row.name || row.login }}</strong>
+              <ElTag v-if="row.planRevision" size="small" type="info">第 {{ row.planRevision }} 版</ElTag>
+            </div>
+            <p v-if="row.batch" class="field-line">
+              <span>{{ row.house }} / {{ row.pen }}</span>
+              <span class="field-batch">{{ row.batch }}</span>
             </p>
-            <p v-if="focus">
-              {{ state(row as FieldRow) }} ·
-              {{
-                plans && row.status === 'FINISHED'
-                  ? '—'
-                  : time(row.occurredAt || row.observedAt || row.dueAt || row.nextAt || row.startsAt)
-              }}
+            <p v-if="triage && ['WAITING', 'IN_TRIAGE', 'NEEDS_INFO', 'REVIEW'].includes(row.status)" class="mz-fact-label">
+              <HugeiconsIcon :icon="Clock01Icon" :size="15" aria-hidden="true" />截止 {{ time(row.dueAt) }}
+            </p>
+            <p v-if="focus" class="field-line">
+              <ElTag size="small" :type="stateTone(row as FieldRow)">{{ state(row as FieldRow) }}</ElTag>
+              <span>{{ rowTime(row as FieldRow) }}</span>
             </p>
           </template></ElTableColumn
         >
@@ -365,11 +370,7 @@ onUnmounted(() => small.removeEventListener('change', responsive))
             "
             min-width="175"
             ><template #default="{ row }">
-              {{
-                plans && row.status === 'FINISHED'
-                  ? '—'
-                  : time(row.occurredAt || row.observedAt || row.dueAt || row.nextAt || row.startsAt)
-              }}
+              {{ rowTime(row as FieldRow) }}
               <p v-if="row.endsAt">至 {{ time(row.endsAt) }}</p>
               <ElTag
                 v-if="
@@ -386,14 +387,7 @@ onUnmounted(() => small.removeEventListener('change', responsive))
           >
           <ElTableColumn label="状态" width="152"
             ><template #default="{ row }"
-              ><ElTag
-                :type="
-                  ['UNASSIGNED', 'MOVED', 'ABNORMAL'].includes(row.outcome || row.status)
-                    ? 'warning'
-                    : 'primary'
-                "
-                >{{ state(row as FieldRow) }}</ElTag
-              ></template
+              ><ElTag :type="stateTone(row as FieldRow)">{{ state(row as FieldRow) }}</ElTag></template
             ></ElTableColumn
           >
         </template>
@@ -559,11 +553,23 @@ onUnmounted(() => small.removeEventListener('change', responsive))
 .stock-reference { overflow-wrap: anywhere; user-select: all; }
 .field { min-width: 0; }
 .toolbar > .el-segmented { margin-right: auto; max-width: 100%; }
+.toolbar > .mz-section-title { align-self: center; }
 .field-search { width: 225px; max-width: 100%; }
 .photos { display: flex; align-items: center; gap: var(--mz-action-gap); flex-wrap: wrap; }
 time { color: var(--mz-muted); margin-left: var(--mz-action-gap); }
 .mz-detail-block p { margin: 0; white-space: pre-line; }
-.field .el-table p { margin-top: 4px; color: var(--mz-text); }
+.field .el-table p { margin: 5px 0 0; color: var(--mz-muted); }
+.field-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.field-line strong { color: var(--mz-heading); font-weight: 600; }
+.field-batch { color: var(--mz-text); }
 @media (max-width: 760px) {
   .toolbar > .el-segmented { overflow-x: auto; min-height: 44px; }
   .toolbar > .mz-action-group { width: 100%; }

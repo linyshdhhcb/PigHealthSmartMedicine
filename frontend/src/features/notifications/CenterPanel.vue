@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import TransferInbox from './TransferInbox.vue'
-import { Audit01Icon, Exchange01Icon, HistoryIcon, Task01Icon } from '@hugeicons/core-free-icons'
+import { Audit01Icon, Clock01Icon, Exchange01Icon, HistoryIcon, Task01Icon, UserIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { ElTimeline, ElTimelineItem } from 'element-plus'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
-import { computed, onMounted, onUnmounted, ref, reactive, watch } from 'vue'
+import { computed, onMounted, ref, reactive, watch } from 'vue'
+import { useCompactTable } from '@/shared/utils/useCompactTable'
 import {
   ElAlert,
   ElButton,
@@ -41,13 +42,7 @@ function eventLabel(event: string) {
   if (clinical) return clinical
   return event?.startsWith('SUPPLEMENT_') ? '补充材料' : (labels[event] ?? event)
 }
-const viewport = window.matchMedia('(max-width: 760px)')
-const compact = ref(viewport.matches)
-function resize() {
-  compact.value = viewport.matches
-}
-viewport.addEventListener('change', resize)
-onUnmounted(() => viewport.removeEventListener('change', resize))
+const compact = useCompactTable()
 const auditQuery = ref<Record<string, string>>()
 const s = useSession()
 interface Entry {
@@ -486,16 +481,16 @@ async function submit() {
     </header>
     <ElCard shadow="never" class="mz-list-surface">
       <TransferInbox v-if="!audit && !personal && s.farm && task" :key="s.base" ref="transfers" @changed="search();emit('changed')" />
-      <div class="tools filters mz-list-toolbar">
+      <div class="tools filters mz-list-toolbar" :class="{ 'audit-filters': audit }">
         <template v-if="audit">
           <ElInput v-model.trim="actor" placeholder="操作账号" clearable aria-label="操作账号" />
           <ElInput v-model.trim="action" placeholder="动作关键词" clearable aria-label="动作关键词" />
           <ElInput v-model.trim="trace" placeholder="追踪编号" clearable aria-label="追踪编号" />
-          <ElDatePicker v-model="from" type="datetime" placeholder="开始时间" />
         </template>
         <ElSelect v-model="status" clearable placeholder="全部状态" aria-label="状态"
           ><ElOption v-for="v in options" :key="v" :label="labels[v]" :value="v"
         /></ElSelect>
+        <ElDatePicker v-if="audit" v-model="from" type="datetime" placeholder="开始时间" />
         <ElDatePicker
           v-if="task || audit"
           v-model="date"
@@ -511,26 +506,35 @@ async function submit() {
       <ElTable :key="tab + compact" :data="rows">
         <ElTableColumn v-if="compact" :label="caption" min-width="145">
           <template #default="{ row }">
-            <template v-if="audit">
-              <ElTag :type="row.outcome === 'SUCCESS' ? 'success' : 'danger'" size="small">{{
-                labels[row.outcome]
-              }}</ElTag>
-              {{ row.login }}
-              <p>{{ row.action }}</p>
-              <p>{{ time(row.happenedAt) }}</p>
-            </template>
-            <template v-else>
-              <ElTag v-if="!task && !row.readAt" size="small">未读</ElTag>
-              <ElTag :type="row.overdue || row.priority === 'URGENT' ? 'danger' : 'info'" size="small"
-                >{{ row.priority === 'URGENT' ? '紧急 · ' : '' }}{{ labels[row.status]
-                }}{{ row.overdue ? ' · 逾期' : '' }}</ElTag
-              >
-              <p>{{ row.title }}</p>
-              <p>
-                {{ task ? row.login : eventLabel(row.event) }} ·
-                {{ time(task ? row.dueAt : row.createdAt) }}
-              </p>
-            </template>
+            <div class="entry-summary">
+              <template v-if="audit">
+                <div class="entry-line">
+                  <ElTag :type="row.outcome === 'SUCCESS' ? 'success' : 'danger'" size="small">
+                    {{ labels[row.outcome] }}
+                  </ElTag>
+                  <strong>{{ row.login }}</strong>
+                </div>
+                <span>{{ row.action }}</span>
+              </template>
+              <template v-else>
+                <strong>{{ row.title }}</strong>
+                <div class="entry-line">
+                  <ElTag v-if="!task && !row.readAt" size="small">未读</ElTag>
+                  <ElTag :type="row.overdue || row.priority === 'URGENT' ? 'danger' : 'info'" size="small">
+                    {{ row.priority === 'URGENT' ? '紧急 · ' : '' }}{{ labels[row.status] }}{{ row.overdue ? ' · 逾期' : '' }}
+                  </ElTag>
+                  <span v-if="task" class="mz-fact-label">
+                    <HugeiconsIcon :icon="UserIcon" :size="15" aria-hidden="true" />
+                    {{ row.login ?? (s.platform ? '平台队列' : '待改派') }}
+                  </span>
+                  <span v-else>{{ eventLabel(row.event) }}</span>
+                </div>
+              </template>
+              <span class="mz-fact-label">
+                <HugeiconsIcon :icon="Clock01Icon" :size="15" aria-hidden="true" />
+                {{ time(audit ? row.happenedAt : task ? row.dueAt : row.createdAt) }}
+              </span>
+            </div>
           </template>
         </ElTableColumn>
         <template v-else-if="audit">
@@ -551,9 +555,11 @@ async function submit() {
         <template v-else>
           <ElTableColumn label="事项" min-width="220"
             ><template #default="{ row }">
-              <ElTag v-if="!task && !row.readAt" size="small">未读</ElTag>
-              <ElTag v-if="row.priority === 'URGENT'" type="danger" size="small">紧急</ElTag>
-              {{ row.title }}
+              <div class="entry-line">
+                <ElTag v-if="!task && !row.readAt" size="small">未读</ElTag>
+                <ElTag v-if="row.priority === 'URGENT'" type="danger" size="small">紧急</ElTag>
+                <strong>{{ row.title }}</strong>
+              </div>
             </template></ElTableColumn
           >
           <ElTableColumn v-if="!task" label="消息类型" width="120"
@@ -577,7 +583,7 @@ async function submit() {
             ></ElTableColumn
           >
         </template>
-        <ElTableColumn width="83" label="操作" fixed="right"
+        <ElTableColumn :width="compact ? 72 : 83" label="操作" fixed="right"
           ><template #default="{ row }"
             ><ElButton link type="primary" :disabled="loading" @click="inspect(row as Entry)"
               >详情</ElButton
@@ -793,7 +799,7 @@ async function submit() {
     :show-close="!saving"
     :close-on-press-escape="!saving"
   >
-    <ElForm label-position="top" @submit.prevent="submit">
+    <ElForm class="assignment-form" label-position="top" @submit.prevent="submit">
       <template v-if="command === '分派任务'">
         <ElFormItem label="任务名称"><ElInput v-model.trim="form.title" maxlength="100" /></ElFormItem>
         <ElFormItem label="紧急程度"
@@ -859,17 +865,44 @@ article :deep(.cell) {
   overflow-wrap: anywhere;
 }
 .event-history p { margin: 6px 0 0; }
+.entry-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  color: var(--mz-muted);
+  font-variant-numeric: tabular-nums;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+.entry-summary strong, .entry-line strong { color: var(--mz-heading); font-weight: 600; }
+.entry-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.entry-line strong { flex: 1 1 10em; }
+.entry-line .mz-fact-label { min-width: 0; }
+.assignment-form :deep(.el-date-editor) { width: 100%; }
+.assignment-form > .el-alert { margin-bottom: var(--mz-block-gap); }
 .filters { justify-content: flex-start; }
 .filters:not(:first-child) { margin-top: var(--mz-block-gap); }
 .filters :is(.el-input, .el-select):not(.el-date-editor) { width: min(172px, 100%); }
 .filters :deep(.el-date-editor) { max-width: 100%; }
 .pages { justify-content: flex-end; margin-top: var(--mz-block-gap); }
-.event-history p, .el-table p {
+.event-history p {
   color: var(--mz-muted);
   font-size: 14px;
   line-height: 1.6;
 }
+@media (min-width: 761px) {
+  .filters.audit-filters :is(.el-input, .el-select):not(.el-date-editor) { flex: 1 1 135px; }
+}
 @media (max-width: 760px) {
+  .assignment-form .el-segmented { min-height: 44px; }
+  .audit-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .audit-filters :deep(.el-date-editor),
+  .audit-filters .mz-action-group { grid-column: 1 / -1; }
   .filters :is(.el-input, .el-select):not(.el-date-editor),
   .filters :deep(.el-date-editor) { width: 100%; }
   .pages { justify-content: center; }

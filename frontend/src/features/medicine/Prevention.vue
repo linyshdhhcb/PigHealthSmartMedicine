@@ -2,6 +2,7 @@
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { computed, onMounted, ref } from 'vue'
+import { useCompactTable } from '@/shared/utils/useCompactTable'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import {
   CalendarClockIcon, CheckListIcon, Clock01Icon, Exchange01Icon, HistoryIcon,
@@ -144,6 +145,11 @@ const actions: Record<string, string> = {
   reschedule: '确认调整',
 }
 const feedback = useRowFeedback()
+const compact = useCompactTable(980)
+function taskStatus(row: Item) {
+  if (!row.ownerActive && row.manager && !['CANCELLED', 'CLOSED'].includes(row.status)) return '待交接'
+  return issues[row.blocked] || states[row.status]
+}
 const { reading, readFailed } = feedback
 const rows = ref<Item[]>([]),
   d = ref<Item>(),
@@ -418,36 +424,39 @@ onMounted(() => run(() => load(props.target)))
         </div>
       </dl>
       <p class="coverage-note">按设备本地日期和搜索范围汇总已确认、未取消的任务，统计各任务累计进度。同一个体参与多项计划按多头次计。漏执行开关仅筛选明细。</p>
-      <ElTable :data="shown" row-key="id" :row-class-name="feedback.rowClass" :aria-busy="reading">
-        <ElTableColumn label="计划" min-width="170"
-          ><template #default="{ row }"
-            ><ElButton link type="primary" :disabled="busy" @click="run(() => inspect(row.id))">{{ row.title }}</ElButton>
-            <div>{{ row.code }} · V{{ row.revision }}</div></template
-          ></ElTableColumn
-        >
-        <ElTableColumn label="对象" min-width="165"
-          ><template #default="{ row }"
-            >{{ row.house }} · {{ row.pen }} · {{ row.batch }}</template
-          ></ElTableColumn
-        >
-        <ElTableColumn label="进度" min-width="100"
-          ><template #default="{ row }"
-            >{{ row.completed }} / {{ row.targetCount }} 头</template
-          ></ElTableColumn
-        >
-        <ElTableColumn label="状态" min-width="125"
-          ><template #default="{ row }"
-            ><ElTag :type="row.blocked || row.status === 'HOLD' ? 'warning' : 'primary'">{{
-              !row.ownerActive && row.manager && !['CANCELLED', 'CLOSED'].includes(row.status)
-                ? '待交接'
-                : issues[row.blocked] || states[row.status]
-            }}</ElTag></template
-          ></ElTableColumn
-        >
-        <ElTableColumn prop="assignee" label="执行人" min-width="105" />
-        <ElTableColumn label="截止时间" min-width="170"
-          ><template #default="{ row }">{{ time(row.windowEnd) }}</template></ElTableColumn
-        >
+      <ElTable :key="String(compact)" :data="shown" row-key="id" :row-class-name="feedback.rowClass" :aria-busy="reading">
+        <ElTableColumn label="计划" min-width="190">
+          <template #default="{ row }">
+            <ElButton class="plan-title" link type="primary" :disabled="busy" @click="run(() => inspect(row.id))">{{ row.title }}</ElButton>
+            <p class="plan-code">{{ row.code }} · V{{ row.revision }}</p>
+            <div v-if="compact" class="plan-summary">
+              <div class="line">
+                <ElTag class="plan-state" :type="row.blocked || row.status === 'HOLD' ? 'warning' : 'primary'">{{ taskStatus(row as Item) }}</ElTag>
+                <strong>{{ row.completed }} / {{ row.targetCount }} 头</strong>
+              </div>
+              <p>{{ row.house }} / {{ row.pen }} · <span class="batch">{{ row.batch }}</span></p>
+              <p>执行人 {{ row.assignee || '—' }}</p>
+              <p>截止 {{ time(row.windowEnd) }}</p>
+            </div>
+          </template>
+        </ElTableColumn>
+        <template v-if="!compact">
+          <ElTableColumn label="对象" min-width="165">
+            <template #default="{ row }">{{ row.house }} / {{ row.pen }}<p class="plan-code">{{ row.batch }}</p></template>
+          </ElTableColumn>
+          <ElTableColumn label="进度" min-width="100">
+            <template #default="{ row }">{{ row.completed }} / {{ row.targetCount }} 头</template>
+          </ElTableColumn>
+          <ElTableColumn label="状态" min-width="125">
+            <template #default="{ row }">
+              <ElTag class="plan-state" :type="row.blocked || row.status === 'HOLD' ? 'warning' : 'primary'">{{ taskStatus(row as Item) }}</ElTag>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn prop="assignee" label="执行人" min-width="124" />
+          <ElTableColumn label="截止时间" min-width="170">
+            <template #default="{ row }">{{ time(row.windowEnd) }}</template>
+          </ElTableColumn>
+        </template>
         <template #empty>
           <ElSkeleton v-if="reading" class="mz-table-skeleton" :count="3" :rows="3" aria-label="正在加载防疫任务" role="status" />
           <ElEmpty v-else :description="readFailed ? '防疫任务未加载，请刷新重试' : '暂无匹配的防疫任务'" />
@@ -461,8 +470,9 @@ onMounted(() => run(() => load(props.target)))
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElForm label-position="top" v-if="editing">
+      <ElForm label-position="top" v-if="editing" class="plan-form">
         <template v-if="!d">
+          <h3 class="mz-section-title"><HugeiconsIcon :icon="CheckListIcon" :size="18" aria-hidden="true" />计划信息</h3>
           <ElFormItem label="计划编号"
             ><ElInput v-model.trim="f.code" placeholder="字母、数字、短横线或下划线" maxlength="32"
           /></ElFormItem>
@@ -487,6 +497,7 @@ onMounted(() => run(() => load(props.target)))
           "
           :title="d.batch + ' · 已完成 ' + d.completed + ' 头，本次只调整剩余 ' + pending + ' 头'"
         />
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="Target01Icon" :size="18" aria-hidden="true" />执行安排</h3>
         <ElFormItem label="执行时间窗"
           ><ElDatePicker
             v-model="f.window"
@@ -496,7 +507,8 @@ onMounted(() => run(() => load(props.target)))
             end-placeholder="结束时间"
             style="max-width: 100%"
         /></ElFormItem>
-        <ElCard shadow="never" v-for="(t, i) in f.targets" :key="i">
+        <ElCard shadow="never" class="mz-list-surface plan-target" v-for="(t, i) in f.targets" :key="i">
+          <h4 v-if="f.targets.length > 1" class="mz-section-title">栏位 {{ i + 1 }}</h4>
           <ElFormItem label="目标栏位"
             ><ElSelect v-model="t.penId" @change="t.prescriptionId = ''">
               <ElOption
@@ -526,19 +538,18 @@ onMounted(() => run(() => load(props.target)))
             >移除栏位</ElButton
           >
         </ElCard>
-        <ElButton v-if="!d" :disabled="f.targets.length >= 100" @click="f.targets.push(target())"
-          >添加栏位</ElButton
-        >
-        <ElFormItem v-else label="调整原因"
+        <ElFormItem v-if="d" label="调整原因"
           ><ElInput v-model.trim="reason" maxlength="500" type="textarea"
         /></ElFormItem>
-        <ElButton
-          :disabled="!f.targets[0]?.penId"
-          :loading="busy"
-          type="primary"
-          @click="run(() => submit('reschedule'))"
-          >{{ d ? '确认调整' : '保存草稿' }}</ElButton
-        >
+        <div class="mz-form-actions">
+          <ElButton v-if="!d" :disabled="f.targets.length >= 100" @click="f.targets.push(target())">添加栏位</ElButton>
+          <ElButton
+            :disabled="!f.targets[0]?.penId"
+            :loading="busy"
+            type="primary"
+            @click="run(() => submit('reschedule'))"
+          >{{ d ? '确认调整' : '保存草稿' }}</ElButton>
+        </div>
       </ElForm>
       <div v-else-if="d" class="mz-detail-stack">
         <div class="line">
@@ -705,7 +716,7 @@ onMounted(() => run(() => load(props.target)))
           </div>
         </ElForm>
       </div>
-      <ElAlert v-if="error" type="error" :title="error" :closable="false" />
+      <ElAlert v-if="error" class="plan-error" type="error" :title="error" :closable="false" />
     </MzDrawer>
   </section>
 </template>
@@ -714,6 +725,17 @@ section {
   min-width: 0;
 }
 .mz-list-toolbar .mz-filter-field { width: min(320px, 100%); }
+.mz-list-toolbar { justify-content: flex-start; }
+.plan-title { max-width: 100%; text-align: start; white-space: normal; overflow-wrap: anywhere; line-height: 1.6; font-weight: 600; }
+.plan-code { color: var(--mz-muted); }
+.plan-summary { display: grid; gap: 4px; margin-top: 8px; }
+.plan-summary strong { font-weight: 600; color: var(--mz-heading); }
+.batch { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.plan-state { max-width: 100%; white-space: normal; height: auto; min-height: 24px; line-height: 1.6; }
+.plan-form .mz-section-title, .plan-target { margin-bottom: var(--mz-block-gap); }
+.plan-form h3:not(:first-child) { border-top: 1px solid var(--mz-row-line); padding-top: var(--mz-block-gap); }
+.plan-form .mz-form-actions { padding-top: 0; }
+.plan-error { margin-top: var(--mz-block-gap); }
 .line {
   display: flex;
   align-items: center;
@@ -732,7 +754,7 @@ section {
 .coverage dt svg { color: var(--mz-primary); flex-shrink: 0; }
 .coverage dd {
   margin-top: 6px;
-  color: var(--mz-heading);
+  color: var(--mz-primary);
   font-size: var(--mz-number-size);
   font-weight: 650;
   line-height: 1.6;
@@ -748,5 +770,6 @@ section {
 }
 @media (max-width: 760px) {
   .mz-list-toolbar .mz-filter-field, .mz-list-toolbar :deep(.el-date-editor) { width: 100%; }
+  .plan-form .el-button { min-height: 44px; }
 }
 </style>

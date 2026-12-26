@@ -7,6 +7,7 @@ import { validLegacyReason, collectConsumptions, formatStockAmount, type StockOp
 import { matchesLot, collectLots, type RecordedLot } from '../../../../shared/medicine-lots'
 import { type CasePosition, positionLabel } from '@/shared/domain/casePosition'
 import { computed, onMounted, ref } from 'vue'
+import { useCompactTable } from '@/shared/utils/useCompactTable'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { AlertCircleIcon, FileVerifiedIcon, HistoryIcon, Location01Icon, Medicine01Icon } from '@hugeicons/core-free-icons'
 import {
@@ -161,6 +162,7 @@ const workers = computed(() =>
 )
 const notes = computed(() => draft.value?.notes.filter((x) => x.currentConfirmation).slice(0, 1))
 const lotQuery = ref('')
+const compact = useCompactTable(1060)
 const matchingRows = computed(() => rows.value.filter((row) => matchesLot(row.events, lotQuery.value)))
 const lotInputs = ref<Record<string, string>>({})
 const lines = computed<(Medicine & { requirements: string; medicineRevisionId: string })[]>(() =>
@@ -371,32 +373,41 @@ onMounted(() => run(() => load(props.target)))
         clearable
         aria-label="按实际药品批号查询"
         placeholder="完整药品批号，区分大小写" /></div></div>
-      <ElTable :data="matchingRows" row-key="id" :row-class-name="feedback.rowClass" :aria-busy="reading">
-        <ElTableColumn label="病例与版本" min-width="185"
-          ><template #default="{ row }"
-            ><ElButton link type="primary" :disabled="busy" @click="run(() => open(row.id))"
-              >{{ row.caseNo }} · V{{ row.revision }}</ElButton
-            ></template
-          ></ElTableColumn
-        >
-        <ElTableColumn label="状态" min-width="125"
+      <ElTable :key="String(compact)" :data="matchingRows" row-key="id" :row-class-name="feedback.rowClass" :aria-busy="reading">
+        <ElTableColumn label="病例与版本" min-width="138">
+          <template #default="{ row }">
+            <div class="line">
+              <ElButton link type="primary" :disabled="busy" @click="run(() => open(row.id))">
+                {{ row.caseNo }} · V{{ row.revision }}
+              </ElButton>
+              <ElTag v-if="compact" :type="row.blocked || row.status === 'PAUSED' ? 'warning' : 'primary'">{{ states[row.status] }}</ElTag>
+            </div>
+            <div v-if="compact" class="rx-summary">
+              <p>{{ row.house }} / {{ row.pen }}</p>
+              <p>批次 {{ row.batch }}</p>
+              <p>复核兽医 {{ row.reviewerName || '—' }}</p>
+              <p>执行人 {{ row.assignee || '—' }}</p>
+              <p>有效期至 <time>{{ time(row.validUntil) }}</time></p>
+            </div>
+          </template>
+        </ElTableColumn>
+        <ElTableColumn v-if="!compact" label="状态" width="125" align="center"
           ><template #default="{ row }"
             ><ElTag :type="row.blocked || row.status === 'PAUSED' ? 'warning' : 'primary'">{{
               states[row.status]
             }}</ElTag></template
           ></ElTableColumn
         >
-        <ElTableColumn prop="house" label="猪舍" /><ElTableColumn prop="pen" label="栏位" /><ElTableColumn
-          prop="batch"
-          label="批次"
-        />
-        <ElTableColumn prop="reviewerName" label="复核兽医" min-width="108" /><ElTableColumn
-          prop="assignee"
-          label="执行人"
-        />
-        <ElTableColumn label="有效期至" min-width="175"
-          ><template #default="{ row }">{{ time(row.validUntil) }}</template></ElTableColumn
-        >
+        <template v-if="!compact">
+          <ElTableColumn prop="house" label="猪舍" />
+          <ElTableColumn prop="pen" label="栏位" />
+          <ElTableColumn prop="batch" label="批次" min-width="112" />
+          <ElTableColumn prop="reviewerName" label="复核兽医" min-width="124" />
+          <ElTableColumn prop="assignee" label="执行人" min-width="122" />
+          <ElTableColumn label="有效期至" min-width="175">
+            <template #default="{ row }">{{ time(row.validUntil) }}</template>
+          </ElTableColumn>
+        </template>
         <template #empty>
           <ElSkeleton v-if="reading" class="mz-table-skeleton" :count="3" :rows="3" role="status" aria-label="正在加载处方" />
           <ElEmpty v-else
@@ -412,7 +423,8 @@ onMounted(() => run(() => load(props.target)))
       :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy"
       destroy-on-close
     >
-      <ElForm v-if="draft" label-position="top">
+      <ElForm v-if="draft" label-position="top" class="rx-form">
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="FileVerifiedIcon" :size="18" aria-hidden="true" />开具依据与执行对象</h3>
         <ElAlert
           class="mb-4"
           v-if="!notes?.length"
@@ -468,6 +480,7 @@ onMounted(() => run(() => load(props.target)))
         <ElFormItem required label="开具依据"
           ><ElInput v-model.trim="form.basis" type="textarea" maxlength="1000"
         /></ElFormItem>
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="Medicine01Icon" :size="18" aria-hidden="true" />药品与执行要求</h3>
         <ElAlert
           class="mb-4"
           v-if="!medicines.length"
@@ -475,7 +488,8 @@ onMounted(() => run(() => load(props.target)))
           type="warning"
           :closable="false"
         />
-        <ElCard class="mb-4" v-for="(item, i) in form.lines" :key="i" shadow="never">
+        <ElCard class="mb-4 mz-list-surface" v-for="(item, i) in form.lines" :key="i" shadow="never">
+          <h4 v-if="form.lines.length > 1" class="mz-section-title">药品 {{ i + 1 }}</h4>
           <ElFormItem required label="药品资料版本"
             ><ElSelect v-model="item.medicineRevisionId" filterable
               ><ElOption
@@ -497,13 +511,16 @@ onMounted(() => run(() => load(props.target)))
           @click="form.lines.push({ medicineRevisionId: '', requirements: '' })"
           >添加药品</ElButton
         >
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="AlertCircleIcon" :size="18" aria-hidden="true" />限制与有效期</h3>
         <ElFormItem required label="限制项及解除条件"
           ><ElInput v-model.trim="form.restrictions" type="textarea" maxlength="1000"
         /></ElFormItem>
         <ElFormItem required label="有效期至"
           ><ElDatePicker v-model="form.validUntil" type="datetime"
         /></ElFormItem>
-        <ElButton type="primary" :loading="busy" @click="save">保存草稿</ElButton>
+        <div class="mz-form-actions">
+          <ElButton type="primary" :loading="busy" @click="save">保存草稿</ElButton>
+        </div>
       </ElForm>
       <div v-if="detail" class="mz-detail-stack">
         <div class="line">
@@ -661,6 +678,14 @@ onMounted(() => run(() => load(props.target)))
 </template>
 <style scoped>
 .mz-list-toolbar .mz-filter-field { width: min(320px, 100%); }
+.rx-summary { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.rx-summary time { display: inline-block; }
+.rx-form .mz-section-title { margin-bottom: var(--mz-block-gap); }
+.rx-form h3:not(:first-child) { border-top: 1px solid var(--mz-row-line); padding-top: var(--mz-block-gap); }
+.rx-form .mz-form-actions { padding-top: 0; }
+@media (max-width: 760px) {
+  .rx-form .el-button { min-height: 44px; }
+}
 .rx-copy {
   display: grid;
   grid-template-columns: 4.5em minmax(0, 1fr);

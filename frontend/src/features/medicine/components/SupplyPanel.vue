@@ -68,16 +68,18 @@ async function submit(){
         <ElButton link type="primary" :disabled="locked || row.returned>=row.received" @click="start(row.supplier?'RETURN':'PURCHASE',row as Receipt)">{{row.supplier?'退供':'关联采购'}}</ElButton>
       </template></ElTableColumn>
     </ElTable>
-    <ElForm v-if="action" label-position="top" :disabled="locked" @submit.prevent="submit">
-      <p v-if="receipt">入库 #{{receipt.version}} · {{receipt.supplier || '仅补充采购信息，不重复入账'}}</p>
+    <ElForm v-if="action" class="supply-form" label-position="top" :disabled="locked" @submit.prevent="submit">
+      <p v-if="receipt" class="mz-detail-note">入库 #{{receipt.version}} · {{receipt.supplier || '仅补充采购信息，不重复入账'}}</p>
       <template v-if="action==='PURCHASE'">
         <ElFormItem label="供应商" required><ElInput v-model="supplier" maxlength="100"/></ElFormItem>
         <ElFormItem label="采购单号" required><ElInput v-model="reference" maxlength="80"/></ElFormItem>
       </template>
       <ElFormItem v-if="action==='RETURN'" :label="'退供数量（'+lot.unit+'）'" required><ElInput v-model="quantity" inputmode="decimal"/></ElFormItem>
       <ElFormItem label="原因" required><ElInput v-model="reason" maxlength="230"/></ElFormItem>
-      <ElButton type="primary" native-type="submit" :disabled="!reason.trim() || (action==='PURCHASE' && (!supplier.trim() || !reference.trim())) || (action==='RETURN' && !(Number(quantity)>0))">{{action==='RECALL'?'核对召回':action==='RETURN'?'登记退供':'保存采购'}}</ElButton>
-      <ElButton @click="start(undefined)">取消</ElButton>
+      <div class="mz-form-actions">
+        <ElButton @click="start(undefined)">取消</ElButton>
+        <ElButton type="primary" native-type="submit" :disabled="!reason.trim() || (action==='PURCHASE' && (!supplier.trim() || !reference.trim())) || (action==='RETURN' && !(Number(quantity)>0))">{{action==='RECALL'?'核对召回':action==='RETURN'?'登记退供':'保存采购'}}</ElButton>
+      </div>
     </ElForm>
     <h3 class="mz-section-title"><HugeiconsIcon :icon="TransactionHistoryIcon" :size="18" aria-hidden="true" />库存流水</h3>
   </section>
@@ -87,4 +89,6 @@ async function submit(){
 .supply-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--mz-action-gap); }
 .supply-meta { color: var(--mz-muted); font-size: 14px; overflow-wrap: anywhere; }
 .supply-panel > h3 { margin-top: 8px; }
+.supply-form .mz-detail-note { margin-bottom: var(--mz-block-gap); }
+.supply-form .mz-form-actions { padding-top: 0; }
 </style>

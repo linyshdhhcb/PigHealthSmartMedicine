@@ -4,6 +4,7 @@ import { ClipboardListIcon, HistoryIcon, UserIcon } from '@hugeicons/core-free-i
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useCompactTable } from '@/shared/utils/useCompactTable'
 import {
   ElAlert,
   ElButton,
@@ -138,12 +139,7 @@ async function load(target = '', updated = false) {
     loading.value = false
   }
 }
-const compact = ref(false)
-const small = window.matchMedia('(max-width:760px)')
-function responsive() { compact.value = small.matches }
-responsive()
-small.addEventListener('change', responsive)
-onUnmounted(() => small.removeEventListener('change', responsive))
+const compact = useCompactTable()
 onMounted(() => load(props.target))
 const actions = computed(() => {
   const t = detail.value,
@@ -281,13 +277,15 @@ async function submit() {
           <ElSkeleton v-if="loading" class="mz-table-skeleton" :count="3" :rows="3" role="status" aria-label="正在加载处置任务" />
           <template v-else>{{ error ? '请刷新重试' : '暂无符合条件的处置任务' }}</template>
         </template>
-        <ElTableColumn label="病例与对象" min-width="190"
+        <ElTableColumn label="病例与对象" min-width="178"
           ><template #default="{ row }"
             ><strong>{{ row.caseNo }} · V{{ row.revision }} · 任务 {{ row.ordinal }}</strong>
-            <p>{{ row.house }} / {{ row.pen }} · {{ row.batch }}</p>
-            <p class="compact">
-              {{ state(row as Task) }} · {{ row.assignee || '待分派' }}<br />截止 {{ time(row.dueAt) }}
-            </p></template
+            <p>{{ row.house }} / {{ row.pen }} · <span class="batch">{{ row.batch }}</span></p>
+            <div v-if="compact" class="compact">
+              <ElTag :type="row.status === 'BLOCKED' ? 'danger' : 'primary'">{{ state(row as Task) }}</ElTag>
+              <span>{{ row.assignee || '待分派' }}</span>
+              <time>截止 {{ time(row.dueAt) }}</time>
+            </div></template
           ></ElTableColumn
         >
         <ElTableColumn v-if="!compact" label="执行人" min-width="116"
@@ -461,6 +459,7 @@ async function submit() {
 strong { font-weight: 600; color: var(--mz-heading); }
 .author { display: inline-flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
 .muted, .author svg { color: var(--mz-muted); }
-.compact { display: none; }
-@media (max-width: 760px) { .compact { display: block; color: var(--mz-muted); } }
+.batch { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.compact { display: flex; align-items: center; flex-wrap: wrap; gap: 6px var(--mz-action-gap); margin-top: 8px; color: var(--mz-muted); }
+.compact time { flex-basis: 100%; }
 </style>

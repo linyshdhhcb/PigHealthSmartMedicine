@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { HistoryIcon, Notification02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { ElAlert, ElButton, ElLoading, ElPopconfirm, ElTag, ElTable, ElTableColumn, ElDescriptions, ElDescriptionsItem } from 'element-plus'
+import { computed, onMounted, ref } from 'vue'
+import { useCompactTable } from '@/shared/utils/useCompactTable'
+import { ElAlert, ElButton, ElEmpty, ElLoading, ElPopconfirm, ElTag, ElTable, ElTableColumn, ElDescriptions, ElDescriptionsItem } from 'element-plus'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { useSession } from '@/stores/session'
 import { time, err } from '@/shared/utils/format'
@@ -16,11 +17,7 @@ const vLoading = ElLoading.directive
 const s = useSession(), url = '/me/reminders'
 const data = ref<Status>(), busy = ref(false), error = ref(''), selected = ref<Channel['channel']>('GATEWAY')
 const detail = ref<Delivery>(), drawer = ref(false)
-const viewport = window.matchMedia('(max-width:760px)')
-const compact = ref(viewport.matches)
-function resize() { compact.value = viewport.matches }
-viewport.addEventListener('change', resize)
-onUnmounted(() => viewport.removeEventListener('change', resize))
+const compact = useCompactTable()
 const states: Record<string, string> = { WAITING: '等待投递', SENDING: '投递中', SENT: '通道已接收', FAILED: '投递失败' }
 const reasons: Record<string, string> = { TEMPORARY: '暂时拒绝', NETWORK: '连接异常', REJECTED: '通道拒绝', INTERRUPTED: '投递中断', LEASE_LIMIT: '投递超时', UNKNOWN: '接收结果未知；为避免重复，不可重试', UNCONFIGURED: '通道未配置' }
 const names = { GATEWAY: '组织消息网关', EMAIL: '已核验邮箱' }
@@ -75,7 +72,7 @@ onMounted(() => sync())
         <h3 class="mz-section-title"><HugeiconsIcon :icon="HistoryIcon" :size="18" aria-hidden="true" />{{ names[current.channel] }} · 投递记录</h3>
         <small>最近24小时内仍可办理的未读提醒，最多30条</small>
       </div>
-      <ElTable :key="selected + compact" :data="current.items" style="width:100%" empty-text="暂无符合条件的外部提醒">
+      <ElTable v-if="current.items.length" :key="selected + compact" :data="current.items" style="width:100%">
         <ElTableColumn v-if="compact" label="提醒" min-width="145">
           <template #default="{row}">
             <ElTag :type="stateType(row as Delivery)" size="small">{{ stateLabel(row as Delivery) }}</ElTag>
@@ -89,6 +86,7 @@ onMounted(() => sync())
         </template>
         <ElTableColumn label="操作" width="110" fixed="right"><template #default="{row}"><ElButton link type="primary" @click="inspect(row as Delivery)">详情</ElButton><ElButton v-if="row.retryable" link type="primary" :disabled="busy" @click="sync('/deliveries/' + row.id + '/retry')">重试</ElButton></template></ElTableColumn>
       </ElTable>
+      <ElEmpty v-else class="reminder-empty" image="/icons/inbox.svg" :image-size="50" description="暂无符合条件的外部提醒" />
       <ElAlert v-if="current.channel === 'EMAIL'" title="若 SMTP 接收后连接中断，系统不会自动或手工重复发送结果未知的提醒；请以邮件和站内消息为准。" type="info" :closable="false" />
     </template>
     <MzDrawer v-model="drawer" title="外部待办投递详情" size="min(530px,96vw)" destroy-on-close>
@@ -117,6 +115,7 @@ onMounted(() => sync())
 .channel p { margin-top:8px; }
 .channel .actions { margin-top:var(--mz-block-gap); }
 .history-heading { margin:var(--mz-block-gap) 0 var(--mz-action-gap); }
+.reminder-empty { --el-empty-padding:16px 0; --el-empty-description-margin-top:8px; background:var(--mz-surface); border-radius:var(--mz-card-radius); }
 .reminders :deep(.el-alert) { margin:var(--mz-block-gap) 0; }
 p, small, .compact-detail { font-size:14px; line-height:1.6; color:var(--mz-text); }
 .warn { color:var(--mz-attention); }
