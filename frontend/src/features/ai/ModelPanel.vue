@@ -32,6 +32,9 @@ type Call = {
   createdAt: string
   durationMs: number
   inputChars: number
+  promptTokens?: number
+  completionTokens?: number
+  costCny?: string
 }
 const diagnosis: Record<string, string> = {
   MODEL_INCOMPLETE: '模型未正常结束，请检查输出上限及工具调用设置。',
@@ -280,6 +283,7 @@ function logs(p: Profile) {
         <div>
           {{ time(c.createdAt) }} · {{ c.operation }}
           <p v-if="diagnosis[c.outcome]">{{ diagnosis[c.outcome] }}</p>
+          <p>输入 {{ c.promptTokens ?? '未知' }} / 输出 {{ c.completionTokens ?? '未知' }} token · {{ c.costCny == null ? '费用无法核算' : '¥' + c.costCny }}</p>
           <p>{{ c.outcome }} · {{ c.durationMs }} ms · {{ c.inputChars }} 字符</p>
         </div>
       </article></MzDrawer

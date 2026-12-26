@@ -23,7 +23,7 @@
   </select>
 
   <select id="findCalls" resultType="map">
-    select operation,outcome,duration_ms as "durationMs",input_chars as "inputChars",created_at as "createdAt"
+    select operation,outcome,prompt_tokens as "promptTokens",completion_tokens as "completionTokens",cost_cny::text as "costCny",duration_ms as "durationMs",input_chars as "inputChars",created_at as "createdAt"
     from model_call where profile_id=#{id} order by created_at desc limit 50
   </select>
 
@@ -51,6 +51,7 @@
   </update>
 
   <insert id="insertModelCall">
-    insert into model_call(profile_id,farm_id,operation,outcome,duration_ms,input_chars) values(#{id},#{farm},#{operation},#{outcome},#{duration},#{size})
+    insert into model_call(profile_id,farm_id,operation,outcome,duration_ms,input_chars,prompt_tokens,completion_tokens,cost_cny)
+    values(#{id},#{farm},#{operation},#{outcome},#{duration},#{size},#{prompt},#{completion},#{cost})
   </insert>
 </mapper>

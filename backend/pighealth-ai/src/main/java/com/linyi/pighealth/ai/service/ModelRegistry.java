@@ -260,6 +260,13 @@ public class ModelRegistry implements KnowledgeModels {
                 .ranked;
     }
 
+    @org.springframework.beans.factory.annotation.Value("${PIGHEALTH_MODEL_RATES:}")
+    private String rates = "";
+
+    public String rewrite(UUID profile, UUID farm, String prompt) {
+        return invoke(selected(profile, "CHAT", farm, false), "REWRITE", List.of(prompt), null).message;
+    }
+
     private record Output(String message, List<float[]> vectors, List<Ranked> ranked) {}
 
     private Output invoke(
@@ -293,15 +300,18 @@ public class ModelRegistry implements KnowledgeModels {
         }
         long start = System.nanoTime();
         String result = "OK";
+        JsonNode node = null;
         try {
-            var node = transport.send(route(p), (int) p.get("timeoutSeconds"), payload);
+            node = transport.send(route(p), (int) p.get("timeoutSeconds"), payload);
             require(node != null && node.isObject(), 502, "MODEL_INVALID_RESPONSE");
             return parse(purpose, node, texts.size(), (Integer) p.get("dimensions"));
         } catch (ApiError e) {
             result = e.getMessage();
             throw e;
         } finally {
-            mapper.insertModelCall((UUID) p.get("id"), (UUID) p.get("farmId"), operation, result, (System.nanoTime() - start) / 1000000, size);
+            var usage = ProviderUsage.read(node, purpose, (UUID)p.get("id"), rates);
+            mapper.insertModelCall((UUID) p.get("id"), (UUID) p.get("farmId"), operation, result, (System.nanoTime() - start) / 1000000, size,
+                    usage.prompt(), usage.completion(), usage.cost());
         }
     }
 

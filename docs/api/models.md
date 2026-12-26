@@ -65,3 +65,9 @@ pwsh -NoProfile -File scripts/configure-siliconflow-local.ps1
 基础地址 `https://api.siliconflow.cn/v1`。2026-12-25 三个正式管理 API 探测均通过，主库启用的三项配置仅限 PUBLIC；无需修改 PostgreSQL 向量长度约束。未授权把本场私有资料或病例发送至该外部模型。模型配置记录不随 Git 复制，重新部署按管理 UI 创建、探测和启用。
 
 隔离环境可运行 `python scripts/verify-siliconflow-rag.py --confirm-isolated-demo` 复现真实端点验证。仅允许新建隔离 QA 库，端口 18081，专用 MinIO 知识桶、独立索引目录，明确合成演示账号；脚本遇到既有模型/资料即停止。使用已登记的三个端点，自动执行两个虚构文档的复核/发布、检索、模型回答和权限负向对照，不是临床复核或生产质量评估。每次实际模型调用可能计费。
+
+### V85 调用费用
+
+平台调用日志返回 promptTokens、completionTokens 和字符串 costCny，缺值显示未知。配置 PIGHEALTH_MODEL_RATES 格式为 模型版本UUID:每百万输入单价:每百万输出单价，多条以英文分号分隔。人民币单价最多六位小数，仅适用输入输出两档固定价格。服务商 usage 缺失、总数不符或配置重复时不生成费用，不从字符数推算。嵌入接口只报输入时输出按零计算。历史记录不随配置重算，缓存折扣及阶梯价格须对账。
+
+PIGHEALTH_REWRITE_ENABLED 默认 false。开启后仅普通多轮问题使用当前已授权对话模型独立执行 REWRITE，不发送业务事实。每次前后重新检查上下文，改写异常或无命中时回到原问与原授权范围，仍由证据决定回答。改写也按独立调用核算。

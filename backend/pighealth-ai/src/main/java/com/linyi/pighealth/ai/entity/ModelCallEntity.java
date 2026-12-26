@@ -42,6 +42,21 @@ public class ModelCallEntity {
     @TableField("created_at")
     private OffsetDateTime createdAt;
 
+    /** 服务商输入令牌数 */
+    @TableField("prompt_tokens")
+    private Long promptTokens;
+    public Long getPromptTokens() { return promptTokens; }
+    public void setPromptTokens(Long value) { this.promptTokens = value; }
+    /** 服务商输出令牌数 */
+    @TableField("completion_tokens")
+    private Long completionTokens;
+    public Long getCompletionTokens() { return completionTokens; }
+    public void setCompletionTokens(Long value) { this.completionTokens = value; }
+    /** 调用时人民币费用 */
+    @TableField("cost_cny")
+    private java.math.BigDecimal costCny;
+    public java.math.BigDecimal getCostCny() { return costCny; }
+    public void setCostCny(java.math.BigDecimal value) { this.costCny = value; }
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
 
