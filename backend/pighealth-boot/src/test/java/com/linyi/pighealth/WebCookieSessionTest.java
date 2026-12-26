@@ -127,6 +127,9 @@ class WebCookieSessionTest {
             Map.of("login",second,"password","wrong","deviceKey","browser-cookie-test"),401);
         call(web("GET","/me",b,null,null),null,200);
         call(web("PUT","/me/context",b,a.id(),"http://localhost"),Map.of("contextVersion",1),409);
+        var unnamed = call(web("DELETE","/auth/web-sessions/current",b,null,"http://localhost"),null,409);
+        assertThat(unnamed.getHeader("Set-Cookie")).isNull();
+        call(web("GET","/me",b,null,null),null,200);
         var stale = call(web("DELETE","/auth/web-sessions/current",b,a.id(),"http://localhost"),null,409);
         assertThat(stale.getHeader("Set-Cookie")).isNull();
         call(web("GET","/me",b,null,null),null,200);

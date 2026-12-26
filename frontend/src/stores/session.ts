@@ -3,6 +3,7 @@ import { ref, computed, onScopeDispose } from 'vue'
 
 import type { UserProfile, Identity } from '../types/session.ts'
 import { messages, ApiFailure, ExpiredUpload, ClaimConflict } from '../api/errors.ts'
+import { safeAvatarData } from '../../../shared/profile-avatar.ts'
 
 // Old tab-local credentials are incompatible with the cookie-only Web transport.
 // Never read or write a credential in JavaScript storage.
@@ -57,7 +58,10 @@ export const useSession = defineStore('workspace', () => {
       value.user.contextVersion, value.user.admin, value.spaces, value.bindings])
   }
   function validateIdentity(value: Identity): Identity {
-    if (!value?.user?.sessionId || !Number.isFinite(Date.parse(value.user.expiresAt))
+    if (typeof value?.user?.sessionId !== 'string' || !value.user.sessionId.trim()
+      || typeof value.user.id !== 'string' || !value.user.id.trim() || typeof value.user.admin !== 'boolean'
+      || typeof value.user.expiresAt !== 'string' || !Number.isFinite(Date.parse(value.user.expiresAt))
+      || !Number.isSafeInteger(value.user.contextVersion) || value.user.contextVersion < 1
       || !Array.isArray(value.spaces) || !Array.isArray(value.bindings))
       throw new Error('登录状态校验返回异常，请稍后重试')
     return value
@@ -80,6 +84,10 @@ export const useSession = defineStore('workspace', () => {
     }
   }
   function announce() { channel?.postMessage('changed') }
+  function businessSession() {
+    if (!me.value || authOperation || restoreState.value !== 'ready') throw changed()
+    return me.value.user
+  }
   function headersFor(sessionId?: string): Record<string, string> {
     const headers: Record<string, string> = {
       'X-PigHealth-Web': '1',
@@ -117,7 +125,14 @@ export const useSession = defineStore('workspace', () => {
     }
     const raw = await response.text()
     if (sent !== generation) throw changed()
-    const data = raw && response.headers.get('content-type')?.includes('json') ? JSON.parse(raw) : undefined
+    let data
+    if (raw && response.headers.get('content-type')?.includes('json')) {
+      try { data = JSON.parse(raw) }
+      catch {
+        // Keep HTTP error handling (especially revocation) independent of the response body.
+        if (response.ok) throw new ApiFailure(502, 'INVALID_RESPONSE', '服务响应无效，请核对操作结果')
+      }
+    }
     if (!response.ok) {
       if (mode === 'business') {
         if (response.status === 401 && me.value) {
@@ -141,12 +156,21 @@ export const useSession = defineStore('workspace', () => {
   async function api<T = unknown>(
     path: string, method = 'GET', body?: unknown, version?: number, key = crypto.randomUUID(),
   ): Promise<T> {
-    return request<T>(path, method, body, version, key, me.value?.user.sessionId, 'business')
+    if (!me.value && !authOperation && restoreState.value === 'ready'
+      && path === '/auth/password-resets' && method === 'POST')
+      return request<T>(path, method, body, version, key, undefined, 'auth')
+    // Foreground handlers can request a fresh view during /me. Never queue writes.
+    if (method === 'GET' && me.value && restoreState.value === 'pending' && restoration) {
+      const sent = generation
+      await restoration
+      if (sent !== generation) throw changed()
+    }
+    return request<T>(path, method, body, version, key, businessSession().sessionId, 'business')
   }
   // Explicit binary response without exposing the authenticated endpoint to a renderer.
   // Request and body are cancelled on dialog close or any identity invalidation.
   async function apiBlob(path: string, signal?: AbortSignal, representation: 'binary' | 'preview' = 'binary'): Promise<Blob> {
-    if (!me.value || restoreState.value !== 'ready') throw changed()
+    const { sessionId } = businessSession()
     const sent = generation
     const controller = new AbortController()
     const abort = () => controller.abort()
@@ -156,10 +180,10 @@ export const useSession = defineStore('workspace', () => {
     try {
       if (representation === 'binary')
         return await request<Blob>(path, 'GET', undefined, undefined, crypto.randomUUID(),
-          me.value.user.sessionId, 'business', controller.signal, true)
+          sessionId, 'business', controller.signal, true)
       const original = await request<{ contentType: string; sha256: string; data: string }>(
         path, 'GET', undefined, undefined, crypto.randomUUID(),
-        me.value.user.sessionId, 'business', controller.signal)
+        sessionId, 'business', controller.signal)
       if (!original || typeof original.data !== 'string' || original.data.length > 24 * 1024 * 1024 ||
           typeof original.contentType !== 'string' || !/^[0-9a-f]{64}$/i.test(original.sha256))
         throw new Error('原件预览数据无效')
@@ -181,6 +205,7 @@ export const useSession = defineStore('workspace', () => {
     path: string, signal: AbortSignal,
     handle: (event: string, data: { text?: string }) => void,
   ) {
+    const { sessionId } = businessSession()
     const sent = generation
     const controller = new AbortController()
     streams.add(controller)
@@ -191,7 +216,7 @@ export const useSession = defineStore('workspace', () => {
     try {
       const response = await fetch('/api/v1' + path, {
         signal: controller.signal, cache: 'no-store', credentials: 'same-origin',
-        headers: { ...headersFor(me.value?.user.sessionId), Accept: 'text/event-stream' },
+        headers: { ...headersFor(sessionId), Accept: 'text/event-stream' },
       })
       if (sent !== generation) throw changed()
       if (response.status === 401 && me.value) { clearLocal(); announce() }
@@ -236,6 +261,7 @@ export const useSession = defineStore('workspace', () => {
   }
 
   async function refresh() {
+    businessSession()
     const sent = generation
     try {
       const identity = await readIdentity()
@@ -355,13 +381,18 @@ export const useSession = defineStore('workspace', () => {
     }
   }
   function acceptProfile(value: UserProfile) {
-    if (me.value?.user.id === value.accountId) profile.value = value
+    if (businessSession().id !== value?.accountId || !Number.isSafeInteger(value.rowVersion) || value.rowVersion < 1)
+      throw changed()
+    if (profile.value && profile.value.rowVersion > value.rowVersion) return profile.value
+    const clean = { ...value, avatarData: safeAvatarData(value.avatarData) }
+    profile.value = clean
+    return clean
   }
   async function loadProfile() {
     const sent = generation
     const value = await api<UserProfile>('/me/profile')
-    if (sent === generation) acceptProfile(value)
-    return value
+    if (sent !== generation) throw changed()
+    return acceptProfile(value)
   }
   async function select(spaceId: string | null) {
     const identity = await api<Identity>('/me/context', 'PUT', {

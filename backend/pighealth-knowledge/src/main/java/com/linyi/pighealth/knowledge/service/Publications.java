@@ -44,6 +44,12 @@ public class Publications {
         return rows.stream().findFirst().orElseThrow(() -> new ApiError(404, "NOT_FOUND"));
     }
 
+    private Map<String, Object> validReview(List<Map<String, Object>> rows) {
+        var review = oneRows(rows);
+        require(Boolean.TRUE.equals(review.get("within_validity")), 409, "INVALID_TRANSITION");
+        return review;
+    }
+
     public Object history(UUID farm, UUID source) {
         library.manager(farm, false);
         return persistence.findHistory(source, farm);
@@ -64,7 +70,7 @@ public class Publications {
                             UUID source = (UUID) snapshot.get("source_id");
                             oneRows(persistence.lockSource(source));
                             oneRows(persistence.lockRevision(input.revisionId()));
-                            snapshot = oneRows(persistence.findReviewedSnapshot(farm, input.revisionId()));
+                            snapshot = validReview(persistence.findReviewedSnapshot(farm, input.revisionId()));
                             require(
                                     (long) snapshot.get("row_version") == access.version(),
                                     412,
@@ -200,7 +206,7 @@ public class Publications {
                                             && !input.wholeSource(),
                                     409,
                                     "INVALID_TRANSITION");
-                        var reviewed = oneRows(persistence.findPublishReview(farm, input.revisionId()));
+                        var reviewed = validReview(persistence.findPublishReview(farm, input.revisionId()));
                         var b =
                                 oneRows(persistence.findPassedBuild(source, input.revisionId(), (UUID) reviewed.get("review_id"), input.buildId()));
                         if (b.get("embedding_profile_id") instanceof UUID profile)
@@ -219,7 +225,9 @@ public class Publications {
                             persistence.archivePublished(source);
                             persistence.markPublished(input.revisionId());
                         }
-                        persistence.upsertPublication(source, input.revisionId(), next, actor.id());
+                        // If the Beijing date changed, roll back the preceding archive and publish steps.
+                        require(persistence.upsertPublication(source, input.revisionId(), next, actor.id()) == 1,
+                                409, "INVALID_TRANSITION");
                     }
                     persistence.incrementVisibility(source);
                     return persistence.insertPublicationEvent(source, input.revisionId(), old, next, event, actor.id(), input.reason());

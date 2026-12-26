@@ -287,6 +287,7 @@ export function outbox(store: Store, now = Date.now) {
       const result = await send(path, 'POST', body, version, key)
       if (!active()) throw new RequestError(403, 'SCOPE_CHANGED')
       const verified = await verifyResult(r, result, send, true)
+      if (!active() || !store.get(slot)) throw new RequestError(403, 'SCOPE_CHANGED')
       store.remove(slot)
       return verified
     } catch (e) {
@@ -355,6 +356,7 @@ export function outbox(store: Store, now = Date.now) {
       const result = await send(r.path, 'POST', r.payload, r.version, submissionKey)
       check()
       await verifyResult(r, result, send, r.kind === 'command')
+      check()
       store.remove(addressKey)
       return result
     } catch (e) {

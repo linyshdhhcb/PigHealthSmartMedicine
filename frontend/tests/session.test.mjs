@@ -208,3 +208,145 @@ test('new stock threshold version zero is sent as explicit If-Match and preserve
   assert.equal((await s.api('/farms/farm-1/medicine-stock/thresholds','PUT',{minimumBalance:'0.000'},0,'12345678-1234-4234-8234-123456789abc')).version,1)
   assert.equal(writes,1)
 })
+
+for (const phase of ['anonymous', 'revalidating', 'retry', 'logging out']) {
+  test('business requests never leave the tab while ' + phase, async () => {
+    reset()
+    const s = fresh()
+    const pending = Promise.withResolvers()
+    const requests = []
+    let attempts = 0, publicRequests = 0
+    globalThis.fetch = async (path, req) => {
+      if (path === '/api/v1/me') {
+        attempts++
+        if (attempts === 1) return phase === 'anonymous' ? response({}, 401) : response(identity)
+        if (attempts === 2 && phase === 'retry') return response({}, 503)
+        if (attempts === 2 && phase === 'revalidating') return pending.promise
+      }
+      if (path === '/api/v1/auth/web-sessions/current') return pending.promise
+      if (path === '/api/v1/auth/password-resets' && req.method === 'POST') {
+        publicRequests++
+        return noContent()
+      }
+      requests.push(req.method)
+      return noContent()
+    }
+    await s.restore()
+    let completion
+    if (phase === 'revalidating') completion = s.restore()
+    if (phase === 'retry') await s.restore()
+    if (phase === 'logging out') completion = s.logout()
+    if (phase === 'anonymous') {
+      await s.api('/auth/password-resets', 'POST', {})
+      assert.equal(publicRequests, 1)
+    }
+    const calls = ['POST', 'PUT', 'DELETE'].map(method => s.api('/write', method, {}))
+    calls.push(s.refresh(), s.apiBlob('/file'), s.events('/events', new AbortController().signal, () => assert.fail()))
+    if (phase !== 'revalidating') calls.push(s.api('/read'))
+    const results = await Promise.allSettled(calls)
+    pending.resolve(phase === 'logging out' ? noContent() : response(identity))
+    await completion
+    assert.deepEqual(requests, [])
+    assert.ok(results.every(result => result.status === 'rejected' && result.reason.code === 'SESSION_CHANGED'))
+  })
+}
+
+test('foreground reads wait for verification and only continue in the same scope', async () => {
+  for (const next of [identity, other, {...identity, user:{...identity.user,contextVersion:8}}, {...identity, bindings:[]}]) {
+    reset()
+    const s = fresh()
+    const pending = Promise.withResolvers()
+    let reads = 0
+    globalThis.fetch = async () => response(identity)
+    await s.restore()
+    globalThis.fetch = async (path, req) => {
+      if (path.endsWith('/me')) return pending.promise
+      check(req, identity.user.sessionId)
+      reads++
+      return response({ok:true})
+    }
+    const restoring = s.restore()
+    const read = s.api('/read')
+    assert.equal(reads, 0)
+    pending.resolve(response(next))
+    await restoring
+    if (next === identity) assert.deepEqual(await read, {ok:true})
+    else await assert.rejects(read, e => e.code === 'SESSION_CHANGED')
+    assert.equal(reads, next === identity ? 1 : 0)
+  }
+})
+
+test('a verified stream keeps its session and context and stops on revalidation', async () => {
+  reset()
+  const s = fresh()
+  const received = []
+  let next = identity
+  globalThis.fetch = async (path, req) => {
+    if (path.endsWith('/me')) return response(next)
+    check(req, identity.user.sessionId)
+    assert.equal(req.headers['X-Context-Version'], '7')
+    assert.equal(req.headers.Accept, 'text/event-stream')
+    return new Response('event: delta\ndata: {"text":"first"}\n\nevent: delta\ndata: {"text":"later"}\n\n')
+  }
+  await s.restore()
+  await s.events('/events', new AbortController().signal, (event, data) => {
+    received.push([event, data.text])
+    next = other
+    void s.restore()
+  })
+  await s.restore()
+  assert.equal(s.me.user.id, other.user.id)
+  assert.deepEqual(received, [['delta', 'first']])
+})
+
+test('incomplete identities never supply a fallback account or context for writes', async () => {
+  reset()
+  const s = fresh()
+  for (const fields of [
+    { id: undefined }, { id: ' ' }, { id: 1 }, { sessionId: [] }, { admin: 'false' },
+    { contextVersion: undefined }, { contextVersion: 0 }, { contextVersion: 1.5 },
+  ]) {
+    globalThis.fetch = async () => response({...identity, user:{...identity.user, ...fields}})
+    await s.restore()
+    assert.equal(s.restoreState, 'retry')
+    assert.equal(s.me, undefined)
+  }
+})
+
+test('malformed JSON never reaches the user and a 401 still clears local state', async () => {
+  reset()
+  const s = fresh()
+  globalThis.fetch = async () => response(identity)
+  await s.restore()
+  s.saveDraft('sample', 'draft')
+  for (const status of [200, 401]) {
+    globalThis.fetch = async () => new Response('truncated', {status, headers:{'Content-Type':'application/json'}})
+    await assert.rejects(s.api('/read'), e => e.status === (status === 200 ? 502 : status) && !e.message.includes('truncated'))
+  }
+  assert.equal(s.me, undefined)
+  assert.equal(s.draft('sample'), undefined)
+})
+
+test('only verified own-account profile versions and bounded PNG avatars reach the UI', async () => {
+  reset()
+  const s = fresh()
+  const png = 'data:image/png;base64,iVBORw0KGgoAAA='
+  const current = {accountId: identity.user.id, rowVersion: 3, avatarData: png}
+  let profile = current
+  globalThis.fetch = async path => response(path.endsWith('/me') ? identity : profile)
+  await s.restore()
+  assert.equal((await s.loadProfile()).avatarData, png)
+  for (const bad of [{accountId: other.user.id}, {rowVersion: 0}, {rowVersion: 1.5}]) {
+    profile = {...current, ...bad}
+    await assert.rejects(s.loadProfile(), e => e.code === 'SESSION_CHANGED')
+    assert.deepEqual(s.profile, current)
+  }
+  profile = {...current, rowVersion: 2, avatarData: null}
+  assert.deepEqual(await s.loadProfile(), current)
+  for (const avatarData of ['https://example.invalid/avatar.png', 'data:image/svg+xml;base64,aQ==',
+    'data:image/png;base64,invalid', 'data:image/png;base64,iVBORw0KGgo' + 'A'.repeat(350000)]) {
+    profile = {...current, rowVersion: 4, avatarData}
+    assert.equal((await s.loadProfile()).avatarData, null)
+    assert.equal(s.profile.avatarData, null)
+  }
+})

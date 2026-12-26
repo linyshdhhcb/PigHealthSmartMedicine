@@ -3,6 +3,29 @@ import assert from 'node:assert/strict'
 import { setImmediate as flush } from 'node:timers/promises'
 import { compilePage } from './page-fixture.mjs'
 const { page, hooks, mock } = await compilePage('assistant')
+test('到期引用保留历史正文和专属提示，普通归档及旧版引用沿用原状态', async (t) => {
+  const state = page.setup({}, { expose() {} })
+  t.after(() => hooks.unload())
+  for (const [status, expected] of [
+    [{ expired: true }, /已过期.*不能用于新病例草稿/],
+    [{ expired: false, archived: true }, /历史快照/],
+    [{ changed: true }, /历史快照/],
+    [{ expired: false }, /^$/],
+    [{}, /^$/],
+  ]) {
+    mock.request = async (path, method) => {
+      assert.equal(path, '/messages/answer/citations/K1')
+      assert.equal(method, undefined)
+      return { body: '历史原文', ...status }
+    }
+    state.source('answer', 'K1')
+    await flush()
+    assert.equal(state.reference.value.body, '历史原文')
+    assert.match(state.citationWarning.value, expected)
+    state.back()
+    assert.equal(state.citationWarning.value, '')
+  }
+})
 for (const task of ['source', 'detail', 'ask', 'create'])
   test('ignore late ' + task + ' after hiding and returning', async () => {
     const state = page.setup({}, { expose() {} })

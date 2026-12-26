@@ -75,6 +75,9 @@ public class TriageServiceImpl implements TriageService {
                             lookupRows(mapper.findDutyActor(farm, pen, actor));
                     } else if (!action.equals("info-reassign")) {
                         lookupRows(mapper.findTriageActor(farm, id, actor));
+                        // On-call candidates may claim shared work. Only its assignee may return it.
+                        if (action.equals("transfer"))
+                            require(actor.equals(t.get("assignee")), 403, "ACTION_FORBIDDEN");
                     }
                     require(
                             (long) t.get("row_version") == access.version(),

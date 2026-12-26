@@ -143,7 +143,11 @@ public class CaseService {
                     bump(id, version);
                     var note =
                             mapper.insertAiNote(farm, id, (UUID) row.get("roundId"), u.id(), field(input.editedText(), 2000));
-                    return mapper.insertAdoption(farm, id, (UUID) row.get("roundId"), note, input.messageId(), keys.toArray(String[]::new), u.id());
+                    // Recheck at the final statement in case the Beijing validity day changed.
+                    UUID adoption = mapper.insertAdoption(farm, id, (UUID) row.get("roundId"), note,
+                            input.messageId(), keys.toArray(String[]::new), u.id());
+                    require(adoption != null, 409, "EVIDENCE_CHANGED");
+                    return adoption;
                 });
     }
 

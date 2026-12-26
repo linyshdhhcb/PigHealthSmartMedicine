@@ -19,6 +19,9 @@ public class RequestTrace extends OncePerRequestFilter {
         req.setAttribute("requestId", id);
         res.setHeader("X-Request-Id", id.toString());
         res.setHeader("Cache-Control", "no-store");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Referrer-Policy", "no-referrer");
+        res.setHeader("X-Frame-Options", "SAMEORIGIN");
         chain.doFilter(req, res);
     }
 }

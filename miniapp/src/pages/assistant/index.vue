@@ -11,6 +11,7 @@ type Source = {
   body: string
   ranges: string | { pdfPage?: number; markdownStart: number; markdownEnd: number }[]
   archived?: boolean
+  expired?: boolean
   facts?: string
   asOf?: string
   changed?: boolean
@@ -85,6 +86,11 @@ const endpoint = computed(() => (tab.value === 1 ? '/diseases' : '/medicines'))
 const evidence = computed<Source[]>(() => JSON.parse(entry.value?.evidence || '[]'))
 const pending = computed(() => messages.value.find((m) => ['QUEUED', 'RUNNING'].includes(m.status)))
 const facts = computed(() => JSON.parse(reference.value?.facts || '{}'))
+const citationWarning = computed(() => {
+  const source = reference.value
+  if (source?.expired) return '资料已过期，仅供回看，不能用于新病例草稿。'
+  return source?.archived || source?.changed ? '历史快照，内容已变化，请核对最新记录。' : ''
+})
 const channels: Record<string, string> = {
   BM25: '关键词命中',
   VECTOR: '向量命中',
@@ -315,9 +321,7 @@ onShow(() => {
       >
       <view v-if="busy" class="muted">加载中…</view>
       <view v-if="reference" class="card">
-        <view v-if="reference.archived || reference.changed" class="warning"
-          >历史快照，内容已变化，请核对最新记录。</view
-        >
+        <view v-if="citationWarning" class="warning">{{ citationWarning }}</view>
         <template v-if="reference.facts">
           <view
             >{{ reference.caseNo || reference.house || '已授权范围' }} ·

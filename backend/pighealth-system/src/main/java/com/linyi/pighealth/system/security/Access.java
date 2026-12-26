@@ -97,7 +97,11 @@ public class Access {
         User user = findUser(token);
         if (user == null) return null;
         require(Boolean.TRUE.equals(mapper.isWebSession(user.sessionId(), user.id())), 401, "SESSION_EXPIRED");
-        webCookie.bindExpectedSession(request, user.sessionId(), true);
+        // A fresh login can replace an older browser session before the tab knows its ID.
+        // Explicit logout must name the live session, even after another tab has logged in.
+        boolean replacing = "POST".equals(request.getMethod())
+                && (request.getContextPath() + "/api/v1/auth/web-sessions").equals(request.getRequestURI());
+        webCookie.bindExpectedSession(request, user.sessionId(), replacing);
         verified(user);
         return user;
     }

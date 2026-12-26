@@ -883,17 +883,27 @@ class FarmAccessTest {
         assertThat(privateKey).isNotNull();
         String casePath = f.path() + "/cases/" + caseId;
         version = 1;
-        post(
-                casePath + "/adoptions",
-                Map.of(
-                        "messageId",
-                        msg,
-                        "selectedEvidence",
-                        List.of("D1", "K1", "K2"),
-                        "editedText",
-                        "reviewed [D1] [K1] [K2]",
-                        "confirmed",
-                        true));
+        var draft = Map.of(
+                "messageId", msg, "selectedEvidence", List.of("D1", "K1", "K2"),
+                "editedText", "reviewed [D1] [K1] [K2]", "confirmed", true);
+        // Simulate a day boundary on this fixture's private revision without changing the clock.
+        String citationPath = f.path() + citations + privateKey;
+        var source = send("GET", citationPath, null, 200);
+        var revisionId = UUID.fromString(source.get("revisionId").asText());
+        String validity = "update document_revision set valid_until="
+                + "(statement_timestamp() at time zone 'Asia/Shanghai')::date - ? where id=?";
+        assertThat(db.update(validity, 1, revisionId)).isOne();
+        var historical = send("GET", citationPath, null, 200);
+        assertThat(historical.get("expired").booleanValue()).isTrue();
+        assertThat(historical.get("archived").booleanValue()).isFalse();
+        assertThat(historical.get("body")).isEqualTo(source.get("body"));
+        assertThat(send("POST", casePath + "/adoptions", draft, 409).path("code").asText())
+                .isEqualTo("EVIDENCE_CHANGED");
+        assertThat(db.queryForObject("select count(*) from case_adoption where message_id=?",
+                Long.class, UUID.fromString(msg))).isZero();
+        assertThat(db.update(validity, 0, revisionId)).isOne();
+        assertThat(send("GET", citationPath, null, 200).get("expired").booleanValue()).isFalse();
+        post(casePath + "/adoptions", draft);
         var detail = send("GET", casePath, null, 200);
         assertThat(detail.at("/notes/0/kind").asText()).isEqualTo("AI_DRAFT");
         assertThat(detail.path("plans").size()).isZero();

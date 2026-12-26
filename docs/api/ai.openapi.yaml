@@ -318,6 +318,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/UUID' }
+        '409': { description: 病例已关闭或引用不再有效（含到期、归档或切版） }
         '412': { description: 病例版本已变更 }
         default: { description: 依据、回答或权限校验失败 }
 components:
@@ -335,6 +336,9 @@ components:
       type: object
       additionalProperties: true
       properties:
+        expired:
+          type: boolean
+          description: 知识引用是否已过北京时间有效期末日。授权历史仍可查看，过期引用不能用于新病例草稿。业务快照不返回此字段。
         retrieval:
           type: string
           nullable: true

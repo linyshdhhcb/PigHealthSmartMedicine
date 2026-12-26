@@ -29,12 +29,7 @@ export function normalizeProfile(form: ProfileForm, current: UserProfile) {
   return { displayName:clean(form.displayName,48), realName:clean(form.realName,48), phone,
     bio:clean(form.bio,500,true), email }
 }
-export function safeAvatarData(value: unknown): string | null {
-  // Backend re-encodes to a bounded 192px PNG. Reject external URLs, other data
-  // types, malformed/oversized base64 and unexpected signatures.
-  return typeof value === 'string' && value.length <= 349550 &&
-    /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(value) ? value : null
-}
+export { safeAvatarData } from '../../../shared/profile-avatar.ts'
 export function validateAvatarFile(size: number, image: { type?: string; width: number; height: number }) {
   if (!Number.isFinite(size) || !Number.isFinite(image.width) || !Number.isFinite(image.height) || size < 1 || size > 2 * 1024 * 1024 ||
     !['png','jpeg','jpg'].includes(String(image.type || '').toLowerCase()) ||

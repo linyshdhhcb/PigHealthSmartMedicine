@@ -7,14 +7,24 @@
     where e.source_id=#{source} and r.farm_id is not distinct from #{farm}::uuid order by e.created_at desc
   </select>
 
-  <select id="findReviewSnapshot" resultType="map">
-    select s.*,d.id as review_id from review_snapshot s join review_assignment q on q.revision_id=s.revision_id
+  <sql id="withinValidity">
+    (r.valid_until is null or r.valid_until &gt;= (statement_timestamp() at time zone 'Asia/Shanghai')::date)
+  </sql>
+
+  <sql id="reviewedRevision">
+    select s.*,d.id as review_id,<include refid="withinValidity"/> as within_validity
+    from review_snapshot s join document_revision r on r.id=s.revision_id
+    join review_assignment q on q.revision_id=s.revision_id
     join document_review d on d.assignment_id=q.id
     where d.decision='APPROVE' and q.revoked_at is null and q.audience=s.audience
     and q.manifest_digest=s.manifest_digest and q.report_digest=s.report_digest and q.reviewer_id&lt;&gt;s.submitted_by
     and (s.status='APPROVED' or (s.status='PUBLISHED' and exists(
     select from published_knowledge pk where pk.revision_id=s.revision_id)))
     and s.farm_id is not distinct from #{farm}::uuid and s.revision_id=#{revision}
+  </sql>
+
+  <select id="findReviewSnapshot" resultType="map">
+    <include refid="reviewedRevision"/>
   </select>
 
   <select id="lockSource" resultType="map">
@@ -26,13 +36,7 @@
   </select>
 
   <select id="findReviewedSnapshot" resultType="map">
-    select s.*,d.id as review_id from review_snapshot s join review_assignment q on q.revision_id=s.revision_id
-    join document_review d on d.assignment_id=q.id
-    where d.decision='APPROVE' and q.revoked_at is null and q.audience=s.audience
-    and q.manifest_digest=s.manifest_digest and q.report_digest=s.report_digest and q.reviewer_id&lt;&gt;s.submitted_by
-    and (s.status='APPROVED' or (s.status='PUBLISHED' and exists(
-    select from published_knowledge pk where pk.revision_id=s.revision_id)))
-    and s.farm_id is not distinct from #{farm}::uuid and s.revision_id=#{revision}
+    <include refid="reviewedRevision"/>
   </select>
 
   <select id="findVerifiedChunks" resultType="map">
@@ -112,13 +116,7 @@
   </update>
 
   <select id="findPublishReview" resultType="map">
-    select s.*,d.id as review_id from review_snapshot s join review_assignment q on q.revision_id=s.revision_id
-    join document_review d on d.assignment_id=q.id
-    where d.decision='APPROVE' and q.revoked_at is null and q.audience=s.audience
-    and q.manifest_digest=s.manifest_digest and q.report_digest=s.report_digest and q.reviewer_id&lt;&gt;s.submitted_by
-    and (s.status='APPROVED' or (s.status='PUBLISHED' and exists(
-    select from published_knowledge pk where pk.revision_id=s.revision_id)))
-    and s.farm_id is not distinct from #{farm}::uuid and s.revision_id=#{revision}
+    <include refid="reviewedRevision"/>
   </select>
 
   <select id="findPassedBuild" resultType="map">
@@ -141,7 +139,9 @@
   </update>
 
   <insert id="upsertPublication">
-    insert into active_publication(source_id,revision_id,build_id,published_by) values(#{source},#{revision},#{next},#{actor})
+    insert into active_publication(source_id,revision_id,build_id,published_by)
+    select r.source_id,r.id,#{next},#{actor} from document_revision r
+    where r.source_id=#{source} and r.id=#{revision} and r.status='PUBLISHED' and <include refid="withinValidity"/>
     on conflict(source_id) do update set revision_id=excluded.revision_id,build_id=excluded.build_id,
     published_by=excluded.published_by,published_at=clock_timestamp()
   </insert>

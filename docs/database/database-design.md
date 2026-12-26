@@ -118,6 +118,7 @@ erDiagram
 | care_task | plan_id, line_no, batch_id, pen_id, location_version, assignee_id?, due_at, status, requirements, block_reason? | U(plan_id,line_no)。生成任务锁定对象位置版本。接收人为空时必须有派发队列 |
 | execution_record | task_id, request_id, occurred_at, actor_id, result, completed_items, quantity?, unit?, verification_status | U(request_id)。旧版补传标为待核实，不累计当前已执行量 |
 | follow_up | round_id, plan_id, reviewer_id, decision, findings, next_due_at? | 区分移动端反馈、继续跟进和正式结案。只有责任兽医能关闭轮次 |
+| prescription_event / prescription_lot（V69 批号） | prescription_id, action / prescription_id, medicine_revision_id, lot_no | 批号同时引用实际执行事件和处方药品行，三列联合主键，按药品版本和批号索引。禁止覆盖或删除，沿处方校验场与岗位权限。 |
 | prescription / prescription_line / prescription_review（P1） | case_id, revision, author_id, status, valid_until / prescription_id, medicine_revision_id, requirements / prescription_id, reviewer_id, decision, reason | 每版独立记录。审核人不得与提交人同账号。受审版本锁定，专属任务引用已通过版本 |
 | prevention_plan / prevention_target（P1） | revision, owner_vet_id, window_start, window_end, status / plan_id, batch_id, pen_id, target_count, assignee_id | 同版同对象唯一。prevention_execution 保存实际结果与漏执行原因，涉及用药时引用已通过的处方 |
 

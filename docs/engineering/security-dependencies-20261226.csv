@@ -1,0 +1,135 @@
+﻿复核状态,Trivy 级别,证据范围,组件,公告编号,升级前匹配版本,升级后匹配版本,离线库列出修复版本（跨分支，须单独验证兼容性）
+仍匹配,CRITICAL,Java JAR / Java POM,io.netty:netty-handler,CVE-2026-75595,4.1.132.Final,4.1.133.Final,"4.2.17.Final, 4.1.137.Final"
+仍匹配,CRITICAL,Java JAR / Java POM,org.apache.tomcat.embed:tomcat-embed-core,CVE-2026-118028,10.1.54,10.1.54,"11.0.29, 10.1.62, 9.0.124"
+仍匹配,CRITICAL,Java JAR / Java POM,org.apache.tomcat.embed:tomcat-embed-core,CVE-2026-41293,10.1.54,10.1.54,"9.0.118, 10.1.55, 11.0.22"
+仍匹配,CRITICAL,Java JAR / Java POM,org.apache.tomcat.embed:tomcat-embed-core,CVE-2026-43512,10.1.54,10.1.54,"9.0.118, 10.1.55, 11.0.22"
+仍匹配,CRITICAL,Java JAR / Java POM,org.apache.tomcat.embed:tomcat-embed-core,CVE-2026-43515,10.1.54,10.1.54,"9.0.118, 10.1.55, 11.0.22"
+仍匹配,CRITICAL,Java JAR / Java POM,org.apache.tomcat.embed:tomcat-embed-core,CVE-2026-55276,10.1.54,10.1.54,"11.0.23, 10.1.56, 9.0.119"
+仍匹配,CRITICAL,Java JAR / Java POM,org.apache.tomcat.embed:tomcat-embed-core,CVE-2026-65182,10.1.54,10.1.54,"11.0.25, 10.1.58, 9.0.121"
+仍匹配,CRITICAL,Java JAR / Java POM,org.apache.tomcat.embed:tomcat-embed-core,CVE-2026-65637,10.1.54,10.1.54,"11.0.25, 10.1.59, 9.0.121"
+仍匹配,CRITICAL,Java JAR / Java POM,org.apache.tomcat.embed:tomcat-embed-core,CVE-2026-65905,10.1.54,10.1.54,"11.0.25, 10.1.58, 9.0.121"
+仍匹配,CRITICAL,Java JAR / Java POM,org.apache.tomcat.embed:tomcat-embed-core,CVE-2026-68525,10.1.54,10.1.54,"11.0.25, 10.1.58, 9.0.121"
+仍匹配,CRITICAL,Java JAR / Java POM,org.springframework.boot:spring-boot-autoconfigure,CVE-2026-59414,3.5.14,3.5.14,未列出
+仍匹配,CRITICAL,Java JAR / Java POM,org.springframework:spring-webmvc,CVE-2026-47884,6.2.18,6.2.18,7.0.9
+仍匹配,CRITICAL,Java JAR / Java POM,org.springframework:spring-webmvc,CVE-2026-47890,6.2.18,6.2.18,7.0.9
+仍匹配,CRITICAL,Java JAR / Java POM,org.springframework:spring-webmvc,CVE-2026-59313,6.2.18,6.2.18,7.0.9
+仍匹配,CRITICAL,小程序锁文件,npm:vite,CVE-2026-140097,5.2.8,5.4.21,"8.3.7, 8.2.5, 8.1.7, 7.3.8, 6.4.6"
+仍匹配,HIGH,Java JAR / Java POM,io.micrometer:micrometer-core,CVE-2026-40983,1.15.11,1.15.11,"1.16.6, 1.15.12"
+仍匹配,HIGH,Java JAR / Java POM,io.micrometer:micrometer-core,CVE-2026-40984,1.15.11,1.15.11,"1.16.6, 1.15.12"
+仍匹配,HIGH,Java JAR / Java POM,io.netty:netty-codec,CVE-2026-59901,4.1.132.Final,4.1.133.Final,4.1.136.Final
+仍匹配,HIGH,Java JAR / Java POM,io.netty:netty-handler,CVE-2026-44249,4.1.132.Final,4.1.133.Final,"4.2.15.Final, 4.1.135.Final"
+仍匹配,HIGH,Java JAR / Java POM,io.netty:netty-handler,CVE-2026-45416,4.1.132.Final,4.1.133.Final,"4.2.15.Final, 4.1.135.Final"
+仍匹配,HIGH,Java JAR / Java POM,io.netty:netty-handler,CVE-2026-50010,4.1.132.Final,4.1.133.Final,"4.2.15.Final, 4.1.135.Final"
+仍匹配,HIGH,Java JAR / Java POM,org.apache.tomcat.embed:tomcat-embed-core,CVE-2026-41284,10.1.54,10.1.54,"9.0.118, 10.1.55, 11.0.22"
+仍匹配,HIGH,Java JAR / Java POM,org.apache.tomcat.embed:tomcat-embed-core,CVE-2026-42498,10.1.54,10.1.54,"9.0.118, 10.1.55, 11.0.22"
+仍匹配,HIGH,Java JAR / Java POM,org.apache.tomcat.embed:tomcat-embed-core,CVE-2026-43513,10.1.54,10.1.54,"9.0.118, 10.1.55, 11.0.22"
+仍匹配,HIGH,Java JAR / Java POM,org.apache.tomcat.embed:tomcat-embed-core,CVE-2026-53404,10.1.54,10.1.54,"11.0.23, 10.1.56, 9.0.119"
+仍匹配,HIGH,Java JAR / Java POM,org.springframework.ai:spring-ai-model,CVE-2026-41712,1.1.4,1.1.4,"1.0.7, 1.1.6, 2.0.0-M6"
+仍匹配,HIGH,Java JAR / Java POM,org.springframework.data:spring-data-commons,CVE-2026-41695,3.5.11,3.5.11,"4.0.6, 3.5.12"
+仍匹配,HIGH,Java JAR / Java POM,org.springframework.data:spring-data-commons,CVE-2026-41716,3.5.11,3.5.11,"4.0.6, 3.5.12"
+仍匹配,HIGH,Java JAR / Java POM,org.springframework:spring-beans,CVE-2026-59282,6.2.18,6.2.18,7.0.9
+仍匹配,HIGH,Java JAR / Java POM,org.springframework:spring-expression,CVE-2026-41850,6.2.18,6.2.18,"7.0.8, 6.2.19"
+仍匹配,HIGH,Java JAR / Java POM,org.springframework:spring-web,CVE-2026-47889,6.2.18,6.2.18,7.0.9
+仍匹配,HIGH,Java JAR / Java POM,org.springframework:spring-webmvc,CVE-2026-41842,6.2.18,6.2.18,"7.0.8, 6.2.19"
+仍匹配,HIGH,Java JAR / Java POM,org.springframework:spring-webmvc,CVE-2026-41845,6.2.18,6.2.18,"7.0.8, 6.2.19"
+仍匹配,HIGH,小程序锁文件,npm:@intlify/core-base,CVE-2025-27597,9.1.9,9.1.9,9.1.11
+仍匹配,HIGH,小程序锁文件,npm:@intlify/message-resolver,CVE-2025-27597,9.1.9,9.1.9,9.1.11
+仍匹配,HIGH,小程序锁文件,npm:@vue/server-renderer,GHSA-g2v6-rqmx-r4w6,3.4.21,3.4.21,"3.5.42, 3.6.0-rc.6"
+仍匹配,HIGH,小程序锁文件,npm:adm-zip,CVE-2026-102282,0.5.18,0.5.18,0.6.1
+仍匹配,HIGH,小程序锁文件,npm:adm-zip,CVE-2026-39244,0.5.18,0.5.18,0.6.0
+仍匹配,HIGH,小程序锁文件,npm:adm-zip,CVE-2026-77301,0.5.18,0.5.18,0.6.1
+仍匹配,HIGH,小程序锁文件,npm:adm-zip,GHSA-8238-w5pm-2374,0.5.18,0.5.18,0.6.1
+仍匹配,HIGH,小程序锁文件,npm:adm-zip,GHSA-rcw4-f5rp-g42v,0.5.18,0.5.18,0.6.1
+仍匹配,HIGH,小程序锁文件,npm:jpeg-js,CVE-2022-25851,0.3.7,0.3.7,0.4.4
+仍匹配,HIGH,小程序锁文件,npm:vite,CVE-2026-112942,5.2.8,5.4.21,"8.3.3, 8.2.4, 8.1.6, 7.3.7, 6.4.4"
+仍匹配,MEDIUM,Java JAR,ognl:ognl,CVE-2026-113730,3.4.4,3.4.4,3.4.13
+仍匹配,MEDIUM,Java JAR / Java POM,io.netty:netty-handler,CVE-2026-75596,4.1.132.Final,4.1.133.Final,"4.2.17.Final, 4.1.137.Final"
+仍匹配,MEDIUM,Java JAR / Java POM,io.projectreactor:reactor-core,CVE-2026-47857,3.7.18,3.7.18,3.8.7
+仍匹配,MEDIUM,Java JAR / Java POM,io.projectreactor:reactor-core,CVE-2026-47863,3.7.18,3.7.18,3.8.7
+仍匹配,MEDIUM,Java JAR / Java POM,org.apache.tomcat.embed:tomcat-embed-core,CVE-2026-55956,10.1.54,10.1.54,"11.0.23, 10.1.56, 9.0.119"
+仍匹配,MEDIUM,Java JAR / Java POM,org.springframework.boot:spring-boot-autoconfigure,CVE-2026-41001,3.5.14,3.5.14,"4.0.7, 3.5.15"
+仍匹配,MEDIUM,Java JAR / Java POM,org.springframework.data:spring-data-commons,CVE-2026-41711,3.5.11,3.5.11,"4.0.6, 3.5.12"
+仍匹配,MEDIUM,Java JAR / Java POM,org.springframework.data:spring-data-commons,CVE-2026-41721,3.5.11,3.5.11,"4.0.6, 3.5.12"
+仍匹配,MEDIUM,Java JAR / Java POM,org.springframework.data:spring-data-keyvalue,CVE-2026-41719,3.5.11,3.5.11,"4.0.6, 3.5.12"
+仍匹配,MEDIUM,Java JAR / Java POM,org.springframework:spring-expression,CVE-2026-41851,6.2.18,6.2.18,"7.0.8, 6.2.19"
+仍匹配,MEDIUM,Java JAR / Java POM,org.springframework:spring-web,CVE-2026-41854,6.2.18,6.2.18,"7.0.8, 6.2.19"
+仍匹配,MEDIUM,Java JAR / Java POM,org.springframework:spring-web,CVE-2026-59281,6.2.18,6.2.18,7.0.9
+仍匹配,MEDIUM,Java JAR / Java POM,org.springframework:spring-webmvc,CVE-2026-41841,6.2.18,6.2.18,"7.0.8, 6.2.19"
+仍匹配,MEDIUM,Java JAR / Java POM,org.springframework:spring-webmvc,CVE-2026-41843,6.2.18,6.2.18,"7.0.8, 6.2.19"
+仍匹配,MEDIUM,Java JAR / Java POM,org.springframework:spring-webmvc,CVE-2026-41844,6.2.18,6.2.18,"7.0.8, 6.2.19"
+仍匹配,MEDIUM,Java JAR / Java POM,org.springframework:spring-webmvc,CVE-2026-41846,6.2.18,6.2.18,"7.0.8, 6.2.19"
+仍匹配,MEDIUM,Java JAR / Java POM,org.springframework:spring-webmvc,CVE-2026-41853,6.2.18,6.2.18,"7.0.8, 6.2.19"
+仍匹配,MEDIUM,Java POM,org.springframework.boot:spring-boot-starter-mail,CVE-2026-40992,3.5.14,3.5.14,"4.0.7, 3.5.15"
+仍匹配,MEDIUM,小程序锁文件,npm:@intlify/core-base,CVE-2025-53892,9.1.9,9.1.9,"9.14.5, 10.0.8, 11.1.10"
+仍匹配,MEDIUM,小程序锁文件,npm:adm-zip,CVE-2026-76845,0.5.18,0.5.18,未列出
+仍匹配,MEDIUM,小程序锁文件,npm:adm-zip,GHSA-c6fg-446q-cg94,0.5.18,0.5.18,0.6.1
+仍匹配,MEDIUM,小程序锁文件,npm:adm-zip,GHSA-p634-w6r4-rjp2,0.5.18,0.5.18,0.6.1
+仍匹配,MEDIUM,小程序锁文件,npm:esbuild,GHSA-67mh-4wv8-2f99,0.20.2,0.20.2 / 0.21.5,0.25.0
+仍匹配,MEDIUM,小程序锁文件,npm:jpeg-js,CVE-2020-8175,0.3.7,0.3.7,0.4.0
+仍匹配,MEDIUM,小程序锁文件,npm:minimatch,CVE-2026-118764,9.0.9,9.0.9,11.0.1
+仍匹配,MEDIUM,小程序锁文件,npm:minimatch,CVE-2026-140006,9.0.9,9.0.9,11.0.8
+仍匹配,MEDIUM,小程序锁文件,npm:phin,GHSA-x565-32qp-m3vf,2.9.3,2.9.3,3.7.1
+仍匹配,MEDIUM,小程序锁文件,npm:vite,CVE-2026-112943,5.2.8,5.4.21,"8.3.3, 8.2.4, 8.1.6, 7.3.7, 6.4.4"
+仍匹配,MEDIUM,小程序锁文件,npm:vite,CVE-2026-112944,5.2.8,5.4.21,"8.3.3, 8.2.4, 8.1.6, 7.3.7, 6.4.4"
+仍匹配,MEDIUM,小程序锁文件,npm:vite,CVE-2026-112946,5.2.8,5.4.21,"8.3.3, 8.2.4, 8.1.6, 7.3.7, 6.4.4"
+仍匹配,MEDIUM,小程序锁文件,npm:vite,CVE-2026-39365,5.2.8,5.4.21,"8.0.5, 7.3.2, 6.4.2"
+仍匹配,MEDIUM,小程序锁文件,npm:vite,CVE-2026-53571,5.2.8,5.4.21,"8.0.16, 7.3.5, 6.4.3"
+仍匹配,MEDIUM,小程序锁文件,npm:vite,CVE-2026-53632,5.2.8,5.4.21,"8.0.16, 7.3.5, 6.4.3"
+仍匹配,LOW,Java JAR / Java POM,org.apache.tomcat.embed:tomcat-embed-core,CVE-2026-43514,10.1.54,10.1.54,"9.0.118, 10.1.55, 11.0.22"
+仍匹配,LOW,Java JAR / Java POM,org.springframework:spring-core,CVE-2026-41848,6.2.18,6.2.18,"7.0.8, 6.2.19"
+仍匹配,LOW,Java JAR / Java POM,org.springframework:spring-expression,CVE-2026-41852,6.2.18,6.2.18,"7.0.8, 6.2.19"
+仍匹配,LOW,小程序锁文件,npm:@intlify/core-base,CVE-2026-118256,9.1.9,9.1.9,"11.4.14, 12.0.0-alpha.5"
+仍匹配,LOW,小程序锁文件,npm:vite,CVE-2026-112945,5.2.8,5.4.21,"8.3.3, 8.2.4, 8.1.6, 7.3.7, 6.4.4"
+复扫未匹配,CRITICAL,Java JAR / Java POM,org.bouncycastle:bcprov-jdk18on,CVE-2025-14813,1.78.1,无匹配,"1.80.2, 1.81.1, 1.84"
+复扫未匹配,CRITICAL,Java JAR / Java POM,org.bouncycastle:bcprov-jdk18on,CVE-2026-8763,1.78.1,无匹配,1.85
+复扫未匹配,HIGH,Java JAR / Java POM,com.fasterxml.jackson.core:jackson-core,CVE-2026-68494,2.21.2,无匹配,"2.18.8, 2.21.4"
+复扫未匹配,HIGH,Java JAR / Java POM,com.fasterxml.jackson.core:jackson-core,CVE-2026-89407,2.21.2,无匹配,"2.18.11, 2.21.7, 2.22.3"
+复扫未匹配,HIGH,Java JAR / Java POM,com.fasterxml.jackson.core:jackson-core,CVE-2026-89425,2.21.2,无匹配,"2.21.7, 2.22.3, 2.18.11"
+复扫未匹配,HIGH,Java JAR / Java POM,com.fasterxml.jackson.core:jackson-databind,CVE-2026-54512,2.21.2,无匹配,"2.18.8, 3.1.4, 2.21.4"
+复扫未匹配,HIGH,Java JAR / Java POM,com.fasterxml.jackson.core:jackson-databind,CVE-2026-54513,2.21.2,无匹配,"2.18.8, 2.21.4, 3.1.4"
+复扫未匹配,HIGH,Java JAR / Java POM,com.fasterxml.jackson.core:jackson-databind,CVE-2026-68497,2.21.2,无匹配,"2.18.10, 2.21.6, 2.22.2"
+复扫未匹配,HIGH,Java JAR / Java POM,com.fasterxml.jackson.core:jackson-databind,CVE-2026-91776,2.21.2,无匹配,"2.18.11, 2.21.7, 2.22.3"
+复扫未匹配,HIGH,Java JAR / Java POM,com.fasterxml.jackson.core:jackson-databind,CVE-2026-91777,2.21.2,无匹配,"2.21.7, 2.18.11, 2.22.3"
+复扫未匹配,HIGH,Java JAR / Java POM,com.google.guava:guava,CVE-2026-102554,33.3.1-jre,无匹配,33.7.2-android
+复扫未匹配,HIGH,Java JAR / Java POM,io.minio:minio,CVE-2025-59952,8.5.17,无匹配,8.6.0
+复扫未匹配,HIGH,Java JAR / Java POM,io.netty:netty-codec,CVE-2026-42583,4.1.132.Final,无匹配,4.1.133.Final
+复扫未匹配,HIGH,Java JAR / Java POM,org.bouncycastle:bcprov-jdk18on,CVE-2026-12860,1.78.1,无匹配,1.85
+复扫未匹配,HIGH,Java JAR / Java POM,org.bouncycastle:bcprov-jdk18on,CVE-2026-13506,1.78.1,无匹配,1.85
+复扫未匹配,HIGH,Java JAR / Java POM,org.bouncycastle:bcprov-jdk18on,CVE-2026-5598,1.78.1,无匹配,"1.84, 1.80.2"
+复扫未匹配,HIGH,Java JAR / Java POM,org.postgresql:postgresql,CVE-2026-42198,42.7.10,无匹配,42.7.11
+复扫未匹配,HIGH,Java JAR / Java POM,org.postgresql:postgresql,CVE-2026-54291,42.7.10,无匹配,42.7.12
+复扫未匹配,HIGH,Java JAR / Java POM,org.xerial.snappy:snappy-java,CVE-2026-108106,1.1.10.7,无匹配,1.1.10.9
+复扫未匹配,HIGH,Java JAR / Java POM,org.xerial.snappy:snappy-java,CVE-2026-93451,1.1.10.7,无匹配,1.1.10.9
+复扫未匹配,HIGH,Java JAR / Java POM,org.xerial.snappy:snappy-java,CVE-2026-93452,1.1.10.7,无匹配,1.1.10.9
+复扫未匹配,HIGH,小程序锁文件,npm:sharp,GHSA-f88m-g3jw-g9cj,0.34.5,无匹配,0.35.0
+复扫未匹配,HIGH,小程序锁文件,npm:sharp,GHSA-rgj7-g3m4-5g8c,0.34.5,无匹配,0.35.4
+复扫未匹配,HIGH,小程序锁文件,npm:sharp,GHSA-wq5f-xc86-pv6w,0.34.5,无匹配,0.35.5
+复扫未匹配,HIGH,小程序锁文件,npm:vite,CVE-2024-52011,5.2.8,无匹配,5.4.9
+复扫未匹配,MEDIUM,Java JAR / Java POM,com.fasterxml.jackson.core:jackson-databind,CVE-2026-19032,2.21.2,无匹配,"2.18.10, 2.21.6, 2.22.2"
+复扫未匹配,MEDIUM,Java JAR / Java POM,com.fasterxml.jackson.core:jackson-databind,CVE-2026-54514,2.21.2,无匹配,"2.18.8, 2.21.4"
+复扫未匹配,MEDIUM,Java JAR / Java POM,com.fasterxml.jackson.core:jackson-databind,CVE-2026-54515,2.21.2,无匹配,"3.1.4, 2.18.9, 2.21.5, 2.22.1"
+复扫未匹配,MEDIUM,Java JAR / Java POM,com.fasterxml.jackson.core:jackson-databind,CVE-2026-54516,2.21.2,无匹配,"2.21.4, 3.1.4"
+复扫未匹配,MEDIUM,Java JAR / Java POM,com.fasterxml.jackson.core:jackson-databind,CVE-2026-54517,2.21.2,无匹配,"2.21.4, 3.1.4"
+复扫未匹配,MEDIUM,Java JAR / Java POM,com.fasterxml.jackson.core:jackson-databind,CVE-2026-54518,2.21.2,无匹配,2.21.4
+复扫未匹配,MEDIUM,Java JAR / Java POM,com.fasterxml.jackson.core:jackson-databind,CVE-2026-59888,2.21.2,无匹配,"2.18.8, 2.21.4"
+复扫未匹配,MEDIUM,Java JAR / Java POM,com.fasterxml.jackson.core:jackson-databind,CVE-2026-59889,2.21.2,无匹配,"2.21.5, 2.18.9, 2.22.1"
+复扫未匹配,MEDIUM,Java JAR / Java POM,com.fasterxml.jackson.core:jackson-databind,CVE-2026-77310,2.21.2,无匹配,"2.18.9, 2.21.5, 2.22.1"
+复扫未匹配,MEDIUM,Java JAR / Java POM,com.fasterxml.jackson.core:jackson-databind,CVE-2026-83557,2.21.2,无匹配,"2.18.10, 2.21.6, 2.22.2"
+复扫未匹配,MEDIUM,Java JAR / Java POM,com.fasterxml.jackson.core:jackson-databind,GHSA-mhm7-754m-9p8w,2.21.2,无匹配,"2.18.9, 2.21.5"
+复扫未匹配,MEDIUM,Java JAR / Java POM,org.apache.commons:commons-lang3,CVE-2025-48924,3.17.0,无匹配,3.18.0
+复扫未匹配,MEDIUM,Java JAR / Java POM,org.apache.logging.log4j:log4j-api,CVE-2026-49844,2.24.3,无匹配,"2.25.5, 2.26.1"
+复扫未匹配,MEDIUM,Java JAR / Java POM,org.bouncycastle:bcprov-jdk18on,CVE-2026-0636,1.78.1,无匹配,"1.80.2, 1.81.1, 1.84"
+复扫未匹配,MEDIUM,Java JAR / Java POM,org.xerial.snappy:snappy-java,CVE-2026-116590,1.1.10.7,无匹配,1.1.10.9
+复扫未匹配,MEDIUM,小程序锁文件,npm:vite,CVE-2024-45811,5.2.8,无匹配,"5.4.6, 5.3.6, 5.2.14, 4.5.4, 3.2.11, 5.1.8"
+复扫未匹配,MEDIUM,小程序锁文件,npm:vite,CVE-2024-45812,5.2.8,无匹配,"5.4.6, 5.3.6, 5.2.14, 4.5.4, 3.2.11, 5.1.8"
+复扫未匹配,MEDIUM,小程序锁文件,npm:vite,CVE-2025-24010,5.2.8,无匹配,"6.0.9, 5.4.12, 4.5.6"
+复扫未匹配,MEDIUM,小程序锁文件,npm:vite,CVE-2025-30208,5.2.8,无匹配,"6.2.3, 6.1.2, 6.0.12, 5.4.15, 4.5.10"
+复扫未匹配,MEDIUM,小程序锁文件,npm:vite,CVE-2025-31125,5.2.8,无匹配,"6.2.4, 6.1.3, 6.0.13, 5.4.16, 4.5.11"
+复扫未匹配,MEDIUM,小程序锁文件,npm:vite,CVE-2025-31486,5.2.8,无匹配,"6.2.5, 6.1.4, 6.0.14, 5.4.17, 4.5.12"
+复扫未匹配,MEDIUM,小程序锁文件,npm:vite,CVE-2025-32395,5.2.8,无匹配,"6.2.6, 6.1.5, 6.0.15, 5.4.18, 4.5.13"
+复扫未匹配,MEDIUM,小程序锁文件,npm:vite,CVE-2025-46565,5.2.8,无匹配,"6.3.4, 6.2.7, 6.1.6, 5.4.19, 4.5.14"
+复扫未匹配,MEDIUM,小程序锁文件,npm:vite,CVE-2025-62522,5.2.8,无匹配,"7.1.11, 7.0.8, 6.4.1, 5.4.21"
+复扫未匹配,LOW,Java JAR / Java POM,ch.qos.logback:logback-core,CVE-2026-10532,1.5.32,无匹配,1.5.34
+复扫未匹配,LOW,Java JAR / Java POM,ch.qos.logback:logback-core,CVE-2026-9828,1.5.32,无匹配,1.5.33
+复扫未匹配,LOW,小程序锁文件,npm:vite,CVE-2025-58751,5.2.8,无匹配,"7.1.5, 7.0.7, 6.3.6, 5.4.20"
+复扫未匹配,LOW,小程序锁文件,npm:vite,CVE-2025-58752,5.2.8,无匹配,"7.1.5, 7.0.7, 6.3.6, 5.4.20"

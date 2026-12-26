@@ -22,9 +22,9 @@
     "@dcloudio/vite-plugin-uni": "3.0.0-4060620250520001",
     "@types/markdown-it": "14.2.0",
     "@uni-helper/uni-app-types": "1.6.0",
-    "sharp": "0.34.5",
+    "sharp": "0.35.6",
     "typescript": "~5.6.3",
-    "vite": "5.2.8",
+    "vite": "5.4.21",
     "vue-tsc": "2.2.12"
   }
 }

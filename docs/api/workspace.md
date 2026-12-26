@@ -26,7 +26,7 @@ V52 起，管理者先在本场核实受邀人的任职、责任范围及有效�
 - `POST /auth/web-sessions` 接收 JSON login/password/deviceKey，新建 8 小时会话、返回 sessionId/expiresAt，**不返回 accessToken**。Set-Cookie 仅限定当前宿主（无 Domain）、HttpOnly、SameSite=Strict、Path=/api/v1、Max-Age 为实际剩余有效秒数；回环 HTTP 开发环境除外，HTTPS 必须 Secure。成功登录后撤销原 Cookie 对应会话；失败登录不改 Cookie。
 - Cookie 认证要求 `X-PigHealth-Web: 1` 和已确认的同源浏览器来源；写操作（含登录、退出与 multipart）必须有完全匹配的 Origin，非同源 Sec-Fetch-Site 明确拒绝。GET /me 可无会话 ID 以恢复；其余 Cookie 业务请求必须带 `X-Web-Session-Id`（仅非秘密会话标识）及原权限流程所需 `X-Context-Version`。会话/空间陈旧时 409 SESSION_CHANGED/CONTEXT_CHANGED，客户端只重新核验、不重放写操作；显式 Bearer 无效时不得退回 Cookie。事件流也符合该契约。
 - 浏览器 Tab/窗口及同一浏览器配置文件内的重开共享固定有效期 Cookie；各 Tab 从服务端读取真实身份，BroadcastChannel 只发送状态变更通知，不传令牌；聚焦、恢复前台、回退缓存恢复与本地期限到达重新核验。网络失败显示重试且隐藏未经核验业务，异步响应所有权失效后不得更新新账号/空间。原 tab 的 sessionStorage 凭据只清除，不迁移；升级后重新登录一次。
-- `DELETE /auth/web-sessions/current` 退出本浏览器，撤销服务端会话并 Set-Cookie Max-Age=0；已过期/撤销/缺失时幂等。携带旧 X-Web-Session-Id 且 Cookie 已换为另一会话时拒绝 409，不撤销/清理新会话。浏览器支持 Web Locks 时串行化跨标签登录/退出；其他设备撤销、账户禁用、密码重置及到期依旧由数据库校验。Cookie 当前设备也可经 DELETE /me/sessions/{id} 撤销。
+- `DELETE /auth/web-sessions/current` 退出本浏览器，撤销服务端会话并 Set-Cookie Max-Age=0；已过期/撤销/缺失时幂等。有效 Cookie 的显式退出请求必须携带当前 `X-Web-Session-Id`，缺失或不符返回 409 SESSION_CHANGED，不撤销会话或清理 Cookie。凭据验证成功的重新登录仍可替换旧会话。浏览器支持 Web Locks 时串行化跨标签登录/退出；其他设备撤销、账户禁用、密码重置及到期依旧由数据库校验。Cookie 当前设备也可经 DELETE /me/sessions/{id} 撤销。
 - 部署 Web 和 /api 使用同源 HTTPS，反向代理应保留正常 Host/Origin，禁止对不可信来源开启带凭据 CORS；TLS 在可信反向代理终止时，服务端显式设置 `PIGHEALTH_WEB_ORIGIN=https://实际公开宿主[:端口]`（仅 origin，无路径），不依据客户端 X-Forwarded-* 推断可信来源。开发 Vite 代理保持 Host，默认转发到 127.0.0.1:18080，可用 PIGHEALTH_DEV_API_PORT 切换隔离测试端口；HTTP 仅允许 localhost、127.0.0.1 或 ::1。
 
 平台与场内请求沿用上下文版本，每次切换后使用最新值，访问其他场时服务端返回 404。

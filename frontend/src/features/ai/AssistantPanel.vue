@@ -70,6 +70,7 @@ type Citation = {
   body: string
   ranges: string
   archived: boolean
+  expired?: boolean
 }
 const props = defineProps<{ target: string }>()
 const emit = defineEmits<{ open: [page: string, id: string] }>()
@@ -108,6 +109,15 @@ const drawer = ref(false),
   log = ref<HTMLElement>(),
   partial = ref(''),
   watching = ref('')
+// The server rechecks every source of the original answer, including deselected ones.
+const expiredKeys = computed(() => references.value.filter((r) => r.expired).map((r) => r.key))
+const evidenceChanged = computed(() =>
+  citation.value?.changed || expiredKeys.value.length > 0 || references.value.some((r) => r.archived),
+)
+const canAdopt = computed(() =>
+  !!citation.value?.caseId && !!candidate.value && !evidenceChanged.value &&
+  confirmed.value && !!edited.value.trim() && selected.value.includes('D1') && !unselected.value,
+)
 const kinds = { CHAT: '对话', EMBEDDING: '嵌入', RERANK: '重排' }
 const off = { CHAT: '仅展示原文', EMBEDDING: '仅关键词', RERANK: '保留融合排序' }
 const choice = ref({ CHAT: 'none', EMBEDDING: 'none', RERANK: 'none' })
@@ -418,8 +428,7 @@ function stop(id: string) {
 function adopt() {
   const d = citation.value,
     m = candidate.value
-  if (!d?.caseId || !m || !confirmed.value || !edited.value.trim() || !selected.value.includes('D1'))
-    return
+  if (!d?.caseId || !m || !canAdopt.value) return
   const id = d.caseId
   run(async () => {
     await request(
@@ -455,11 +464,7 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
       )
       candidate.value = m
       const keys = m.citationKeys.split(',')
-      const restore =
-        draft &&
-        draft.version === citation.value?.caseVersion &&
-        !citation.value?.changed &&
-        !references.value.some((r) => r.archived)
+      const restore = draft && draft.version === citation.value?.caseVersion && !evidenceChanged.value
       edited.value = restore ? draft.text : m.body.slice(0, 2000)
       confirmed.value = false
       selected.value = restore ? draft.keys.filter((k) => keys.includes(k)) : keys
@@ -663,6 +668,7 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
     />
     <template v-else-if="citation"
       ><h3>{{ citation.key }} · {{ citation.title }} V{{ citation.revision }}</h3>
+      <ElAlert v-if="citation.expired" type="warning" title="资料已过期，仅供回看，不能用于新病例草稿。" :closable="false" />
       <ElAlert v-if="citation.archived" type="warning" title="此为回答时的历史版本，请核对最新资料。" />
       <p v-if="channels[citation.retrieval || '']">{{ channels[citation.retrieval || ''] }}</p>
       <p>分块 {{ citation.ordinal + 1 }} · {{ locations(citation.ranges) }}</p>
@@ -677,6 +683,12 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
         :as-of="citation.asOf"
         :case-no="citation.caseNo"
         :changed="citation.changed"
+      />
+      <ElAlert
+        v-if="expiredKeys.length"
+        :title="expiredKeys.join('、') + ' 引用的资料已过期，请使用有效资料重新分析。'"
+        type="warning"
+        :closable="false"
       />
       <ElAlert
         v-if="references.some((k) => k.archived)"
@@ -724,13 +736,7 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
       <ElButton
         type="primary"
         :loading="busy"
-        :disabled="
-          !confirmed ||
-          !edited.trim() ||
-          citation.changed ||
-          unselected ||
-          references.some((k) => k.archived)
-        "
+        :disabled="!canAdopt"
         @click="adopt"
         >确认采纳</ElButton
       >

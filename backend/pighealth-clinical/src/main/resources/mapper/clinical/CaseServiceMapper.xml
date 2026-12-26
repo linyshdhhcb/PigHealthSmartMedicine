@@ -163,7 +163,9 @@
   </select>
 
   <select id="findVisibleCitations" resultType="string">
-    select v.key from visible_citations(#{session},#{actor},#{farm},#{context},#{message}) v where not v.archived
+    select v.key from visible_citations(#{session},#{actor},#{farm},#{context},#{message}) v
+    join published_knowledge p on p.revision_id=v.revision_id and p.build_id=v.build_id
+    where not v.archived
   </select>
 
   <select id="countCitations" resultType="int">
@@ -176,7 +178,13 @@
 
   <select id="insertAdoption" resultType="java.util.UUID" affectData="true" flushCache="true">
     insert into case_adoption(farm_id,case_id,round_id,note_id,message_id,selected_evidence,confirmed_by)
-    values(#{farm},#{id},#{round},#{note},#{message},#{evidence,jdbcType=ARRAY,typeHandler=org.apache.ibatis.type.ArrayTypeHandler}::text[],#{actor}) returning id
+    select #{farm},#{id},#{round},#{note},#{message},#{evidence,jdbcType=ARRAY,typeHandler=org.apache.ibatis.type.ArrayTypeHandler}::text[],#{actor}
+    where not exists (
+      select 1 from message_citation c
+      where c.message_id=#{message} and not exists (
+        select 1 from published_knowledge p where p.revision_id=c.revision_id and p.build_id=c.build_id
+      )
+    ) returning id
   </select>
 
   <update id="bumpCaseVersion">

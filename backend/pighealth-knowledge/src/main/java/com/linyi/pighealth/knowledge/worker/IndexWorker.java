@@ -2,6 +2,7 @@ package com.linyi.pighealth.knowledge.worker;
 
 import com.linyi.pighealth.knowledge.model.ReviewArtifacts;
 import com.linyi.pighealth.knowledge.service.DocumentProcessingService;
+import com.linyi.pighealth.knowledge.storage.KnowledgeFormats;
 import com.linyi.pighealth.knowledge.storage.KnowledgeStorage;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -100,13 +101,15 @@ public class IndexWorker {
         try {
             var bytes = storage.original(job.farm, job.file, job.digest);
             root = Files.createTempDirectory("muzhi-" + job.id + "-");
-            var source = Files.write(root.resolve("original." + job.extension), bytes);
+            var extension = KnowledgeFormats.format(job.extension).extension();
+            var source = Files.write(root.resolve("original." + extension), bytes, StandardOpenOption.CREATE_NEW);
             stage(job, "PARSE");
-            processing = documents.process(source, root.resolve("output"));
+            Path outputRoot = root.resolve("output");
+            processing = documents.process(source, outputRoot);
             Path output = processing.get(240, TimeUnit.SECONDS);
             stage(job, "VALIDATE");
             error = "INVALID_ARTIFACT";
-            var artifacts = ReviewArtifacts.load(mapper, output, job.digest);
+            var artifacts = ReviewArtifacts.load(mapper, outputRoot, output, job.digest);
             error = "PROCESS_FAILED";
             stage(job, "STORE");
             for (var f : artifacts.files().entrySet())

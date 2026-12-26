@@ -386,6 +386,44 @@ test('处置开始回执与该任务的 START 记录逐一核对', async () => {
   const verified = await box.online(owner, path + '/start', 2, {}, relay, () => true)
   assert.equal(verified.id, incidentId)
 })
+for (const kind of ['receipt', 'command']) {
+  test(kind + ' 在核对处置记录期间切场，保留原场编号且不向新场交付结果', async () => {
+    const { box, draft } = setup()
+    const task = '/care-tasks/' + incidentId
+    const record = incidentId.replace(/5$/, '9')
+    const action = kind === 'receipt' ? 'START' : 'BLOCK'
+    let active = true, posts = 0, verifiedTask = false
+    box.discard(draft)
+    const send = async (path, method) => {
+      if (method === 'POST') {
+        posts++
+        return record
+      }
+      if (path === task) {
+        if (!verifiedTask) active = false
+        verifiedTask = true
+        return { id: incidentId, records: [{ id: record, action }] }
+      }
+      assert.equal(method, 'GET')
+      assert.equal(path, '/command-receipts/' + box.list(owner)[0].key)
+      return { id: record }
+    }
+    const isActive = () => active
+    if (kind === 'receipt') {
+      await assert.rejects(box.online(owner, task + '/start', 2, {}, send, isActive), /DECISION_UNCERTAIN/)
+    } else {
+      box.save({ ...draft, kind, version: 2, path: task + '/block' })
+      await assert.rejects(box.submit(owner, draft.key, send, async () => {}, isActive), /SCOPE_CHANGED/)
+    }
+    const [pending] = box.list(owner)
+    assert.equal(pending.state, 'uncertain')
+    assert.deepEqual(box.list({ ...owner, farm: 'G' }), [])
+    active = true
+    await box.submit(owner, pending.key, send, async () => assert.fail(), isActive)
+    assert.equal(posts, 1)
+    assert.deepEqual(box.list(owner), [])
+  })
+}
 test('巡检嵌套照片过期只换指定图片，保留现场记录并以新编号查回执', async () => {
   const { box, draft, submit } = setup()
   const [expired, keep, next] = [1, 2, 3].map((i) => '11111111-1111-4111-8111-11111111111' + i)

@@ -48,7 +48,7 @@ export interface UserProfile {
 }
 export interface Identity {
   user: {
-    id?: string
+    id: string
     login: string
     sessionId: string
     spaceId: string | null

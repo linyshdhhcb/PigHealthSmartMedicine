@@ -54,7 +54,12 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     @Override
     public Object upload(UUID farm, MultipartFile file) throws java.io.IOException {
         var actor = manager(farm, true);
-        var bytes = file.getBytes();
+        require(file != null && file.getSize() > 0 && file.getSize() <= KnowledgeFormats.MAX_BYTES,
+                422, "DOCUMENT_SIZE");
+        byte[] bytes;
+        try (var input = file.getInputStream()) {
+            bytes = input.readNBytes(KnowledgeFormats.MAX_BYTES + 1);
+        }
         var ext = KnowledgeStorage.check(file.getOriginalFilename(), bytes);
         String digest = KnowledgeStorage.digest(bytes);
         var id =

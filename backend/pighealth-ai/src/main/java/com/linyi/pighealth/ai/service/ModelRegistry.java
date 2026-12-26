@@ -303,7 +303,8 @@ public class ModelRegistry implements KnowledgeModels {
         JsonNode node = null;
         try {
             node = transport.send(route(p), (int) p.get("timeoutSeconds"), payload);
-            require(node != null && node.isObject(), 502, "MODEL_INVALID_RESPONSE");
+            require(node != null && node.isObject() && !node.hasNonNull("error"),
+                    502, "MODEL_INVALID_RESPONSE");
             return parse(purpose, node, texts.size(), (Integer) p.get("dimensions"));
         } catch (ApiError e) {
             result = e.getMessage();
@@ -319,7 +320,7 @@ public class ModelRegistry implements KnowledgeModels {
         if (purpose.equals("CHAT")) {
             var choices = node.path("choices");
             require(
-                    choices.isArray() && !choices.isEmpty() && !node.hasNonNull("error"),
+                    choices.isArray() && !choices.isEmpty(),
                     502,
                     "MODEL_INVALID_RESPONSE");
             var choice = choices.get(0);

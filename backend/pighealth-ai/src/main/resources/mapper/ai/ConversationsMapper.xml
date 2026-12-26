@@ -110,6 +110,8 @@
 
   <select id="findCitation" resultType="map">
     select key,title,revision,revision_id as "revisionId",build_id as "buildId",chunk_id as "chunkId",ordinal,body,ranges,archived,
+    exists(select 1 from document_revision r where r.id=v.revision_id
+      and r.valid_until &lt; (statement_timestamp() at time zone 'Asia/Shanghai')::date) as expired,
     (select k.retrieval from message_citation k where k.message_id=#{message} and k.key=v.key) as retrieval
     from visible_citations(#{session},#{owner},#{farm},#{context},#{message}) v where key=#{key} and exists(select from ai_message m join ai_conversation c on c.id=m.conversation_id where m.id=#{message} and conversation_allowed(c))
   </select>
