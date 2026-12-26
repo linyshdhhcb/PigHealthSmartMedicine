@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElAlert, ElButton, ElEmpty, ElForm, ElInput, ElLink, ElSkeleton, ElTag } from 'element-plus'
+import { ElAlert, ElButton, ElEmpty, ElForm, ElInput, ElLink, ElPagination, ElSkeleton, ElTag } from 'element-plus'
 import * as actionIcon from '@/shared/utils/action-icons'
 import { catalog, detailOf, labelOf, matching, rootOf, type Entry, type Kind } from './catalog'
 
@@ -13,6 +13,18 @@ const query = ref(''), category = ref('')
 const rows = ref<Entry[]>([]), loading = ref(true), failed = ref(false), reload = ref(0)
 const categories = computed(() => [...new Set(rows.value.map(row => row.category))])
 const results = computed(() => matching(rows.value, query.value, category.value))
+const pageSize = 12
+const current = computed(() => {
+  const n = Number(route.query.page)
+  return Number.isSafeInteger(n) && n > 0 && n <= Math.ceil(results.value.length / pageSize) ? n : 1
+})
+const pageRows = computed(() => results.value.slice((current.value - 1) * pageSize, current.value * pageSize))
+const count = ref<HTMLElement>()
+async function changePage(page: number) {
+  await router.push({path:route.path, query:{q:query.value.trim() || undefined, category:category.value || undefined,
+    page:page > 1 ? String(page) : undefined}})
+  count.value?.scrollIntoView({block:'start'})
+}
 const detail = computed(() => rows.value.find(row => row.slug === route.params.slug))
 const topics = computed(() => rows.value.filter(row => row.category === detail.value?.category && row !== detail.value))
 watch(() => route.fullPath, () => {
@@ -96,9 +108,9 @@ function filter(value = category.value) {
         <ElButton v-for="item in ['', ...categories]" :key="item" round :aria-pressed="category === item"
           :icon="item ? actionIcon.tag : actionIcon.grid" :type="category === item ? 'primary' : 'default'" @click="filter(item)">{{ item || '全部' }}</ElButton>
       </div>
-      <p class="portal-count" aria-live="polite">共 {{ results.length }} 条资料</p>
+      <p ref="count" class="portal-count" aria-live="polite">共 {{ results.length }} 条资料</p>
       <div v-if="results.length" class="portal-results">
-        <RouterLink v-for="row in results" :key="row.slug" :to="detailOf(row)">
+        <RouterLink v-for="row in pageRows" :key="row.slug" :to="detailOf(row)">
           <div class="portal-result-meta">
             <img :src="row.kind === 'DISEASE' ? '/icons/disease.svg' : '/icons/medicine.svg'" width="32" alt="" />
             {{ kind ? row.category : labelOf(row.kind) + ' · ' + row.category }}
@@ -111,6 +123,8 @@ function filter(value = category.value) {
       <ElEmpty v-else description="没有找到匹配的资料，试试其他名称或关键词">
         <ElButton :icon="actionIcon.reset" @click="query='';filter('')">重置筛选</ElButton>
       </ElEmpty>
+      <ElPagination v-if="results.length > pageSize" layout="prev, pager, next" :pager-count="5" size="small"
+        :page-size="pageSize" :total="results.length" :current-page="current" @current-change="changePage" />
     </template>
   </main>
 </template>

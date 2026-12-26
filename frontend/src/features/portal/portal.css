@@ -112,6 +112,14 @@
 .portal-failure,.portal .el-skeleton { margin-block:24px; }
 .portal .el-alert { margin-bottom:14px; }
 .portal-ask { max-width:800px; }
+.portal-count { scroll-margin-top:90px; }
+.portal-library .el-pagination { justify-content:center; margin:28px auto 4px; }
+.portal-passage-title,.portal-passage { overflow-wrap:anywhere; margin:0 0 12px; line-height:1.8; }
+.portal-passage { white-space:pre-wrap; max-height:55vh; overflow:auto; }
+.ask-turn .el-tag { height:auto; max-width:100%; white-space:normal; line-height:1.6; margin-top:10px; }
+.ask-references .el-button { max-width:100%; height:auto; white-space:normal; text-align:left; line-height:1.6; margin-left:0; }
+.ask-references .el-button span { min-width:0; }
+.ask-pending { margin-block:15px; color:var(--portal-green); font-size:14px; }
 .ask-heading { text-align:center; }
 .ask-heading img { margin:0 auto 10px; }
 .ask-panel { margin-top:26px; padding:clamp(20px,3vw,36px); box-shadow:0 10px 46px #2c6c4110; }

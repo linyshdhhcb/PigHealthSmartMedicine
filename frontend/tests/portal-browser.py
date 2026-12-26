@@ -44,6 +44,10 @@ def denied_question(page):
         headers={"X-PigHealth-Web": "1", "Origin": ORIGIN, "Idempotency-Key": str(uuid4())})
     check(response.status == 401, "anonymous question should be denied")
     response.dispose()
+    hidden = page.context.request.get(API + f"/me/knowledge-passages/{uuid4()}/{uuid4()}",
+        headers={"X-PigHealth-Web": "1", "Origin": ORIGIN}, max_redirects=0)
+    check(hidden.status == 401, "anonymous passage lookup should be denied")
+    hidden.dispose()
 
 
 def visitor(page):
@@ -63,12 +67,19 @@ def visitor(page):
     ):
         page.get_by_role("menuitem", name=menu, exact=True).click()
         page.wait_for_url(ORIGIN + "/" + section)
+        pager = page.locator(".portal-library .el-pagination")
+        pager.locator(".btn-next").click()
+        expect(page.locator(".portal-results h2")).to_have_count(12)
+        page.wait_for_url(lambda url: parse_qs(urlsplit(url).query).get("page") == ["2"])
         button(page, category).click()
         expect(button(page, category)).to_have_attribute("aria-pressed", "true")
         search = page.get_by_role("textbox", name="搜索目录")
         search.fill("noresultsportal")
         button(page, "重置筛选").click()
         expect(search).to_have_value("")
+        extra, title = ("母猪没奶", "母猪泌乳不足") if section == "diseases" else ("强力霉素", "多西环素")
+        search.fill(extra)
+        expect(page.locator(".portal-results h2").first).to_have_text(title)
         search.fill(alias)
         search.press("Enter")
         expect(page.locator(".portal-results h2").first).to_have_text(name)
@@ -113,19 +124,29 @@ def signup(page):
         denied = page.context.request.get(API + path, headers=headers, max_redirects=0)
         check(denied.status == status, f"ordinary account expected HTTP {status} on protected resource")
         denied.dispose()
+    hidden = page.context.request.get(API + f"/me/knowledge-passages/{uuid4()}/{uuid4()}",
+        headers=headers, max_redirects=0)
+    check(hidden.status == 404, "non-public passages must not disclose existence")
+    hidden.dispose()
     print("Registration, automatic sign-in, no farm memberships, and role boundaries passed.", flush=True)
     return account, password
 
 
 def ask(page, question, mode):
     page.get_by_placeholder("请输入你的问题", exact=False).fill(question)
-    with page.expect_response(lambda r: r.url == ASK and r.request.method == "POST") as sent:
+    with page.expect_response(lambda r: r.url == ASK and r.request.method == "POST", timeout=90000) as sent:
         button(page, "发送").click()
     check(sent.value.ok, "question rejected for ordinary user")
     answer = sent.value.json()
     check(answer["mode"] == mode and bool(answer["answer"]), "unexpected answer mode")
     expect(page.locator(".ask-turn").last.locator("p")).to_have_text(answer["answer"])
-    if mode != "RETRIEVAL":
+    if mode == "GENERATED":
+        check(bool(answer["references"]) and all("[" + item["key"] + "]" in answer["answer"]
+              for item in answer["references"]), "unlinked citation")
+        expect(page.locator(".ask-turn").last.locator(".el-tag")).to_contain_text("AI 生成")
+    elif mode == "RETRIEVAL":
+        expect(page.locator(".ask-turn").last.locator(".el-tag")).to_contain_text("未生成")
+    else:
         check(not answer["references"], "unexpected evidence for an unsupported request")
     return answer
 
@@ -138,10 +159,10 @@ def sign_out(page):
     denied_question(page)
 
 
-def member(page, account, password):
+def member(page, account, password, mode, handbook):
     button(page, QUESTION).click()
     expect(page.get_by_placeholder("请输入你的问题")).to_have_value(QUESTION)
-    result = ask(page, QUESTION, "RETRIEVAL")
+    result = ask(page, QUESTION, mode)
     check(any(r["kind"] == "DISEASE" and r["slug"] == "piglet-diarrhea"
               for r in result["references"]), "missing disease reference")
     ref = page.locator(f'a[href="{DISEASE}"]').first
@@ -165,10 +186,19 @@ def member(page, account, password):
     page.get_by_label("密码", exact=True).fill(password)
     button(page, "登录").click()
     page.wait_for_url(ORIGIN + "/ask")
-    result = ask(page, "什么是兽药休药期？", "RETRIEVAL")
+    result = ask(page, "什么是兽药休药期？", mode)
     check(any(r["kind"] == "MEDICINE" and r["slug"] == "withdrawal-period"
               for r in result["references"]), "missing medication reference")
     page.locator('a[href="/medicines/withdrawal-period"]').first.wait_for()
+    if handbook:
+        result = ask(page, "到槽数量应核对什么？", mode)
+        check(any(ref["kind"] == "PUBLICATION" for ref in result["references"]), "missing public document")
+        with page.expect_response(lambda r: "/me/knowledge-passages/" in r.url) as passage:
+            page.locator(".ask-turn").last.locator(".ask-references button").first.click()
+        check(passage.value.ok and "no-store" in passage.value.headers["cache-control"], "unexpected cache policy")
+        expect(page.locator(".portal-passage")).to_contain_text("到槽数量")
+        page.keyboard.press("Escape")
+        expect(page.locator(".portal-passage")).to_have_count(0)
     button(page, "清空记录").click()
     expect(page.locator(".ask-turn")).to_have_count(0)
     sign_out(page)
@@ -189,7 +219,9 @@ def mobile(page):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--isolated-5721", action="store_true", required=True)
-    parser.parse_args()
+    parser.add_argument("--generated", action="store_true", help="Require actual generation via a verified PUBLIC chat profile")
+    parser.add_argument("--handbook", action="store_true", help="Verify the synthetic published demo handbook and source")
+    args = parser.parse_args()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", headless=True)
         context = browser.new_context(viewport={"width": 1366, "height": 900},
@@ -202,7 +234,7 @@ def main():
         page.on("pageerror", lambda _: problems.append("pageerror"))
         try:
             visitor(page)
-            member(page, *signup(page))
+            member(page, *signup(page), "GENERATED" if args.generated else "RETRIEVAL", args.handbook)
             mobile(page)
             check(not problems, "unhandled browser errors")
         finally:
