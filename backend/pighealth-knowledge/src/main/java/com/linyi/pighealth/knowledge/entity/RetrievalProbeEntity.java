@@ -35,6 +35,13 @@ public class RetrievalProbeEntity {
     @TableField(value = "matches", typeHandler = PostgresTextTypeHandler.class)
     private String matches;
 
+    /** 与同范围线上构建的排序对照 */
+    @TableField(value = "comparison", typeHandler = PostgresTextTypeHandler.class)
+    private String comparison;
+
+    public String getComparison() { return comparison; }
+    public void setComparison(String comparison) { this.comparison = comparison; }
+
     /** 是否通过检验 */
     @TableField("passed")
     private Boolean passed;

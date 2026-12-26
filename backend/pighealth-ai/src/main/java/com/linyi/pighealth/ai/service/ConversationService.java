@@ -17,7 +17,7 @@ public interface ConversationService {
 
     Object ask(UUID farm, UUID conversation, Ask input);
 
-    Object messages(UUID farm, UUID id);
+    Object messages(UUID farm, UUID id, Integer beforeSequence, Integer limit);
 
     Map<String, Object> run(UUID farm, UUID id);
 

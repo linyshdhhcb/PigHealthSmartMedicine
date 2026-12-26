@@ -28,6 +28,7 @@ type Task = {
   sourceKey: string
   farmId: string | null
   expiresAt: string
+  renewalUntil?: string
   rowVersion: number
   manifestDigest: string
   reportDigest: string
@@ -127,6 +128,7 @@ watch(visible, (open) => { if (!open) { originalOpen.value = false; original.val
     <article v-for="r in rows" :key="r.id">
       <div>
         <strong>{{ r.title }} · V{{ r.revision }}</strong>
+        <p v-if="r.renewalUntil">续审至 {{r.renewalUntil}}</p>
         <p>{{ r.farmId ? '本场' : '公共' }} · {{ r.sourceKey }} · {{ time(r.expiresAt) }} 截止</p>
       </div>
       <ElButton link type="primary" :disabled="busy" @click="run(() => open(r.id))">核对材料</ElButton>
@@ -137,6 +139,8 @@ watch(visible, (open) => { if (!open) { originalOpen.value = false; original.val
       <h3>{{ detail.title }} · V{{ detail.revision }}</h3>
       <ElButton type="primary" :disabled="busy" @click="previewOriginal(detail)">预览原件</ElButton>
       <ElButton :disabled="busy" @click="download(detail)">下载原件</ElButton>
+      <ElAlert v-if="detail.renewalUntil" type="warning" :closable="false"
+        :title="'同原件续审。请核实资料是否可继续使用至 '+detail.renewalUntil+'（北京时间，含当日）。通过后仍须重新抽检发布。'" />
       <p>请对照原件检查缺页、表格、单位和适用范围。通过后仍需管理员抽检发布。</p>
       <ElCollapse
         ><ElCollapseItem title="质量报告">

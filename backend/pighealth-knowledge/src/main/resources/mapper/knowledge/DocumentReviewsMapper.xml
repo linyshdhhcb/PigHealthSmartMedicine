@@ -7,8 +7,19 @@
     and v.account_id&lt;&gt;r.submitted_by and v.account_id&lt;&gt;#{actor} order by login
   </select>
 
+  <select id="lockRenewalSource" resultType="java.util.UUID">
+    select s.id from knowledge_source s join document_revision r on r.source_id=s.id
+    where r.id=#{id} and r.farm_id is not distinct from #{farm}::uuid for update of s
+  </select>
+
+  <update id="retireExpired">
+    with retired as (delete from active_publication where revision_id=#{id} returning source_id)
+    update knowledge_source set visibility_epoch=visibility_epoch+1 where id in(select source_id from retired)
+  </update>
+
   <select id="lockReviewRevision" resultType="map">
-    select s.* from review_snapshot s join document_revision d on d.id=s.revision_id
+    select s.*, coalesce(d.valid_until &lt; (statement_timestamp() at time zone 'Asia/Shanghai')::date,false) as expired
+    from review_snapshot s join document_revision d on d.id=s.revision_id
     where s.farm_id is not distinct from #{farm}::uuid and d.id=#{id} for update of d
   </select>
 
@@ -26,8 +37,8 @@
   </update>
 
   <select id="insertAssignment" resultType="java.util.UUID" affectData="true" flushCache="true">
-    insert into review_assignment(farm_id,revision_id,reviewer_id,grant_id,assigned_by,expires_at,audience,report_digest,manifest_digest)
-    values(#{farm},#{id},#{reviewer},#{grant},#{actor},#{expiry},#{audience},#{reportDigest},#{manifestDigest}) returning id
+    insert into review_assignment(farm_id,revision_id,reviewer_id,grant_id,assigned_by,expires_at,renewal_until,audience,report_digest,manifest_digest)
+    values(#{farm},#{id},#{reviewer},#{grant},#{actor},#{expiry},#{renewal,jdbcType=DATE},#{audience},#{reportDigest},#{manifestDigest}) returning id
   </select>
 
   <update id="markInReview">
@@ -39,7 +50,8 @@
   </insert>
 
   <select id="findMine" resultType="map">
-    select q.id,q.title,q.source_key as "sourceKey",q.revision,q.audience,q.expires_at as "expiresAt",q.farm_id as "farmId",
+    select q.id,q.title,q.source_key as "sourceKey",
+    (select a.renewal_until::text from review_assignment a where a.id=q.id) as "renewalUntil",q.revision,q.audience,q.expires_at as "expiresAt",q.farm_id as "farmId",
     q.revision_id as "revisionId",q.manifest_digest as "manifestDigest",q.report_digest as "reportDigest",
     q.original_file_id as "fileId",q.content_digest as digest,q.extension,w.row_version as "rowVersion"
     from authorized_review q join work_item w on w.kind='DOCUMENT_REVIEW' and w.source_id=q.id and w.status='OPEN'
@@ -47,7 +59,8 @@
   </select>
 
   <select id="findAssigned" resultType="map">
-    select q.id,q.title,q.source_key as "sourceKey",q.revision,q.audience,q.expires_at as "expiresAt",q.farm_id as "farmId",
+    select q.id,q.title,q.source_key as "sourceKey",
+    (select a.renewal_until::text from review_assignment a where a.id=q.id) as "renewalUntil",q.revision,q.audience,q.expires_at as "expiresAt",q.farm_id as "farmId",
     q.revision_id as "revisionId",q.manifest_digest as "manifestDigest",q.report_digest as "reportDigest",
     q.original_file_id as "fileId",q.content_digest as digest,q.extension,w.row_version as "rowVersion"
     from authorized_review q join work_item w on w.kind='DOCUMENT_REVIEW' and w.source_id=q.id and w.status='OPEN'
@@ -75,7 +88,11 @@
   </select>
 
   <update id="setRevisionStatus">
-    update document_revision set status=#{status},row_version=row_version+1 where id=#{revision}
+    update document_revision r set status=#{status},row_version=r.row_version+1,
+    valid_until=case when #{status}='APPROVED' then coalesce(a.renewal_until,r.valid_until) else r.valid_until end
+    from review_assignment a where a.id=#{assignment} and a.revision_id=r.id and r.id=#{revision} and a.revoked_at is null
+    and (#{status}&lt;&gt;'APPROVED' or a.renewal_until is null
+         or a.renewal_until&gt;=(statement_timestamp() at time zone 'Asia/Shanghai')::date)
   </update>
 
   <update id="closeWork">

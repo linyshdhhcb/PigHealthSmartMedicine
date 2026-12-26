@@ -36,3 +36,12 @@ test('context change stops subsequent requests',async () => {
   },String)
   assert.deepEqual(sent,['a'])
 })
+
+test('expired files require a dedicated renewal review', async () => {
+  let calls = 0
+  const expired = [{...rows[0],expired:true}]
+  assert.deepEqual(await eligible(expired, async () => { calls++;return [] }, () => true), [])
+  assert.equal(calls,0)
+  await assignBatch([rows[0]], () => expired, async () => { calls++ }, String)
+  assert.equal(calls,0)
+})

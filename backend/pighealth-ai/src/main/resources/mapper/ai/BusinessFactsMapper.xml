@@ -43,7 +43,12 @@ group by k.row_version,k.current_round_id,phase.round_no,phase.phase having coun
 insert into business_evidence(message_id,kind,incident_ids,facts)
 select #{message},'INCIDENT_STATS',coalesce(array_agg(i.id) filter(where i.id is not null),'{}'::uuid[]),
 jsonb_build_object('days',v.window_days,'from',statement_timestamp()-v.window_days*interval '24 hours',
-'reports',count(i.id),'waiting',count(*) filter(where i.progress='WAITING'),
+'reports',count(i.id),
+'effective',count(*) filter(where i.progress not in ('WITHDRAWN','DUPLICATE')),
+'withdrawn',count(*) filter(where i.progress='WITHDRAWN'),
+'duplicate',count(*) filter(where i.progress='DUPLICATE'),
+'effectiveUrgent',count(*) filter(where i.priority='HIGH' and i.progress not in ('WITHDRAWN','DUPLICATE')),
+'waiting',count(*) filter(where i.progress='WAITING'),
 'unassigned',count(*) filter(where i.progress='UNASSIGNED'),'urgent',count(*) filter(where i.priority='HIGH'),
 'inCase',count(*) filter(where i.progress='IN_CASE'),'closed',count(*) filter(where i.progress='CLOSED'))
 from ai_conversation v left join lateral (

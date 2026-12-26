@@ -53,17 +53,24 @@ public class DocumentReviews {
                 input,
                 null,
                 () -> {
+                    // Lock the source before the revision, in the same order as publication.
+                    if (input.renewalUntil() != null)
+                        require(!mapper.lockRenewalSource(farm, id).isEmpty(), 404, "NOT_FOUND");
                     var r =
                             oneRows(mapper.lockReviewRevision(farm, id));
                     require(
                             (long) r.get("row_version") == access.version(),
                             412,
                             "VERSION_MISMATCH");
-                    require(
-                            Set.of("PENDING_REVIEW", "IN_REVIEW", "RETURNED", "ARCHIVED")
-                                    .contains(r.get("status")),
-                            409,
-                            "INVALID_TRANSITION");
+                    boolean renewal = input.renewalUntil() != null;
+                    boolean expired = Boolean.TRUE.equals(r.get("expired"));
+                    require(renewal == expired, 409, "RENEWAL_REQUIRED");
+                    require(Set.of("PENDING_REVIEW", "IN_REVIEW", "RETURNED", "ARCHIVED").contains(r.get("status"))
+                                    || renewal && Set.of("PUBLISHED", "APPROVED").contains(r.get("status")),
+                            409, "INVALID_TRANSITION");
+                    if (renewal)
+                        require(!input.renewalUntil().isBefore(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"))),
+                                422, "INVALID_DEADLINE");
                     require(
                             input.expiresAt() != null
                                     && input.expiresAt().isAfter(OffsetDateTime.now()),
@@ -76,10 +83,11 @@ public class DocumentReviews {
                             "SELF_REVIEW");
                     var grant =
                             oneRows(mapper.findReviewerGrant(input.reviewerId(), farm));
+                    if (renewal) mapper.retireExpired(id);
                     mapper.cancelPriorWork(id);
                     mapper.revokeAssignments(id);
                     var assignment =
-                            mapper.insertAssignment(farm, id, input.reviewerId(), (UUID) grant.get("grant_id"), actor.id(), input.expiresAt(), (String) r.get("audience"), (String) r.get("report_digest"), (String) r.get("manifest_digest"));
+                            mapper.insertAssignment(farm, id, input.reviewerId(), (UUID) grant.get("grant_id"), actor.id(), input.expiresAt(), input.renewalUntil(), (String) r.get("audience"), (String) r.get("report_digest"), (String) r.get("manifest_digest"));
                     mapper.markInReview(id);
                     mapper.insertReviewWork(farm == null ? "PERSONAL" : "FARM", farm, assignment, farm == null ? "公共文档专业复核" : "私有文档专业复核", input.reviewerId(), input.expiresAt());
                     return assignment;
@@ -150,7 +158,8 @@ public class DocumentReviews {
                             "INVALID_DECISION");
                     var review =
                             mapper.insertDecision(id, (UUID) q.get("revisionId"), decision, field(input.reason(), 1000));
-                    mapper.setRevisionStatus(decision.equals("APPROVE") ? "APPROVED" : "RETURNED", (UUID) q.get("revisionId"));
+                    require(mapper.setRevisionStatus(decision.equals("APPROVE") ? "APPROVED" : "RETURNED",
+                            id, (UUID) q.get("revisionId")) == 1, 409, "REVIEW_CHANGED");
                     mapper.closeWork(id);
                     return review;
                 });

@@ -530,7 +530,12 @@ class FarmAccessTest {
                         0,
                         "embeddingProfileId",
                         embed);
-        var candidate = post(tests, probe).path("buildId").asText();
+        var tested = post(tests, probe);
+        var candidate = tested.path("buildId").asText();
+        var comparison = json.readTree(tested.get("comparison").asText());
+        assertThat(comparison.at("/candidate/buildId").asText()).isEqualTo(candidate);
+        assertThat(comparison.at("/live/buildId").asText()).isEqualTo(doc.build);
+        assertThat(comparison.at("/candidate/position").asInt()).isOne();
         var ready = send("GET", detail, null, 200);
         assertThat(ready.path("candidateEmbeddingId").asText()).isEqualTo(embed);
         assertThat(ready.path("activeBuildId").asText()).isEqualTo(doc.build);
@@ -597,6 +602,40 @@ class FarmAccessTest {
         token=f.owner();
         send("POST",metadata,expired,200);
         assertThat(db.queryForObject(visibility,Integer.class,doc.revision)).isZero();
+        String assignmentPath = f.path() + "/revisions/" + doc.revision + "/review-assignments";
+        var reviewer = db.queryForObject("select id from account where login_norm=?", UUID.class, "admin" + suffix);
+        var renewal = new HashMap<String, Object>();
+        renewal.put("reviewerId", reviewer);
+        renewal.put("expiresAt", java.time.OffsetDateTime.now().plusDays(1).toString());
+        version = send("GET", detail, null, 200).get("revisionVersion").asInt();
+        send("POST", assignmentPath, renewal, 409);
+        renewal.put("renewalUntil", "2001-01-01");
+        send("POST", assignmentPath, renewal, 422);
+        renewal.put("renewalUntil", "2099-01-01");
+        var assignmentPath2 = "/review-assignments/" + post(assignmentPath, renewal).asText();
+        send("POST", assignmentPath, renewal, 412);
+        token = f.vet();
+        var materials = send("GET", assignmentPath2 + "/materials", null, 200);
+        assertThat(materials.path("renewalUntil").asText()).isEqualTo("2099-01-01");
+        assertThat(db.queryForObject(visibility,Integer.class,doc.revision)).isZero();
+        version = materials.get("rowVersion").asInt();
+        post(assignmentPath2 + "/decisions", Map.of("decision", "APPROVE", "reason", "renewed",
+                "manifestDigest", materials.get("manifestDigest").asText(),
+                "reportDigest", materials.get("reportDigest").asText()));
+        token = f.owner();
+        var renewed = send("GET", detail, null, 200);
+        assertThat(renewed.get("status").asText()).isEqualTo("APPROVED");
+        assertThat(renewed.get("expired").asBoolean()).isFalse();
+        assertThat(db.queryForObject("select count(*) from document_review where revision_id=?::uuid",
+                Integer.class, doc.revision)).isEqualTo(2);
+        assertThat(db.queryForObject(visibility,Integer.class,doc.revision)).isZero();
+        version = renewed.get("revisionVersion").asInt();
+        var replacement = post(f.path() + "/retrieval-tests", Map.of("revisionId", doc.revision,
+                "query","scopefixture","expectedOrdinal",0)).get("buildId").asText();
+        version = renewed.get("sourceVersion").asInt();
+        send("POST", doc.source + "/rollback", Map.of("revisionId", doc.revision,
+                "reason", "renewed", "buildId", replacement), 202);
+        assertThat(db.queryForObject(visibility,Integer.class,doc.revision)).isOne();
     }
 
     @Test
@@ -3483,6 +3522,24 @@ class FarmAccessTest {
         version = 4;
         token = f.worker();
         send("POST", claimed + "/withdraw", reason, 409);
+        String conv = f.path() + "/conversations";
+        var thread = post(conv, Map.of("title", "withdrawn", "windowDays", 7)).asText();
+        var answer = send("POST", conv + "/" + thread + "/answers", Map.of("question", "reports"), 202);
+        answerWorker.tick();
+        var snapshot = f.path() + "/messages/" + answer.get("messageId").asText() + "/citations/D1";
+        var counts = json.readTree(send("GET", snapshot, null, 200).get("facts").asText());
+        assertThat(counts.get("reports").asInt()).isEqualTo(3);
+        assertThat(counts.get("effective").asInt()).isEqualTo(2);
+        assertThat(counts.get("effectiveUrgent").asInt()).isOne();
+        var historyPath = conv + "/" + thread + "/messages?limit=1";
+        assertThat(send("GET", historyPath, null, 200).at("/0/sequence").asInt()).isEqualTo(2);
+        assertThat(send("GET", historyPath + "&beforeSequence=2", null, 200).at("/0/sequence").asInt()).isOne();
+        send("GET", conv + "/" + thread + "/messages?limit=101", null, 422);
+        send("GET", historyPath + "&beforeSequence=0", null, 422);
+        assertThat(counts.get("withdrawn").asInt()).isOne();
+        assertThat(counts.get("duplicate").asInt()).isZero();
+        token = f.owner();
+        send("GET", snapshot, null, 404);
     }
 
     @Test
@@ -3820,7 +3877,11 @@ class FarmAccessTest {
                                 + "/citations/D1",
                         null,
                         200);
-        assertThat(json.readTree(fact.get("facts").asText()).get("reports").asInt()).isOne();
+        var counts = json.readTree(fact.get("facts").asText());
+        assertThat(counts.get("reports").asInt()).isOne();
+        assertThat(counts.get("effective").asInt()).isOne();
+        assertThat(counts.get("withdrawn").asInt()).isZero();
+        assertThat(counts.get("duplicate").asInt()).isZero();
         token = f.vet();
         version = 3;
         post(incident + "/open-case", Map.of("reason", "check"));

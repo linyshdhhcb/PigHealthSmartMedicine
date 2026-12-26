@@ -30,7 +30,7 @@ class KnowledgePublicationExpiryTest {
     private final PublicationsMapper mapper = mock(PublicationsMapper.class);
     private final Access access = mock(Access.class);
     private final KnowledgeService knowledge = mock(KnowledgeService.class);
-    private final Publications publications = new Publications(knowledge, access, mapper, new ObjectMapper(), null);
+    private final Publications publications = new Publications(knowledge, access, mapper, new ObjectMapper(), null, null);
     private final Change change = new Change(revision, next, current, "reviewed", false);
 
     @BeforeEach

@@ -121,10 +121,12 @@ public class ConversationServiceImpl implements ConversationService {
     }
 
     @Override
-    public Object messages(UUID farm, UUID id) {
+    public Object messages(UUID farm, UUID id, Integer beforeSequence, Integer limit) {
         var u = access.farm(farm, false).user();
         oneRows(mapper.findOwnedConversation(id, u.id(), farm));
-        return mapper.findMessages(u.sessionId(), u.id(), farm, u.contextVersion(), id);
+        require((limit == null || limit > 0 && limit <= 100)
+                && (beforeSequence == null || beforeSequence > 0 && limit != null), 422, "INVALID_REQUEST");
+        return mapper.findMessages(u.sessionId(), u.id(), farm, u.contextVersion(), id, beforeSequence, limit);
     }
 
     @Override

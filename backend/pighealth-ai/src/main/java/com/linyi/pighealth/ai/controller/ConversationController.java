@@ -42,8 +42,10 @@ public class ConversationController {
     }
 
     @GetMapping("/conversations/{id}/messages")
-    Object messages(@PathVariable UUID farm, @PathVariable UUID id) {
-        return service.messages(farm, id);
+    Object messages(@PathVariable UUID farm, @PathVariable UUID id,
+                    @RequestParam(required = false) Integer beforeSequence,
+                    @RequestParam(required = false) Integer limit) {
+        return service.messages(farm, id, beforeSequence, limit);
     }
 
     @PostMapping("/conversations/{id}/answers")
@@ -97,7 +99,7 @@ public class ConversationController {
         try {
             int n = 0;
             Map<String, Object> snapshot;
-            String status;
+            String status, lastStage = "";
             do {
                 if (closed.get()) return;
                 snapshot = service.snapshot(stream);
@@ -107,6 +109,12 @@ public class ConversationController {
                 if (!status.equals("QUEUED") && n == 0 && ++n > last)
                     send(emitter, n, "started", Map.of("status", "RUNNING"));
                 if (!Set.of("QUEUED", "RUNNING").contains(status)) break;
+                String stage = Objects.toString(snapshot.get("stage"), "");
+                if (!stage.isEmpty() && !stage.equals(lastStage)) {
+                    // Transient progress never takes a durable result sequence number.
+                    emitter.send(SseEmitter.event().name("stage").data(Map.of("text", stage)));
+                    lastStage = stage;
+                }
                 Thread.sleep(650);
             } while (true);
             String keys = (String) snapshot.get("citationKeys");

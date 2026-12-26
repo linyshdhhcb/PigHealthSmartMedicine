@@ -5,6 +5,9 @@ import {
   ElAlert,
   ElButton,
   ElCheckbox,
+  ElTable,
+  ElTableColumn,
+  ElDatePicker,
   ElForm,
   ElFormItem,
   ElInput,
@@ -22,6 +25,9 @@ import { useSession } from '@/stores/session'
 import { err, time } from '@/shared/utils/format'
 import { stageLabel } from './ingestion-detail'
 export type Release = {
+  comparison?: string
+  expired?: boolean
+  validUntil?: string
   revisionId: string
   revisionVersion: number
   sourceId: string
@@ -57,7 +63,18 @@ const people = ref<{ id: string; login: string }[]>([]),
   models = ref<Model[]>([]),
   events = ref<Event[]>([]),
   results = ref<Match[]>([])
+type Rank = { buildId: string; keyword?: number; vector?: number; fusion?: number; position?: number }
+type Comparison = { candidate?: Rank; live?: Rank; expectedOrdinal: number; embeddingProfileId?: string }
+const comparison = ref<Comparison>()
+const latest = computed<Comparison | undefined>(() =>
+  comparison.value || (props.job.comparison ? JSON.parse(props.job.comparison) : undefined),
+)
+const ranks = computed(() => [
+  { name: '候选', ...latest.value?.candidate },
+  { name: '当前线上', ...latest.value?.live },
+])
 const reviewer = ref(''),
+  renewalUntil = ref(''),
   model = ref('keyword'),
   hours = ref(48),
   query = ref(''),
@@ -69,7 +86,8 @@ const reviewer = ref(''),
   summary = ref(''),
   summaryType = ref<'success'|'warning'|'info'>('info')
 const assignable = computed(() =>
-  ['PENDING_REVIEW', 'IN_REVIEW', 'RETURNED', 'ARCHIVED'].includes(props.job.status),
+  ['PENDING_REVIEW', 'IN_REVIEW', 'RETURNED', 'ARCHIVED'].includes(props.job.status)
+  || !!props.job.expired && ['PUBLISHED', 'APPROVED'].includes(props.job.status),
 )
 const published = computed(() => props.job.status === 'PUBLISHED')
 function profile(id: string | null) {
@@ -139,6 +157,7 @@ function assign() {
       'POST',
       {
         reviewerId: reviewer.value,
+        renewalUntil: props.job.expired ? renewalUntil.value : undefined,
         expiresAt: new Date(Date.now() + hours.value * 3600000).toISOString(),
       },
       props.job.revisionVersion,
@@ -153,7 +172,7 @@ function test(candidate: boolean) {
     summary.value = ''
     const path = base + '/retrieval-tests'
     if (candidate) {
-      const r = await s.api<{ generation: number; passed: boolean; matches: string }>(
+      const r = await s.api<{ generation: number; passed: boolean; matches: string; comparison?: string }>(
         path,
         'POST',
         {
@@ -165,6 +184,7 @@ function test(candidate: boolean) {
         props.job.revisionVersion,
       )
       results.value = JSON.parse(r.matches)
+      comparison.value = r.comparison ? JSON.parse(r.comparison) : undefined
       summaryType.value = r.passed ? 'success' : 'warning'
       summary.value =
         '候选构建 ' + r.generation + (r.passed ? ' · 抽检通过' : ' · 未命中指定分块，不能发布')
@@ -242,12 +262,16 @@ function change(action: string) {
               <ElOption v-for="p in people" :key="p.id" :label="p.login" :value="p.id"/>
             </ElSelect>
           </ElFormItem>
-          <ElFormItem label="有效期（小时）">
+          <ElFormItem v-if="job.expired" label="同原件续审 · 拟定有效期末日（北京时间）">
+            <ElDatePicker v-model="renewalUntil" type="date" value-format="YYYY-MM-DD" placeholder="选择新的有效期末日" />
+          </ElFormItem>
+          <ElFormItem label="复核任务期限（小时）">
             <ElInputNumber v-model="hours" :min="1" :max="720" :precision="0"/>
           </ElFormItem>
         </div>
         <p v-if="!busy&&!people.length" class="section-note">暂无符合条件的其他兽医，请在权限及人员配置中核对。提交人和指派人不能作为同一资料的独立复核人。</p>
-        <div class="action-row"><ElButton type="primary" :disabled="busy||!reviewer" @click="assign">{{job.status==='IN_REVIEW'?'重新指派':'指派复核'}}</ElButton></div>
+        <p v-if="job.expired" class="section-note">原有效期截至 {{job.validUntil}}。须由独立兽医通过续审并重新抽检、发布，期间不参与检索。</p>
+        <div class="action-row"><ElButton type="primary" :disabled="busy||!reviewer||(job.expired&&!renewalUntil)" @click="assign">{{job.expired?'指派续审':job.status==='IN_REVIEW'?'重新指派':'指派复核'}}</ElButton></div>
       </ElForm>
       <p v-else-if="!job.reviewer" class="section-note">当前状态不提供重新指派操作。</p>
     </section>
@@ -273,11 +297,25 @@ function change(action: string) {
           </ElFormItem>
         </div>
         <div class="action-row">
-          <ElButton v-if="approved||published" type="primary" :disabled="busy||!query" @click="test(true)">抽检候选版本</ElButton>
+          <ElButton v-if="approved||published" type="primary" :disabled="busy||!query||job.expired" @click="test(true)">抽检候选版本</ElButton>
           <ElButton :disabled="busy||!query" @click="test(false)">查询线上版本</ElButton>
         </div>
       </ElForm>
       <ElAlert v-if="summary" :title="summary" :type="summaryType" :closable="false" show-icon class="result-summary"/>
+      <template v-if="latest">
+        <h4>最近一次抽检 · 分块 {{ latest.expectedOrdinal+1 }} 排名</h4>
+        <p class="section-note">同一管理范围，{{profile(latest.embeddingProfileId || null)}}。对比同一来源相同序号的分块，使用问答融合排序，未启用重排。版本内容可能不同，请核对原文。</p>
+        <ElTable :data="ranks" size="small" border>
+          <ElTableColumn prop="name" label="构建" width="90"/>
+          <ElTableColumn label="关键词" width="78"><template #default="{row}">{{row.keyword || '—'}}</template></ElTableColumn>
+          <ElTableColumn label="向量" width="70"><template #default="{row}">{{row.vector || '—'}}</template></ElTableColumn>
+          <ElTableColumn label="融合" width="70"><template #default="{row}">{{row.fusion || '—'}}</template></ElTableColumn>
+          <ElTableColumn label="最终" min-width="120">
+            <template #default="{row}">{{ !row.buildId ? '无对应分块' : row.position ? '第 '+row.position+' 名' : row.fusion ? '未进入最终列表' : '未在融合前 12 名' }}</template>
+          </ElTableColumn>
+        </ElTable>
+        <p class="section-note">— 表示该通道未参与或未入选。排序受正文去重、单来源上限和线上文档竞争影响，仅用于对照，不改变原有抽检门槛。</p>
+      </template>
       <div v-if="results.length" class="retrieval-results">
         <article v-for="(r,i) in results" :key="i" class="retrieval-row">
           <div><strong>{{r.title||'检索结果'}}</strong><ElTag effect="plain">分块 {{r.ordinal+1}}</ElTag><span v-if="r.revision">V{{r.revision}}</span></div>
@@ -294,8 +332,8 @@ function change(action: string) {
         <ElForm label-position="top" class="publication-form">
           <ElFormItem label="变更原因"><ElInput v-model.trim="reason" maxlength="240" placeholder="记录发布、切换或撤回的依据"/></ElFormItem>
           <div class="action-row">
-            <ElButton v-if="approved" type="primary" :disabled="busy||!reason||!job.candidateId" @click="change(job.historical?'rollback':'publish')">{{job.historical?'回退至此版本':'发布此版本'}}</ElButton>
-            <ElButton v-if="published" type="primary" :disabled="busy||!reason||!job.candidateId||whole" @click="change('reindex')">切换索引</ElButton>
+            <ElButton v-if="approved" type="primary" :disabled="busy||!reason||!job.candidateId||job.expired" @click="change(job.historical?'rollback':'publish')">{{job.historical?'回退至此版本':'发布此版本'}}</ElButton>
+            <ElButton v-if="published" type="primary" :disabled="busy||!reason||!job.candidateId||whole||job.expired" @click="change('reindex')">切换索引</ElButton>
           </div>
           <div v-if="!approved" class="withdraw">
             <ElCheckbox v-model="whole">包含该来源所有版本</ElCheckbox>

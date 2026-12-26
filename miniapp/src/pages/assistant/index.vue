@@ -31,6 +31,8 @@ type Entry = {
 }
 type Thread = { id: string; title: string; caseId?: string; publicOnly: boolean; windowDays?: number }
 type Message = {
+  sequence: number
+  stage?: string
   replyTo?: string
   chatLabel?: string
   embeddingLabel?: string
@@ -79,6 +81,19 @@ const options = computed(() =>
       .map((m) => ({ id: m.id, label: m.title + ' V' + m.revision })),
   ]),
 )
+const sendingNotice = computed(() => {
+  const [chat, embedding, rerank] = choice.value
+  if (!chat && !embedding && !rerank) return '仅在授权资料中按关键词检索，不向外部模型发送内容。'
+  const context = thread.value?.caseId
+    ? '临床授权服务'
+    : thread.value?.publicOnly ? '公共服务，请勿输入猪场或病例信息' : '本场授权服务，请勿输入个人信息'
+  const inputs = ['本轮问题']
+  if (!thread.value?.windowDays && !thread.value?.caseId) inputs.push('可能用于消解指代的历史问题')
+  if (chat || rerank) inputs.push('命中的资料片段')
+  if (chat && thread.value?.caseId) inputs.push('病例结构化摘要')
+  if (chat && thread.value?.windowDays) inputs.push('授权范围内的上报统计')
+  return '所选模型使用' + context + '。可能发送' + inputs.join('、') + '。取消全部模型选择可仅查原文。'
+})
 const matching = computed(() =>
   entries.value.filter((x) => (x.title + x.category + x.aliases).includes(search.value.trim())),
 )
@@ -96,12 +111,27 @@ const channels: Record<string, string> = {
   VECTOR: '向量命中',
   BOTH: '关键词与向量均命中',
 }
+const cursors = ref<number[]>([])
+const earlier = computed(() => (messages.value[0]?.sequence || 1) > 1)
+function pageQuery() {
+  const before = cursors.value[cursors.value.length - 1]
+  return '/messages?limit=40' + (before ? '&beforeSequence=' + before : '')
+}
 const hints: Record<string, string> = {
+  CLARIFY_OBJECT: '请补充要核对的对象，如批次编号或资料全名。同名对象请补充舍栏。',
+  CLARIFY_TIME: '请补充时间范围。统计窗口不同请新建相应范围的会话。',
+  CLARIFY_SCOPE: '请说明要查哪一类资料或哪个授权范围。切换范围请新建会话。',
+  EVIDENCE_CONFLICT: '资料结论存在冲突。请逐项比较下方原文的版本、适用对象和日期，交由兽医复核。',
+  INVALID_EVIDENCE: '结论缺少对应依据。本轮未保存生成正文，请分别核对业务快照和资料原文。',
+  CONTEXT_REDUCED: '为适应模型输入上限，已减少早期问题或低排名资料。请核对本轮引用。',
+  GENERATING: '正在等待模型生成并核验引用…',
+  RETRIEVING: '正在检索授权资料…',
   PARTIAL_INDEX: '部分资料仅用关键词检索',
   NO_MATCHING_INDEX: '缺少匹配的向量索引，使用关键词',
   EMBEDDING_UNAVAILABLE: '嵌入不可用，使用关键词',
   RERANK_UNAVAILABLE: '重排不可用，保留融合排序',
   INSUFFICIENT_EVIDENCE: '可用依据不足',
+  MODEL_INPUT_LIMIT: '本轮必要依据超出模型上限。请查看原文，缩小问题范围或选择其他模型。',
   MODEL_INCOMPLETE: '模型未生成完整回答，请核对已有依据或缩小提问范围。',
   MODEL_FILTERED: '模型拒答或内容被过滤，请核对原文并交由专业人员判断。',
   MODEL_TIMEOUT: '生成超时，可查看已有依据或重新提问',
@@ -147,18 +177,39 @@ async function run(action: (current: () => boolean) => Promise<void>) {
 }
 function schedule() {
   clearTimeout(timer)
-  if (active.value && pending.value && !reference.value) timer = setTimeout(() => run(history), 1800)
+  if (active.value && pending.value && !reference.value)
+    timer = setTimeout(() => run(async current => {
+      const item = pending.value
+      if (!item) return
+      const update = await field<Message>('/answer-runs/' + item.runId)
+      if (!current() || item.runId !== pending.value?.runId) return
+      if (update.id !== item.id || update.runId !== item.runId || update.hidden ||
+          !['RUNNING', 'QUEUED'].includes(update.status)) {
+        await history()
+      } else {
+        item.status = update.status
+        item.stage = update.stage
+      }
+    }), 1800)
 }
 async function history() {
   const t = thread.value
   if (!t) return
   const generation = epoch
-  const data = await field<Message[]>('/conversations/' + t.id + '/messages')
+  const data = await field<Message[]>('/conversations/' + t.id + pageQuery())
   if (epoch === generation) messages.value = data
+}
+function page(older: boolean) {
+  if (pending.value || busy.value || !thread.value) return
+  if (older && earlier.value) cursors.value.push(messages.value[0].sequence)
+  else if (!older) cursors.value.pop()
+  else return
+  run(history)
 }
 async function open(t: Thread) {
   choice.value = [0, 0, 0]
   thread.value = t
+  cursors.value = []
   question.value = ''
   messages.value = []
   await history()
@@ -216,7 +267,7 @@ function reuse(message: Message) {
     await history()
     if (!current() || thread.value?.id !== id || question.value || pending.value) return
     const answer = messages.value.find(
-      (x) => x.id === message.id && !x.hidden && x.role === 'ASSISTANT' && x.status === 'FAILED',
+      (x) => x.id === message.id && !x.hidden && x.role === 'ASSISTANT' && ['FAILED', 'REFUSED'].includes(x.status),
     )
     const original = messages.value.find(
       (x) => x.id === answer?.replyTo && !x.hidden && x.role === 'USER',
@@ -243,6 +294,7 @@ function ask() {
     })
     if (!current()) return
     question.value = ''
+    cursors.value = []
     await history()
   })
 }
@@ -274,7 +326,9 @@ function back() {
 function choose(i: number, e: { detail: { value: number | string } }) {
   choice.value[i] = Number(e.detail.value)
 }
+let interruptedThread = ''
 function hide() {
+  interruptedThread = pending.value ? thread.value?.id || '' : ''
   epoch++
   visible.value = false
   clearTimeout(timer)
@@ -299,9 +353,15 @@ onUnload(hide)
 onShow(() => {
   if (!visible.value) {
     visible.value = true
+    const previous = interruptedThread
+    interruptedThread = ''
     run(async (current) => {
       await refresh()
-      if (current()) await load(tab.value)
+      if (!current()) return
+      await load(tab.value)
+      if (!current() || !previous) return
+      const resumed = threads.value.find(t => t.id === previous)
+      if (resumed) await open(resumed)
     })
   }
 })
@@ -327,7 +387,16 @@ onShow(() => {
             >{{ reference.caseNo || reference.house || '已授权范围' }} ·
             {{ new Date(reference.asOf || '').toLocaleString() }}</view
           >
-          <view>异常 {{ facts.reports }} 条 · 紧急 {{ facts.urgent }} 条</view>
+          <view>{{ reference.caseNo ? '关联上报' : '收到上报' }} {{ facts.reports }} 条 · 其中紧急 {{ facts.urgent }} 条</view>
+          <template v-if="!reference.caseNo">
+            <view class="muted">按接收时间统计，每天按 24 小时滚动计算</view>
+            <template v-if="facts.effective != null">
+              <view>有效异常 {{ facts.effective }} 条 · 其中紧急 {{ facts.effectiveUrgent }} 条</view>
+              <view>已撤销 {{ facts.withdrawn }} 条 · 重复关联 {{ facts.duplicate }} 条</view>
+            </template>
+            <view v-else class="muted">历史快照未区分撤销与重复</view>
+            <view>待分派 {{ facts.unassigned }} 条 · 已关闭 {{ facts.closed }} 条</view>
+          </template>
           <view v-if="reference.caseNo"
             >第 {{ facts.round }} 轮 · 关联巡检 {{ facts.inspectionReports }} 条</view
           >
@@ -369,11 +438,15 @@ onShow(() => {
           }}</view
         >
         <view class="muted">回答仅供查证，请核对原文。专业判断与签发由兽医完成。</view>
+        <view v-if="earlier || cursors.length" class="line">
+          <button v-if="earlier" size="mini" :disabled="busy || !!pending" @tap="page(true)">更早消息</button>
+          <button v-if="cursors.length" size="mini" :disabled="busy" @tap="page(false)">较新消息</button>
+        </view>
         <view v-for="m in messages" :key="m.id" class="card">
           <view class="muted">{{ m.role === 'USER' ? '我' : '牧知助手' }}</view>
           <view v-if="m.hidden">资料已撤回或权限变更，内容已隐藏。</view>
           <template v-else>
-            <view v-if="m.status === 'QUEUED' || m.status === 'RUNNING'">正在核对依据…</view>
+            <view v-if="m.status === 'QUEUED' || m.status === 'RUNNING'">{{ m.status === 'QUEUED' ? '排队中…' : hints[m.stage || 'RETRIEVING'] }}</view>
             <view v-else-if="m.status === 'CANCELLED'">本次回答已停止</view>
             <view v-else-if="m.status === 'FAILED' || m.status === 'REFUSED'" class="warning">{{
               hints[m.errorCode] || '回答未完成，请核对资料与模型'
@@ -384,12 +457,12 @@ onShow(() => {
               {{ m.embeddingLabel || '仅关键词' }}　重排 · {{ m.rerankLabel || '未启用' }}</view
             >
             <button
-              v-if="m.status === 'FAILED' && m.replyTo"
+              v-if="(m.status === 'FAILED' || m.status === 'REFUSED') && m.replyTo"
               size="mini"
               :disabled="busy || !!pending || !!question"
               @tap="reuse(m)"
             >
-              填入原问题并重选模型
+              {{ m.status === 'REFUSED' ? '补充原问题' : '填入原问题并重选模型' }}
             </button>
             <view v-if="warnings(m)" class="warning">{{ warnings(m) }}</view>
             <button v-for="key in keys(m)" :key="key" size="mini" @tap="source(m.id, key)">
@@ -408,6 +481,7 @@ onShow(() => {
             @change="choose(i, $event)"
             >{{ name }} · {{ options[i][choice[i]].label }}</picker
           >
+          <view class="muted">{{ sendingNotice }}</view>
           <textarea
             v-model="question"
             :maxlength="1000"

@@ -16,7 +16,10 @@ public interface PublicationsMapper {
     Integer countManifestChunks(@Param("revision") UUID revision);
     UUID insertBuild(@Param("source") UUID source, @Param("revision") UUID revision, @Param("review") UUID review, @Param("profile") String profile, @Param("count") int count, @Param("actor") UUID actor, @Param("embeddingProfile") UUID embeddingProfile);
     List<Map<String,Object>> findProbeMatches(@Param("query") String query, @Param("vector") String vector, @Param("build") UUID build, @Param("revision") UUID revision);
-    int insertProbe(@Param("build") UUID build, @Param("actor") UUID actor, @Param("query") String query, @Param("expected") int expected, @Param("matches") String matches, @Param("passed") boolean passed);
+    List<com.linyi.pighealth.knowledge.service.ProbeRanking.Passage> findComparisonCorpus(
+            @Param("farm") UUID farm, @Param("revision") UUID revision,
+            @Param("build") UUID build, @Param("vector") String vector);
+    int insertProbe(@Param("build") UUID build, @Param("actor") UUID actor, @Param("query") String query, @Param("expected") int expected, @Param("matches") String matches, @Param("comparison") String comparison, @Param("passed") boolean passed);
     int setBuildStatus(@Param("status") String status, @Param("id") UUID id);
     List<Map<String,Object>> findProbeResult(@Param("build") UUID build);
     int setDimensions(@Param("dimensions") int dimensions, @Param("id") UUID id);

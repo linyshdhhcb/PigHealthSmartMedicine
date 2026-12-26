@@ -233,6 +233,10 @@ public class ModelRegistry implements KnowledgeModels {
         return p;
     }
 
+    public int chatInputLimit(UUID profile, UUID farm, boolean clinical) {
+        return (int) selected(profile, "CHAT", farm, clinical).get("maxInputChars");
+    }
+
     public String chat(UUID profile, UUID farm, boolean clinical, String prompt) {
         return invoke(selected(profile, "CHAT", farm, clinical), "CHAT", List.of(prompt), null)
                 .message;

@@ -25,6 +25,7 @@ public class Publications {
     private final Access access;
     private final PublicationsMapper persistence;
     private final ObjectMapper mapper;
+    private final ProbeRanking ranking;
     private final ObjectProvider<KnowledgeModels> models;
 
     public Publications(
@@ -32,7 +33,8 @@ public class Publications {
             Access access,
             PublicationsMapper persistence,
             ObjectMapper mapper,
-            ObjectProvider<KnowledgeModels> models) {
+            ObjectProvider<KnowledgeModels> models, ProbeRanking ranking) {
+        this.ranking = ranking;
         this.library = library;
         this.access = access;
         this.persistence = persistence;
@@ -116,7 +118,10 @@ public class Publications {
                                                                                     && n
                                                                                                     .doubleValue()
                                                                                             > 0.0));
-                            persistence.insertProbe(id, actor.id(), query, input.expectedOrdinal(), mapper.valueToTree(matches).toString(), passed);
+                            var comparison = ranking.compare(query, source, id, input.expectedOrdinal(), profile,
+                                    persistence.findComparisonCorpus(farm, input.revisionId(), id, vector));
+                            persistence.insertProbe(id, actor.id(), query, input.expectedOrdinal(),
+                                    mapper.valueToTree(matches).toString(), mapper.valueToTree(comparison).toString(), passed);
                             persistence.setBuildStatus(passed ? "PASSED" : "FAILED", id);
                             return id;
                         });

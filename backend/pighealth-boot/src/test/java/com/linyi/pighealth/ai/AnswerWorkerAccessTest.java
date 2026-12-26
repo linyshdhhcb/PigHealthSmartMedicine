@@ -20,7 +20,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class AnswerWorkerAccessTest {
-    enum Scenario { VISIBLE, REVOKED_SESSION, NO_PUBLICATION, REPLACED_BUILD, HIDDEN_HISTORY }
+    enum Scenario { VISIBLE, REVOKED_SESSION, NO_PUBLICATION, REPLACED_BUILD, HIDDEN_HISTORY,
+        CONFLICT, CLARIFY_SCOPE, CLARIFY_TIME, CLARIFY_OBJECT, INSUFFICIENT, FOREIGN_EVIDENCE }
 
     @ParameterizedTest
     @EnumSource(Scenario.class)
@@ -55,13 +56,36 @@ class AnswerWorkerAccessTest {
         when(sources.countVisibleBuilds(session, owner, farm, 7L, false, new UUID[]{build}))
                 .thenAnswer(call -> returned.get() && scenario == Scenario.REPLACED_BUILD ? 0 : 1);
         when(models.rewrite(eq(chat), eq(farm), anyString())).thenReturn("sample");
+        when(models.chatInputLimit(chat, farm, false)).thenReturn(4096);
         when(models.chat(eq(chat), eq(farm), eq(false), anyString())).thenAnswer(call -> {
             returned.set(true);
-            return "summary [K1]";
+            String prompt = call.getArgument(3);
+            org.assertj.core.api.Assertions.assertThat(prompt)
+                    .contains("sample evidence").doesNotContain("other-farm-material");
+            return switch (scenario) {
+                case CONFLICT, CLARIFY_SCOPE, CLARIFY_TIME, CLARIFY_OBJECT, INSUFFICIENT -> scenario.name();
+                case FOREIGN_EVIDENCE -> "not among authorized citations [K2]";
+                default -> "summary [K1]";
+            };
         });
 
         worker.tick();
 
+        String refusal = switch (scenario) {
+            case CLARIFY_OBJECT, CLARIFY_SCOPE, CLARIFY_TIME -> scenario.name();
+            case CONFLICT -> "EVIDENCE_CONFLICT";
+            case INSUFFICIENT -> "INSUFFICIENT_EVIDENCE";
+            case FOREIGN_EVIDENCE -> "INVALID_EVIDENCE";
+            default -> null;
+        };
+        if (refusal != null) {
+            verify(jobs).insertCitation(message, "K1", revision, build, chunk, "BM25");
+            verify(jobs, never()).insertCitation(eq(message), eq("K2"), any(), any(), any(), any());
+            verify(jobs).updateMessage(null, message);
+            verify(jobs).completeRun("REFUSED", refusal, "[]", run);
+            verify(jobs, never()).completeRun(eq("COMPLETED"), any(), any(), any());
+            return;
+        }
         if (scenario == Scenario.VISIBLE) {
             verify(jobs).insertCitation(message, "K1", revision, build, chunk, "BM25");
             verify(jobs).updateMessage("summary [K1]", message);

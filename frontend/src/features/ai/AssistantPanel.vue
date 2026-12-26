@@ -36,6 +36,8 @@ type Thread = {
 }
 type Model = { id: string; purpose: string; permittedScope: string; title: string; revision: number }
 type Message = {
+  sequence: number
+  stage?: string
   feedback?: string
   replyTo?: string
   chatLabel?: string
@@ -108,6 +110,7 @@ const drawer = ref(false),
   citation = ref<Citation>(),
   log = ref<HTMLElement>(),
   partial = ref(''),
+  stage = ref(''),
   watching = ref('')
 // The server rechecks every source of the original answer, including deselected ones.
 const expiredKeys = computed(() => references.value.filter((r) => r.expired).map((r) => r.key))
@@ -126,7 +129,22 @@ const channels: Record<string, string> = {
   VECTOR: '向量命中',
   BOTH: '关键词与向量均命中',
 }
+const cursors = ref<number[]>([])
+const earlier = computed(() => (messages.value[0]?.sequence || 1) > 1)
+function pageQuery() {
+  const before = cursors.value[cursors.value.length - 1]
+  return '/messages?limit=40' + (before ? '&beforeSequence=' + before : '')
+}
 const hints: Record<string, string> = {
+  CLARIFY_OBJECT: '请补充要核对的对象，如批次编号或资料全名。同名对象请补充舍栏。',
+  CLARIFY_TIME: '请补充时间范围。统计窗口不同请新建相应范围的会话。',
+  CLARIFY_SCOPE: '请说明要查哪一类资料或哪个授权范围。切换范围请新建会话。',
+  EVIDENCE_CONFLICT: '资料结论存在冲突。请逐项比较下方原文的版本、适用对象和日期，交由兽医复核。',
+  INVALID_EVIDENCE: '结论缺少对应依据。本轮未保存生成正文，请分别核对业务快照和资料原文。',
+  CONTEXT_REDUCED: '为适应模型输入上限，已减少早期问题或低排名资料。请核对本轮引用。',
+  VERIFIED: '已核验引用，正在接收回答…',
+  GENERATING: '正在等待模型生成并核验引用…',
+  RETRIEVING: '正在检索授权资料…',
   PARTIAL_INDEX: '部分资料仅用关键词检索',
   NO_MATCHING_INDEX: '当前资料没有匹配的向量索引，已使用关键词',
   EMBEDDING_UNAVAILABLE: '嵌入模型不可用，已使用关键词',
@@ -225,6 +243,7 @@ function visibility() {
 function disconnect() {
   controller?.abort()
   watching.value = ''
+  stage.value = ''
   partial.value = ''
 }
 onUnmounted(() => {
@@ -255,10 +274,20 @@ async function bottom() {
   if (log.value) log.value.scrollTop = log.value.scrollHeight
 }
 async function history(id: string, signal?: AbortSignal) {
-  const data = await request<Message[]>(path + '/' + id + '/messages')
+  const data = await request<Message[]>(path + '/' + id + pageQuery())
   if (signal?.aborted || id !== active.value || !alive) return
   messages.value = data
   await bottom()
+}
+function page(older: boolean) {
+  if (!active.value || busy.value || ongoing.value) return
+  if (older && earlier.value) cursors.value.push(messages.value[0].sequence)
+  else if (!older) cursors.value.pop()
+  else return
+  run(async () => {
+    await history(active.value)
+    if (ongoing.value && alive) void follow(active.value, ongoing.value.runId)
+  })
 }
 async function follow(id: string, runId: string) {
   disconnect()
@@ -269,6 +298,9 @@ async function follow(id: string, runId: string) {
     while (!signal.aborted) {
       try {
         await s.events(base + '/answer-runs/' + runId + '/events', signal, (event, data) => {
+          if (signal.aborted || watching.value !== runId) return
+          if (event === 'stage') stage.value = data.text || ''
+          if (event === 'evidence') stage.value = 'VERIFIED'
           if (event === 'delta') {
             partial.value += data.text || ''
             void bottom()
@@ -297,6 +329,7 @@ async function select(id: string) {
   if (active.value) s.saveDraft('question:' + active.value, question.value)
   disconnect()
   active.value = id
+  cursors.value = []
   messages.value = []
   clearEvidence()
   question.value = s.draft('question:' + id) || ''
@@ -389,7 +422,7 @@ function reuse(message: Message) {
     await history(id)
     if (active.value !== id || question.value || ongoing.value) return
     const answer = messages.value.find(
-      (x) => x.id === message.id && !x.hidden && x.role === 'ASSISTANT' && x.status === 'FAILED',
+      (x) => x.id === message.id && !x.hidden && x.role === 'ASSISTANT' && ['FAILED', 'REFUSED'].includes(x.status),
     )
     const original = messages.value.find(
       (x) => x.id === answer?.replyTo && !x.hidden && x.role === 'USER',
@@ -414,6 +447,7 @@ function send() {
     })
     question.value = ''
     s.discard('question:' + id)
+    cursors.value = []
     await history(id)
     if (alive && ongoing.value) void follow(id, created.runId)
   })
@@ -521,6 +555,10 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
                 : '检索公共和本场授权资料。仅使用本场获准的模型，请勿输入个人或病例信息。'
         "
       />
+      <div v-if="earlier || cursors.length" class="line">
+        <ElButton v-if="earlier" link :disabled="busy || !!ongoing" @click="page(true)">更早消息</ElButton>
+        <ElButton v-if="cursors.length" link :disabled="busy" @click="page(false)">较新消息</ElButton>
+      </div>
       <div ref="log" class="log" role="log" aria-label="会话记录">
         <ElEmpty
           v-if="!messages.length"
@@ -535,7 +573,7 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
           <p v-if="m.hidden">引用已撤回或权限已变更，回答内容已隐藏。</p>
           <template v-else>
             <p v-if="pending(m)">
-              {{ partial && watching === m.runId ? partial : '正在检索与核对依据…' }}
+              {{ partial && watching === m.runId ? partial : hints[stage || m.stage || ''] || '排队中…' }}
               <ElTag type="info">未确认</ElTag>
             </p>
             <p v-else-if="m.status === 'CANCELLED'">已停止，未生成完整回答。</p>
@@ -548,12 +586,12 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
               {{ m.rerankLabel || '未启用' }}</small
             >
             <ElButton
-              v-if="m.status === 'FAILED' && m.replyTo"
+              v-if="(m.status === 'FAILED' || m.status === 'REFUSED') && m.replyTo"
               link
               type="primary"
               :disabled="busy || !!ongoing || !!question"
               @click="reuse(m)"
-              >填入原问题并重选模型</ElButton
+              >{{ m.status === 'REFUSED' ? '补充原问题' : '填入原问题并重选模型' }}</ElButton
             >
             <div v-for="w in JSON.parse(m.warnings || '[]')" :key="w">
               <ElTag type="warning">{{ hints[w] || w }}</ElTag>

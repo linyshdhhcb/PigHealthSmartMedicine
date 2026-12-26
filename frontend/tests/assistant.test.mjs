@@ -82,3 +82,16 @@ test('current and legacy citations restore edits and require fresh confirmation'
     }])
   }
 })
+
+test('分页以当前消息最小序号为边界，网页展示区分冲突、待澄清和普通证据不足', () => {
+  const {state} = fixture({})
+  state.messages.value = [{sequence:41}]
+  assert.equal(state.earlier.value,true)
+  state.cursors.value = [41]
+  assert.equal(state.pageQuery(),'/messages?limit=40&beforeSequence=41')
+  state.messages.value = [{sequence:1}]
+  assert.equal(state.earlier.value,false)
+  assert.match(state.hints.EVIDENCE_CONFLICT,/冲突/)
+  assert.match(state.hints.CLARIFY_TIME,/时间范围/)
+  assert.match(state.hints.INSUFFICIENT_EVIDENCE,/依据不足/)
+})

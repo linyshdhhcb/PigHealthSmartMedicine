@@ -60,8 +60,16 @@
     order by r.created_at desc,r.revision desc,r.id
   </select>
 
+  <sql id="jobExpiryAndProbe">
+    (select p.comparison::text from retrieval_probe p join index_build b on b.id=p.build_id
+            where b.revision_id=r.id order by b.generation desc limit 1) as comparison,
+    r.valid_until as "validUntil",
+    coalesce(r.valid_until &lt; (statement_timestamp() at time zone 'Asia/Shanghai')::date,false) as expired
+  </sql>
+
   <select id="findReceipt" resultType="map">
-    select j.id as "jobId",j.revision_id as "revisionId",j.stage,j.state,j.attempt,j.error_code as "errorCode",
+    select <include refid="jobExpiryAndProbe"/>,
+    j.id as "jobId",j.revision_id as "revisionId",j.stage,j.state,j.attempt,j.error_code as "errorCode",
     j.row_version as "rowVersion",j.state='FAILED' and j.error_code in ('STORAGE_OFFLINE','WORKER_LOST','TIMEOUT','PROCESS_FAILED','FARM_FROZEN') and not exists(select from index_job later where later.revision_id=j.revision_id and later.attempt&gt;j.attempt) as retryable,
     j.created_at as "createdAt",j.finished_at as "finishedAt",s.source_key as "sourceKey",r.revision,r.title,
     r.row_version as "revisionVersion",s.id as "sourceId",s.visibility_epoch as "sourceVersion",
@@ -119,7 +127,8 @@
   </select>
 
   <select id="findJob" resultType="map">
-    select j.id as "jobId",j.revision_id as "revisionId",j.stage,j.state,j.attempt,j.error_code as "errorCode",
+    select <include refid="jobExpiryAndProbe"/>,
+    j.id as "jobId",j.revision_id as "revisionId",j.stage,j.state,j.attempt,j.error_code as "errorCode",
     j.row_version as "rowVersion",j.state='FAILED' and j.error_code in ('STORAGE_OFFLINE','WORKER_LOST','TIMEOUT','PROCESS_FAILED','FARM_FROZEN') and not exists(select from index_job later where later.revision_id=j.revision_id and later.attempt&gt;j.attempt) as retryable,
     j.created_at as "createdAt",j.finished_at as "finishedAt",s.source_key as "sourceKey",r.revision,r.title,
     r.row_version as "revisionVersion",s.id as "sourceId",s.visibility_epoch as "sourceVersion",

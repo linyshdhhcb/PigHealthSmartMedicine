@@ -42,6 +42,13 @@ public class ReviewAssignmentEntity {
     @TableField("expires_at")
     private OffsetDateTime expiresAt;
 
+    /** 过期文档续审拟定的有效期末日 */
+    @TableField("renewal_until")
+    private java.time.LocalDate renewalUntil;
+
+    public java.time.LocalDate getRenewalUntil() { return renewalUntil; }
+    public void setRenewalUntil(java.time.LocalDate renewalUntil) { this.renewalUntil = renewalUntil; }
+
     /** 撤销时间 */
     @TableField("revoked_at")
     private OffsetDateTime revokedAt;

@@ -89,7 +89,7 @@ test('失败后只回填对应问题，重置模型，不覆盖现有输入且�
   assert.equal(state.question.value, '新输入')
   assert.deepEqual(calls, [
     ['/model-profiles', undefined],
-    ['/conversations/a/messages', undefined],
+    ['/conversations/a/messages?limit=40', undefined],
   ])
   state.question.value = ''
   reply.hidden = true
@@ -113,4 +113,68 @@ test('回填原问题期间切后台，迟到的授权信息不得恢复内容',
   assert.deepEqual(calls, ['/model-profiles'])
   assert.equal(state.question.value, '')
   hooks.unload()
+})
+
+test('发送前随本轮模型和范围更新外发说明，不调用模型', t => {
+  const state = page.setup({}, { expose() {} })
+  t.after(() => hooks.unload())
+  state.thread.value = { id: 'm', publicOnly: true }
+  assert.match(state.sendingNotice.value, /不向外部模型/)
+  state.choice.value = [0,1,0]
+  assert.match(state.sendingNotice.value, /公共服务/)
+  assert.doesNotMatch(state.sendingNotice.value, /病例结构化摘要|资料片段/)
+  state.thread.value = { id: 's', windowDays: 7 }
+  state.choice.value = [1,0,0]
+  assert.match(state.sendingNotice.value, /上报统计/)
+  assert.doesNotMatch(state.sendingNotice.value, /历史问题/)
+  state.thread.value = { id: 'c', caseId: 'f' }
+  assert.match(state.sendingNotice.value, /临床授权服务.*病例结构化摘要/)
+})
+test('翻页按序号回看，新会话重置游标，澄清只能手动补充再发送', async t => {
+  const state = page.setup({}, { expose() {} })
+  globalThis.uni = {showToast() {}}
+  t.after(() => {hooks.unload();delete globalThis.uni})
+  const calls = []
+  mock.request = async (url, method) => {
+    calls.push(url)
+    assert.equal(method, undefined)
+    return url === '/model-profiles' ? [] : url.includes('beforeSequence') ? [
+      {id:'q',sequence:1,role:'USER',body:'同名对象'},
+      {id:'a',sequence:2,role:'ASSISTANT',replyTo:'q',status:'REFUSED',errorCode:'CLARIFY_OBJECT'},
+    ] : [{sequence:41,role:'USER'}]
+  }
+  await state.open({id:'one'})
+  assert.equal(state.earlier.value,true)
+  state.page(true)
+  await flush()
+  assert.match(calls.at(-1),/beforeSequence=41/)
+  state.reuse(state.messages.value[1])
+  await flush()
+  assert.equal(state.question.value,'同名对象')
+  await state.open({id:'two'})
+  assert.equal(state.question.value,'')
+  assert.equal(calls.at(-1),'/conversations/two/messages?limit=40')
+})
+
+for (const visible of [true, false]) test('在途回来先重查授权，仅恢复可见会话 '+visible, async t => {
+  const state = page.setup({}, { expose() {} })
+  t.after(() => hooks.unload())
+  state.thread.value = {id:'old'}
+  state.messages.value = [{role:'ASSISTANT',id:'answer',status:'RUNNING',runId:'r'}]
+  state.question.value = '不要重放'
+  hooks.hide()
+  const calls = []
+  mock.request = async (url,method) => {
+    calls.push(url)
+    assert.equal(method,undefined)
+    if (url === '/conversations') return visible ? [{id:'old'}] : []
+    if (url === '/model-profiles') return []
+    return [{id:'answer',status:'COMPLETED',body:'核验后返回结果'}]
+  }
+  hooks.show()
+  await flush()
+  assert.equal(state.question.value,'')
+  assert.equal(state.thread.value?.id,visible?'old':undefined)
+  assert.equal(calls.includes('/conversations/old/messages?limit=40'),visible)
+  assert.equal(state.messages.value.length,visible?1:0)
 })

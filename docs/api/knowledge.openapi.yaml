@@ -766,6 +766,9 @@ components:
         reportDigest: { type: string }
         chunks: { type: array, items: { type: object } }
         revisionVersion: { type: integer }
+        validUntil: { type: string, format: date, nullable: true }
+        expired: { type: boolean }
+        comparison: { type: string, nullable: true, description: 任务详情中最近一次候选与线上排序对照 JSON 字符串 }
         qualityConclusion: { type: string, nullable: true, description: 列表中本次任务的自动质检结论，缺失不代表通过 }
         reviewOverdue: { type: boolean, description: 查询时仍在复核且未撤销的指派已过期 }
         liveRevision: { type: boolean, description: 来源当前发布指针是否指向该版本 }
@@ -783,11 +786,13 @@ components:
       type: object
       required: [reviewerId, expiresAt]
       properties:
+        renewalUntil: { type: string, format: date, description: 原版本到期后续审必填的拟定有效期末日，按北京时间含当日 }
         reviewerId: { $ref: '#/components/schemas/UUID' }
         expiresAt: { type: string, format: date-time }
     Material:
       type: object
       properties:
+        renewalUntil: { type: string, format: date, nullable: true }
         id: { $ref: '#/components/schemas/UUID' }
         title: { type: string }
         rowVersion: { type: integer }

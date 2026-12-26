@@ -21,7 +21,8 @@ public interface ConversationsMapper {
     UUID insertRun(@Param("conversation") UUID conversation, @Param("message") UUID message, @Param("session") UUID session, @Param("context") long context, @Param("trace") UUID trace, @Param("chat") UUID chat, @Param("embed") UUID embed, @Param("rank") UUID rank);
     List<Map<String,Object>> findRunReceipt(@Param("id") UUID id);
     List<Map<String,Object>> findOwnedConversation(@Param("id") UUID id, @Param("owner") UUID owner, @Param("farm") UUID farm);
-    List<Map<String,Object>> findMessages(@Param("session") UUID session, @Param("owner") UUID owner, @Param("farm") UUID farm, @Param("context") long context, @Param("id") UUID id);
+    List<Map<String,Object>> findMessages(@Param("session") UUID session, @Param("owner") UUID owner, @Param("farm") UUID farm, @Param("context") long context, @Param("id") UUID id,
+            @Param("beforeSequence") Integer beforeSequence, @Param("limit") Integer limit);
     List<Map<String,Object>> findStream(@Param("id") UUID id, @Param("owner") UUID owner, @Param("farm") UUID farm);
     List<Map<String,Object>> findSnapshot(@Param("session") UUID session, @Param("owner") UUID owner, @Param("farm") UUID farm, @Param("context") long context, @Param("run") UUID run);
     List<Map<String,Object>> findOwnedRun(@Param("id") UUID id, @Param("owner") UUID owner, @Param("farm") UUID farm);

@@ -65,13 +65,20 @@
   <select id="findMessages" resultType="map">
     select case when v.ok and d.ok then r.feedback end as feedback,
     m.id,m.reply_to as "replyTo",m.role,m.sequence_no as "sequence",m.created_at as "createdAt",r.id as "runId",r.status,
-    r.error_code as "errorCode",r.warnings::text as warnings,r.chat_id as "chatProfileId",
+    r.error_code as "errorCode",
+    case when r.status='RUNNING' then coalesce(r.warnings-&gt;&gt;0,'RETRIEVING') end as stage,
+    case when r.status='RUNNING' then '[]' else r.warnings::text end as warnings,r.chat_id as "chatProfileId",
     (select title||' V'||revision from model_profile where id=r.chat_id) as "chatLabel",
     (select title||' V'||revision from model_profile where id=r.embedding_id) as "embeddingLabel",
     (select title||' V'||revision from model_profile where id=r.rerank_id) as "rerankLabel",
     case when v.ok and d.ok then m.body end as body,not (v.ok and d.ok) as hidden,
     case when v.ok and d.ok then concat_ws(',',case when b.message_id is not null then 'D1' end,nullif(v.keys,'')) else '' end as "citationKeys"
-    from ai_conversation c join ai_message m on m.conversation_id=c.id left join answer_run r on r.message_id=m.id
+    from ai_conversation c join lateral (
+      select msg.* from ai_message msg where msg.conversation_id=c.id
+      <if test="beforeSequence != null">and msg.sequence_no &lt; #{beforeSequence}</if>
+      order by msg.sequence_no desc
+      <if test="limit != null">limit #{limit}</if>
+    ) m on true left join answer_run r on r.message_id=m.id
     left join business_evidence b on b.message_id=m.id
     cross join lateral (select b.message_id is null or exists(select from readable_facts f where f.message_id=m.id) as ok) d
     cross join lateral (select count(*)=(select count(*) from message_citation k where k.message_id=m.id) as ok,
@@ -86,7 +93,9 @@
 
   <select id="findSnapshot" resultType="map">
     select m.id,m.reply_to as "replyTo",m.role,m.sequence_no as "sequence",m.created_at as "createdAt",r.id as "runId",r.status,
-    r.error_code as "errorCode",r.warnings::text as warnings,r.chat_id as "chatProfileId",
+    r.error_code as "errorCode",
+    case when r.status='RUNNING' then coalesce(r.warnings-&gt;&gt;0,'RETRIEVING') end as stage,
+    case when r.status='RUNNING' then '[]' else r.warnings::text end as warnings,r.chat_id as "chatProfileId",
     (select title||' V'||revision from model_profile where id=r.chat_id) as "chatLabel",
     (select title||' V'||revision from model_profile where id=r.embedding_id) as "embeddingLabel",
     (select title||' V'||revision from model_profile where id=r.rerank_id) as "rerankLabel",
@@ -105,7 +114,7 @@
   </select>
 
   <update id="cancelRun">
-    update answer_run set status='CANCELLED',finished_at=clock_timestamp() where id=#{id} and status in ('QUEUED','RUNNING')
+    update answer_run set status='CANCELLED',warnings='[]'::jsonb,finished_at=clock_timestamp() where id=#{id} and status in ('QUEUED','RUNNING')
   </update>
 
   <select id="findCitation" resultType="map">

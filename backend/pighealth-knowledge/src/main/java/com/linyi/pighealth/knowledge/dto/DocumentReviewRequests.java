@@ -8,7 +8,7 @@ import java.util.*;
 public final class DocumentReviewRequests {
     private DocumentReviewRequests() {}
 
-    public record Assignment(UUID reviewerId, OffsetDateTime expiresAt) {}
+    public record Assignment(UUID reviewerId, OffsetDateTime expiresAt, java.time.LocalDate renewalUntil) {}
 
     public record Decision(String decision, String reason, String manifestDigest, String reportDigest) {}
 }

@@ -9,6 +9,7 @@ import org.apache.ibatis.annotations.Param;
 public interface AnswerWorkerMapper {
     int failTimedOutRuns();
     List<Map<String,Object>> claimRun();
+    int generating(@Param("run") UUID run);
     int markFailed(@Param("error") String error, @Param("run") UUID run);
     Boolean isRunning(@Param("run") UUID run);
     List<String> findVisibleHistory(@Param("conversation") UUID conversation, @Param("session") UUID session, @Param("actor") UUID actor, @Param("farm") UUID farm, @Param("context") long context);

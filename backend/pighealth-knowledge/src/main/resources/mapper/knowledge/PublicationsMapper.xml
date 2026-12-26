@@ -64,8 +64,29 @@
     order by literal desc,similarity desc nulls last,c.ordinal limit 5
   </select>
 
+  <!-- One statement provides the same corpus snapshot for both sides. Candidate vectors are
+       compared only to embeddings from exactly the same model profile and dimension. -->
+  <select id="findComparisonCorpus" resultType="com.linyi.pighealth.knowledge.service.ProbeRanking$Passage">
+    with scope as (
+      select source_id,build_id,revision_id,revision from published_knowledge
+      where farm_id is not distinct from #{farm}::uuid
+      union all
+      select r.source_id,b.id,r.id,r.revision from document_revision r join index_build b on b.revision_id=r.id
+      where r.id=#{revision} and b.id=#{build} and b.status='CANDIDATE'
+        and r.farm_id is not distinct from #{farm}::uuid and r.status in ('APPROVED','PUBLISHED')
+    )
+    select s.source_id as "sourceId",s.build_id as "buildId",s.revision_id as "revisionId",
+      c.id as "chunkId",s.revision,c.ordinal,c.body,c.embedding_input as "embeddingInput",
+      case when b.embedding_profile_id=target.embedding_profile_id and b.dimensions=target.dimensions
+           then e.embedding &lt;=&gt; #{vector,jdbcType=VARCHAR}::vector end as distance
+    from scope s join knowledge_chunk c on c.revision_id=s.revision_id
+    join index_build b on b.id=s.build_id join index_build target on target.id=#{build}
+    left join chunk_embedding e on e.build_id=b.id and e.chunk_id=c.id
+    order by s.source_id,c.ordinal
+  </select>
+
   <insert id="insertProbe">
-    insert into retrieval_probe(build_id,actor_id,query_text,expected_ordinal,matches,passed) values(#{build},#{actor},#{query},#{expected},#{matches}::jsonb,#{passed})
+    insert into retrieval_probe(build_id,actor_id,query_text,expected_ordinal,matches,comparison,passed) values(#{build},#{actor},#{query},#{expected},#{matches}::jsonb,#{comparison}::jsonb,#{passed})
   </insert>
 
   <update id="setBuildStatus">
@@ -73,7 +94,7 @@
   </update>
 
   <select id="findProbeResult" resultType="map">
-    select b.id as "buildId",b.profile,b.generation,p.passed,p.matches::text as matches from index_build b join retrieval_probe p on p.build_id=b.id
+    select b.id as "buildId",b.profile,b.generation,p.passed,p.matches::text as matches,p.comparison::text as comparison from index_build b join retrieval_probe p on p.build_id=b.id
     where b.id=#{build}
   </select>
 

@@ -170,6 +170,8 @@ paths:
     get:
       summary: 会话历史
       parameters:
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 }, description: 从最近向前取指定条数，返回正序，省略保持原接口 }
+        - { in: query, name: beforeSequence, schema: { type: integer, minimum: 1 }, description: 仅取此序号之前的消息，须配合 limit }
         - $ref: '#/components/parameters/Context'
         - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
@@ -414,6 +416,8 @@ components:
       properties:
         id: { $ref: '#/components/schemas/UUID' }
         role: { type: string, enum: [USER, ASSISTANT] }
+        sequence: { type: integer, minimum: 1 }
+        stage: { type: string, nullable: true, enum: [RETRIEVING, GENERATING, null], description: 进行中的处理阶段 }
         body: { type: string, nullable: true }
         replyTo: { type: string, format: uuid, nullable: true, description: 对应原问题的消息编号 }
         chatProfileId: { type: string, format: uuid, nullable: true }

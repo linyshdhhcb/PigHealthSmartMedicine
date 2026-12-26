@@ -4,12 +4,13 @@ export type Revision = {
   revisionVersion: number
   status: string
   state: string
+  expired?: boolean
   title: string
   revision: number
 }
 
 export function pending(row: Revision) {
-  return row.state === 'SUCCEEDED' && row.status === 'PENDING_REVIEW'
+  return !row.expired && row.state === 'SUCCEEDED' && row.status === 'PENDING_REVIEW'
 }
 
 export async function eligible(
