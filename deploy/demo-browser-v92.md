@@ -1,6 +1,6 @@
 # 双场四角色浏览器演示快照
 
-这是 2026-12-26 的本地虚构业务。时间固定，定时任务可能将未关闭事项标为逾期。所有演练材料均为原创模拟数据，不能用作真实诊断、用药或资质证明。不要导入生产环境、原开发库或已运行其他故事脚本的库。
+本文保留 2026-12-26 的基础样例。V96 默认导入[扩充后的双场数据](demo-browser-v96.md)，仅复现下方样例时使用 `-BaselineOnly`。时间固定，定时任务可能将未关闭事项标为逾期。所有演练材料均为原创模拟数据，不能用作真实诊断、用药或资质证明。不要导入生产环境、原开发库或已运行其他故事脚本的库。
 
 ## 空库导入
 
@@ -17,7 +17,7 @@ $env:DB_URL = "jdbc:postgresql://127.0.0.1:15432/$db"
 等待后端成功启动并完成 Flyway V96（旧 V92 空库也支持），按 Ctrl+C 停止该实例。保留同一个终端的 DB_URL，再执行以下命令。脚本已含账号初始化，不要另跑 seed-demo。
 
 ```powershell
-./scripts/import-browser-demo.ps1 -Database $db
+./scripts/import-browser-demo.ps1 -Database $db -BaselineOnly
 ./scripts/dev.ps1 -SkipBuild
 ```
 
