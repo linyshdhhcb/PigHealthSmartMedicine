@@ -32,6 +32,7 @@ class FarmAccessTest {
     @org.springframework.test.context.DynamicPropertySource
     static void modelEndpoints(org.springframework.test.context.DynamicPropertyRegistry registry)
             throws Exception {
+        registry.add("PIGHEALTH_WECHAT_ONCE_KEY", () -> Base64.getEncoder().encodeToString(providerKey.replace("-","").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         provider =
                 com.sun.net.httpserver.HttpServer.create(
                         new java.net.InetSocketAddress("127.0.0.1", 0), 0);
@@ -3620,6 +3621,32 @@ class FarmAccessTest {
         assertThat(list.toString()).doesNotContain("synthetic-identity");
         String id = list.get(0).get("id").asText();
         select(f.farm());
+        var consent = Map.of("code","fresh","templateId","demo-template");
+        String reminder=f.path()+"/wechat-reminders";
+        org.mockito.Mockito.when(sender.enabled()).thenReturn(true);
+        org.mockito.Mockito.when(sender.app()).thenReturn("demo");
+        org.mockito.Mockito.when(sender.template()).thenReturn("demo-template");
+        org.mockito.Mockito.when(sender.send("synthetic-recipient")).thenReturn("ACCEPTED");
+        org.mockito.Mockito.when(wechat.recipient("fresh")).thenReturn(
+            new com.linyi.pighealth.system.integration.WechatGateway.Recipient(subject,"synthetic-recipient"));
+        send("POST",reminder,Map.of("code","fresh","templateId","wrong"),422);
+        String mobile=token;
+        token=f.worker();
+        send("POST",reminder,consent,403);
+        token=mobile;
+        send("POST",reminder,consent,204);
+        assertThat(db.queryForObject("select envelope from wechat_once where binding_id=?::uuid",String.class,id))
+                .doesNotContain("synthetic-recipient");
+        db.update("update wechat_once set granted_at=now()-interval '1 minute' where binding_id=?::uuid",id);
+        db.update("""
+            insert into work_item(space,farm_id,kind,title,assignee,role,pen_id,due_at)
+            select 'FARM',?::uuid,'DUTY','QA',account_id,'WORKER',?::uuid,now()+interval '1 day'
+            from identity_binding where id=?::uuid
+            """,f.farm(),f.pen(),id);
+        wxReminders.dispatch();
+        wxReminders.dispatch();
+        org.mockito.Mockito.verify(sender).send("synthetic-recipient");
+        assertThat(db.queryForObject("select state from wechat_once where binding_id=?::uuid and envelope is null",String.class,id)).isEqualTo("ACCEPTED");
         send("GET", "/review-assignments", null, 403);
         String first = token;
         String path =
@@ -3653,6 +3680,9 @@ class FarmAccessTest {
 
     @org.springframework.test.context.bean.override.mockito.MockitoBean
     com.linyi.pighealth.system.integration.WechatGateway wechat;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.linyi.pighealth.system.integration.WechatSender sender;
+    @Autowired com.linyi.pighealth.system.service.WechatReminders wxReminders;
 
     @Test
     void businessAdoption() throws Exception {

@@ -40,6 +40,14 @@ public class WechatGateway {
     }
 
     public Subject exchange(String code) {
+        return recipient(code).subject();
+    }
+
+    public record Recipient(Subject subject,String openId) {
+        @Override public String toString() { return "WechatRecipient[redacted]"; }
+    }
+
+    public Recipient recipient(String code) {
         ApiError.require(!appId.isBlank() && !secret.isBlank(), 503, "WECHAT_NOT_CONFIGURED");
         String credential = ApiError.field(code, 256);
         try {
@@ -72,7 +80,8 @@ public class WechatGateway {
                             && !data.path("openid").asText().isBlank(),
                     503,
                     "WECHAT_UNAVAILABLE");
-            return new Subject(appId, Access.digest(appId + "\n" + data.get("openid").asText()));
+            String openId = data.get("openid").asText();
+            return new Recipient(new Subject(appId, Access.digest(appId + "\n" + openId)), openId);
         } catch (ApiError e) {
             throw e;
         } catch (InterruptedException e) {

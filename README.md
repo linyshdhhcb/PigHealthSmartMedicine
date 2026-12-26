@@ -141,4 +141,4 @@ Web 右上角头像进入[个人中心](docs/api/profile.md)，支持昵称、�
 
 [知识资料授权提交包](docs/pig-health-knowledge/github-ready/README.md)独立于软件代码的 MIT 许可。论文、电子手册及官方法规正文按各自原许可/法律属性保留，详情见[第三方资料许可与署名](docs/pig-health-knowledge/github-ready/THIRD-PARTY-NOTICES.md)。其余完整本地语料只保留官方来源链接，不公开复制。知识资料不是医疗处方或自动诊疗依据。
 
-微信一次性待办授权默认隐藏。仅在有已审核模板和独立投递服务时，为微信构建设置公开模板编号 VITE_WX_TODO_TEMPLATE_ID。点击个人中心授权按钮仅请求一次微信授权，不绑定账号、不写入长期订阅。投递落地页使用 pages/index/index?entry=todo，按登录后的当前猪场重新读取待办。客户端不保存微信密钥，未配置服务端发送时不会产生微信推送。
+微信一次性待办授权默认关闭，配置与验收见[微信待办提醒](docs/api/wechat-once.md)。模型费用与追问开关见[模型配置](docs/api/models.md)。

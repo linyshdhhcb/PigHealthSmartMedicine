@@ -6,6 +6,13 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface WechatIdentityMapper {
+    UUID binding(@Param("session") UUID session,@Param("account") UUID account,@Param("farm") UUID farm,
+            @Param("epoch") long epoch,@Param("app") String app,@Param("digest") String digest);
+    int authorize(@Param("binding") UUID binding,@Param("session") UUID session,@Param("farm") UUID farm,
+            @Param("epoch") long epoch,@Param("template") String template,@Param("envelope") String envelope);
+    int invalidate();
+    com.linyi.pighealth.system.vo.WechatAttempt take(@Param("template") String template,@Param("app") String app);
+    int finish(@Param("notification") UUID notification,@Param("state") String state);
     List<Map<String,Object>> findBoundIdentity(@Param("appId") String appId, @Param("digest") String digest);
     List<UUID> insertBinding(@Param("account") UUID account, @Param("appId") String appId, @Param("digest") String digest);
     int recordBindingAudit(@Param("account") UUID account, @Param("binding") UUID binding, @Param("trace") UUID trace);

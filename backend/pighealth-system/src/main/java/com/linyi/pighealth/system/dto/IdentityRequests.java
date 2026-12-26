@@ -12,5 +12,8 @@ public final class IdentityRequests {
 
     public record Context(UUID spaceId, long contextVersion) {}
 
+    public record WechatConsent(String code, String templateId) {
+        @Override public String toString() { return "WechatConsent[redacted]"; }
+    }
     public record WechatLogin(String code, boolean bind, String login, String password) {}
 }

@@ -30,4 +30,51 @@
   <select id="findReceipt" resultType="map">
     select subject as id,created_at as "receivedAt" from command_receipt where actor=#{actor} and farm_id=#{farm} and key=#{key} and not exists(select from evidence_retirement r where r.file_id=command_receipt.subject and r.farm_id=command_receipt.farm_id)
   </select>
+  <select id="binding" resultType="java.util.UUID">
+    select b.id from device_session s join identity_binding b on b.id=s.binding_id and b.account_id=s.account_id
+    where s.id=#{session} and s.account_id=#{account} and s.active_space_id=#{farm} and s.context_epoch=#{epoch}
+      and s.revoked_at is null and s.expires_at>now() and b.revoked_at is null and b.provider='WECHAT'
+      and b.client_id=#{app} and b.subject_digest=#{digest} for share of s,b
+  </select>
+  <insert id="authorize">
+    insert into wechat_once(binding_id,session_id,farm_id,context_epoch,template_id,envelope,state)
+    values(#{binding},#{session},#{farm},#{epoch},#{template},#{envelope},'WAITING')
+    on conflict(binding_id) do update set session_id=excluded.session_id,farm_id=excluded.farm_id,
+      context_epoch=excluded.context_epoch,template_id=excluded.template_id,envelope=excluded.envelope,
+      granted_at=clock_timestamp(),state='WAITING',notification_id=null
+  </insert>
+  <sql id="eligible">
+    select b.id,b.account_id,b.client_id,s.id as session_id,s.active_space_id,s.context_epoch
+    from identity_binding b join device_session s on s.binding_id=b.id and s.account_id=b.account_id
+    join account a on a.id=b.account_id and a.enabled
+    join membership m on m.account_id=b.account_id and m.farm_id=s.active_space_id and m.status='ACTIVE'
+    join farm f on f.id=m.farm_id and f.status='ACTIVE'
+    where b.revoked_at is null and b.provider='WECHAT' and s.revoked_at is null and s.expires_at>now()
+  </sql>
+  <update id="invalidate">
+    update wechat_once g set state='CANCELLED',envelope=null where state='WAITING'
+      and (granted_at &lt;=now()-interval '24 hours' or not exists(select from (<include refid="eligible"/>) v
+        where v.id=g.binding_id and v.session_id=g.session_id and v.active_space_id=g.farm_id and v.context_epoch=g.context_epoch))
+  </update>
+  <select id="take" resultType="com.linyi.pighealth.system.vo.WechatAttempt" affectData="true" flushCache="true">
+    with candidate as materialized (
+      select g.binding_id,g.envelope,n.id from wechat_once g join (<include refid="eligible"/>) v
+        on v.id=g.binding_id and v.session_id=g.session_id and v.active_space_id=g.farm_id
+        and v.context_epoch=g.context_epoch and v.client_id=#{app}
+      join notification n on n.recipient=v.account_id and n.created_at>g.granted_at and n.read_at is null
+      join work_state w on w.id=n.work_id and w.round_no=n.round_no and w.farm_id=g.farm_id
+        and w.assignee=v.account_id and w.current_status='OPEN'
+      where g.state='WAITING' and g.template_id=#{template} and g.granted_at>now()-interval '24 hours'
+        and exists(select from duty_candidate d where d.account_id=v.account_id and d.farm_id=g.farm_id
+          and d.pen_id=w.pen_id and d.role=w.role)
+        and not exists(select from wechat_once previous where previous.notification_id=n.id)
+      order by n.created_at,n.id limit 1 for update of g,n skip locked
+    )
+    update wechat_once g set notification_id=c.id,state='UNKNOWN',envelope=null
+    from candidate c where g.binding_id=c.binding_id
+    returning c.binding_id as binding,c.id as notification,c.envelope
+  </select>
+  <update id="finish">
+    update wechat_once set state=#{state} where notification_id=#{notification} and state='UNKNOWN'
+  </update>
 </mapper>
