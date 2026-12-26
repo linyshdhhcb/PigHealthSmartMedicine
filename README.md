@@ -91,6 +91,9 @@ pwsh -NoProfile -File scripts/seed-demo.ps1 -ConfirmLocalDemo
 
 ### 四角色联动演示
 
+如需复现已完成的业务记录，可选用[双场四角色浏览器演示快照](deploy/demo-browser-v91.md)。请使用单独的全新 V91 库，与下方自动故事脚本二选一。
+
+
 在 Windows 本机启动开发后端、初始化上表账号后，使用装有 `requests` 的 Python 3.10+ 运行以下命令。仅供专用本地演示环境使用。平台文章会对本机所有猪场可见，脚本会产生站内消息和审计记录。
 
 ```powershell
