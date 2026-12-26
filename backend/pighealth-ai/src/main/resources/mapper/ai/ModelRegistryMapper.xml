@@ -15,6 +15,14 @@
     enabled,verified_at as "verifiedAt",row_version as "rowVersion" from model_profile  order by purpose,code,revision desc
   </select>
 
+  <select id="findPublicChats" resultType="map">
+    select id, purpose, endpoint_ref as "endpointRef", endpoint_url as "endpointUrl"
+    from model_profile
+    where purpose='CHAT' and permitted_scope='PUBLIC' and farm_id is null
+      and enabled and verified_at is not null
+    order by verified_at desc, revision desc, id
+  </select>
+
   <select id="findAvailableProfiles" resultType="map">
     select id,code,title,purpose,revision,endpoint_ref as "endpointRef",endpoint_url as "endpointUrl",
     model_name as "modelName",model_revision as "modelRevision",permitted_scope as "permittedScope",

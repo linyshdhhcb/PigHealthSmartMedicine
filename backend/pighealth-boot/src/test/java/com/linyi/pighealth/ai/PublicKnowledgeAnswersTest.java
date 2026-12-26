@@ -8,6 +8,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.linyi.pighealth.ai.controller.PublicKnowledgeAnswerController;
 import com.linyi.pighealth.ai.dto.PortalQuestion;
 import com.linyi.pighealth.ai.service.PublicKnowledgeAnswers;
+import com.linyi.pighealth.ai.service.ModelRegistry;
+import com.linyi.pighealth.knowledge.service.PublicKnowledgeRetrieval;
 import com.linyi.pighealth.ai.vo.PortalAnswer;
 import com.linyi.pighealth.knowledge.service.PublicCatalog;
 import com.linyi.pighealth.knowledge.vo.PublicCatalogEntry;
@@ -24,6 +26,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class PublicKnowledgeAnswersTest {
     private final AccessMapper sessions = mock(AccessMapper.class);
@@ -31,7 +35,9 @@ class PublicKnowledgeAnswersTest {
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/me/knowledge-answers");
     private final Access access = new Access(sessions, request, new WebSessionCookie(""));
     private final PublicKnowledgeAnswerController controller =
-            new PublicKnowledgeAnswerController(new PublicKnowledgeAnswers(access, catalog));
+            new PublicKnowledgeAnswerController(new PublicKnowledgeAnswers(access, catalog,
+                    mock(PublicKnowledgeRetrieval.class), mock(ModelRegistry.class), new ObjectMapper(),
+                    new TransactionTemplate(mock(PlatformTransactionManager.class))));
 
     private void loginWithoutMembership() {
         String cookie = Access.secret();
@@ -91,7 +97,7 @@ class PublicKnowledgeAnswersTest {
         directory();
         var answer = ask("仔猪拉肚子需要记录什么？");
         assertThat(answer.mode()).isEqualTo(RETRIEVAL);
-        assertThat(answer.references()).containsExactly(new PortalAnswer.Reference("DISEASE", "piglets", "仔猪腹泻"));
+        assertThat(answer.references()).containsExactly(new PortalAnswer.Reference("DISEASE", "piglets", "仔猪腹泻", "K1"));
         assertThat(answer.answer()).contains("公开摘要 piglets", "阅读提示 piglets").doesNotContain("公开摘要 ped", "拉肚子");
         assertThat(request.getAttribute("verifiedFarm")).isNull();
         verify(sessions, never()).lockActiveFarm(any(), anyBoolean());
@@ -122,7 +128,10 @@ class PublicKnowledgeAnswersTest {
                "什么是休药期？", "withdrawal-period",
                "蓝耳病有哪些表现？", "prrs",
                "兽用非处方药是什么？", "veterinary-nonprescription",
-               "猪喘气病是指什么？", "enzootic-pneumonia").forEach((question, slug) -> {
+               "猪喘气病是指什么？", "enzootic-pneumonia",
+               "母猪没奶要观察哪些变化？", "sow-low-milk",
+               "强力霉素是什么？", "doxycycline",
+               "泰妙菌素有哪些注意事项？", "tiamulin").forEach((question, slug) -> {
             var response = ask(question);
             assertThat(response.references()).extracting(PortalAnswer.Reference::slug).containsExactly(slug);
             var source = edition.stream().filter(card -> card.slug().equals(slug)).findFirst().orElseThrow();

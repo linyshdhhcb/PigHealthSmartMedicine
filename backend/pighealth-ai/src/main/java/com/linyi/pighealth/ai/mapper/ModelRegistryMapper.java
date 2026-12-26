@@ -9,6 +9,7 @@ import org.apache.ibatis.annotations.Param;
 public interface ModelRegistryMapper {
     List<Map<String,Object>> findProfile(@Param("id") UUID id, @Param("lock") boolean lock);
     List<Map<String,Object>> findProfiles();
+    List<Map<String,Object>> findPublicChats();
     List<Map<String,Object>> findAvailableProfiles(@Param("farm") UUID farm);
     List<Map<String,Object>> findCalls(@Param("id") UUID id);
     List<Map<String,Object>> lockCode(@Param("code") String code);

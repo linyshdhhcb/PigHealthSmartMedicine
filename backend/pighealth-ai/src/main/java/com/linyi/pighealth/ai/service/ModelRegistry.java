@@ -233,6 +233,12 @@ public class ModelRegistry implements KnowledgeModels {
         return p;
     }
 
+    /** Never infer a portal model from the caller's selected workspace. */
+    public Optional<UUID> publicChatProfile() {
+        return mapper.findPublicChats().stream()
+                .filter(this::ready).map(p -> (UUID) p.get("id")).findFirst();
+    }
+
     public int chatInputLimit(UUID profile, UUID farm, boolean clinical) {
         return (int) selected(profile, "CHAT", farm, clinical).get("maxInputChars");
     }
