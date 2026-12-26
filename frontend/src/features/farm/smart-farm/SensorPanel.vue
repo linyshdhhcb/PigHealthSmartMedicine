@@ -145,4 +145,7 @@ function locate(row:Sensor){
 .inputs {display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 .header { justify-content: space-between; }
 time { color: var(--mz-muted); }
+@media (max-width: 760px) {
+  .inputs { --el-component-size: 44px; --el-input-height: 44px; }
+}
 </style>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { HugeiconsIcon } from '@hugeicons/vue'
-import { BarnsIcon, WeightIcon, HistoryIcon, LinkIcon, ClipboardListIcon } from '@hugeicons/core-free-icons'
+import { Add01Icon, BarnsIcon, WeightIcon, HistoryIcon, LinkIcon, ClipboardListIcon, RefreshIcon, Search01Icon } from '@hugeicons/core-free-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { computed, ref, onMounted } from 'vue'
@@ -60,7 +60,7 @@ type Position = {
   count: number
   version: number
 }
-const props = defineProps<{ target: string }>()
+const props = defineProps<{ target: string; compact?: boolean }>()
 const emit = defineEmits<{ open: [page: string, id: string] }>()
 const feedback = useRowFeedback()
 const { reading, readFailed } = feedback
@@ -221,46 +221,54 @@ onMounted(() => run(() => load(props.target)))
         </p>
       </div>
       <div class="mz-action-group">
-        <ElButton v-if="s.manager" type="primary" :disabled="busy" @click="create">登记耳标</ElButton>
-        <ElButton :loading="reading" :disabled="busy" @click="run(() => load())">刷新</ElButton>
+        <ElButton :loading="reading" :disabled="busy" @click="run(() => load())">
+          <HugeiconsIcon v-if="!reading" :icon="RefreshIcon" :size="16" aria-hidden="true" />刷新
+        </ElButton>
+        <ElButton v-if="s.manager" type="primary" :disabled="busy" @click="create">
+          <HugeiconsIcon :icon="Add01Icon" :size="16" aria-hidden="true" />登记耳标
+        </ElButton>
       </div>
     </header>
     <ElAlert v-if="error && !visible" type="error" :closable="false" :title="error" />
     <ElCard shadow="never" class="mz-list-surface">
-      <div class="mz-list-toolbar">
-        <div class="mz-filter-field"><label for="animal-filter">搜索档案</label><ElInput id="animal-filter"
-          v-model="search"
-          clearable
-          placeholder="搜索耳标、批次、猪舍或栏位"
-          style="max-width: 320px"
-        /></div><span v-if="!reading && !readFailed">共 {{ filtered.length }} 份档案</span
-        ><ElButton v-if="s.manager" link type="primary" @click="emit('open', 'balances', '')"
-          >分栏存栏</ElButton
-        >
+      <div class="mz-list-toolbar animal-toolbar">
+        <div class="mz-filter-field animal-search">
+          <label class="mz-filter-label" for="animal-filter">搜索档案</label>
+          <ElInput id="animal-filter" v-model="search" clearable placeholder="搜索耳标、批次、猪舍或栏位">
+            <template #prefix><HugeiconsIcon :icon="Search01Icon" :size="16" aria-hidden="true" /></template>
+          </ElInput>
+        </div>
+        <div class="mz-action-group animal-summary">
+          <span v-if="!reading && !readFailed">共 {{ filtered.length }} 份档案</span>
+          <ElButton v-if="s.manager" link type="primary" @click="emit('open', 'balances', '')">分栏存栏</ElButton>
+        </div>
       </div>
       <ElTable :data="filtered" row-key="id" :row-class-name="feedback.rowClass" :aria-busy="reading">
-        <ElTableColumn label="耳标" min-width="145"
-          ><template #default="{ row }"
-            ><ElButton type="primary" link @click="run(() => inspect(row.id))">{{
-              row.earTag
-            }}</ElButton></template
-          ></ElTableColumn
-        >
-        <ElTableColumn label="状态" width="94"
+        <ElTableColumn :label="compact ? '耳标与最近变动' : '耳标'" :min-width="compact ? 136 : 145">
+          <template #default="{ row }">
+            <ElButton class="case-code" type="primary" link @click="run(() => inspect(row.id))">{{ row.earTag }}</ElButton>
+            <div v-if="compact" class="animal-location">
+              <strong>{{ row.batch }}</strong>
+              <span>{{ row.house }} / {{ row.pen }}</span>
+              <span>{{ time(row.toAt || row.fromAt) }}</span>
+            </div>
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="状态" :width="compact ? 86 : 94"
           ><template #default="{ row }"
             ><ElTag :type="row.status === 'ACTIVE' ? 'success' : 'info'">{{
               row.status === 'ACTIVE' ? '在栏' : '已出栏'
             }}</ElTag></template
           ></ElTableColumn
         >
-        <ElTableColumn prop="batch" label="最近批次" min-width="120" /><ElTableColumn
-          prop="house"
-          label="猪舍"
-          min-width="105"
-        /><ElTableColumn prop="pen" label="栏位" min-width="105" />
-        <ElTableColumn label="最近变动" min-width="185"
-          ><template #default="{ row }">{{ time(row.toAt || row.fromAt) }}</template></ElTableColumn
-        >
+        <template v-if="!compact">
+          <ElTableColumn prop="batch" label="最近批次" min-width="120" />
+          <ElTableColumn prop="house" label="猪舍" min-width="105" />
+          <ElTableColumn prop="pen" label="栏位" min-width="105" />
+          <ElTableColumn label="最近变动" min-width="185">
+            <template #default="{ row }">{{ time(row.toAt || row.fromAt) }}</template>
+          </ElTableColumn>
+        </template>
         <template #empty>
           <ElSkeleton v-if="reading" class="mz-table-skeleton" :count="3" :rows="3" role="status" aria-label="正在加载个体档案" />
           <ElEmpty v-else :description="readFailed ? '数据未加载，请刷新' : '暂无匹配的个体档案'" />
@@ -291,19 +299,19 @@ onMounted(() => run(() => load(props.target)))
         </section>
         <section class="mz-detail-block">
           <h2 class="mz-section-title"><HugeiconsIcon :icon="WeightIcon" :size="18" aria-hidden="true" />称重记录</h2>
-          <div class="mz-action-group" v-if="s.manager && detail.status==='ACTIVE' && detail.assignmentId">
+          <div class="mz-action-group weight-entry" v-if="s.manager && detail.status==='ACTIVE' && detail.assignmentId">
             <ElInput v-model.trim="kg" placeholder="当前实测体重" aria-label="当前实测体重" style="max-width:200px">
               <template #append>kg</template>
             </ElInput>
             <ElButton :loading="busy" :disabled="!kg" @click="weigh">登记本次体重</ElButton>
           </div>
-          <WeightHistory v-if="detail.weights" :key="detail.id + detail.rowVersion + (detail.weights[0]?.id || '')" :points="detail.weights"
+          <WeightHistory v-if="detail.weights" :key="detail.id + detail.rowVersion + (detail.weights[0]?.id || '')" :points="detail.weights" :compact="compact"
             :editable="!!s.manager && !busy" @correct="(point)=>correction?.open('WEIGHT',point.id,time(point.measuredAt))"/>
         </section>
         <section class="mz-detail-block">
           <h2 class="mz-section-title"><HugeiconsIcon :icon="HistoryIcon" :size="18" aria-hidden="true" />归属历史</h2>
           <p v-if="!detail.history?.length">暂无归属历史</p>
-          <ElTimeline v-else>
+          <ElTimeline v-else class="animal-history">
             <ElTimelineItem
               v-for="h in detail.history"
               :key="h.fromAt"
@@ -356,11 +364,7 @@ onMounted(() => run(() => load(props.target)))
         </section>
       </div>
       <ElForm v-else-if="s.manager" label-position="top" @submit.prevent="register">
-        <ElAlert
-          type="info"
-          title="登记不会增加存栏，耳标在场内唯一，出栏后保留历史。"
-          :closable="false"
-        />
+        <p class="mz-detail-note register-note">登记不会增加存栏，耳标在场内唯一，出栏后保留历史。</p>
         <ElFormItem label="耳标编号"
           ><ElInput v-model.trim="tag" maxlength="60" placeholder="填写耳标编号"
         /></ElFormItem>
@@ -378,6 +382,17 @@ onMounted(() => run(() => load(props.target)))
 <style scoped>
 section {
   min-width: 0;
+}
+.animal-search { width: min(100%, 340px); }
+.animal-location { display: grid; gap: 4px; color: var(--mz-muted); }
+.animal-location strong { color: var(--mz-heading); }
+.animal-history { padding-left: 6px; }
+.register-note { margin: 0 0 var(--mz-card-padding); }
+@media (max-width: 760px) {
+  .animal-toolbar { gap: 4px; margin-bottom: 8px; }
+  .animal-search, .animal-summary { width: 100%; }
+  .animal-summary { justify-content: space-between; }
+  .weight-entry .el-input { --el-input-height: 44px; flex: 1 1 120px; }
 }
 
 .case-code {

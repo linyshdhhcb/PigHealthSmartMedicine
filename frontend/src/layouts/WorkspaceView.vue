@@ -7,6 +7,7 @@ import ChangeRequests from '@/features/notifications/ChangeRequests.vue'
 import { useInboxBadge } from '@/features/notifications/useInboxBadge'
 import ReviewCoverage from '@/features/medicine/components/ReviewCoverage.vue'
 import { computed, nextTick, ref, watch, onUnmounted } from 'vue'
+import { useCompactTable } from '@/shared/utils/useCompactTable'
 import {
   ElSelect,
   ElOption,
@@ -217,6 +218,8 @@ async function revealActiveNavigation() {
 watch([page, menu, workNavigation, () => s.restoreState], revealActiveNavigation, { flush: 'post' })
 window.addEventListener('resize', revealActiveNavigation)
 onUnmounted(() => window.removeEventListener('resize', revealActiveNavigation))
+const compact = useCompactTable()
+
 const fields: Record<string, string[]> = {
   handovers: ['code', 'name', 'login', 'status', 'reason', 'expiresAt'],
   accounts: ['login', 'activated', 'enabled', 'admin'],
@@ -225,38 +228,12 @@ const fields: Record<string, string[]> = {
   pens: ['code', 'house', 'name', 'enabled'],
   batches: ['code', 'openedAt', 'archived'],
   balances: ['code', 'pen', 'count'],
-  'stock-reviews': [
-    'status',
-    'requestedAt',
-    'login',
-    'effectiveCount',
-    'proposedCount',
-    'reason',
-    'resolver',
-    'resolution',
-    'resolvedAt',
-    'eventId',
-  ],
-  'stock-events': [
-    'happenedAt',
-    'occurredAt',
-    'type',
-    'exitCategory',
-    'code',
-    'pen',
-    'delta',
-    'balance',
-    'effectiveCount',
-    'earTags',
-    'reason',
-    'id',
-    'correctsId',
-  ],
   members: ['login', 'scopes', 'vetStatus', 'validTo', 'status'],
   invitations: ['login', 'vetStatus', 'expiresAt'],
   sessions: ['channel', 'deviceKey', 'expiresAt'],
 }
 const title: Record<string, string> = {
+  id: '流水编号',
   requestedAt: '申请时间',
   proposedCount: '申请头数',
   resolver: '核查人',
@@ -384,6 +361,55 @@ const canAct = computed(
     page.value === 'handovers' ||
     ((s.manager || s.platform) && !['audit-events', 'balances'].includes(page.value)),
 )
+type DirectoryColumn = {
+  label: string
+  keys: string[]
+  minWidth: number
+  commands?: boolean
+}
+const stockColumns: Record<string, DirectoryColumn[]> = {
+  'stock-events': [
+    { label: '批次与栏位', keys: ['code', 'pen'], minWidth: 130 },
+    { label: '变动类型', keys: ['type', 'exitCategory'], minWidth: 116 },
+    { label: '存栏（头）', keys: ['delta', 'balance', 'effectiveCount'], minWidth: 160 },
+    { label: '时间记录', keys: ['happenedAt', 'occurredAt'], minWidth: 184 },
+    { label: '变动说明', keys: ['reason', 'earTags'], minWidth: 227 },
+    { label: '关联流水', keys: ['id', 'correctsId'], minWidth: 222 },
+  ],
+  'stock-reviews': [
+    { label: '状态', keys: ['status'], minWidth: 90 },
+    { label: '申请记录', keys: ['login', 'requestedAt'], minWidth: 180 },
+    { label: '变动（头）', keys: ['effectiveCount', 'proposedCount'], minWidth: 150 },
+    { label: '申请原因', keys: ['reason'], minWidth: 220 },
+    { label: '核查记录', keys: ['resolver', 'resolvedAt', 'resolution'], minWidth: 247 },
+    { label: '原流水编号', keys: ['eventId'], minWidth: 199 },
+  ],
+}
+const columns = computed<DirectoryColumn[]>(() => {
+  const current = page.value
+  const list = stockColumns[current] ?? (fields[current] ?? []).map(key => ({
+    label: title[key]!, keys: [key],
+    minWidth: key === 'scopes' ? 230 : /At|To/.test(key) ? 175 : key === 'login' ? 140 : 110,
+  }))
+  if (compact.value) {
+    const values = list.flatMap(column => column.keys)
+    // Keep the short location code visible beside its name, even during row feedback.
+    const location = current === 'houses' || current === 'pens'
+    return [
+      ...(location ? [{ label: '编码', keys: ['code'], minWidth: 88 }] : []),
+      { label: labels[current]!, keys: location ? values.slice(1) : values, minWidth: 160, commands: canAct.value },
+    ]
+  }
+  if (!canAct.value) return list
+  const width = current === 'accounts' ? 340 : current === 'sessions' ? 116
+    : ['houses', 'pens', 'invitations', 'stock-events', 'stock-reviews'].includes(current) ? 98 : 196
+  return [...list, { label: '操作', keys: [], minWidth: width, commands: true }]
+})
+function fieldTone(value: unknown, key: string) {
+  if (value === false || (key === 'vetStatus' && value !== '已核验') ||
+      ['REMOVED', 'SUSPENDED', 'FROZEN', 'DISMISSED'].includes(String(value))) return 'info'
+  return ['PENDING', 'OPEN', 'ACCEPTED'].includes(String(value)) ? 'warning' : 'success'
+}
 function clear() {
   feedback.clear()
   exitTotals.value = []
@@ -661,6 +687,7 @@ function act(label: string, row?: Row) {
         />
         <Animals
           v-else-if="page === 'animals' && s.farm"
+          :compact="compact"
           :key="s.farm.id + revision"
           :target="target"
           @open="navigate"
@@ -774,53 +801,40 @@ function act(label: string, row?: Row) {
               <template #title>已定位业务记录：{{ locatedRecord.name || locatedRecord.login || locatedRecord.code || locatedRecord.id }}
                 <ElButton link type="primary" @click="target = ''; rememberTarget()">清除定位</ElButton></template>
             </ElAlert>
-            <ElTable class="work-records" :data="records" :key="page" :aria-busy="reading" :row-class-name="sourceRowClass">
+            <ElTable class="work-records" :data="records" :key="page + compact" :aria-busy="reading" :row-class-name="sourceRowClass">
               <ElTableColumn
-                v-for="col in fields[page]"
-                :key="col"
-                :label="col === 'id' && page === 'stock-events' ? '流水编号' : title[col]"
-                :min-width="
-                  ['scopes', 'action', 'subject', 'correctsId', 'id'].includes(col)
-                    ? 230
-                    : /At|To/.test(col)
-                      ? 175
-                      : 110
-                "
+                v-for="column in columns"
+                :key="column.label"
+                :label="column.label"
+                :min-width="column.minWidth"
+                :width="column.commands && !compact ? column.minWidth : undefined"
+                :fixed="column.commands && !compact ? 'right' : false"
               >
-                <template #default="{ row }"
-                  ><ElTag
-                    v-if="
-                      col === 'status' || (col === 'vetStatus' && row[col]) || typeof row[col] === 'boolean'
-                    "
-                    :type="
-                      row[col] === false ||
-                      (col === 'vetStatus' && row[col] !== '已核验') ||
-                      ['REMOVED', 'SUSPENDED', 'FROZEN'].includes(row[col])
-                        ? 'info'
-                        : 'success'
-                    "
-                    >{{ display(row[col], col) }}</ElTag
-                  ><template v-else>{{ display(row[col], col) }}</template></template
-                >
+                <template #default="{ row }">
+                  <div v-if="column.keys.length" class="record-fields" :class="{ 'record-fields--compact': compact }">
+                    <div v-for="col in column.keys" :key="col" class="record-value">
+                      <span v-if="column.keys.length > 1" class="record-label">{{ title[col] }}</span>
+                      <ElTag v-if="col === 'status' || (col === 'vetStatus' && row[col]) || typeof row[col] === 'boolean'"
+                        :type="fieldTone(row[col], col)">{{ display(row[col], col) }}</ElTag>
+                      <span v-else :class="{
+                        'record-reference': ['id', 'eventId', 'correctsId'].includes(col),
+                        'record-key': ['code', 'login', 'type', 'count'].includes(col),
+                      }">{{ display(row[col], col) }}</span>
+                    </div>
+                  </div>
+                  <div v-if="column.commands" class="mz-action-group record-actions">
+                    <ElButton
+                      v-for="label in actions(row as Row)"
+                      :key="label"
+                      link
+                      :type="['停用', '退场', '冻结', '撤销管理权', '全部下线'].includes(label) ? 'danger' : 'primary'"
+                      :loading="label === '移除设备' && removing === row.id"
+                      :disabled="s.busy"
+                      @click="act(label, row as Row)"
+                    >{{ label }}</ElButton>
+                  </div>
+                </template>
               </ElTableColumn>
-              <ElTableColumn
-                v-if="canAct"
-                label="操作"
-                :width="['houses', 'pens', 'invitations', 'stock-events', 'stock-reviews'].includes(page) ? 98 : page === 'sessions' ? 116 : 190"
-                fixed="right"
-                ><template #default="{ row }">
-                  <ElButton
-                    v-for="label in actions(row as Row)"
-                    :key="label"
-                    link
-                    type="primary"
-                    :loading="label === '移除设备' && removing === row.id"
-                    :disabled="s.busy"
-                    @click="act(label, row as Row)"
-                    >{{ label }}</ElButton
-                  >
-                </template></ElTableColumn
-              >
               <template #empty>
                 <ElSkeleton v-if="reading" class="mz-table-skeleton" :count="3" :rows="3" role="status" aria-label="正在加载记录" />
                 <ElEmpty v-else :image-size="76" :description="readFailed ? '数据未加载，请刷新' : '暂无记录'" />
@@ -838,7 +852,7 @@ function act(label: string, row?: Row) {
         @ledger="navigate('stock-events', $event)"
         @close="historyBatch = undefined"
       />
-      <CommandDialog ref="dialog" :key="verifiedScope" :page="page" :directory="directory"
+      <CommandDialog ref="dialog" :key="verifiedScope" :page="page" :directory="directory" :compact="compact"
         @saved="refresh" @locate-member="navigate('members', $event)" />
     </main>
 </template>
@@ -917,6 +931,21 @@ function act(label: string, row?: Row) {
   }
 }
 .stock-overview { margin-bottom: 16px; }
+.work-records { margin-top: var(--mz-block-gap); }
+.work-records:first-child, .stock-overview + .work-records { margin-top: 0; }
+.record-fields { display: grid; gap: 5px; font-variant-numeric: tabular-nums; }
+.record-value { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; word-break: normal; overflow-wrap: anywhere; }
+.record-label, .record-reference { color: var(--mz-muted); font-size: 13px; }
+.record-key { color: var(--mz-heading); font-weight: 600; }
+.record-reference { user-select: all; }
+.record-actions:empty { display: none; }
+.record-fields--compact .record-value:has(.record-label) {
+  display: grid;
+  grid-template-columns: minmax(64px, 30%) minmax(0, 1fr);
+  justify-items: start;
+}
+.record-fields--compact + .record-actions { margin-top: 6px; }
+.work-records + .el-button { margin-top: var(--mz-block-gap); }
 .session-devices { margin: 20px 0 12px; }
 @media (max-width: 760px) {
   .work-header { padding: 12px 16px; gap: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }

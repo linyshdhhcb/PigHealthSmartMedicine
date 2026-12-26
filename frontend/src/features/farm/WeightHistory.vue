@@ -9,7 +9,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 
 use([LineChart, GridComponent, TooltipComponent, CanvasRenderer])
 type Point = {id:string; measuredAt:string; kg:number; pen:string; house:string}
-const props = defineProps<{ points: Point[]; editable?:boolean }>()
+const props = defineProps<{ points: Point[]; editable?:boolean; compact?: boolean }>()
 defineEmits<{correct:[point:Point]}>()
 const host = ref<HTMLElement>()
 let chart: ECharts | undefined
@@ -33,14 +33,17 @@ onUnmounted(() => { observer.disconnect(); chart?.dispose() })
 <template>
   <div v-if="points.length>1" ref="host" style="height:210px" aria-label="可见称重趋势，详细数据见下表"/>
   <ElTable :data="points" max-height="320" empty-text="暂无可见称重记录">
-    <ElTableColumn label="登记时间" min-width="168">
-      <template #default="{row}">{{time(row.measuredAt)}}</template>
+    <ElTableColumn :label="compact ? '体重与登记信息' : '登记时间'" min-width="150">
+      <template #default="{row}">
+        <div v-if="compact"><strong>{{ row.kg }} kg</strong> · {{ row.house }} / {{ row.pen }}</div>
+        {{ time(row.measuredAt) }}
+      </template>
     </ElTableColumn>
-    <ElTableColumn prop="kg" label="体重 (kg)" min-width="108"/>
-    <ElTableColumn label="登记位置" min-width="122">
+    <ElTableColumn v-if="!compact" prop="kg" label="体重 (kg)" min-width="108"/>
+    <ElTableColumn v-if="!compact" label="登记位置" min-width="122">
       <template #default="{row}">{{row.house}} · {{row.pen}}</template>
     </ElTableColumn>
-    <ElTableColumn v-if="editable" label="操作" width="132">
+    <ElTableColumn v-if="editable" label="操作" width="116">
       <template #default="{row}"><ElButton link type="primary" @click="$emit('correct',row as Point)">更正与历史</ElButton></template>
     </ElTableColumn>
   </ElTable>

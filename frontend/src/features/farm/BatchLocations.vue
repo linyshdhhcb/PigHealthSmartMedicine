@@ -102,10 +102,11 @@ onMounted(() => query())
     size="min(100%, 620px)"
     @closed="emit('close')"
   >
-    <div class="mz-action-group">
+    <div class="mz-action-group time-query">
       <ElDatePicker
         v-model="chosen"
         type="datetime"
+        style="width:100%;min-width:0"
         placeholder="选择回查时刻"
         aria-label="回查时刻"
         :disabled="loading"
@@ -120,6 +121,7 @@ onMounted(() => query())
     <template v-else-if="!error || items.length">
       <ElAlert
         v-if="at"
+        class="query-result"
         type="info"
         :closable="false"
         :title="local(at) + ' · ' + items.length + ' 个栏位，共 ' + total + ' 头'"
@@ -159,9 +161,18 @@ onMounted(() => query())
   </MzDrawer>
 </template>
 <style scoped>
+.time-query {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+@media (max-width: 520px) {
+  .time-query { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .time-query > :first-child { grid-column: 1 / -1; --el-input-height: 44px; }
+}
 .mz-detail-note {
   margin: var(--mz-block-gap) 0;
 }
+.query-result { margin-bottom: var(--mz-card-padding); }
 small {
   color: var(--mz-muted);
   display: block;

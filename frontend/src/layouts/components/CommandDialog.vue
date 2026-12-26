@@ -30,7 +30,7 @@ import type { RowChange } from '@/shared/utils/row-feedback'
 import { options as workStatus } from '@/shared/constants/work-status'
 import { type Row } from '@/types/session'
 import { affectedWork, type MemberImpact } from './member-impact'
-const props = defineProps<{ page: string; directory: Record<string, Row[]> }>()
+const props = defineProps<{ page: string; directory: Record<string, Row[]>; compact?: boolean }>()
 const emit = defineEmits<{ saved: [id?: string, change?: RowChange]; locateMember: [id: string] }>()
 const s = useSession()
 const movementNames: Record<string, string> = {
@@ -339,7 +339,7 @@ function closed() {
   <MzDialog
     v-model="visible"
     :title="label"
-    :width="['核查差异', '查看核查'].includes(label) ? 'min(92vw,760px)' : 'min(92vw,540px)'"
+    :width="['核查差异', '查看核查'].includes(label) || impacts.length ? 'min(92vw,760px)' : 'min(92vw,540px)'"
     :close-on-click-modal="false"
     :show-close="!s.busy"
     :close-on-press-escape="!s.busy"
@@ -416,13 +416,22 @@ function closed() {
         <h3 class="mz-section-title"><HugeiconsIcon :icon="FileValidationIcon" :size="18" aria-hidden="true" />未结工作核对</h3>
         <ElAlert :type="affected.length?'warning':'info'" :title="'预计影响 '+affected.length+' 项未结工作'"
           description="随岗位、舍栏和授权期限调整实时预览。普通交接在消息中心办理，紧急撤权立即生效。" :closable="false"/>
-        <ElTable v-if="affected.length" :data="affected" max-height="220">
+        <ElTable v-if="affected.length && !compact" :data="affected" max-height="220">
           <ElTableColumn label="事项" min-width="155"><template #default="{row}">{{kinds[row.kind]||row.kind}} · {{row.id.slice(0,8)}}</template></ElTableColumn>
           <ElTableColumn label="受影响舍栏" prop="location" min-width="115"/>
           <ElTableColumn label="影响" prop="reason" min-width="135"/>
           <ElTableColumn label="截止" min-width="150"><template #default="{row}">{{row.dueAt?new Date(row.dueAt).toLocaleString():'未设置'}}</template></ElTableColumn>
           <ElTableColumn label="同区域候选" min-width="140"><template #default="{row}">{{row.candidates||'需另行核对授权'}}</template></ElTableColumn>
         </ElTable>
+        <div v-else-if="affected.length" class="mz-record-stack impact-items">
+          <ElDescriptions v-for="item in affected" :key="item.id" class="mz-facts" border :column="1" label-width="100px">
+            <ElDescriptionsItem label="事项">{{ kinds[item.kind] || item.kind }} · {{ item.id.slice(0,8) }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="受影响舍栏">{{ item.location }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="影响">{{ item.reason }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="截止">{{ item.dueAt ? new Date(item.dueAt).toLocaleString() : '未设置' }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="同区域候选">{{ item.candidates || '需另行核对授权' }}</ElDescriptionsItem>
+          </ElDescriptions>
+        </div>
       </section>
       <ElAlert
         v-if="label.endsWith('管理权')"
@@ -709,6 +718,7 @@ function closed() {
   gap: 16px;
 }
 .movement, .impact { margin-bottom:18px; }
+.impact-items { max-height: 42dvh; overflow: auto; }
 .grant-title { margin:16px 0 12px; }
 .grant-expiry { margin-top:16px; }
 .mz-detail-note strong { display:block; font-weight:500; color:var(--mz-heading); margin-bottom:4px; }

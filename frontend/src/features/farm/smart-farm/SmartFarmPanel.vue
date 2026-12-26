@@ -299,7 +299,8 @@ const legend=Object.entries(toneMeta)
 .batch-row{padding:0}
 }
 @media(max-width:600px){
-.smart-header-actions{width:100%;justify-content:space-between}.update-time{text-align:left}
+.smart-header-actions{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.update-time{grid-column:1 / -1;grid-row:1;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;text-align:left}
 .farm-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
 .farm-metric:nth-child(3){border-left:0}.farm-metric:nth-child(n+3){border-top:1px solid var(--mz-row-line)}
 .farm-side{grid-template-columns:minmax(0,1fr)}
