@@ -294,5 +294,18 @@ components:
           description: 责任兽医查看详情时可承接剩余任务的栏位，提交时重新校验
           type: array
           items: { type: string, format: uuid }
+        handovers:
+          description: 计划级交接历史，仅管理者或有效责任兽医的详情返回，按交接前版本倒序
+          type: array
+          items:
+            type: object
+            required: [planVersion, changedAt, previousVet, nextVet]
+            properties:
+              planVersion: { type: integer, format: int64 }
+              changedAt: { type: string, format: date-time }
+              previousVet: { type: string }
+              nextVet: { type: string }
+              manager: { type: string, nullable: true, description: 仅管理者 }
+              reason: { type: string, nullable: true, description: 仅管理者 }
         history: { type: array, items: { $ref: '#/components/schemas/Object' } }
         workers: { type: array, items: { $ref: '#/components/schemas/Object' } }

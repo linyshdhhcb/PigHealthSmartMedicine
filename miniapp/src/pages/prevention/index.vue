@@ -25,6 +25,7 @@ type Task = {
   reason: string
   reviewRequired: string
   reviewNote: string
+  handovers?: { planVersion: number; previousVet: string; nextVet: string; changedAt: string }[]
   medicated: boolean
   prescriptionId?: string
 }
@@ -189,6 +190,13 @@ onShow(() => {
         >
         <view>复查要求 · {{ item.reviewRequired }}</view>
         <view v-if="item.reason">{{ labels[item.reason] || item.reason }}</view>
+        <view v-if="item.handovers && item.handovers.length">
+          <view class="heading">计划交接历史</view>
+          <view v-for="h in item.handovers" :key="h.planVersion" class="card">
+            <view>{{ h.previousVet }} → {{ h.nextVet }}</view>
+            <view class="muted">交接前版本 V{{ h.planVersion }} · {{ new Date(h.changedAt).toLocaleString() }}</view>
+          </view>
+        </view>
         <view v-if="item.reviewNote">复查记录 · {{ item.reviewNote }}</view>
         <view v-if="item.blocked || !item.ownerActive" class="warning"
           >{{ labels[item.blocked] || '人员授权变化' }}，请等待兽医核实。</view

@@ -52,6 +52,14 @@ type Item = {
   reason: string
   reviewNote: string
   assignee: string
+  handovers?: {
+    planVersion: number
+    changedAt: string
+    previousVet: string
+    nextVet: string
+    manager?: string
+    reason?: string
+  }[]
   successors?: { login: string; memberId: string }[]
   workers?: { login: string; memberId: string }[]
   eligiblePenIds?: string[]
@@ -515,6 +523,15 @@ onMounted(() => run(() => load(props.target)))
           </p></template
         >
         <template v-else>
+          <template v-if="d.handovers?.length">
+            <h2>计划交接历史</h2>
+            <ElCard v-for="h in d.handovers" :key="h.planVersion" shadow="never">
+              <strong>{{ h.previousVet }} → {{ h.nextVet }}</strong>
+              <p>交接前版本 V{{ h.planVersion }} · {{ time(h.changedAt) }}</p>
+              <p v-if="h.manager">办理人 · {{ h.manager }}</p>
+              <p v-if="h.reason">交接原因 · {{ h.reason }}</p>
+            </ElCard>
+          </template>
           <h2>历次安排</h2>
           <ElCard v-for="h in d.history" :key="h.revision" shadow="never">
             <strong>V{{ h.revision }} · {{ h.pen }} · 应完成 {{ h.remaining }} 头</strong>

@@ -20,6 +20,19 @@
     from v where vet or (manager and status&lt;&gt;'DRAFT') or worker order by window_end,id
   </select>
 
+  <select id="findHandovers" resultType="map">
+    select h.plan_version as "planVersion",h.changed_at as "changedAt",
+           prior.login_norm as "previousVet",successor.login_norm as "nextVet",
+           case when #{manager} then operator_account.login_norm end as manager,
+           case when #{manager} then h.reason end as reason
+    from prevention_handover h
+    join account prior on prior.id=h.previous_vet
+    join account successor on successor.id=h.next_vet
+    join account operator_account on operator_account.id=h.manager
+    where h.farm_id=#{farm} and h.plan_id=#{plan}
+    order by h.plan_version desc
+  </select>
+
   <select id="findTargetHistory" resultType="map">
     select r.revision,r.remaining,r.window_start as "windowStart",r.window_end as "windowEnd",r.reason as change,
     n.name pen,q.assigned_at as "assignedAt",w.login_norm as assignee,e.completed,e.reason,e.occurred_at as "occurredAt",a.login_norm actor

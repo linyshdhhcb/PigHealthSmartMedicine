@@ -43,9 +43,13 @@ public class PreventionService {
         if (id == null) return rows;
         require(!rows.isEmpty(), 404, "NOT_FOUND");
         var row = rows.getFirst();
+        boolean privileged = scope.manager() || Boolean.TRUE.equals(row.get("vet"));
+        if (privileged) {
+            row.put("handovers", mapper.findHandovers(farm, (UUID) row.get("planId"), scope.manager()));
+        }
         row.put(
                 "history",
-                mapper.findTargetHistory(id, scope.manager() || Boolean.TRUE.equals(row.get("vet")), actor, (int) row.get("revision")));
+                mapper.findTargetHistory(id, privileged, actor, (int) row.get("revision")));
         if (Boolean.TRUE.equals(row.get("vet")))
             row.put(
                     "eligiblePenIds",

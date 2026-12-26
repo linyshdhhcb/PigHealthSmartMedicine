@@ -10,6 +10,8 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface PreventionServiceMapper {
     List<Map<String,Object>> findTargets(@Param("actor") UUID actor, @Param("manager") boolean manager, @Param("farm") UUID farm, @Param("id") UUID id);
+    List<Map<String,Object>> findHandovers(@Param("farm") UUID farm, @Param("plan") UUID plan,
+            @Param("manager") boolean manager);
     List<Map<String,Object>> findTargetHistory(@Param("id") UUID id, @Param("privileged") boolean privileged, @Param("actor") UUID actor, @Param("revision") int revision);
     List<UUID> findEligiblePens(@Param("id") UUID id, @Param("actor") UUID actor);
     List<Map<String,Object>> findWorkers(@Param("id") UUID id);

@@ -2481,6 +2481,7 @@ class FarmAccessTest {
             token = f.worker();
             version = 3;
             var current = send("GET", first, null, 200);
+            assertThat(current.has("handovers")).isFalse();
             int count = current.path("targetCount").asInt();
             post(
                     first + "/feedback",
@@ -2581,10 +2582,19 @@ class FarmAccessTest {
                             "owner_vet_id",
                             "plan_version")
                     .doesNotContain("review_required", "review_note", "counts");
+            var transfers = send("GET", first, null, 200).path("handovers");
+            assertThat(transfers.size()).isOne();
+            assertThat(transfers.at("/0/reason").asText()).isEqualTo("responsibility");
+            assertThat(transfers.at("/0/manager").asText()).isNotBlank();
+            assertThat(send("GET", tasks, null, 200).at("/0").has("handovers")).isFalse();
             token = f.worker();
             send("GET", other, null, 404);
             token = relief;
             var check = send("GET", first, null, 200);
+            assertThat(check.at("/handovers/0/nextVet").asText()).isNotBlank();
+            assertThat(check.at("/handovers/0/previousVet").asText()).isNotBlank();
+            assertThat(check.at("/handovers/0/reason").asText("")).isEmpty();
+            assertThat(check.at("/handovers/0/manager").asText("")).isEmpty();
             assertThat(check.path("completed").asInt()).isEqualTo(count);
             assertThat(check.path("status").asText()).isEqualTo("REVIEW");
             version = check.get("rowVersion").asInt();
