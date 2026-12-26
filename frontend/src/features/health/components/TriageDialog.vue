@@ -5,6 +5,8 @@ import {
   ElForm,
   ElFormItem,
   ElButton,
+  ElDescriptions,
+  ElDescriptionsItem,
   ElInput,
   ElSelect,
   ElOption,
@@ -113,7 +115,11 @@ async function submit() {
     :close-on-click-modal="false"
   >
     <ElForm v-if="row" label-position="top" @submit.prevent="submit">
-      <p>{{ row.house }} / {{ row.pen }} · {{ row.batch }} · {{ row.id.slice(0, 8).toUpperCase() }}</p>
+      <ElDescriptions class="mz-facts" border :column="1" label-width="96px" style="margin-bottom: 16px">
+        <ElDescriptionsItem label="异常编号">{{ row.id.slice(0, 8).toUpperCase() }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="舍栏">{{ row.house }} / {{ row.pen }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="批次">{{ row.batch }}</ElDescriptionsItem>
+      </ElDescriptions>
       <ElAlert v-if="error" type="error" :title="error" :closable="false" />
       <ElAlert
         v-if="action === 'claim'"

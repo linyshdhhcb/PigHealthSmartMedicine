@@ -2,7 +2,7 @@
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { ElAlert, ElButton, ElCard, ElEmpty, ElInput, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElSkeleton, ElTag, ElTree } from 'element-plus'
 import { HugeiconsIcon } from '@hugeicons/vue'
-import { CubeIcon, GridViewIcon, Refresh01Icon, Search01Icon } from '@hugeicons/core-free-icons'
+import { CubeIcon, GridViewIcon, Refresh01Icon, Search01Icon, BarnsIcon, ClipboardListIcon, AlertCircleIcon, Activity01Icon } from '@hugeicons/core-free-icons'
 import { useSession } from '@/stores/session'
 import SensorPanel from './SensorPanel.vue'
 import { err, time } from '@/shared/utils/format'
@@ -126,7 +126,7 @@ const legend=Object.entries(toneMeta)
       <div class="smart-workspace">
         <section class="scene-panel" aria-label="猪场三维及平面视图">
           <header class="scene-panel-heading">
-            <div><h2>场区视图</h2><p>按登记资料绘制示意布局，不代表真实建筑尺寸、设备或传感器读数。</p></div>
+            <div><h2 class="mz-section-title"><HugeiconsIcon :icon="CubeIcon" :size="18" aria-hidden="true" />场区视图</h2><p>按登记资料绘制示意布局，不代表真实建筑尺寸、设备或传感器读数。</p></div>
             <div class="scene-heading-controls">
               <ElSelect v-if="snapshot.houses.length" v-model="scopeHouse" aria-label="显示场舍范围" placeholder="全场" filterable @change="chooseScope">
                 <ElOption value="" label="全场"/>
@@ -169,7 +169,7 @@ const legend=Object.entries(toneMeta)
         </section>
         <aside class="farm-side" aria-label="场舍栏位及业务详情">
           <section class="farm-directory">
-            <div class="section-heading"><h2>场舍与栏位</h2><ElButton link type="primary" @click="choose({kind:'farm'})">全场概览</ElButton></div>
+            <div class="section-heading"><h2 class="mz-section-title"><HugeiconsIcon :icon="BarnsIcon" :size="18" aria-hidden="true" />场舍与栏位</h2><ElButton link type="primary" @click="choose({kind:'farm'})">全场概览</ElButton></div>
             <ElInput v-model="search" clearable placeholder="搜索场舍、栏位" aria-label="搜索场舍或栏位">
               <template #prefix><HugeiconsIcon :icon="Search01Icon" :size="16"/></template>
             </ElInput>
@@ -181,8 +181,8 @@ const legend=Object.entries(toneMeta)
             </ElTree>
           </section>
           <section class="farm-detail" aria-live="polite">
-            <div v-if="!selected.house" class="section-heading"><h2>全场业务概览</h2><ElTag effect="plain">只读</ElTag></div>
-            <div v-else class="section-heading"><h2>{{selected.pen?.name||selected.house.name}}</h2><ElTag :type="selected.pen?selected.pen.activeIncidentCount?'warning':selected.pen.status==='DISABLED'?'info':'success':houseTone(selected.house)" effect="plain">{{selected.pen?penStatusLabel(selected.pen):selected.house.status==='DISABLED'?'场舍停用':'场舍'}}</ElTag></div>
+            <div v-if="!selected.house" class="section-heading"><h2 class="mz-section-title"><HugeiconsIcon :icon="Activity01Icon" :size="18" aria-hidden="true" />全场业务概览</h2><ElTag effect="plain">只读</ElTag></div>
+            <div v-else class="section-heading"><h2 class="mz-section-title"><HugeiconsIcon :icon="BarnsIcon" :size="18" aria-hidden="true" />{{selected.pen?.name||selected.house.name}}</h2><ElTag :type="selected.pen?selected.pen.activeIncidentCount?'warning':selected.pen.status==='DISABLED'?'info':'success':houseTone(selected.house)" effect="plain">{{selected.pen?penStatusLabel(selected.pen):selected.house.status==='DISABLED'?'场舍停用':'场舍'}}</ElTag></div>
             <template v-if="!selected.house">
               <div class="detail-overview"><span>有存栏记录</span><strong>{{totals?.recordedPenCount}} 栏</strong></div>
               <div class="detail-overview"><span>未记录存栏</span><strong>{{totals?.unrecordedPenCount}} 栏</strong></div>
@@ -202,14 +202,14 @@ const legend=Object.entries(toneMeta)
               <p class="detail-code">{{selected.house.name}} · 栏位编号 {{selected.pen.code}}</p>
               <div class="selected-stock"><strong>{{selected.pen.stockState==='NOT_RECORDED'?'未记录':selected.pen.stockCount}}</strong><span>{{selected.pen.stockState==='NOT_RECORDED'?'不等同现场空栏':'头 · 账面存栏'}}</span></div>
               <p v-if="selected.pen.stockState==='NOT_RECORDED'" class="detail-note">该栏尚无有效存栏登记，不能据此判断是否有猪。</p>
-              <div class="detail-subheading"><h3>猪群批次</h3><span>{{selected.pen.stocks.length}} 条</span></div>
+              <div class="detail-subheading"><h3 class="mz-section-title"><HugeiconsIcon :icon="ClipboardListIcon" :size="18" aria-hidden="true" />猪群批次</h3><span>{{selected.pen.stocks.length}} 条</span></div>
               <div v-if="selected.pen.stocks.length" class="batch-list">
                 <div v-for="b in selected.pen.stocks" :key="b.batchId" class="batch-row">
                   <ElButton link type="primary" :aria-label="'查看批次 '+b.batchCode" @click="go('batches',b.batchId)">{{b.batchCode}}</ElButton><strong>{{b.count}} 头</strong>
                 </div>
               </div>
               <p v-else class="muted">暂无存栏批次记录。</p>
-              <div class="detail-subheading"><h3>待处理异常</h3><ElTag v-if="selected.pen.activeIncidentCount" type="warning" effect="plain">{{selected.pen.activeIncidentCount}} 条</ElTag><span v-else>0 条</span></div>
+              <div class="detail-subheading"><h3 class="mz-section-title"><HugeiconsIcon :icon="AlertCircleIcon" :size="18" aria-hidden="true" />待处理异常</h3><ElTag v-if="selected.pen.activeIncidentCount" type="warning" effect="plain">{{selected.pen.activeIncidentCount}} 条</ElTag><span v-else>0 条</span></div>
               <div v-if="selected.pen.incidents.length" class="incident-list">
                 <article v-for="a in selected.pen.incidents" :key="a.id">
                   <div><ElTag type="warning" effect="plain">{{stateLabel(a.state)}}</ElTag><span>{{priorityLabel(a.priority)}}优先级</span></div>

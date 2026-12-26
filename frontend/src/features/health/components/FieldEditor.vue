@@ -10,6 +10,8 @@ import {
   ElInputNumber,
   ElDatePicker,
   ElButton,
+  ElDescriptions,
+  ElDescriptionsItem,
   ElAlert,
   ElMessage,
   ElRadioGroup,
@@ -317,9 +319,13 @@ async function save() {
         type="info"
         :closable="false"
       />
-      <p v-if="row">
-        {{ [row.name, row.house, row.pen, row.batch, row.login].filter(Boolean).join(' · ') }}
-      </p>
+      <ElDescriptions v-if="row && (row.name || row.house || row.pen || row.batch || row.login)"
+        class="mz-facts" border :column="1" label-width="96px">
+        <ElDescriptionsItem v-if="row.name" label="计划">{{ row.name }}</ElDescriptionsItem>
+        <ElDescriptionsItem v-if="row.house || row.pen" label="舍栏">{{ [row.house, row.pen].filter(Boolean).join(' / ') }}</ElDescriptionsItem>
+        <ElDescriptionsItem v-if="row.batch" label="批次">{{ row.batch }}</ElDescriptionsItem>
+        <ElDescriptionsItem v-if="row.login" label="人员">{{ row.login }}</ElDescriptionsItem>
+      </ElDescriptions>
       <ElFormItem v-if="['新建计划', '调整计划'].includes(mode)" label="计划名称"
         ><ElInput v-model.trim="form.name" maxlength="60"
       /></ElFormItem>
@@ -458,8 +464,7 @@ async function save() {
   </MzDialog>
 </template>
 <style scoped>
-p {
-  margin: 0 0 14px;
-  font-weight: 600;
+.mz-facts {
+  margin-bottom: 16px;
 }
 </style>

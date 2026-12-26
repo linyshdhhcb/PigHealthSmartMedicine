@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { ClipboardListIcon, StethoscopeIcon, FileValidationIcon, UserIcon, CalendarClockIcon, BarnsIcon } from '@hugeicons/core-free-icons'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import { downloadAttachment } from '@/shared/components/attachment-preview/attachment'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
@@ -16,6 +18,10 @@ import {
   ElSelect,
   ElOption,
   ElDatePicker,
+  ElDescriptions,
+  ElDescriptionsItem,
+  ElTable,
+  ElTableColumn,
   ElEmpty,
   ElMessage,
   ElDivider,
@@ -369,6 +375,10 @@ const visible = ref(false),
   action = ref(''),
   failure = ref(''),
   plan = ref<Plan>()
+function planSteps(plan: Plan): Step[] {
+  const { worker, content, feedbackRequired, dueAt } = plan
+  return [{ ordinal: 1, worker, content, feedbackRequired, dueAt }, ...(plan.additionalTasks ?? [])]
+}
 function newStep(old?: Step) {
   return {
     memberId: '',
@@ -552,7 +562,10 @@ async function submit() {
             </div>
           </ElForm>
           <div class="list-counter">
-            <h2 ref="listHeading" tabindex="-1">病例列表 <span>{{ shown.length }} 条</span></h2>
+            <h2 ref="listHeading" tabindex="-1" class="mz-section-title">
+              <HugeiconsIcon :icon="ClipboardListIcon" :size="18" aria-hidden="true" />病例列表
+              <span>{{ shown.length }} 条</span>
+            </h2>
             <ElButton link type="primary" :loading="loading" @click="load(detail?.id)">刷新</ElButton>
           </div>
           <p v-if="filter" class="active-filter">关键词：{{ filter }}
@@ -575,7 +588,7 @@ async function submit() {
             </div>
             <div class="case-row-bottom">
               <div class="case-meta">
-                <span>责任兽医 {{ r.vet || '未分派' }}</span>
+                <span class="author"><HugeiconsIcon :icon="UserIcon" :size="15" aria-hidden="true" />责任兽医 {{ r.vet || '未分派' }}</span>
                 <span>第 {{ r.roundNo }} 轮</span>
                 <span class="case-status" :data-tone="statusTone(r)">{{ statusText(r) }}</span>
               </div>
@@ -595,7 +608,9 @@ async function submit() {
         <ElCard shadow="never" class="detail-section mz-list-surface">
           <div class="detail-head">
             <div>
-              <h2 ref="detailHeading" class="detail-heading" tabindex="-1">{{ detail.caseNo }}</h2>
+              <h2 ref="detailHeading" class="detail-heading mz-section-title" tabindex="-1">
+                <HugeiconsIcon :icon="FileValidationIcon" :size="18" aria-hidden="true" />{{ detail.caseNo }}
+              </h2>
               <p>第 {{ detail.roundNo }} 轮 · {{ statusText(detail) }}</p>
             </div>
             <ElButton link type="primary" @click="returnToList">返回列表</ElButton>
@@ -617,30 +632,31 @@ async function submit() {
               <ElButton v-if="event.task" link type="primary" @click="emit('open','care',event.task)">查看执行记录</ElButton>
             </ElTimelineItem>
           </ElTimeline>
-          <div class="item" v-for="v in detail.sources" :key="v.id">
-            <strong>{{ v.house }} / {{ v.pen }} · {{ v.batch }}</strong>
-            <p>
-              {{ time(v.occurredAt) }} · {{ v.recordId ? '巡检上报' : '临时上报' }} ·
-              {{ v.stock ? '当前 ' + v.stock + ' 头' : '原位置已无存栏' }}
-            </p>
-            <p>{{ v.description }}</p>
-            <ElButton
-              v-for="a in detail.animals?.filter((x) => x.incidentId === v.id)"
-              :key="a.id"
-              link
-              type="primary"
-              @click="emit('open', 'animals', a.id)"
-              >耳标 {{ a.earTag }}</ElButton
-            >
-            <p v-if="v.recordId">
-              巡检观察 {{ v.observedCount }} 头 · {{ v.inspectionNotes || '无备注' }}
-              {{ v.corrections ? ' · 更正 ' + v.corrections : '' }}
-            </p>
-            <div class="line">
-              <template
-                v-for="(f, index) in detail.files.filter((f) => f.incidentId === v.id)"
-                :key="f.id"
-              >
+          <section class="item mz-detail-block" v-for="v in detail.sources" :key="v.id">
+            <h3 class="mz-section-title"><HugeiconsIcon :icon="BarnsIcon" :size="18" aria-hidden="true" />{{ v.house }} / {{ v.pen }}</h3>
+            <ElDescriptions class="mz-facts" border :column="1" label-width="96px">
+              <ElDescriptionsItem label="批次">{{ v.batch }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="上报来源">{{ v.recordId ? '巡检上报' : '临时上报' }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="发生时间">{{ time(v.occurredAt) }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="当前存栏">{{ v.stock ? v.stock + ' 头' : '原位置已无存栏' }}</ElDescriptionsItem>
+              <ElDescriptionsItem v-if="v.recordId" label="巡检观察">{{ v.observedCount }} 头</ElDescriptionsItem>
+              <ElDescriptionsItem v-if="detail.animals?.some(a => a.incidentId === v.id)" label="相关个体">
+                <div class="mz-action-group">
+                  <ElButton
+                    v-for="a in detail.animals?.filter(a => a.incidentId === v.id)" :key="a.id"
+                    link type="primary" @click="emit('open', 'animals', a.id)"
+                  >耳标 {{ a.earTag }}</ElButton>
+                </div>
+              </ElDescriptionsItem>
+            </ElDescriptions>
+            <div class="narrative">
+              <p><strong>现场情况</strong>{{ v.description }}</p>
+              <p v-if="v.recordId"><strong>巡检备注</strong>{{ v.inspectionNotes || '无备注' }}</p>
+              <p v-if="v.recordId && v.corrections"><strong>更正</strong>{{ v.corrections }}</p>
+              <p v-if="v.supplements"><strong>补充</strong>{{ v.supplements }}</p>
+            </div>
+            <div v-if="detail.owner || detail.files.some(f => f.incidentId === v.id)" class="line">
+              <template v-for="(f, index) in detail.files.filter(f => f.incidentId === v.id)" :key="f.id">
                 <ElImage
                   v-if="photos[f.id]"
                   :src="photos[f.id]"
@@ -649,54 +665,41 @@ async function submit() {
                   :preview-src-list="[photos[f.id]!]"
                   preview-teleported
                 />
-                <ElButton v-else link type="primary" @click="viewFile(f.id)"
-                  >现场图片 {{ index + 1 }}</ElButton
-                ></template
-              >
+                <ElButton v-else link type="primary" @click="viewFile(f.id)">现场图片 {{ index + 1 }}</ElButton>
+              </template>
+              <ElButton v-if="detail.owner" link type="primary" @click="emit('open', 'incidents', v.id)">回查异常与附件</ElButton>
             </div>
-            <p v-if="v.supplements">补充 · {{ v.supplements }}</p>
-            <ElButton v-if="detail.owner" link type="primary" @click="emit('open', 'incidents', v.id)"
-              >回查异常与附件</ElButton
-            >
-          </div></ElCard
-        >
-        <ElCard shadow="never" class="detail-section mz-list-surface"
-          ><h2>专业记录</h2>
-          <ElButton
-            v-if="detail.owner && detail.phase !== 'CLOSED'"
-            type="primary"
-            link
-            @click="emit('open', 'assistant', detail.id)"
-            >病例辅助分析</ElButton
-          >
-          <ElButton
-            v-if="detail.owner && detail.phase !== 'CLOSED'"
-            link
-            type="primary"
-            @click="emit('open', 'prescriptions', 'new:' + detail.id)"
-            >起草处方</ElButton
-          >
+          </section>
+        </ElCard>
+        <ElCard shadow="never" class="detail-section mz-list-surface">
           <div class="line">
+            <h2 class="mz-section-title"><HugeiconsIcon :icon="StethoscopeIcon" :size="18" aria-hidden="true" />专业记录</h2>
+            <template v-if="detail.owner && detail.phase !== 'CLOSED'">
+              <ElButton type="primary" link @click="emit('open', 'assistant', detail.id)">病例辅助分析</ElButton>
+              <ElButton type="primary" link @click="emit('open', 'prescriptions', 'new:' + detail.id)">起草处方</ElButton>
+            </template>
+          </div>
+          <div v-if="detail.phase !== 'CLOSED'" class="line note-actions">
             <ElButton
-              v-for="k in detail.phase === 'CLOSED'
-                ? []
-                : detail.owner
-                  ? ['FACT', 'QUESTION', 'CONFIRMATION']
-                  : ['OPINION']"
+              v-for="k in detail.owner ? ['FACT', 'QUESTION', 'CONFIRMATION'] : ['OPINION']"
               :key="k"
               :type="k === 'CONFIRMATION' ? 'primary' : 'default'"
               @click="show(k)"
               >{{ labels[k] }}</ElButton
             >
           </div>
-          <div v-for="n in detail.notes" :key="n.id" class="item">
-            <ElTag>{{ labels[n.kind] }}</ElTag>
-            <ElTag v-if="n.kind === 'CONFIRMATION'" :type="n.currentConfirmation ? 'success' : 'info'">{{
-              n.currentConfirmation ? '当前依据' : '历史确认'
-            }}</ElTag>
-            {{ n.author }} · {{ time(n.createdAt) }}
-            <RichTextView v-if="n.kind === 'OPINION' || n.kind === 'QUESTION'" :value="n.body" /><p v-else>{{ n.body }}</p>
-            <p v-if="n.evidence">采纳依据 · {{ n.evidence }}</p>
+          <div v-for="n in detail.notes" :key="n.id" class="item mz-detail-block">
+            <div class="line">
+              <ElTag>{{ labels[n.kind] }}</ElTag>
+              <ElTag v-if="n.kind === 'CONFIRMATION'" :type="n.currentConfirmation ? 'success' : 'info'">{{
+                n.currentConfirmation ? '当前依据' : '历史确认'
+              }}</ElTag>
+              <span class="author"><HugeiconsIcon :icon="UserIcon" :size="15" aria-hidden="true" />{{ n.author }}</span>
+              <time>{{ time(n.createdAt) }}</time>
+            </div>
+            <RichTextView v-if="n.kind === 'OPINION' || n.kind === 'QUESTION'" :value="n.body" />
+            <p v-else>{{ n.body }}</p>
+            <p v-if="n.evidence" class="mz-detail-note"><strong>采纳依据</strong> {{ n.evidence }}</p>
             <ElAlert
               v-if="n.needsReview"
               type="warning"
@@ -714,8 +717,11 @@ async function submit() {
             >
           </div>
           <div v-for="q in detail.consultations" :key="q.id" class="item">
-            {{ q.vet }} ·
-            {{ q.active ? '有效至 ' + time(q.expiresAt) : q.revokedAt ? '已撤销' : '已失效' }}
+            <div class="line">
+              <span class="author"><HugeiconsIcon :icon="UserIcon" :size="15" aria-hidden="true" />{{ q.vet }}</span>
+              <ElTag :type="q.active ? 'success' : 'info'">{{ q.active ? '有效' : q.revokedAt ? '已撤销' : '已失效' }}</ElTag>
+              <time v-if="q.active">有效至 {{ time(q.expiresAt) }}</time>
+            </div>
             <p>{{ q.purpose }}</p>
             <ElButton
               v-if="q.active && detail.owner"
@@ -728,7 +734,7 @@ async function submit() {
         </ElCard>
         <ElCard shadow="never" class="detail-section mz-list-surface"
           ><div class="line">
-            <h2>方案版本</h2>
+            <h2 class="mz-section-title"><HugeiconsIcon :icon="ClipboardListIcon" :size="18" aria-hidden="true" />方案版本</h2>
             <ElButton
               v-if="detail.owner && detail.phase !== 'CLOSED'"
               type="primary"
@@ -737,24 +743,34 @@ async function submit() {
               >{{ detail.plans.length ? '拟定新版' : '拟定方案' }}</ElButton
             >
           </div>
-          <p v-if="!detail.plans.length">责任兽医完成专业确认后可拟定方案。草稿不会派发任务。</p>
-          <div class="item" v-for="p in detail.plans" :key="p.id">
-            <strong>V{{ p.revision }} · {{ labels[p.status] }}</strong> ·
-            {{ p.worker || '待管理者分派' }} ·
-            {{ detail.sources.find((v) => v.id === p.incidentId)?.batch }}
-            <p>处置位置 · {{ p.targetHouse }} / {{ p.targetPen }} · 存栏版本 {{ p.locationVersion }}</p>
-            <p>任务 1 · {{ p.content }}</p>
-            <p>反馈项 · {{ p.feedbackRequired }}</p>
-            <p>截止 {{ time(p.dueAt) }} · 复查 {{ time(p.followUpDueAt) }}</p>
-            <div v-for="step in p.additionalTasks" :key="step.ordinal" class="item">
-              <strong>任务 {{ step.ordinal }} · {{ step.worker || '待管理者分派' }}</strong>
-              <p>{{ step.content }}</p>
-              <p>反馈项 · {{ step.feedbackRequired }}</p>
-              <p>截止 {{ time(step.dueAt) }}</p>
+          <p v-if="!detail.plans.length" class="mz-detail-note">责任兽医完成专业确认后可拟定方案。草稿不会派发任务。</p>
+          <section v-for="p in detail.plans" :key="p.id" class="item mz-detail-block">
+            <div class="line">
+              <strong>方案 V{{ p.revision }}</strong>
+              <ElTag>{{ labels[p.status] }}</ElTag>
+              <time v-if="p.signedAt">签发于 {{ time(p.signedAt) }}</time>
             </div>
-            <p>依据 · {{ detail.notes.find((n) => n.id === p.confirmationId)?.body }}</p>
-            <p v-if="p.reason">变更原因 · {{ p.reason }}</p>
-            <p v-if="p.signedAt">签发于 {{ time(p.signedAt) }}</p>
+            <ElDescriptions class="mz-facts" border :column="1" label-width="96px">
+              <ElDescriptionsItem label="处置位置">{{ p.targetHouse }} / {{ p.targetPen }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="批次">{{ detail.sources.find(v => v.id === p.incidentId)?.batch }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="存栏版本">{{ p.locationVersion }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="复查时间">{{ time(p.followUpDueAt) }}</ElDescriptionsItem>
+            </ElDescriptions>
+            <div class="mz-record-stack">
+              <div v-for="step in planSteps(p)" :key="step.ordinal" class="narrative">
+                <div class="line">
+                  <strong>任务 {{ step.ordinal }}</strong>
+                  <span class="author"><HugeiconsIcon :icon="UserIcon" :size="15" aria-hidden="true" />{{ step.worker || '待管理者分派' }}</span>
+                  <time>截止 {{ time(step.dueAt) }}</time>
+                </div>
+                <p><strong>工作内容</strong>{{ step.content }}</p>
+                <p><strong>反馈项</strong>{{ step.feedbackRequired }}</p>
+              </div>
+            </div>
+            <div class="narrative">
+              <p><strong>依据</strong>{{ detail.notes.find(n => n.id === p.confirmationId)?.body }}</p>
+              <p v-if="p.reason"><strong>变更原因</strong>{{ p.reason }}</p>
+            </div>
             <ElAlert
               v-if="detail.owner && outdated(p) && ['DRAFT', 'PAUSED', 'ACTIVE'].includes(p.status)"
               type="warning"
@@ -781,11 +797,11 @@ async function submit() {
                 >确认恢复</ElButton
               >
             </div>
-          </div>
+          </section>
         </ElCard>
         <ElCard shadow="never" class="detail-section mz-list-surface">
           <div class="line">
-            <img src="/icons/followup.svg" width="38" height="38" alt="" />
+            <img src="/icons/followup.svg" width="32" height="32" alt="" />
             <h2>任务与复查</h2>
             <template v-if="detail.owner">
               <ElButton v-if="detail.phase === 'CLOSED'" @click="show('reopen')">重开病例</ElButton>
@@ -826,27 +842,46 @@ async function submit() {
             :closable="false"
             title="请先在执行记录中核实历史补录，再复查或结案。"
           />
-          <p v-for="t in detail.tasks" :key="t.id">
-            V{{ t.revision }} · 任务 {{ t.ordinal }} · {{ t.worker || '待分派' }} · {{ labels[t.status] }}
-            <ElTag v-if="unfinishedOld.includes(t)" type="warning">旧版待终止</ElTag>
-            <ElTag v-if="t.pendingVerifications" type="info"
-              >待核实 {{ t.pendingVerifications }} 条</ElTag
-            >
-            <ElButton link type="primary" @click="emit('open', 'care', t.id)">查看执行记录</ElButton>
-          </p>
-          <article v-for="r in detail.rounds" :key="r.roundNo" class="item">
-            <strong>第 {{ r.roundNo }} 轮 · {{ time(r.openedAt) }}</strong>
-            <p v-if="r.reason">重开原因 · {{ r.reason }}</p>
-            <div v-for="v in detail.reviews.filter((v) => v.roundNo === r.roundNo)" :key="v.id">
-              <p>
-                {{ time(v.reviewedAt) }} · {{ v.decision === 'READY' ? '可结案' : '继续跟进' }} ·
-                {{ v.findings }}
-              </p>
-              <p>遗留事项 · {{ v.remaining }}</p>
-              <p>后续安排 · {{ v.nextSteps }}</p>
+          <ElTable v-if="detail.tasks?.length" :data="detail.tasks" row-key="id" aria-label="处置任务执行情况">
+            <ElTableColumn label="任务" min-width="108">
+              <template #default="{ row }">V{{ row.revision }} · 任务 {{ row.ordinal }}</template>
+            </ElTableColumn>
+            <ElTableColumn label="执行人" min-width="94">
+              <template #default="{ row }">{{ row.worker || '待分派' }}</template>
+            </ElTableColumn>
+            <ElTableColumn label="状态" min-width="122">
+              <template #default="{ row }">
+                <div class="line">
+                  {{ labels[row.status] }}
+                  <ElTag v-if="unfinishedOld.some(task => task === row)" type="warning">旧版待终止</ElTag>
+                  <ElTag v-if="row.pendingVerifications" type="info">待核实 {{ row.pendingVerifications }} 条</ElTag>
+                </div>
+              </template>
+            </ElTableColumn>
+            <ElTableColumn label="操作" width="116">
+              <template #default="{ row }"><ElButton link type="primary" @click="emit('open', 'care', row.id)">查看执行记录</ElButton></template>
+            </ElTableColumn>
+          </ElTable>
+          <article v-for="r in detail.rounds" :key="r.roundNo" class="item mz-detail-block">
+            <div class="line">
+              <h3 class="mz-section-title"><HugeiconsIcon :icon="CalendarClockIcon" :size="18" aria-hidden="true" />第 {{ r.roundNo }} 轮</h3>
+              <time>{{ time(r.openedAt) }}</time>
             </div>
-            <p v-if="r.closedAt">{{ time(r.closedAt) }} · 结案结论 · {{ r.conclusion }}</p>
-            <p v-if="r.summary">反馈 · {{ r.summary }}</p>
+            <p v-if="r.reason" class="mz-detail-note"><strong>重开原因</strong> {{ r.reason }}</p>
+            <div v-for="v in detail.reviews.filter(v => v.roundNo === r.roundNo)" :key="v.id" class="narrative">
+              <div class="line">
+                <ElTag>{{ v.decision === 'READY' ? '可结案' : '继续跟进' }}</ElTag>
+                <time>{{ time(v.reviewedAt) }}</time>
+              </div>
+              <p><strong>复查结果</strong>{{ v.findings }}</p>
+              <p><strong>遗留事项</strong>{{ v.remaining }}</p>
+              <p><strong>后续安排</strong>{{ v.nextSteps }}</p>
+            </div>
+            <div v-if="r.closedAt || r.summary" class="narrative">
+              <p v-if="r.closedAt"><strong>结案时间</strong>{{ time(r.closedAt) }}</p>
+              <p v-if="r.closedAt"><strong>结案结论</strong>{{ r.conclusion }}</p>
+              <p v-if="r.summary"><strong>反馈</strong>{{ r.summary }}</p>
+            </div>
           </article>
         </ElCard>
       </div>
@@ -873,10 +908,18 @@ async function submit() {
   >
     <ElForm label-position="top" @submit.prevent="submit">
       <ElAlert v-if="failure" type="error" :title="failure" :closable="false" />
-      <p>{{ detail?.caseNo }} {{ plan ? ' · V' + plan.revision + ' · ' + plan.content : '' }}</p>
-      <p v-if="plan">
-        处置位置 · {{ plan.targetHouse }} / {{ plan.targetPen }} · 存栏版本 {{ plan.locationVersion }}
-      </p>
+      <div v-if="plan" class="mz-detail-block mb-4">
+        <ElDescriptions class="mz-facts" border :column="1" label-width="96px">
+          <ElDescriptionsItem label="病例编号">{{ detail?.caseNo }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="方案版本">V{{ plan.revision }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="处置位置">{{ plan.targetHouse }} / {{ plan.targetPen }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="存栏版本">{{ plan.locationVersion }}</ElDescriptionsItem>
+        </ElDescriptions>
+        <div class="narrative">
+          <p><strong>工作内容</strong>{{ plan.content }}</p>
+        </div>
+      </div>
+      <p v-else class="mz-detail-note">病例编号　{{ detail?.caseNo }}</p>
       <ElAlert
         v-if="action === 'supersede'"
         type="warning"
@@ -1032,7 +1075,7 @@ async function submit() {
 .desktop-filter { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 16px; }
 .desktop-filter .mz-filter-field { max-width: 320px; }
 .list-counter { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.list-counter h2 { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin: 0; }
+.list-counter h2 { flex-wrap: wrap; }
 .list-counter h2 span, .active-filter { font-size: 14px; font-weight: 400; color: var(--mz-muted); }
 .active-filter { margin: 8px 0 0; overflow-wrap: anywhere; }
 .case-rows { list-style: none; margin: 0; padding: 0; }
@@ -1067,6 +1110,14 @@ async function submit() {
 h2 { color: var(--mz-heading); font-size: 16px; line-height: 22px; font-weight: 500; margin: 0 0 8px; }
 h2:focus-visible { outline: 2px solid var(--mz-primary); outline-offset: 2px; }
 .step-heading { justify-content: space-between; margin-bottom: 12px; }
+.author { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.author svg { flex: none; }
+.author svg, .stack time { color: var(--mz-muted); }
+.stack strong { color: var(--mz-heading); font-weight: 500; }
+.narrative { display: grid; gap: 8px; }
+.narrative p { display: grid; grid-template-columns: 72px minmax(0, 1fr); }
+.narrative p, .item.mz-detail-block > p { margin: 0; }
+.note-actions, .detail-section .el-table { margin-top: 12px; }
 .line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .line h2 { margin: 0; }
 .item { border-top: 1px solid var(--mz-row-line); padding-top: 16px; margin-top: 16px; font-size: 14px; line-height: 21px; overflow-wrap: anywhere; }

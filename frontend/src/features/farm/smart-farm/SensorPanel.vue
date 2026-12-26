@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { Activity01Icon, ClipboardPenIcon, ClipboardListIcon } from '@hugeicons/core-free-icons'
 import { ref, computed, onBeforeUnmount, watch } from 'vue'
-import { ElAlert, ElButton, ElInput, ElInputNumber, ElSelect, ElOption, ElDatePicker, ElTag, ElMessage } from 'element-plus'
+import { ElAlert, ElButton, ElInput, ElInputNumber, ElSelect, ElOption, ElDatePicker, ElTag, ElMessage, ElTable, ElTableColumn } from 'element-plus'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { useSession } from '@/stores/session'
 import { time, err } from '@/shared/utils/format'
@@ -69,50 +71,78 @@ function locate(row:Sensor){
 <template>
   <ElButton @click="visible=true;refresh()">环境设备{{error ? " · 状态未知" : stale.length ? " · "+stale.length+" 台超时" : ""}}</ElButton>
   <MzDrawer v-model="visible" title="环境设备" size="min(620px,100vw)" :close-on-click-modal="!busy">
-    <p>手动导入采集记录。时效按设备登记的分钟数计算，不代表实时在线状态。采集时间按浏览器所在时区填写。</p>
-    <ElAlert v-if="error" :title="error" type="error" :closable="false"/>
-    <ElAlert v-if="!error && stale.length" type="warning" :closable="false"
-      :title="stale.length+' 台设备疑似离线，请核对采集链路和手动补录情况'"
-      :description="stale.map(r=>r.house+' / '+r.pen+' · '+r.code).join('，')"/>
-    <ElButton :loading="busy" @click="refresh()">刷新设备</ElButton>
-    <p v-if="!rows.length && !busy && !error">尚未登记环境设备</p>
-    <article v-for="item in rows" :key="item.id">
-      <strong>{{item.code}} · {{item.house}} / {{item.pen}}</strong>
-      <ElTag :type="item.state==='RECENT'?'success':'warning'">{{states[item.state]}}</ElTag>
-      <p>{{item.metric==='HUMIDITY'?'湿度':'温度'}} · 时效 {{item.maxAge}} 分钟</p>
-      <p v-if="item.sampledAt">最近采集 {{time(item.sampledAt)}} · {{item.reading}}{{unit(item)}} · {{item.quality==='VALID'?'已标为有效':'待核对'}}</p>
-      <ElButton link type="primary" @click="locate(item)">定位栏位</ElButton>
-    </article>
-    <h3>导入单条读数</h3>
-    <div class="inputs">
-      <ElSelect v-model="sensor" filterable placeholder="选择设备" :disabled="busy" @change="resetSample">
-        <ElOption v-for="r in rows" :key="r.id" :value="r.id" :label="r.code+' · '+unit(r)" :disabled="r.state==='DISABLED'"/>
-      </ElSelect>
-      <ElDatePicker v-model="sampledAt" type="datetime" placeholder="实际采集时间" style="width:100%" :disabled="busy"/>
-      <ElInput v-model.trim="reading" placeholder="原始读数" :disabled="busy"><template #append>{{selected?unit(selected):'—'}}</template></ElInput>
-      <ElSelect v-model="quality" placeholder="数据质量" :disabled="busy">
-        <ElOption label="有效" value="VALID"/><ElOption label="待核对" value="SUSPECT"/>
-      </ElSelect>
-      <ElButton type="primary" :loading="busy" :disabled="!selected || !quality || !sampledAt || !reading" @click="submit">保存读数</ElButton>
-    </div>
-    <h3>登记设备</h3>
-    <div class="inputs">
-      <ElInput v-model.trim="code" maxlength="64" placeholder="设备编码（字母、数字、点、横线、下划线）" :disabled="busy"/>
-      <ElSelect v-model="penId" filterable placeholder="启用的栏位" :disabled="busy">
-        <ElOption v-for="p in pens" :key="p.id" :value="p.id" :label="p.label"/>
-      </ElSelect>
-      <ElSelect v-model="metric" placeholder="设备指标" :disabled="busy">
-        <ElOption label="温度 ℃" value="TEMPERATURE"/><ElOption label="相对湿度 %" value="HUMIDITY"/>
-      </ElSelect>
-      <ElInputNumber v-model="maxAge" :min="1" :max="1440" :precision="0" :disabled="busy" placeholder="时效（分钟）" style="width:100%"/>
-      <ElButton :disabled="!code || !penId || !metric || !maxAge" :loading="busy" @click="register">确认登记</ElButton>
+    <div class="mz-detail-stack">
+      <div class="mz-detail-note">手动导入采集记录。时效按设备登记的分钟数计算，不代表实时在线状态。采集时间按浏览器所在时区填写。</div>
+      <section class="mz-detail-block">
+        <div class="header">
+          <h3 class="mz-section-title"><HugeiconsIcon :icon="Activity01Icon" :size="18" aria-hidden="true" />采集状态</h3>
+          <ElButton :loading="busy" @click="refresh()">刷新设备</ElButton>
+        </div>
+        <ElAlert v-if="error" :title="error" type="error" :closable="false"/>
+        <ElAlert v-if="!error && stale.length" type="warning" :closable="false"
+          :title="stale.length+' 台设备疑似离线，请核对采集链路和手动补录情况'"
+          :description="stale.map(r=>r.house+' / '+r.pen+' · '+r.code).join('，')"/>
+        <div v-if="!rows.length && !busy && !error">尚未登记环境设备</div>
+        <ElTable v-if="rows.length" :data="rows" row-key="id">
+          <ElTableColumn label="设备 / 位置" min-width="124">
+            <template #default="{ row }">
+              <strong>{{ row.code }}</strong>
+              <div>{{ row.house }} / {{ row.pen }}</div>
+              <ElButton link type="primary" @click="locate(row as Sensor)">定位栏位</ElButton>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn label="指标 / 时效" min-width="110">
+            <template #default="{ row }">
+              <ElTag :type="row.state==='RECENT'?'success':'warning'">{{ states[row.state] }}</ElTag>
+              <div>{{ row.metric==='HUMIDITY'?'湿度':'温度' }}</div>
+              <div>{{ row.maxAge }} 分钟</div>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn label="最近采集" min-width="150">
+            <template #default="{ row }">
+              <template v-if="row.sampledAt">
+                <strong>{{ row.reading }}{{ unit(row as Sensor) }}</strong>
+                <div>{{ row.quality==='VALID'?'已标为有效':'待核对' }}</div>
+                <time>{{ time(row.sampledAt) }}</time>
+              </template>
+              <span v-else>—</span>
+            </template>
+          </ElTableColumn>
+        </ElTable>
+      </section>
+      <section class="mz-detail-block">
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="ClipboardPenIcon" :size="18" aria-hidden="true" />导入单条读数</h3>
+        <div class="inputs">
+          <ElSelect v-model="sensor" filterable placeholder="选择设备" :disabled="busy" @change="resetSample">
+            <ElOption v-for="r in rows" :key="r.id" :value="r.id" :label="r.code+' · '+unit(r)" :disabled="r.state==='DISABLED'"/>
+          </ElSelect>
+          <ElDatePicker v-model="sampledAt" type="datetime" placeholder="实际采集时间" style="width:100%" :disabled="busy"/>
+          <ElInput v-model.trim="reading" placeholder="原始读数" :disabled="busy"><template #append>{{selected?unit(selected):'—'}}</template></ElInput>
+          <ElSelect v-model="quality" placeholder="数据质量" :disabled="busy">
+            <ElOption label="有效" value="VALID"/><ElOption label="待核对" value="SUSPECT"/>
+          </ElSelect>
+          <ElButton type="primary" :loading="busy" :disabled="!selected || !quality || !sampledAt || !reading" @click="submit">保存读数</ElButton>
+        </div>
+      </section>
+      <section class="mz-detail-block">
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="ClipboardListIcon" :size="18" aria-hidden="true" />登记设备</h3>
+        <div class="inputs">
+          <ElInput v-model.trim="code" maxlength="64" placeholder="设备编码（字母、数字、点、横线、下划线）" :disabled="busy"/>
+          <ElSelect v-model="penId" filterable placeholder="启用的栏位" :disabled="busy">
+            <ElOption v-for="p in pens" :key="p.id" :value="p.id" :label="p.label"/>
+          </ElSelect>
+          <ElSelect v-model="metric" placeholder="设备指标" :disabled="busy">
+            <ElOption label="温度 ℃" value="TEMPERATURE"/><ElOption label="相对湿度 %" value="HUMIDITY"/>
+          </ElSelect>
+          <ElInputNumber v-model="maxAge" :min="1" :max="1440" :precision="0" :disabled="busy" placeholder="时效（分钟）" style="width:100%"/>
+          <ElButton :disabled="!code || !penId || !metric || !maxAge" :loading="busy" @click="register">确认登记</ElButton>
+        </div>
+      </section>
     </div>
   </MzDrawer>
 </template>
 <style scoped>
 .inputs {display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
-article {padding:14px 0;border-bottom:1px solid var(--el-border-color-light);overflow-wrap:anywhere}
-p {line-height:1.65;margin:10px 0}
-h3 {margin:20px 0 12px}
-strong {margin-right:10px}
+.header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+time { color: var(--mz-muted); font-size: 13px; }
 </style>

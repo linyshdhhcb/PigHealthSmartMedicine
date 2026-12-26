@@ -1,10 +1,14 @@
 <script setup lang="ts">
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { BarnsIcon, WeightIcon, HistoryIcon, LinkIcon, ClipboardListIcon } from '@hugeicons/core-free-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { computed, ref, onMounted } from 'vue'
 import {
   ElButton,
   ElCard,
+  ElDescriptions,
+  ElDescriptionsItem,
   ElForm,
   ElFormItem,
   ElInput,
@@ -205,23 +209,25 @@ onMounted(() => run(() => load(props.target)))
 </script>
 <template>
   <section class="mz-list-page">
-    <div class="line mz-page-heading">
-      <h1><img src="/icons/animal.svg" alt="" width="44" height="44"  />个体档案</h1>
+    <header class="mz-page-heading">
+      <div class="mz-page-heading__main">
+        <h1><img src="/icons/animal.svg" alt="" />个体档案</h1>
+        <p>
+          {{
+            s.manager
+              ? '在已有存栏内登记耳标。转栏、拆并批次或出栏时，请在存栏变动中选择随行耳标。'
+              : '按当前授权范围查询耳标、所在批次和历史栏位。'
+          }}
+        </p>
+      </div>
       <div class="mz-action-group">
-      <ElButton v-if="s.manager" type="primary" :disabled="busy" @click="create">登记耳标</ElButton
-      ><ElButton :loading="reading" :disabled="busy" @click="run(() => load())">刷新</ElButton>
-    </div>
-    </div>
-    <p>
-      {{
-        s.manager
-          ? '在已有存栏内登记耳标。转栏、拆并批次或出栏时，请在存栏变动中选择随行耳标。'
-          : '按当前授权范围查询耳标、所在批次和历史栏位。'
-      }}
-    </p>
+        <ElButton v-if="s.manager" type="primary" :disabled="busy" @click="create">登记耳标</ElButton>
+        <ElButton :loading="reading" :disabled="busy" @click="run(() => load())">刷新</ElButton>
+      </div>
+    </header>
     <ElAlert v-if="error && !visible" type="error" :closable="false" :title="error" />
     <ElCard shadow="never" class="mz-list-surface">
-      <div class="line mz-list-toolbar">
+      <div class="mz-list-toolbar">
         <div class="mz-filter-field"><label for="animal-filter">搜索档案</label><ElInput id="animal-filter"
           v-model="search"
           clearable
@@ -267,56 +273,88 @@ onMounted(() => run(() => load(props.target)))
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <template v-if="detail">
-        <h2>{{ detail.house }} · {{ detail.pen }} · {{ detail.batch }}</h2>
-        <p>{{ detail.status === 'ACTIVE' ? '当前在栏' : '已出栏 · ' + time(detail.toAt || '') }}</p>
-        <ElButton v-if="s.manager" :disabled="busy" @click="correction?.open('TAG',detail.id,detail.earTag)">更正耳标与历史</ElButton>
-        <h2>称重记录</h2>
-        <div class="line" v-if="s.manager && detail.status==='ACTIVE' && detail.assignmentId">
-          <ElInput v-model.trim="kg" placeholder="当前实测体重" aria-label="当前实测体重" style="max-width:200px">
-            <template #append>kg</template>
-          </ElInput>
-          <ElButton :loading="busy" :disabled="!kg" @click="weigh">登记本次体重</ElButton>
-        </div>
-        <WeightHistory v-if="detail.weights" :key="detail.id + detail.rowVersion + (detail.weights[0]?.id || '')" :points="detail.weights"
-          :editable="!!s.manager && !busy" @correct="(point)=>correction?.open('WEIGHT',point.id,time(point.measuredAt))"/>
-        <h2>归属历史</h2>
-        <ElTimeline
-          ><ElTimelineItem
-            v-for="h in detail.history"
-            :key="h.fromAt"
-            :timestamp="time(h.fromAt) + ' 至 ' + (h.toAt ? time(h.toAt) : '现在')"
-            placement="top"
-          >
-            <strong>{{ h.house }} · {{ h.pen }} · {{ h.batch }}</strong>
-            <p v-if="h.inboundId">转入流水 · {{ h.inboundId }}</p>
-            <p v-if="h.outboundId">转出流水 · {{ h.outboundId }}</p>
-          </ElTimelineItem></ElTimeline
-        >
-        <template v-if="detail.cases.length">
-          <h2>关联病例</h2>
-          <div v-for="c in detail.cases" :key="c.caseNo + c.occurredAt" class="line">
-            <ElButton v-if="c.caseId" type="primary" link @click="emit('open', 'casebook', c.caseId)">{{
-              c.caseNo
-            }}</ElButton
-            ><strong v-else>{{ c.caseNo }}</strong
-            ><ElTag v-if="c.voided" type="info">已撤销关联</ElTag><ElTag v-else>{{ states[c.phase] || '处理中' }}</ElTag
-            >{{ time(c.occurredAt) }}
-            <ElButton v-if="c.linkId" link type="primary" :disabled="busy"
-              @click="correction?.open('CASE',c.linkId,c.caseNo+' · '+time(c.occurredAt))">更正关联与历史</ElButton>
+      <div v-if="detail" class="mz-detail-stack">
+        <section class="mz-detail-block">
+          <div class="mz-action-group heading">
+            <h2 class="mz-section-title"><HugeiconsIcon :icon="BarnsIcon" :size="18" aria-hidden="true" />个体档案</h2>
+            <ElButton v-if="s.manager" link type="primary" :disabled="busy"
+              @click="correction?.open('TAG',detail.id,detail.earTag)">更正耳标与历史</ElButton>
           </div>
-        </template>
-        <template v-if="detail.candidates?.length">
-          <h2>待核对的病例</h2>
-          <p>以下异常发生时，该耳标在同批次、同栏位。请核实涉及的个体后再关联。</p>
-          <div v-for="c in detail.candidates" :key="c.incidentId" class="line">
-            <ElButton link type="primary" @click="emit('open', 'casebook', c.caseId!)">{{
-              c.caseNo
-            }}</ElButton
-            >{{ time(c.occurredAt) }}<ElButton :disabled="busy" @click="associate(c)">关联个体</ElButton>
+          <ElDescriptions class="mz-facts" border :column="1" label-width="96px">
+            <ElDescriptionsItem label="在栏状态">
+              <ElTag :type="detail.status === 'ACTIVE' ? 'success' : 'info'">{{ detail.status === 'ACTIVE' ? '当前在栏' : '已出栏' }}</ElTag>
+            </ElDescriptionsItem>
+            <ElDescriptionsItem label="舍栏">{{ detail.house }} / {{ detail.pen }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="批次">{{ detail.batch }}</ElDescriptionsItem>
+            <ElDescriptionsItem v-if="detail.status !== 'ACTIVE'" label="出栏时间">{{ time(detail.toAt || '') }}</ElDescriptionsItem>
+          </ElDescriptions>
+        </section>
+        <section class="mz-detail-block">
+          <h2 class="mz-section-title"><HugeiconsIcon :icon="WeightIcon" :size="18" aria-hidden="true" />称重记录</h2>
+          <div class="mz-action-group" v-if="s.manager && detail.status==='ACTIVE' && detail.assignmentId">
+            <ElInput v-model.trim="kg" placeholder="当前实测体重" aria-label="当前实测体重" style="max-width:200px">
+              <template #append>kg</template>
+            </ElInput>
+            <ElButton :loading="busy" :disabled="!kg" @click="weigh">登记本次体重</ElButton>
           </div>
-        </template>
-      </template>
+          <WeightHistory v-if="detail.weights" :key="detail.id + detail.rowVersion + (detail.weights[0]?.id || '')" :points="detail.weights"
+            :editable="!!s.manager && !busy" @correct="(point)=>correction?.open('WEIGHT',point.id,time(point.measuredAt))"/>
+        </section>
+        <section class="mz-detail-block">
+          <h2 class="mz-section-title"><HugeiconsIcon :icon="HistoryIcon" :size="18" aria-hidden="true" />归属历史</h2>
+          <p v-if="!detail.history?.length">暂无归属历史</p>
+          <ElTimeline v-else>
+            <ElTimelineItem
+              v-for="h in detail.history"
+              :key="h.fromAt"
+              :timestamp="time(h.fromAt) + ' 至 ' + (h.toAt ? time(h.toAt) : '现在')"
+              placement="top"
+            >
+              <strong>{{ h.house }} / {{ h.pen }}</strong>
+              <p>批次　{{ h.batch }}</p>
+              <p v-if="h.inboundId">转入流水　{{ h.inboundId }}</p>
+              <p v-if="h.outboundId">转出流水　{{ h.outboundId }}</p>
+            </ElTimelineItem>
+          </ElTimeline>
+        </section>
+        <section v-if="detail.cases.length" class="mz-detail-block">
+          <h2 class="mz-section-title"><HugeiconsIcon :icon="LinkIcon" :size="18" aria-hidden="true" />关联病例</h2>
+          <ElTable :data="detail.cases">
+            <ElTableColumn label="病例 / 时间" min-width="118">
+              <template #default="{ row: c }">
+                <ElButton v-if="c.caseId" class="case-code" type="primary" link @click="emit('open', 'casebook', c.caseId)">{{ c.caseNo }}</ElButton>
+                <strong v-else>{{ c.caseNo }}</strong>
+                <div>{{ time(c.occurredAt) }}</div>
+              </template>
+            </ElTableColumn>
+            <ElTableColumn label="状态" min-width="104">
+              <template #default="{ row: c }">
+                <ElTag v-if="c.voided" type="info">已撤销关联</ElTag>
+                <ElTag v-else>{{ states[c.phase] || '处理中' }}</ElTag>
+              </template>
+            </ElTableColumn>
+            <ElTableColumn v-if="detail.cases.some(c => c.linkId)" label="操作" width="132">
+              <template #default="{ row: c }">
+                <ElButton v-if="c.linkId" link type="primary" :disabled="busy"
+                  @click="correction?.open('CASE',c.linkId,c.caseNo+' · '+time(c.occurredAt))">更正关联与历史</ElButton>
+              </template>
+            </ElTableColumn>
+          </ElTable>
+        </section>
+        <section v-if="detail.candidates?.length" class="mz-detail-block">
+          <h2 class="mz-section-title"><HugeiconsIcon :icon="ClipboardListIcon" :size="18" aria-hidden="true" />待核对的病例</h2>
+          <p class="mz-detail-note">以下异常发生时，该耳标在同批次、同栏位。请核实涉及的个体后再关联。</p>
+          <div class="mz-record-stack">
+            <div v-for="c in detail.candidates" :key="c.incidentId" class="mz-action-group heading">
+              <div>
+                <ElButton link type="primary" @click="emit('open', 'casebook', c.caseId!)">{{ c.caseNo }}</ElButton>
+                <p>{{ time(c.occurredAt) }}</p>
+              </div>
+              <ElButton :disabled="busy" @click="associate(c)">关联个体</ElButton>
+            </div>
+          </div>
+        </section>
+      </div>
       <ElForm v-else-if="s.manager" label-position="top" @submit.prevent="register">
         <ElAlert
           type="info"
@@ -341,21 +379,21 @@ onMounted(() => run(() => load(props.target)))
 section {
   min-width: 0;
 }
-.line {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 10px 0;
+
+.case-code {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  text-align: left;
 }
-h1,
-h2 {
-  font-size: 20px;
-  font-weight: 500;
+.heading {
+  justify-content: space-between;
 }
-h2,
-p {
-  margin: 14px 0;
+.mz-detail-block p {
+  margin: 0;
+  line-height: 1.7;
   overflow-wrap: anywhere;
 }
 </style>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { ClipboardListIcon, HistoryIcon, UserIcon } from '@hugeicons/core-free-icons'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
@@ -7,6 +9,8 @@ import {
   ElButton,
   ElCard,
   ElDatePicker,
+  ElDescriptions,
+  ElDescriptionsItem,
   ElForm,
   ElFormItem,
   ElImage,
@@ -310,60 +314,77 @@ async function submit() {
     >
   </section>
   <MzDrawer v-model="drawer" title="处置任务详情" size="min(540px,94vw)" destroy-on-close>
-    <template v-if="detail"
-      ><h2>
-        {{ detail.caseNo }} · V{{ detail.revision }} · 任务 {{ detail.ordinal }}
-        <ElTag>{{ state(detail) }}</ElTag>
-      </h2>
-      <p>
-        {{ detail.house }} / {{ detail.pen }} · {{ detail.batch }} · {{ detail.assignee || '待分派' }}
-      </p>
-      <p>截止 {{ time(detail.dueAt) }}</p>
-      <ElAlert
-        v-if="!detail.validPosition"
-        type="warning"
-        title="原位置存栏已变化，请联系兽医核对，勿按旧版继续执行。"
-        :closable="false"
-      />
-      <p v-if="detail.content">{{ detail.content }}</p>
-      <p v-if="detail.feedbackRequired">反馈项 · {{ detail.feedbackRequired }}</p>
-      <div class="line">
-        <ElButton
-          v-for="(k, index) in actions"
-          :key="k"
-          :type="['BLOCK', 'TERMINATE'].includes(k) ? 'warning' : index === 0 ? 'primary' : 'default'"
-          :plain="['BLOCK', 'TERMINATE'].includes(k)"
-          @click="show(k)"
-          >{{ states[k] }}</ElButton
-        >
-      </div>
-      <h2>执行记录</h2>
-      <article v-for="r in detail.records" :key="r.id">
-        <strong>{{ states[r.action] }} · {{ r.author }}</strong>
-        <ElTag v-if="r.verificationStatus === 'PENDING'" type="warning">待核实</ElTag>
-        <ElButton
-          v-if="detail.vet && r.verificationStatus === 'PENDING'"
-          link
-          type="primary"
-          @click="show('VERIFY', r.id)"
-          >核实反馈</ElButton
-        >
-        <p v-if="r.verification">已核实 · {{ r.verification }}</p>
-        <p>{{ time(r.occurredAt) }} {{ r.actualTarget }}</p>
-        <p v-if="r.completedItems">完成项 · {{ r.completedItems }}</p>
-        <p v-if="r.result">{{ r.result }}</p>
-        <template v-for="f in detail.files?.filter((f) => f.recordId === r.id)" :key="f.id"
-          ><ElImage
-            v-if="photos[f.id]"
-            style="width: 96px; height: 96px"
-            :src="photos[f.id]"
-            :preview-src-list="[photos[f.id]!]"
-            preview-teleported
-          /><ElButton v-else link type="primary" @click="photo(f.id)">查看图片</ElButton></template
-        >
-      </article></template
-    ></MzDrawer
-  >
+    <div v-if="detail" class="mz-detail-stack">
+      <section class="mz-detail-block">
+        <h2 class="mz-section-title">
+          <HugeiconsIcon :icon="ClipboardListIcon" :size="18" aria-hidden="true" />
+          {{ detail.caseNo }} · V{{ detail.revision }} · 任务 {{ detail.ordinal }}
+          <ElTag :type="detail.status === 'BLOCKED' ? 'danger' : 'primary'">{{ state(detail) }}</ElTag>
+        </h2>
+        <ElAlert
+          v-if="!detail.validPosition"
+          type="warning"
+          title="原位置存栏已变化，请联系兽医核对，勿按旧版继续执行。"
+          :closable="false"
+        />
+        <ElDescriptions class="mz-facts" border :column="1" label-width="96px">
+          <ElDescriptionsItem label="处置位置">{{ detail.house }} / {{ detail.pen }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="批次">{{ detail.batch }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="执行人">{{ detail.assignee || '待分派' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="截止时间">{{ time(detail.dueAt) }}</ElDescriptionsItem>
+        </ElDescriptions>
+        <div v-if="detail.content || detail.feedbackRequired" class="instructions">
+          <p v-if="detail.content"><strong>工作内容</strong>{{ detail.content }}</p>
+          <p v-if="detail.feedbackRequired"><strong>反馈项</strong>{{ detail.feedbackRequired }}</p>
+        </div>
+        <div v-if="actions.length" class="mz-action-group">
+          <ElButton
+            v-for="(k, index) in actions"
+            :key="k"
+            :type="['BLOCK', 'TERMINATE'].includes(k) ? 'warning' : index === 0 ? 'primary' : 'default'"
+            :plain="['BLOCK', 'TERMINATE'].includes(k)"
+            @click="show(k)"
+          >{{ states[k] }}</ElButton>
+        </div>
+      </section>
+      <section class="mz-detail-block">
+        <h2 class="mz-section-title"><HugeiconsIcon :icon="HistoryIcon" :size="18" aria-hidden="true" />执行记录</h2>
+        <p v-if="!detail.records?.length" class="muted">暂无执行记录</p>
+        <div v-else class="mz-record-stack">
+          <article v-for="r in detail.records" :key="r.id" class="mz-detail-block">
+            <div class="mz-action-group">
+              <ElTag>{{ states[r.action] }}</ElTag>
+              <span class="author"><HugeiconsIcon :icon="UserIcon" :size="15" aria-hidden="true" />{{ r.author }}</span>
+              <time class="muted">{{ time(r.occurredAt) }}</time>
+              <ElTag v-if="r.verificationStatus === 'PENDING'" type="warning">待核实</ElTag>
+              <ElButton
+                v-if="detail.vet && r.verificationStatus === 'PENDING'"
+                link type="primary" @click="show('VERIFY', r.id)"
+              >核实反馈</ElButton>
+            </div>
+            <div v-if="r.actualTarget || r.completedItems || r.result || r.verification" class="instructions">
+              <p v-if="r.actualTarget"><strong>实际对象</strong>{{ r.actualTarget }}</p>
+              <p v-if="r.completedItems"><strong>完成项</strong>{{ r.completedItems }}</p>
+              <p v-if="r.result"><strong>结果</strong>{{ r.result }}</p>
+              <p v-if="r.verification"><strong>已核实</strong>{{ r.verification }}</p>
+            </div>
+            <div v-if="detail.files?.some(f => f.recordId === r.id)" class="mz-action-group">
+              <template v-for="f in detail.files?.filter(f => f.recordId === r.id)" :key="f.id">
+                <ElImage
+                  v-if="photos[f.id]"
+                  style="width: 96px; height: 96px"
+                  :src="photos[f.id]"
+                  :preview-src-list="[photos[f.id]!]"
+                  preview-teleported
+                />
+                <ElButton v-else link type="primary" @click="photo(f.id)">查看图片</ElButton>
+              </template>
+            </div>
+          </article>
+        </div>
+      </section>
+    </div>
+  </MzDrawer>
   <MzDialog
     v-model="visible"
     :title="states[action]"
@@ -373,7 +394,11 @@ async function submit() {
     :show-close="!busy && !uploading"
     :close-on-press-escape="!busy && !uploading"
   >
-    <p>{{ detail?.caseNo }} · {{ detail?.pen }} · {{ detail?.batch }}</p>
+    <ElDescriptions v-if="detail" class="mz-facts mb-4" border :column="1" label-width="96px">
+      <ElDescriptionsItem label="病例编号">{{ detail.caseNo }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="栏位">{{ detail.pen }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="批次">{{ detail.batch }}</ElDescriptionsItem>
+    </ElDescriptions>
     <ElAlert v-if="action === 'LATE'" title="历史记录仅供核实，不计入当前进度。" :closable="false" />
     <ElAlert v-if="failure" type="error" :title="failure" :closable="false" />
     <ElForm label-position="top" @submit.prevent="submit">
@@ -430,12 +455,12 @@ async function submit() {
 </template>
 <style scoped>
 .tasks { min-width: 0; }
-h2 { font-size: 16px; line-height: 22px; font-weight: 500; color: var(--mz-heading); margin: 16px 0 8px; }
-.line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-.line .el-button + .el-button { margin-left: 0; }
-p { margin: 4px 0; line-height: 21px; font-size: 14px; color: var(--mz-text); overflow-wrap: anywhere; }
-strong { font-weight: 500; }
-article { padding: 16px 0; border-top: 1px solid var(--mz-row-line); }
+.tasks p { margin: 4px 0; }
+.instructions { display: grid; gap: 8px; }
+.instructions p { display: grid; grid-template-columns: 72px minmax(0, 1fr); white-space: pre-wrap; overflow-wrap: anywhere; }
+strong { font-weight: 500; color: var(--mz-heading); }
+.author { display: inline-flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
+.muted, .author svg { color: var(--mz-muted); }
 .compact { display: none; }
-@media (max-width: 760px) { .compact { display: block; color: var(--mz-muted); } .line .el-button { min-height: 44px; } }
+@media (max-width: 760px) { .compact { display: block; color: var(--mz-muted); } }
 </style>

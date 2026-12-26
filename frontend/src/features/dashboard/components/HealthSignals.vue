@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { Alert02Icon, Analytics01Icon, ClipboardCheckIcon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { ref, watch, computed } from 'vue'
-import { ElButton, ElInputNumber, ElInput, ElAlert, ElCard, ElTag, ElMessage } from 'element-plus'
+import { ElButton, ElInputNumber, ElInput, ElAlert, ElCard, ElTag, ElMessage, ElTable, ElTableColumn, ElDescriptions, ElDescriptionsItem } from 'element-plus'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { useSession } from '@/stores/session'
 import { err, time } from '@/shared/utils/format'
@@ -86,31 +88,43 @@ watch(() => props.target, id => { if (id) void run() }, { immediate: true })
 </script>
 <template>
   <ElButton @click="run()">健康预警</ElButton>
-  <MzDrawer v-model="visible" :title="session.manager?'健康预警 · 全场':'健康预警 · 转交给我'" size="min(640px,100vw)" :show-close="!busy" :close-on-click-modal="!busy">
-    <p>按猪场当地自然日统计，排除已标记重复的异常。每个位置每天首次达标时通知管理者。记录仅供核实。</p>
-    <ElAlert v-if="error" :title="error" type="error" :closable="false"/>
-    <ElButton :loading="busy" @click="run()">刷新预警</ElButton>
-    <template v-if="board">
+  <MzDrawer v-model="visible" :title-icon="Alert02Icon" :title="session.manager?'健康预警 · 全场':'健康预警 · 转交给我'" size="min(640px,100vw)" :show-close="!busy" :close-on-click-modal="!busy">
+    <div class="mz-action-group">
+      <p class="mz-detail-note">按猪场当地自然日统计，排除已标记重复的异常。每个位置每天首次达标时通知管理者。记录仅供核实。</p>
+      <ElAlert v-if="error" :title="error" type="error" :closable="false"/>
+      <ElButton :loading="busy" @click="run()">刷新预警</ElButton>
+    </div>
+    <div v-if="board" class="signals">
       <template v-if="session.manager">
-      <h3>预警规则</h3>
-      <p>每项可填 2 至 10000，清空并保存即可停用。停用不关闭已有待办。</p>
-      <div class="limits">
-        <label>同栏异常条数 <ElInputNumber v-model="pen" :min="2" :max="10000" :precision="0" placeholder="停用" :disabled="busy"/></label>
-        <label>同舍异常栏数 <ElInputNumber v-model="cross" :min="2" :max="10000" :precision="0" placeholder="停用" :disabled="busy"/></label>
-        <ElButton :loading="busy" @click="configure">保存规则</ElButton>
-      </div>
-      <h3>触发趋势</h3>
-      <p>仅列最近 7 个有预警的当地日期，含后续标记为误报的记录。死亡数与同期存栏资料不足，死亡率无法计算。</p>
-      <p v-for="day in recentDays" :key="day.day">{{day.day}} · 同栏聚集 {{day.pens}} 次 · 同舍跨栏 {{day.houses}} 次</p>
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="Settings01Icon" :size="18" aria-hidden="true" />预警规则</h3>
+        <p>每项可填 2 至 10000，清空并保存即可停用。停用不关闭已有待办。</p>
+        <div class="limits">
+          <label>同栏异常条数 <ElInputNumber v-model="pen" :min="2" :max="10000" :precision="0" placeholder="停用" :disabled="busy"/></label>
+          <label>同舍异常栏数 <ElInputNumber v-model="cross" :min="2" :max="10000" :precision="0" placeholder="停用" :disabled="busy"/></label>
+          <ElButton :loading="busy" @click="configure">保存规则</ElButton>
+        </div>
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="Analytics01Icon" :size="18" aria-hidden="true" />触发趋势</h3>
+        <p>仅列最近 7 个有预警的当地日期，含后续标记为误报的记录。死亡数与同期存栏资料不足，死亡率无法计算。</p>
+        <ElTable :data="recentDays" row-key="day" empty-text="暂无触发记录" aria-label="预警触发趋势">
+          <ElTableColumn label="日期" prop="day" min-width="113" />
+          <ElTableColumn label="同栏聚集" prop="pens" align="right" min-width="92" />
+          <ElTableColumn label="同舍跨栏" prop="houses" align="right" min-width="92" />
+        </ElTable>
       </template>
-      <h3>核实记录</h3>
+      <h3 class="mz-section-title"><HugeiconsIcon :icon="ClipboardCheckIcon" :size="18" aria-hidden="true" />核实记录</h3>
       <p v-if="target && !entries.some(e=>e.id===target)">未找到该预警，请刷新待办。</p>
       <p v-if="!entries.length">暂无预警记录</p>
       <ElCard v-for="item in entries" :key="item.id" shadow="never" class="mb-3">
-        <ElTag v-if="item.id===target">当前待办</ElTag>
-        <strong>{{item.house}} · {{item.pen || '跨栏异常'}}</strong>
-        <p>{{item.day}} · 触发时 {{item.observed}} {{item.pen?'条异常':'个异常栏位'}}，阈值 {{item.threshold}}</p>
-        <p>生成于 {{time(item.createdAt)}}<template v-if="item.currentCount != null"> · 该日当前有效 {{item.currentCount}} {{item.pen?'条异常':'个异常栏位'}}</template></p>
+        <div class="mz-action-group">
+          <h4 class="mz-section-title">{{ item.house }} · {{ item.pen || '跨栏异常' }}</h4>
+          <ElTag v-if="item.id===target">当前待办</ElTag>
+        </div>
+        <ElDescriptions class="mz-facts" border :column="1" label-width="92px">
+          <ElDescriptionsItem label="统计日期">{{ item.day }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="触发时">{{ item.observed }} {{ item.pen ? '条异常' : '个异常栏位' }}，阈值 {{ item.threshold }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="item.currentCount != null" label="当前有效">{{ item.currentCount }} {{ item.pen ? '条异常' : '个异常栏位' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="生成时间">{{ time(item.createdAt) }}</ElDescriptionsItem>
+        </ElDescriptions>
         <ElAlert v-if="item.withdrawn" type="warning" :closable="false"
           title="触发后有上报撤销，请重新核实。首次触发快照和办理记录仍保留。"/>
         <p v-if="item.caseNo">关联病例 {{item.caseNo}}
@@ -127,14 +141,21 @@ watch(() => props.target, id => { if (id) void run() }, { immediate: true })
             <ElButton :disabled="busy || !notes[item.id]?.trim()" @click="resolve(item,'DISMISSED')">标记误报</ElButton>
           </div>
         </template>
-        <p v-else>{{item.resolution || '已关闭'}}</p>
+        <p v-else class="mz-detail-note">{{item.resolution || '已关闭'}}</p>
       </ElCard>
-    </template>
+    </div>
   </MzDrawer>
 </template>
 <style scoped>
-.limits { display:flex; flex-wrap:wrap; align-items:center; gap:12px }
+.limits { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px }
 label { display:grid; gap:6px }
 p, strong { overflow-wrap:anywhere; line-height:1.6 }
-h3 { margin:20px 0 12px }
+.signals { display:grid; grid-template-columns:minmax(0, 1fr); gap:12px; color:var(--mz-text); }
+.signals h3 { margin-top:12px; }
+.mz-facts, .signals .el-alert { margin-block:12px; }
+@media (max-width:760px) {
+  .limits { display:grid; }
+  .limits .el-input-number { width:100%; }
+  .signals .el-button { min-height:44px; }
+}
 </style>

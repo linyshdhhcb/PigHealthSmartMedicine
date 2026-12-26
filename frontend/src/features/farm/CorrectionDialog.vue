@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { HistoryIcon } from '@hugeicons/core-free-icons'
 import { computed, onUnmounted, ref } from 'vue'
-import { ElAlert, ElButton, ElForm, ElFormItem, ElInput, ElMessage, ElTimeline, ElTimelineItem } from 'element-plus'
+import { ElAlert, ElButton, ElDescriptions, ElDescriptionsItem, ElForm, ElFormItem, ElInput, ElMessage, ElTimeline, ElTimelineItem } from 'element-plus'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import { useSession } from '@/stores/session'
 import { ApiFailure } from '@/api/errors'
@@ -81,8 +83,11 @@ async function save(){
     :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy"
     @closed="pending=undefined">
     <ElAlert v-if="error" type="warning" :title="error" :closable="false"/>
-    <template v-if="detail">
-      <p>{{subject}} · 当前{{labels[kind]}} {{label(detail.currentValue)}}</p>
+    <div v-if="detail" class="mz-detail-block">
+      <ElDescriptions class="mz-facts" border :column="1" label-width="96px">
+        <ElDescriptionsItem label="更正对象">{{subject}}</ElDescriptionsItem>
+        <ElDescriptionsItem :label="'当前'+labels[kind]">{{label(detail.currentValue)}}</ElDescriptionsItem>
+      </ElDescriptions>
       <ElForm label-position="top" :disabled="locked" @submit.prevent>
         <ElFormItem required label="更正后">
           <ElInput v-if="kind!=='CASE'" v-model="value" :maxlength="kind==='TAG'?60:kind==='WEIGHT'?9:80"
@@ -93,13 +98,17 @@ async function save(){
           <ElInput v-model="reason" type="textarea" :rows="2" :maxlength="240" show-word-limit/>
         </ElFormItem>
       </ElForm>
-      <p>仅更正本项，存栏和既有业务快照保持不变。</p>
-      <ElTimeline v-if="detail.history.length">
-        <ElTimelineItem v-for="(item,i) in detail.history" :key="i" :timestamp="time(item.createdAt)+' · '+item.actor">
-          {{label(item.previousValue)}} → {{label(item.replacement)}} · {{item.reason}}
-        </ElTimelineItem>
-      </ElTimeline>
-    </template>
+      <div class="mz-detail-note">仅更正本项，存栏和既有业务快照保持不变。</div>
+      <section v-if="detail.history.length" class="mz-detail-block">
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="HistoryIcon" :size="18" aria-hidden="true" />更正历史</h3>
+        <ElTimeline>
+          <ElTimelineItem v-for="(item,i) in detail.history" :key="i" :timestamp="time(item.createdAt)+' · '+item.actor" placement="top">
+            <strong>{{label(item.previousValue)}} → {{label(item.replacement)}}</strong>
+            <div>{{item.reason}}</div>
+          </ElTimelineItem>
+        </ElTimeline>
+      </section>
+    </div>
     <template #footer>
       <div class="mz-form-actions">
         <ElButton :disabled="busy" @click="visible=false">关闭</ElButton>

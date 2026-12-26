@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { StethoscopeIcon } from '@hugeicons/core-free-icons'
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue'
 import {ElAlert,ElButton,ElDivider,ElForm,ElFormItem,ElInput,ElOption,ElSelect,ElTag,ElTable,ElTableColumn,ElPagination} from 'element-plus'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
@@ -62,7 +64,11 @@ onUnmounted(()=>{generation++})
 <template>
   <div class="case-disease" aria-label="主要疾病分类">
     <ElDivider/>
-    <div class="head"><div><h3>主要疾病分类 · 本轮</h3><p>登记用于健康统计，不替代当前病例的专业确认与诊疗流程。</p></div>
+    <div class="head">
+      <div>
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="StethoscopeIcon" :size="18" aria-hidden="true" />主要疾病分类 · 本轮</h3>
+        <p>登记用于健康统计，不替代当前病例的专业确认与诊疗流程。</p>
+      </div>
       <ElButton v-if="view&&!readOnly" :disabled="busy" @click="edit">登记 / 更正分类</ElButton>
       <ElButton v-else-if="!view" :loading="busy" @click="load">加载分类</ElButton>
     </div>
@@ -112,8 +118,7 @@ onUnmounted(()=>{generation++})
   </div>
 </template>
 <style scoped>
-.case-disease h3{margin:0;font-size:16px;color:var(--el-text-color-primary);font-weight:500}
-.case-disease p{font-size:13px;color:var(--el-text-color-secondary);line-height:1.6;margin:4px 0}
+.case-disease p{font-size:14px;color:var(--mz-muted);line-height:1.6;margin:6px 0}
 .head,.current{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .current{justify-content:flex-start;margin:14px 0;color:var(--el-text-color-primary)}
 .disease-history{margin-top:12px}.case-disease .el-pagination{justify-content:flex-end;margin-top:8px}.el-select{width:100%}

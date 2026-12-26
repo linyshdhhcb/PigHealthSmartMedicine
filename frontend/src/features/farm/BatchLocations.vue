@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { Route01Icon } from '@hugeicons/core-free-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, ref, onMounted } from 'vue'
 import {
@@ -112,7 +114,7 @@ onMounted(() => query())
       <ElButton type="primary" :disabled="!chosen || loading" @click="selectedTime">查询存栏</ElButton>
       <ElButton :disabled="loading" @click="allLocations">全部轨迹</ElButton>
     </div>
-    <p class="note">时间按 {{ zone }} 显示。区间含开始时刻，不含结束时刻。</p>
+    <p class="mz-detail-note">时间按 {{ zone }} 显示。区间含开始时刻，不含结束时刻。</p>
     <ElAlert v-if="error" type="error" :title="error" :closable="false" />
     <ElSkeleton v-if="loading && !items.length" animated :rows="6" />
     <template v-else-if="!error || items.length">
@@ -123,35 +125,35 @@ onMounted(() => query())
         :title="local(at) + ' · ' + items.length + ' 个栏位，共 ' + total + ' 头'"
       />
       <ElEmpty v-if="!items.length" :description="at ? '该时刻没有存栏' : '暂无存栏流水'" />
-      <ElTimeline v-else>
-        <ElTimelineItem
-          v-for="p in items"
-          :key="p.eventId + p.penId"
-          :timestamp="local(p.fromAt)"
-          placement="top"
-          :type="p.count ? 'primary' : 'info'"
-        >
-          <strong>{{ p.house }} / {{ p.pen }} · {{ p.count }} 头</strong>
-          <p>
-            <ElTag :type="p.delta > 0 ? 'success' : 'warning'"
-              >{{ names[p.type] }} {{ p.delta > 0 ? '+' : '' }}{{ p.delta }}</ElTag
-            >
-            <span v-if="p.peerBatch">
-              {{ p.delta > 0 ? '来自' : '转至' }} {{ p.peerBatch }} / {{ p.peerPen }}</span
-            >
-          </p>
-          <p v-if="p.count">{{ p.toAt ? '持续至 ' + local(p.toAt) : '当前在栏' }}</p>
-          <p v-else>该栏已清零</p>
-          <small>流水 {{ p.eventId }}</small>
-          <small v-if="p.correctsId">原流水 {{ p.correctsId }}</small>
-          <ElButton link type="primary" :disabled="loading" @click="emit('ledger', p.correctsId || p.eventId)">
-            查看原单与更正入口
-          </ElButton>
-          <ElButton v-if="!at" link type="primary" :disabled="loading" @click="inspect(p.fromAt)"
-            >查看此时全部栏位</ElButton
+      <section v-else class="mz-detail-block">
+        <h2 class="mz-section-title"><HugeiconsIcon :icon="Route01Icon" :size="18" aria-hidden="true" />{{ at ? '指定时刻存栏' : '栏位变动记录' }}</h2>
+        <ElTimeline>
+          <ElTimelineItem
+            v-for="p in items"
+            :key="p.eventId + p.penId"
+            :timestamp="local(p.fromAt)"
+            placement="top"
+            :type="p.count ? 'primary' : 'info'"
           >
-        </ElTimelineItem>
-      </ElTimeline>
+            <div class="mz-action-group">
+              <strong>{{ p.house }} / {{ p.pen }}</strong>
+              <ElTag :type="p.delta > 0 ? 'success' : 'warning'">{{ names[p.type] }} {{ p.delta > 0 ? '+' : '' }}{{ p.delta }}</ElTag>
+            </div>
+            <p v-if="p.peerBatch">{{ p.delta > 0 ? '来自' : '转至' }} {{ p.peerBatch }} / {{ p.peerPen }}</p>
+            <p>存栏 {{ p.count }} 头　{{ p.count ? (p.toAt ? '持续至 ' + local(p.toAt) : '当前在栏') : '该栏已清零' }}</p>
+            <small>流水　{{ p.eventId }}</small>
+            <small v-if="p.correctsId">原流水　{{ p.correctsId }}</small>
+            <div class="mz-action-group">
+              <ElButton link type="primary" :disabled="loading" @click="emit('ledger', p.correctsId || p.eventId)">
+                查看原单与更正入口
+              </ElButton>
+              <ElButton v-if="!at" link type="primary" :disabled="loading" @click="inspect(p.fromAt)">
+                查看此时全部栏位
+              </ElButton>
+            </div>
+          </ElTimelineItem>
+        </ElTimeline>
+      </section>
       <ElButton v-if="cursor" :loading="loading" @click="query('', true)">加载更早流水</ElButton>
     </template>
   </MzDrawer>
@@ -165,17 +167,16 @@ onMounted(() => query())
 .tools .el-button {
   margin: 0;
 }
-.note,
-small {
-  color: var(--el-text-color-secondary);
+.mz-detail-note {
+  margin: 16px 0;
 }
 small {
+  color: var(--mz-muted);
   display: block;
   overflow-wrap: anywhere;
   user-select: all;
 }
 .el-timeline {
-  margin-top: 20px;
   padding-left: 6px;
   overflow-wrap: anywhere;
 }

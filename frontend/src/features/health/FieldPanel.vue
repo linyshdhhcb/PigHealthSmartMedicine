@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { ClipboardListIcon, CheckListIcon, HistoryIcon, FileValidationIcon, AlertCircleIcon, AttachmentIcon } from '@hugeicons/core-free-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
@@ -12,6 +14,8 @@ import {
   ElSegmented,
   ElSwitch,
   ElTag,
+  ElTimeline,
+  ElTimelineItem,
   ElEmpty,
   ElSkeleton,
   ElDescriptions,
@@ -99,6 +103,17 @@ const editor = ref<InstanceType<typeof FieldEditor>>()
 const drawer = ref(false),
   detail = ref<FieldRow>()
 const images = ref<string[]>([])
+const checklist = computed(() => {
+  const row = detail.value
+  if (!row?.checklist) return []
+  const answers: string[] = row.answers ? JSON.parse(row.answers) : []
+  return (JSON.parse(row.checklist) as string[]).map((item, i) => ({
+    item,
+    result: options[answers[i] ?? ''] || '—',
+  }))
+})
+const corrections = computed(() => records.value && detail.value?.corrections ? JSON.parse(detail.value.corrections) : [])
+const incidentsForRecord = computed(() => records.value && detail.value?.incidents ? JSON.parse(detail.value.incidents) : [])
 const create = computed(() =>
   reports.value ? '临时上报' : plans.value ? '新建计划' : tab.value === 'vet-shifts' ? '安排值班' : '',
 )
@@ -406,114 +421,113 @@ onUnmounted(() => small.removeEventListener('change', responsive))
     </ElCard>
   </div>
   <MzDrawer v-model="drawer" size="min(94vw,560px)" title="业务详情" destroy-on-close @closed="release">
-    <template v-if="detail">
-      <ElDescriptions border :column="1">
-        <ElDescriptionsItem label="编号">{{ detail.id }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="状态">{{ state(detail) }}</ElDescriptionsItem>
-        <ElDescriptionsItem v-if="detail.batch" label="对象"
-          >{{ detail.house }} / {{ detail.pen }} · {{ detail.batch }}</ElDescriptionsItem
-        >
-        <ElDescriptionsItem v-if="detail.login" label="人员">{{ detail.login }}</ElDescriptionsItem>
-        <ElDescriptionsItem v-if="detail.name" label="计划">{{ detail.name }}</ElDescriptionsItem>
-        <ElDescriptionsItem v-if="detail.planRevision" label="计划版本"
-          >第 {{ detail.planRevision }} 版</ElDescriptionsItem
-        >
-        <ElDescriptionsItem v-if="plans && detail.seriesId" label="计划编号">{{
-          detail.seriesId
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem v-if="plans && detail.revisionReason" label="调整原因"
-          >{{ time(detail.revisedAt || '') }} · {{ detail.revisionReason }}</ElDescriptionsItem
-        >
-        <ElDescriptionsItem v-if="detail.slotStart" label="派单时间">{{
-          time(detail.slotStart)
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem v-if="detail.dueAt" label="截止时间">{{
-          time(detail.dueAt)
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem v-if="plans" label="周期"
-          >{{ detail.cadenceDays ? '每 ' + detail.cadenceDays + ' 天' : '一次性' }}，时限
-          {{ detail.deadlineMinutes }} 分钟</ElDescriptionsItem
-        >
-        <ElDescriptionsItem v-if="detail.startsAt" label="值班时段"
-          >{{ time(detail.startsAt) }} 至 {{ time(detail.endsAt) }}</ElDescriptionsItem
-        >
-        <ElDescriptionsItem v-if="detail.checklist" label="检查项"
-          ><p v-for="(x, i) in JSON.parse(detail.checklist)" :key="i">
-            {{ x }} {{ detail.answers ? options[JSON.parse(detail.answers)[i]] : '' }}
-          </p></ElDescriptionsItem
-        >
-        <ElDescriptionsItem v-if="records && detail.stock != null" label="观察时存栏"
-          >{{ detail.stock }} 头</ElDescriptionsItem
-        >
-        <ElDescriptionsItem v-if="s.manager && detail.stockEventId" label="存栏依据">
-          <span class="stock-reference">流水 {{ detail.stockEventId }}</span></ElDescriptionsItem
-        >
-        <template v-if="records">
-          <ElDescriptionsItem label="观察情况"
-            >{{ time(detail.observedAt) }} · {{ detail.observedCount }} 头 ·
-            {{ detail.notes || '无备注' }}</ElDescriptionsItem
-          >
-          <ElDescriptionsItem v-if="detail.corrections" label="更正历史"
-            ><p v-for="(c, i) in JSON.parse(detail.corrections)" :key="i">
-              {{ time(c.at) }} · {{ c.reason }} · {{ c.changes }}
-            </p></ElDescriptionsItem
-          >
-          <ElDescriptionsItem v-if="detail.incidents" label="关联异常"
-            ><ElButton
-              v-for="r in JSON.parse(detail.incidents)"
-              :key="r.id"
-              link
-              type="primary"
-              @click="emit('open', 'incidents', r.id)"
-              >{{ r.id.slice(0, 8).toUpperCase() }} · {{ options[r.status] }}</ElButton
-            ></ElDescriptionsItem
-          >
-        </template>
-        <template v-if="reports">
-          <ElDescriptionsItem v-if="detail.firstAcceptedAt" label="首次接诊">{{
-            time(detail.firstAcceptedAt)
-          }}</ElDescriptionsItem>
-          <ElDescriptionsItem v-if="detail.caseNo" label="关联病例"
-            >{{ detail.caseNo }} ·
-            {{ phases[detail.caseProgress] || '评估中' }}
-            · {{ detail.confirmed ? '已专业确认' : '待专业确认' }}</ElDescriptionsItem
-          >
-          <ElDescriptionsItem v-if="detail.caseSummary" label="结案反馈">{{
-            detail.caseSummary
-          }}</ElDescriptionsItem>
-          <ElDescriptionsItem v-if="detail.originalStatus" label="原件进度">{{
-            options[detail.originalStatus]
-          }}</ElDescriptionsItem>
-          <ElDescriptionsItem v-if="detail.feedback" label="兽医反馈">{{
-            detail.feedback
-          }}</ElDescriptionsItem>
-          <ElDescriptionsItem v-if="detail.events?.length" label="处理记录"
-            ><p v-for="(e, i) in detail.events" :key="i">
-              {{ time(e.happenedAt) }} · {{ options[e.action] }} {{ e.note }} {{ e.feedback }}
-            </p></ElDescriptionsItem
-          >
-          <ElDescriptionsItem label="发现时间">{{ time(detail.occurredAt) }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="上报人">{{ detail.reporter }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="分派情况">{{
-            detail.status === 'WITHDRAWN' ? '已撤销' : detail.vet ?? (detail.status === 'WAITING' ? '值班队列' : '待分派')
-          }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="受影响数量"
-            >{{ detail.countUnknown ? '待核实' : detail.affectedCount + ' 头' }} · 事发存栏
-            {{ detail.stock }} 头</ElDescriptionsItem
-          >
-          <ElDescriptionsItem label="现场情况"
-            >{{ detail.canRead ? detail.description : '仅显示协调摘要' }}
-            {{ detail.discrepancy }}</ElDescriptionsItem
-          >
-          <ElDescriptionsItem v-if="detail.attachmentPending" label="附件">待补交</ElDescriptionsItem>
-          <ElDescriptionsItem v-if="detail.supplements?.length" label="补充材料"
-            ><p v-for="(x, i) in detail.supplements" :key="i">
-              {{ x.author }} · {{ time(x.createdAt) }} · {{ x.description }}
-            </p></ElDescriptionsItem
-          >
-        </template>
-      </ElDescriptions>
-      <div class="buttons">
+    <div v-if="detail" class="mz-detail-stack">
+      <section class="mz-detail-block">
+        <h2 class="mz-section-title"><HugeiconsIcon :icon="ClipboardListIcon" :size="18" aria-hidden="true" />{{ reports ? '异常上报' : records ? '巡检记录' : tasks ? '巡检任务' : plans ? '巡检计划' : '兽医值班' }}</h2>
+        <ElDescriptions class="mz-facts" border :column="1" label-width="96px">
+          <ElDescriptionsItem label="编号">{{ detail.id }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="状态"><ElTag>{{ state(detail) }}</ElTag></ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detail.batch" label="舍栏">{{ detail.house }} / {{ detail.pen }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detail.batch" label="批次">{{ detail.batch }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detail.login" label="人员">{{ detail.login }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detail.name" label="计划">{{ detail.name }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detail.planRevision" label="计划版本">第 {{ detail.planRevision }} 版</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="plans && detail.seriesId" label="计划编号">{{ detail.seriesId }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="plans && detail.revisionReason" label="调整时间">{{ time(detail.revisedAt || '') }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="plans && detail.revisionReason" label="调整原因">{{ detail.revisionReason }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detail.slotStart" label="派单时间">{{ time(detail.slotStart) }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detail.dueAt" label="截止时间">{{ time(detail.dueAt) }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="plans" label="周期">{{ detail.cadenceDays ? '每 ' + detail.cadenceDays + ' 天' : '一次性' }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="plans" label="时限">{{ detail.deadlineMinutes }} 分钟</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detail.startsAt" label="值班时段">{{ time(detail.startsAt) }} 至 {{ time(detail.endsAt) }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="records && detail.stock != null" label="观察时存栏">{{ detail.stock }} 头</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="s.manager && detail.stockEventId" label="存栏依据">
+            <span class="stock-reference">流水 {{ detail.stockEventId }}</span>
+          </ElDescriptionsItem>
+          <template v-if="records">
+            <ElDescriptionsItem label="观察时间">{{ time(detail.observedAt) }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="观察数量">{{ detail.observedCount }} 头</ElDescriptionsItem>
+            <ElDescriptionsItem label="观察备注">{{ detail.notes || '无备注' }}</ElDescriptionsItem>
+          </template>
+          <template v-if="reports">
+            <ElDescriptionsItem label="发现时间">{{ time(detail.occurredAt) }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="上报人">{{ detail.reporter }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="受影响数量">{{ detail.countUnknown ? '待核实' : detail.affectedCount + ' 头' }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="事发存栏">{{ detail.stock }} 头</ElDescriptionsItem>
+            <ElDescriptionsItem v-if="detail.attachmentPending" label="附件">待补交</ElDescriptionsItem>
+          </template>
+        </ElDescriptions>
+      </section>
+      <section v-if="checklist.length" class="mz-detail-block">
+        <h2 class="mz-section-title"><HugeiconsIcon :icon="CheckListIcon" :size="18" aria-hidden="true" />检查项</h2>
+        <ElTable :data="checklist">
+          <ElTableColumn type="index" width="48" label="#" />
+          <ElTableColumn prop="item" label="检查内容" />
+          <ElTableColumn v-if="detail.answers" prop="result" label="观察结果" width="110" />
+        </ElTable>
+      </section>
+      <section v-if="corrections.length" class="mz-detail-block">
+        <h2 class="mz-section-title"><HugeiconsIcon :icon="HistoryIcon" :size="18" aria-hidden="true" />更正历史</h2>
+        <ElTimeline>
+          <ElTimelineItem v-for="(c, i) in corrections" :key="i" :timestamp="time(c.at)" placement="top">
+            <strong>{{ c.reason }}</strong>
+            <p>{{ c.changes }}</p>
+          </ElTimelineItem>
+        </ElTimeline>
+      </section>
+      <section v-if="incidentsForRecord.length" class="mz-detail-block">
+        <h2 class="mz-section-title"><HugeiconsIcon :icon="AlertCircleIcon" :size="18" aria-hidden="true" />关联异常</h2>
+        <div class="buttons">
+          <ElButton v-for="r in incidentsForRecord" :key="r.id" type="primary" plain
+            @click="emit('open', 'incidents', r.id)">{{ r.id.slice(0, 8).toUpperCase() }} · {{ options[r.status] }}</ElButton>
+        </div>
+      </section>
+      <template v-if="reports">
+        <section class="mz-detail-block">
+          <h2 class="mz-section-title"><HugeiconsIcon :icon="AlertCircleIcon" :size="18" aria-hidden="true" />现场情况</h2>
+          <div class="mz-detail-note">
+            <p>{{ detail.canRead ? detail.description : '仅显示协调摘要' }}</p>
+            <p v-if="detail.discrepancy">{{ detail.discrepancy }}</p>
+          </div>
+        </section>
+        <section v-if="detail.supplements?.length" class="mz-detail-block">
+          <h2 class="mz-section-title"><HugeiconsIcon :icon="AttachmentIcon" :size="18" aria-hidden="true" />补充材料</h2>
+          <div class="mz-record-stack">
+            <div v-for="(x, i) in detail.supplements" :key="i">
+              <strong>{{ x.author }}</strong> <time>{{ time(x.createdAt) }}</time>
+              <p>{{ x.description }}</p>
+            </div>
+          </div>
+        </section>
+        <section class="mz-detail-block">
+          <h2 class="mz-section-title"><HugeiconsIcon :icon="FileValidationIcon" :size="18" aria-hidden="true" />接诊与反馈</h2>
+          <ElDescriptions class="mz-facts" border :column="1" label-width="96px">
+            <ElDescriptionsItem label="分派情况">
+              {{ detail.status === 'WITHDRAWN' ? '已撤销' : detail.vet ?? (detail.status === 'WAITING' ? '值班队列' : '待分派') }}
+            </ElDescriptionsItem>
+            <ElDescriptionsItem v-if="detail.firstAcceptedAt" label="首次接诊">{{ time(detail.firstAcceptedAt) }}</ElDescriptionsItem>
+            <template v-if="detail.caseNo">
+              <ElDescriptionsItem label="关联病例">{{ detail.caseNo }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="病例进度">{{ phases[detail.caseProgress] || '评估中' }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="专业确认">{{ detail.confirmed ? '已专业确认' : '待专业确认' }}</ElDescriptionsItem>
+            </template>
+            <ElDescriptionsItem v-if="detail.caseSummary" label="结案反馈">{{ detail.caseSummary }}</ElDescriptionsItem>
+            <ElDescriptionsItem v-if="detail.originalStatus" label="原件进度">{{ options[detail.originalStatus] }}</ElDescriptionsItem>
+            <ElDescriptionsItem v-if="detail.feedback" label="兽医反馈">{{ detail.feedback }}</ElDescriptionsItem>
+          </ElDescriptions>
+        </section>
+        <section v-if="detail.events?.length" class="mz-detail-block">
+          <h2 class="mz-section-title"><HugeiconsIcon :icon="HistoryIcon" :size="18" aria-hidden="true" />处理记录</h2>
+          <ElTimeline>
+            <ElTimelineItem v-for="(e, i) in detail.events" :key="i" :timestamp="time(e.happenedAt)" placement="top">
+              <strong>{{ options[e.action] }}</strong>
+              <p v-if="e.note">{{ e.note }}</p>
+              <p v-if="e.feedback">反馈　{{ e.feedback }}</p>
+            </ElTimelineItem>
+          </ElTimeline>
+        </section>
+      </template>
+      <div v-if="detail.files?.length || actions(detail).length" class="buttons">
         <ElButton v-if="detail.files?.length" @click="photos"
           >查看图片（{{ detail.files.length }}）</ElButton
         >
@@ -521,17 +535,19 @@ onUnmounted(() => small.removeEventListener('change', responsive))
           a
         }}</ElButton>
       </div>
-      <ElImage
-        v-for="(url, i) in images"
-        :key="url"
-        :src="url"
-        fit="cover"
-        style="width: 100px; height: 100px"
-        :preview-src-list="images"
-        :initial-index="i"
-        preview-teleported
-      />
-    </template>
+      <div v-if="images.length" class="buttons">
+        <ElImage
+          v-for="(url, i) in images"
+          :key="url"
+          :src="url"
+          fit="cover"
+          style="width: 100px; height: 100px"
+          :preview-src-list="images"
+          :initial-index="i"
+          preview-teleported
+        />
+      </div>
+    </div>
   </MzDrawer>
   <TriageDialog ref="dialog" :rows="rows" :candidates="candidates" @saved="saved" />
   <FieldEditor ref="editor" :positions="positions" :candidates="candidates" @saved="saved" />
@@ -541,7 +557,9 @@ onUnmounted(() => small.removeEventListener('change', responsive))
 .field { min-width: 0; }
 .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .toolbar > .el-segmented { margin-right: auto; max-width: 100%; }
-.buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 24px; }
+.buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+time { color: var(--mz-muted); margin-left: 8px; font-size: 13px; }
+.mz-detail-block p { margin: 0; white-space: pre-line; }
 .buttons .el-button + .el-button { margin-left: 0; }
 p { font-size: 14px; line-height: 21px; color: var(--mz-text); }
 @media (max-width: 760px) {

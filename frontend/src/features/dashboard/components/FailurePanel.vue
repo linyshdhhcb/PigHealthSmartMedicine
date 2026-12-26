@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { Alert02Icon, BookOpen01Icon, Clock01Icon } from '@hugeicons/core-free-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { ref } from 'vue'
 import {
   ElButton,
   ElInput,
+  ElDescriptions,
+  ElDescriptionsItem,
   ElRadioGroup,
   ElRadioButton,
   ElEmpty,
@@ -93,13 +97,13 @@ function change() {
 </script>
 <template>
   <ElButton @click="load()">失败任务</ElButton>
-  <MzDrawer v-model="open" title="失败任务" append-to-body size="min(580px,100%)" destroy-on-close>
-    <section class="ops">
+  <MzDrawer v-model="open" title="失败任务" :title-icon="Alert02Icon" append-to-body size="min(580px,100%)" destroy-on-close>
+    <section class="mz-detail-stack">
       <ElRadioGroup v-model="kind" :disabled="busy" @change="change"
         ><ElRadioButton value="DOCUMENT">知识入库</ElRadioButton
         ><ElRadioButton value="REMINDER">外部提醒</ElRadioButton></ElRadioGroup
       >
-      <p>
+      <p class="mz-detail-note">
         {{
           kind === 'DOCUMENT'
             ? '仅列出最新尝试失败的任务。私有资料由所属猪场处理。'
@@ -119,12 +123,13 @@ function change() {
       </div>
       <ElAlert v-if="error" type="error" :title="error" :closable="false" />
       <ElEmpty v-else-if="!busy && !items.length" description="没有匹配的失败任务" />
-      <article v-for="item in items" :key="item.id">
-        <div class="controls">
-          <ElTag type="danger">{{ reasons[item.errorCode] }}</ElTag
-          ><strong>{{
+      <article v-for="item in items" :key="item.id" class="mz-detail-block">
+        <div class="mz-action-group">
+          <h3 class="mz-section-title">
+            <HugeiconsIcon :icon="item.scope ? BookOpen01Icon : Clock01Icon" :size="18" aria-hidden="true" />{{
             item.scope === 'PRIVATE' ? '私有库' : item.scope === 'PUBLIC' ? '公共库' : '外部提醒'
-          }}</strong>
+          }}</h3>
+          <ElTag type="danger">{{ reasons[item.errorCode] }}</ElTag>
           <ElPopconfirm
             v-if="item.retryable"
             title="确认重新提交此任务？"
@@ -136,11 +141,12 @@ function change() {
             ></ElPopconfirm
           >
         </div>
-        <p>
-          {{ item.failedAt ? time(item.failedAt) : '未记录时间' }} · 第 {{ item.attempt }} 次 ·
-          {{ item.errorCode }}
-        </p>
-        <code>{{ item.id }}</code>
+        <ElDescriptions class="mz-facts" border :column="1" label-width="94px">
+          <ElDescriptionsItem label="失败时间">{{ item.failedAt ? time(item.failedAt) : '未记录时间' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="尝试次数">第 {{ item.attempt }} 次</ElDescriptionsItem>
+          <ElDescriptionsItem label="错误码"><code>{{ item.errorCode }}</code></ElDescriptionsItem>
+          <ElDescriptionsItem label="任务编号"><code>{{ item.id }}</code></ElDescriptionsItem>
+        </ElDescriptions>
       </article>
       <footer v-if="page > 1 || more">
         <ElButton :disabled="busy || page === 1" @click="load(page - 1)">上一页</ElButton> 第
@@ -150,28 +156,8 @@ function change() {
   </MzDrawer>
 </template>
 <style scoped>
-.ops {
-  font-size: 14px;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-.controls {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-article,
-footer {
-  padding: 18px 0;
-  border-top: 1px solid var(--el-border-color-lighter);
-}
-p {
-  color: var(--el-text-color-regular);
-}
-article p {
-  margin: 5px 0;
-}
+.controls { display: flex; align-items: center; gap: 12px; }
+footer { padding-top: 16px; border-top: 1px solid var(--mz-control-line); }
 code {
   font-size: 13px;
 }
