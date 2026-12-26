@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +41,7 @@ class PrescriptionInventoryTest {
             "basis","Synthetic QA","restrictions","Synthetic QA","validUntil",OffsetDateTime.now().plusHours(3).toString(),
             "lines",medicines.stream().map(m->Map.of("medicineRevisionId",m,"requirements","Synthetic data only; not clinical advice")).toList())).asText();
         String route=f.path()+"/prescriptions/"+id;
+        if(peer==null){c.version=1;c.post(route+"/submit",Map.of());return route;}
         UUID peerMember=db.queryForObject("select m.id from membership m join account a on a.id=m.account_id where m.farm_id=?::uuid and a.login_norm=?",UUID.class,f.farm(),"stockpeer"+c.suffix);
         c.version=1;c.post(route+"/submit",Map.of("reviewerMemberId",peerMember));
         c.token=peer;c.version=2;c.post(route+"/approve",Map.of("reason","Synthetic independent QA"));return route;
@@ -58,6 +60,19 @@ class PrescriptionInventoryTest {
     private BigDecimal balance(String lot){return db.queryForObject("select balance from medicine_stock_lot where id=?::uuid",BigDecimal.class,lot);}
     private String id(String path){return path.substring(path.lastIndexOf('/')+1);}
 
+    private UUID fixtureSource;
+    private UUID fixtureBuild;
+
+    // The concurrency test must commit its data. Do not leak its keyword-only
+    // publication into later retrieval suites, except in explicit UI fixture mode.
+    @AfterEach void unpublishOwnFixture() {
+        if (fixtureSource == null || System.getenv("RX_STOCK_QA_SUFFIX") != null
+                || System.getenv("RX_STOCK_QA_PASSWORD") != null) return;
+        assertThat(db.queryForObject("select current_database()", String.class)).startsWith("muzhi_qa_");
+        assertThat(db.update("delete from active_publication where source_id=? and build_id=?",
+                fixtureSource, fixtureBuild)).isOne();
+    }
+
     // Synthetic-only fixture satisfying the real catalog_origin view; no protected
     // literature or actual veterinary approval is fabricated or imported.
     private void evidence(UUID owner,UUID reviewer,UUID grant,UUID... medicines){
@@ -75,7 +90,51 @@ class PrescriptionInventoryTest {
         UUID review=db.queryForObject("insert into document_review(assignment_id,revision_id,decision,reason) values(?,?,'APPROVE','Synthetic QA only') returning id",UUID.class,assignment,rev);
         UUID build=db.queryForObject("insert into index_build(source_id,revision_id,review_id,generation,profile,expected_count,status,created_by) values(?,?,?,1,'KEYWORD',1,'PASSED',?) returning id",UUID.class,src,rev,review,owner);
         db.update("insert into active_publication(source_id,revision_id,build_id,published_by) values(?,?,?,?)",src,rev,build,owner);
+        fixtureSource = src;
+        fixtureBuild = build;
         for(UUID med:medicines)db.update("insert into catalog_evidence(catalog_id,revision_id,build_id,chunk_id) values(?,?,?,?)",med,rev,build,chunk);
+    }
+
+    @Test void pendingReviewCoverageAndFirstThresholdAreManagerOnly() throws Exception {
+        assertThat(db.queryForObject("select current_database()",String.class)).startsWith("muzhi_qa_");
+        var c=client();
+        var f=c.fieldSetup();
+        UUID med=c.inventoryMedicine(f);
+        UUID owner=db.queryForObject("select id from account where login_norm=?",UUID.class,"owner"+c.suffix);
+        UUID admin=db.queryForObject("select id from account where login_norm=?",UUID.class,"admin"+c.suffix);
+        UUID grant=db.queryForObject("select id from role_grant where farm_id=?::uuid and role='VET' and membership_id=?::uuid",UUID.class,f.farm(),f.vetId());
+        evidence(owner,admin,grant,med);
+        String path=rx(c,f,null,List.of(med)), coverage=f.path()+"/prescriptions/review-coverage";
+        c.token=f.worker();
+        c.send("GET",coverage,null,403);
+        c.token=f.owner();
+        var signals=c.send("GET",coverage,null,200);
+        assertThat(signals.size()).isOne();
+        assertThat(signals.get(0).size()).isEqualTo(4);
+        assertThat(signals.at("/0/candidateAvailable").asBoolean()).isFalse();
+        assertThat(signals.at("/0/pending").asLong()).isOne();
+        c.send("GET",path,null,404);
+        reviewer(c,f);
+        c.token=f.owner();
+        assertThat(c.send("GET",coverage,null,200).at("/0/candidateAvailable").asBoolean()).isTrue();
+        c.token=f.vet();c.version=2;
+        String peerId=c.send("GET",path,null,200).at("/candidates/0/memberId").asText();
+        c.post(path+"/assign-reviewer", Map.of("reviewerMemberId", peerId));
+        c.token=f.owner();
+        assertThat(c.send("GET",coverage,null,200).size()).isZero();
+        String stock=f.path()+"/medicine-stock",overview=stock+"/overview?days=7";
+        UUID entry=db.queryForObject("select entry_id from catalog_revision where id=?",UUID.class,med);
+        c.version=0;
+        c.send("PUT",stock+"/thresholds",Map.of("medicineEntryId",entry,"unit","box","minimumBalance","1"),200);
+        assertThat(c.send("GET",overview,null,200).at("/groups/0/stockStatus").asText()).isEqualTo("OUT_OF_STOCK");
+        lot(c,f,med,"A","box","3",LocalDate.now().plusDays(40));
+        var group=c.send("GET",overview,null,200).at("/groups/0");
+        assertThat(group.path("stockStatus").asText()).isEqualTo("OK");
+        assertThat(group.path("prescriptionBalance").asInt()).isEqualTo(3);
+        db.update("update catalog_revision set status='ARCHIVED' where id=?",med);
+        var old=c.send("GET",overview,null,200).at("/groups/0");
+        assertThat(old.path("usableBalance").asInt()).isEqualTo(3);
+        assertThat(old.path("prescriptionBalance").asInt(-1)).isZero();
     }
 
     @Test void multipleLotsAtomicConsumeCorrectAndWarn() throws Exception {

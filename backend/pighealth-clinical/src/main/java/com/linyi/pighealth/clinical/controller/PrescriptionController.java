@@ -1,5 +1,7 @@
 package com.linyi.pighealth.clinical.controller;
 
+import com.linyi.pighealth.clinical.vo.ReviewCoverage;
+import java.util.List;
 import com.linyi.pighealth.clinical.dto.PrescriptionRequests;
 
 import com.linyi.pighealth.clinical.service.PrescriptionService;
@@ -15,6 +17,11 @@ public class PrescriptionController {
 
     public PrescriptionController(PrescriptionService service) {
         this.service = service;
+    }
+
+    @GetMapping("/prescriptions/review-coverage")
+    public List<ReviewCoverage> coverage(@PathVariable UUID farm) {
+        return service.reviewCoverage(farm);
     }
 
     @GetMapping("/prescriptions")

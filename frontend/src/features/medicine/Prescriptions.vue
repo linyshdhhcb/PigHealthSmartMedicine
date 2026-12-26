@@ -3,7 +3,7 @@ import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import PrescriptionStockAllocation from './components/PrescriptionStockAllocation.vue'
 import { ApiFailure } from '@/api/errors'
-import { collectConsumptions, formatStockAmount, type StockOptions, type StockUsage } from '../../../../shared/medicine-stock'
+import { validLegacyReason, collectConsumptions, formatStockAmount, type StockOptions, type StockUsage } from '../../../../shared/medicine-stock'
 import { matchesLot, collectLots, type RecordedLot } from '../../../../shared/medicine-lots'
 import { type CasePosition, positionLabel } from '@/shared/domain/casePosition'
 import { computed, onMounted, ref } from 'vue'
@@ -313,7 +313,7 @@ function act(action: string) {
       if(legacyMode.value){
         if(stockOptions.value.inventoryRequired||!stockOptions.value.legacyUntrackedAllowed)throw Error('当前处方必须关联真实库存批次')
         untrackedReason=legacyReason.value.trim()
-        if(!untrackedReason||untrackedReason.length>500)throw Error('请明确填写历史处方未关联库存的真实原因')
+        if(!validLegacyReason(untrackedReason))throw Error('请填写 1 至 240 字的未关联库存原因')
         legacyLots=collectLots(lines.value,lotInputs.value)
       }else{
         consumptions=collectConsumptions(lines.value,stockOptions.value,allocationRows.value)
@@ -573,6 +573,8 @@ onMounted(() => run(() => load(props.target)))
                 :value="p.memberId"
                 :label="p.login" /></ElSelect
           ></ElFormItem>
+          <ElAlert v-if="!member && (options.includes('submit') || (options.includes('assign-reviewer') && detail.blocked==='REVIEWER_REQUIRED'))"
+            :closable="false" type="info" title="未指定复核人时，成员管理页会提示本栏的复核需求。管理者仅协调人员，须由开方兽医指定另一名合资格兽医。"/>
           <template v-if="options.includes('block')"
             ><ElFormItem label="实际发生时间"
               ><ElDatePicker v-model="occurred" type="datetime"

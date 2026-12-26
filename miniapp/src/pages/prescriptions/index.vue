@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { richHtml } from '../../core/richText'
 import { matchesLot, collectLots, type RecordedLot } from '../../../../shared/medicine-lots'
-import { availableLots, collectConsumptions, formatStockAmount, type StockOptions, type StockAllocation, type StockUsage } from '../../../../shared/medicine-stock'
+import { validLegacyReason, availableLots, collectConsumptions, formatStockAmount, type StockOptions, type StockAllocation, type StockUsage } from '../../../../shared/medicine-stock'
 import { computed, ref } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { worker, farm, scope, box, field, refresh, describe } from '../../core/session'
@@ -22,6 +22,7 @@ type Rx = {
   restrictions: string
   lines: string
   blocked: string
+  approvedAt?: string
   validUntil: string
   events: string
 }
@@ -41,6 +42,32 @@ const ready = computed(
     !detail.value.blocked &&
     Date.parse(detail.value.validUntil) > now.value,
 )
+const actualDay = ref(''), actualTime = ref('')
+function localMinute(timestamp: number) {
+  const date = new Date(timestamp)
+  return new Date(timestamp - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+}
+const currentMinute = computed(() => localMinute(now.value))
+function resetTime() {
+  actualDay.value = actualTime.value = ''
+}
+function eventTime(rx: Rx) {
+  const current = Date.now()
+  const day = actualDay.value || localMinute(current).slice(0, 10)
+  const time = actualTime.value || localMinute(current).slice(11)
+  const local = day + 'T' + time
+  const ms = local === localMinute(current) ? current : Date.parse(local + ':00')
+  if (!Number.isFinite(ms) || localMinute(ms) !== local || ms > current)
+    throw Error('请选择实际发生时间，不能晚于现在')
+  if (rx.approvedAt && ms < Date.parse(rx.approvedAt))
+    throw Error('实际发生时间不能早于复核通过时间')
+  return ms
+}
+function chooseTime(day: string, time: string) {
+  if (busy.value || hidden) return
+  actualDay.value = day
+  actualTime.value = time
+}
 const lotQuery = ref('')
 const matchingRows = computed(() => rows.value.filter((row) => matchesLot(row.events, lotQuery.value)))
 const lotInputs = ref<Record<string, string>>({})
@@ -79,7 +106,7 @@ function removeAllocation(id: string) {
   if (!busy.value) allocations.value = allocations.value.filter(row => row.stockLotId !== id)
 }
 function setLegacy(value: boolean) {
-  if (busy.value || !stockOptions.value?.legacyUntrackedAllowed) return
+  if (busy.value || stockOptions.value?.inventoryRequired || !stockOptions.value?.legacyUntrackedAllowed) return
   legacyMode.value = value
   allocations.value = []
   legacyReason.value = ''
@@ -88,7 +115,7 @@ function setLegacy(value: boolean) {
 const selectionProblem = computed(() => {
   if (!stockOptions.value) return '请先联网核对库存'
   if (legacyMode.value) return stockOptions.value.legacyUntrackedAllowed &&
-    legacyReason.value.trim().length > 0 && legacyReason.value.trim().length <= 240 ? '' : '请填写1–240字未追踪库存原因'
+    !stockOptions.value.inventoryRequired && validLegacyReason(legacyReason.value) ? '' : '请填写1–240字未追踪库存原因'
   try { collectConsumptions(lines.value, stockOptions.value, allocations.value); return '' }
   catch (e) { return e instanceof Error ? e.message : '请核对实际批次和用量' }
 })
@@ -129,6 +156,7 @@ let generation = 0,
   visibilityEpoch = 0
 async function load(id = '') {
   const seq = ++generation
+  resetTime()
   clearStock()
   detail.value = undefined
   rows.value = []
@@ -174,9 +202,9 @@ function submit(block: boolean) {
     if (!block) {
       if (!stockOptions.value) throw Error('请先联网核对本处方库存')
       if (legacyMode.value) {
-        if (!stockOptions.value.legacyUntrackedAllowed) throw Error('当前处方不允许未追踪库存执行')
+        if (stockOptions.value.inventoryRequired || !stockOptions.value.legacyUntrackedAllowed) throw Error('当前处方不允许未追踪库存执行')
         legacyUntrackedReason = legacyReason.value.trim()
-        if (!legacyUntrackedReason || legacyUntrackedReason.length > 240) throw Error('请说明旧处方未追踪库存原因（1–240字）')
+        if (!validLegacyReason(legacyUntrackedReason)) throw Error('请说明旧处方未追踪库存原因（1–240字）')
       } else consumptions = collectConsumptions(lines.value, stockOptions.value, allocations.value)
     }
     const lots = !block && legacyUntrackedReason ? collectLots(lines.value, lotInputs.value) : []
@@ -187,6 +215,7 @@ function submit(block: boolean) {
     const stockSummary = consumptions.map(usage =>
       (labels[usage.stockLotId]?.title || '') + ' · 批号 ' + labels[usage.stockLotId]?.lotNo +
       ' · ' + usage.quantity + ' ' + usage.unit).join('\n')
+    const occurred = eventTime(d)
     const action = block ? '报告受阻' : '记录实际执行'
     if (
       !(
@@ -195,12 +224,12 @@ function submit(block: boolean) {
           content:
             [d.caseNo, 'V' + d.revision, d.house, d.pen, d.batch, '存栏版本 ' + d.locationVersion].join(
               ' · ',
-            ) + '，确认按当前时间记录？' +
+            ) + '\n实际发生时间 ' + localMinute(occurred).replace('T', ' ') + '（本机时间）' +
             (legacyUntrackedReason ? '\n旧处方未追踪库存：' + legacyUntrackedReason :
               stockSummary ? '\n实际扣减：\n' + stockSummary : ''),
         })
       ).confirm ||
-      detail.value !== d
+      detail.value !== d || !allowed.value || hidden
     )
       return
     if (!block && Date.parse(d.validUntil) <= Date.now()) throw Error('处方已过期，请重新核对')
@@ -223,7 +252,7 @@ function submit(block: boolean) {
         ...(lots.length ? { lots } : {}),
         ...(consumptions.length ? { consumptions } : {}),
         ...(legacyUntrackedReason ? { legacyUntrackedReason } : {}),
-        occurredAt: new Date().toISOString(),
+        occurredAt: new Date(occurred).toISOString(),
       },
     }
     box.save(draft)
@@ -243,6 +272,7 @@ let timer: ReturnType<typeof setInterval> | undefined,
   hidden = false
 function hide() {
   hidden = true
+  resetTime()
   lotQuery.value = ''
   visibilityEpoch++
   busy.value = false
@@ -352,6 +382,20 @@ onUnload(hide)
           </view>
         </view>
         <template v-if="detail.status === 'ACTIVE'">
+          <view class="muted">实际发生时间（本机时间）</view>
+          <view class="line">
+            <picker class="grow" mode="date" :disabled="busy" :value="actualDay || currentMinute.slice(0, 10)"
+              :end="currentMinute.slice(0, 10)"
+              @change="chooseTime($event.detail.value, actualTime || currentMinute.slice(11))">
+              {{ actualDay || currentMinute.slice(0, 10) }}
+            </picker>
+            <picker class="grow" mode="time" :disabled="busy" :value="actualTime || currentMinute.slice(11)"
+              @change="chooseTime(actualDay || currentMinute.slice(0, 10), $event.detail.value)">
+              {{ actualTime || currentMinute.slice(11) }}
+            </picker>
+            <button size="mini" :disabled="busy || !actualDay" @tap="resetTime">用当前时间</button>
+          </view>
+          <view v-if="detail.approvedAt" class="muted">复核通过于 {{ new Date(detail.approvedAt).toLocaleString() }}</view>
           <textarea v-model="reason" :maxlength="1000" :disabled="busy" placeholder="填写本次实际执行情况或受阻原因" />
           <button v-if="ready" type="primary" :disabled="busy || !target || !limits || !selectionReady" @tap="submit(false)">
             记录实际执行

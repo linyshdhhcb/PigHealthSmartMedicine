@@ -10,7 +10,7 @@ import org.apache.ibatis.annotations.*;
 public interface InventoryOverviewMapper {
     record ClockRow(OffsetDateTime asOf,String timezone){}
     record Period(UUID farm,String zone,LocalDate from,LocalDate to,OffsetDateTime start,OffsetDateTime end){}
-    record GroupRow(UUID medicineEntryId,String title,String code,String unit,BigDecimal balance,BigDecimal usableBalance,
+    record GroupRow(UUID medicineEntryId,String title,String code,String unit,BigDecimal balance,BigDecimal usableBalance,BigDecimal prescriptionBalance,
         BigDecimal minimumBalance,long thresholdVersion,long lotCount,long expiredLotCount,long expiringLotCount,long unknownExpiryLotCount){}
     record LotRow(UUID id,UUID medicineEntryId,String title,String lotNo,String unit,LocalDate expiresOn,BigDecimal balance,String expiryStatus){}
     record ThresholdRow(UUID id,long rowVersion){}

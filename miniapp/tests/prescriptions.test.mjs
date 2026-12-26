@@ -149,3 +149,33 @@ test('库存接口失败时仍可看到已授权处方、提示重新联网核�
  hooks.load({id:'rx'});await flush();fill(state);pending.resolve(state.detail.value);await flush()
  assert.equal(state.detail.value.id,'rx');assert.equal(state.stockOptions.value,undefined);assert.match(state.stockError.value,/offline/)
 })
+test('选择本机实际发生时间，确认框与断网保存时刻一致，拒绝早于批准或未来的补录',async t=>{
+ const saved=[];const {state,hooks}=await setup(saved);t.after(()=>{hooks.unload();delete globalThis.uni})
+ fill(state);choose(state)
+ const calls=[]
+ globalThis.uni={showModal:async args=>{calls.push(args.content);return {confirm:true}}}
+ const local=(offset)=>state.localMinute(Date.now()+offset*60000)
+ const select=(minute)=>state.chooseTime(minute.slice(0,10),minute.slice(11))
+ state.detail.value.approvedAt=new Date(Date.now()-60*60000).toISOString()
+ select(local(-90));state.submit(false);await flush()
+ assert.match(state.error.value,/不能早于/)
+ select(local(10));state.submit(true);await flush()
+ assert.match(state.error.value,/不能晚于/)
+ assert.equal(saved.length,0);assert.equal(calls.length,0)
+ const chosen=local(-15)
+ select(chosen);state.submit(false);await flush()
+ assert.equal(calls.length,1);assert.ok(calls[0].includes(chosen.replace('T',' ')))
+ assert.equal(saved[0].payload.occurredAt,new Date(chosen+':00').toISOString())
+ assert.equal(saved[0].key,'test-key')
+})
+test('旧处方原因超过240字不能提交，强制联动任务不能转为未追踪',async t=>{
+ const saved=[];const {state,hooks}=await setup(saved);t.after(()=>{hooks.unload();delete globalThis.uni})
+ fill(state);state.stockOptions.value={...stockOptions(true),inventoryRequired:true}
+ state.setLegacy(true);assert.equal(state.legacyMode.value,false)
+ state.stockOptions.value=stockOptions(true);state.setLegacy(true)
+ state.legacyReason.value='例'.repeat(241);state.submit(false);await flush()
+ assert.equal(saved.length,0);assert.match(state.error.value,/240/)
+ globalThis.uni={showModal:async()=>({confirm:true})}
+ state.legacyReason.value='例'.repeat(240);state.submit(false);await flush()
+ assert.equal(saved[0].payload.legacyUntrackedReason.length,240)
+})

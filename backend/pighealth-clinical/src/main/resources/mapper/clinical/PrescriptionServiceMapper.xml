@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.linyi.pighealth.clinical.mapper.PrescriptionServiceMapper">
+  <select id="reviewCoverage" resultType="com.linyi.pighealth.clinical.vo.ReviewCoverage">
+    select r.house,r.pen,count(*) as pending,
+      bool_and(exists(select from duty_candidate c where c.farm_id=r.farm_id
+        and c.pen_id=r.pen_id and c.role='VET' and c.account_id&lt;&gt;r.author_id)) as "candidateAvailable"
+    from rx_state r
+    where r.farm_id=#{farm} and r.status='PENDING' and r.blocked='REVIEWER_REQUIRED'
+    group by r.pen_id,r.house,r.pen order by r.house,r.pen,r.pen_id
+  </select>
+
   <select id="findVisiblePrescriptions" resultType="map">
     with visible as (
     select s.*,exists(select from rx_custodian x where x.id=s.id and x.responsible_id=#{actor}) responsible,author_id=#{actor} and exists(select from duty_candidate c where c.account_id=s.author_id and c.role='VET' and c.pen_id=s.pen_id) as author,
@@ -10,6 +19,7 @@
     from rx_state s where s.farm_id=#{farm} and (#{id}::uuid is null or s.id=#{id}))
     select id,case_no as "caseNo",case_id as "caseId",revision,status,row_version as "rowVersion",valid_until as "validUntil",
     author,responsible,coalesce(reviewer,false) reviewer,worker,house,pen,batch,blocked,
+    (select v.created_at from prescription_review v where v.prescription_id=r.id and v.decision='APPROVE') as "approvedAt",
     pen_id as "targetPenId",location_version as "locationVersion",
     (select login_norm from account where id=r.worker_id) as assignee,
     (select login_norm from account where id=r.reviewer_id) as "reviewerName",

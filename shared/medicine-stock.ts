@@ -66,3 +66,8 @@ export function collectConsumptions(
   if ([...required].some(id => !covered.has(id))) throw Error('每项处方药品必须登记至少一个实际库存批次及数量')
   return result
 }
+
+export function validLegacyReason(value: string): boolean {
+  const length = value.trim().length
+  return length > 0 && length <= 240
+}

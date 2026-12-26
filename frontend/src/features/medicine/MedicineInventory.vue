@@ -11,9 +11,9 @@ import { collectConsumptions,formatStockAmount,stockAmount,type StockOptions } f
 import PrescriptionStockAllocation from './components/PrescriptionStockAllocation.vue'
 import SupplyPanel from './components/SupplyPanel.vue'
 import InventoryTrend from './components/InventoryTrend.vue'
-import {expiryLabels,expiryTone,groupKey,isPrescriptionSource,lotExpiry,quantityLabel as q,sourceCorrectable,sourceLabels,stockAlertLabels,stockLabels,stockTone,type InventoryAlert,type InventoryEvent as Event,type InventoryGroup,type InventoryLot as Lot,type InventoryOverview,type InventorySource,type StockStatus,type AlertType} from './inventory-model'
+import {movementAllowed,newThresholdTarget,prescriptionAvailable,expiryLabels,expiryTone,groupKey,isPrescriptionSource,lotExpiry,quantityLabel as q,sourceCorrectable,sourceLabels,stockAlertLabels,stockLabels,stockTone,type InventoryAlert,type InventoryEvent as Event,type InventoryGroup,type InventoryLot as Lot,type InventoryOverview,type InventorySource,type StockStatus,type AlertType} from './inventory-model'
 const vLoading=ElLoading.directive
-type Medicine={id:string;title:string;code:string;revision:number;valid:boolean}
+type Medicine={id:string;entryId:string;title:string;code:string;revision:number;valid:boolean}
 type Kind='NEW'|'RECEIPT'|'ISSUE'|'COUNT'|'REVERSAL'
 type Pending={path:string;body:object;key:ReturnType<typeof crypto.randomUUID>;version?:number;method?:'POST'|'PUT';operation?:'MOVEMENT'|'THRESHOLD'|'CORRECTION'|'EXPIRY';sourcePrescriptionId?:string}
 type AllocationRow={key:string;medicineRevisionId:string;stockLotId:string;quantity:string}
@@ -26,6 +26,7 @@ const dialog=ref(false),kind=ref<Kind>('NEW'),medicineId=ref(''),lotNo=ref(''),u
 const pending=ref<Pending>(),ledgerVisible=ref(false),highlightEvent=ref(''),sourceVisible=ref(false),source=ref<InventorySource>(),sourceProblem=ref('')
 const correcting=ref(false),correctionRows=ref<AllocationRow[]>([]),correctionReason=ref('')
 const expiryDialog=ref(false),expiryLot=ref<Lot>(),expiryDate=ref<string|null>(null),expiryReason=ref('')
+const thresholdMedicine=ref(''),thresholdUnit=ref('')
 const thresholdDialog=ref(false),thresholdGroup=ref<InventoryGroup>(),thresholdEnabled=ref(true),thresholdValue=ref('')
 const tab=ref('groups'),groupStatus=ref<StockStatus|'ALL'>('ALL'),batchFilter=ref('ALL'),alertFilter=ref<AlertType|'ALL'>('ALL'),lotGroup=ref(''),page=ref(1),pageSize=20
 const days=ref(7),trendUnit=ref('')
@@ -42,7 +43,7 @@ const groupSelection=computed(()=>overview.value?.groups.find(g=>groupKey(g.medi
 const filteredLots=computed(()=>lots.value.filter(r=>{
  if(!match(r.title,r.code,r.lotNo,r.unit)||lotGroup.value&&(!r.medicineEntryId||groupKey(r.medicineEntryId,r.unit)!==lotGroup.value))return false
  const state=lotExpiry(r,businessDay.value),positive=Number(r.balance)>0
- switch(batchFilter.value){case 'AVAILABLE':return r.usable===true;case 'EMPTY':return !positive;case 'UNAVAILABLE':return positive&&r.usable===false;case 'EXPIRED':case 'EXPIRING':case 'UNKNOWN':return state===batchFilter.value&&positive;case 'CATALOG':return r.catalogStatus!=='PUBLISHED'||!r.valid;default:return true}
+ switch(batchFilter.value){case 'AVAILABLE':return prescriptionAvailable(r);case 'EMPTY':return !positive;case 'UNAVAILABLE':return positive&&!prescriptionAvailable(r);case 'EXPIRED':case 'EXPIRING':case 'UNKNOWN':return state===batchFilter.value&&positive;case 'CATALOG':return r.catalogStatus!=='PUBLISHED'||!r.valid;default:return true}
 }))
 const filteredAlerts=computed(()=>(overview.value?.alerts??[]).filter(a=>(alertFilter.value==='ALL'||a.type===alertFilter.value)&&match(a.title,a.lotNo,a.unit)))
 const paged=<T,>(rows:T[])=>rows.slice((page.value-1)*pageSize,page.value*pageSize)
@@ -94,14 +95,19 @@ function more(){run(async()=>{if(!selected.value||!events.value.length)return;co
 function canReverse(e:Event){return !!overview.value&&selected.value?.rowVersion===e.version&&e.kind!=='REVERSAL'&&!e.reversed&&!isPrescriptionSource(e)}
 function start(action:Kind,row?:Lot,event?:Event){
  if(pending.value||busy.value||!overview.value)return
+ if(row&&!movementAllowed(row,action))return
  kind.value=action;if(row&&selected.value?.id!==row.id){selected.value=row;events.value=[]}
  reversal.value=event;medicineId.value=lotNo.value=unit.value=amount.value=reason.value='';expiresOn.value=null;dialog.value=true
 }
 function startExpiry(row:Lot){if(pending.value||busy.value||row.expiresOn||!overview.value)return;expiryLot.value=row;expiryDate.value=null;expiryReason.value='';expiryDialog.value=true}
 function lotCommand(command:Kind|'EXPIRY',row:Lot){if(command==='EXPIRY')startExpiry(row);else start(command,row)}
-function startThreshold(g:InventoryGroup){
+function startThreshold(g?:InventoryGroup){
  if(pending.value||busy.value||!overview.value)return
- thresholdGroup.value=g;thresholdEnabled.value=g.thresholdVersion===0||g.minimumBalance!==null;thresholdValue.value=g.minimumBalance==null?'':String(g.minimumBalance);thresholdDialog.value=true
+ thresholdMedicine.value=thresholdUnit.value=problem.value=''
+ thresholdGroup.value=g
+ thresholdEnabled.value=!g||g.thresholdVersion===0||g.minimumBalance!==null
+ thresholdValue.value=g?.minimumBalance==null?'':String(g.minimumBalance)
+ thresholdDialog.value=true
 }
 function clearPending(){pending.value=undefined;s.discard(draftKey)}
 function submitSupply(body:object){run(async()=>{const row=selected.value;if(!row||pending.value||!current())return;remember({path:path+'/lots/'+row.id+'/supply',body,version:row.rowVersion,key:crypto.randomUUID()});await send()})}
@@ -136,6 +142,7 @@ async function send(){
  if(!current())return
  clearPending();dialog.value=false;thresholdDialog.value=false;expiryDialog.value=false;correcting.value=false
  ElMessage.success(request.path.endsWith('/supply')?'批次信息已更新':request.operation==='THRESHOLD'?'预警阈值已保存':request.operation==='EXPIRY'?'已核实并登记效期':request.operation==='CORRECTION'?'处方库存更正已登记，原执行事实保留':'库存流水已登记')
+ if(request.operation==='THRESHOLD'){filter.value='';groupStatus.value='ALL';tab.value='groups'}
  await refresh()
  if(request.operation==='CORRECTION'&&request.sourcePrescriptionId)await loadSource(request.sourcePrescriptionId)
 }
@@ -147,6 +154,7 @@ function submit(){
   const fresh=kind.value==='NEW'
   if(fresh&&(!medicineId.value||!lotNo.value.trim()||!unit.value.trim()))throw Error('请选择目录药品并填写批号、计量单位')
   if(!fresh&&!selected.value)return
+  if(!fresh&&selected.value&&!movementAllowed(selected.value,kind.value))throw Error('此批次已召回，禁止普通收发')
   if(kind.value==='REVERSAL'&&(!reversal.value||!canReverse(reversal.value)))throw Error('仅可冲销当前最后一笔手工未冲销流水')
   const body=fresh?{medicineRevisionId:medicineId.value,lotNo:lotNo.value.trim(),unit:unit.value.trim(),expiresOn:expiresOn.value,quantity:amount.value,reason:reason.value.trim()}:
    {kind:kind.value,quantity:kind.value==='REVERSAL'?null:amount.value,reversedEventId:kind.value==='REVERSAL'?reversal.value?.id:null,reason:reason.value.trim()}
@@ -156,7 +164,8 @@ function submit(){
 }
 function submitThreshold(){
  run(async()=>{
-  const g=thresholdGroup.value;if(!g||pending.value)return
+  if(!overview.value||pending.value)return
+  const g=thresholdGroup.value??newThresholdTarget(thresholdMedicine.value,thresholdUnit.value,overview.value.groups)
   if(thresholdEnabled.value&&stockAmount(thresholdValue.value)===undefined)throw Error('请填写有效的非负阈值，最多三位小数')
   remember({path:path+'/thresholds',body:{medicineEntryId:g.medicineEntryId,unit:g.unit,minimumBalance:thresholdEnabled.value?formatStockAmount(thresholdValue.value):null},key:crypto.randomUUID(),version:g.thresholdVersion,method:'PUT',operation:'THRESHOLD'})
   await send()
@@ -200,14 +209,15 @@ onMounted(()=>run(refresh))
    <div class="inventory-metric"><span>效期需核对</span><strong :class="{warning:expiryAlertCount}">{{expiryAlertCount}}<small> 批</small></strong><p>过期 {{overview.summary.expiredLotCount}} · 临期 {{overview.summary.expiringLotCount}} · 未知 {{overview.summary.unknownExpiryLotCount}}</p></div>
   </div>
   <ElCard shadow="never" class="mz-list-surface">
-   <div class="inventory-intro"><strong>库存口径</strong><span>账面余额包含实际实物登记；处方可用量仅包含正余额、已登记且未过期批次。药品与单位分别统计，不换算，不推荐给药剂量。</span></div>
+   <div class="inventory-intro"><strong>库存口径</strong><span>账面余额按药品和库存单位分别统计。实物可用量只计效期明确、未过期且未召回的批次，用于库存预警。当前版处方还要求资料已发布且依据有效，执行时须匹配处方指定版本。</span></div>
    <ElTabs v-model="tab">
     <ElTabPane label="药品及单位汇总" name="groups" :disabled="!overview">
-     <div class="mz-list-toolbar inv-gap"><div class="mz-filter-field"><label>搜索药品或单位</label><ElInput v-model="filter" placeholder="名称、编码或单位" clearable/></div><div class="mz-filter-field inv-small-filter"><label>库存状态</label><ElSelect v-model="groupStatus"><ElOption value="ALL" label="全部状态"/><ElOption v-for="(label,status) in stockLabels" :key="status" :value="status" :label="label"/></ElSelect></div><span class="inventory-count">{{filteredGroups.length}} 组 · 未配置阈值 {{overview?.summary.unconfiguredGroupCount??0}} 组</span></div>
+     <div class="mz-list-toolbar inv-gap"><div class="mz-filter-field"><label>搜索药品或单位</label><ElInput v-model="filter" placeholder="名称、编码或单位" clearable/></div><div class="mz-filter-field inv-small-filter"><label>库存状态</label><ElSelect v-model="groupStatus"><ElOption value="ALL" label="全部状态"/><ElOption v-for="(label,status) in stockLabels" :key="status" :value="status" :label="label"/></ElSelect></div><ElButton :disabled="busy||!!pending||!overview" @click="startThreshold()">首次入库前设阈值</ElButton><span class="inventory-count">{{filteredGroups.length}} 组 · 未配置阈值 {{overview?.summary.unconfiguredGroupCount??0}} 组</span></div>
      <ElTable :data="paged(filteredGroups)" v-loading="busy" :row-key="row=>groupKey(row.medicineEntryId,row.unit)">
-      <ElTableColumn label="药品 / 计量单位" min-width="150"><template #default="{row}"><strong>{{row.title}}</strong><p class="inventory-meta">{{row.code}} · {{row.unit}}</p><p class="inventory-meta" v-if="compact">账面 {{q(row.balance)}} · 可用 {{q(row.usableBalance)}} · 阈值 {{q(row.minimumBalance)}}</p><ElTag v-if="compact" :type="stockTone(row.stockStatus)" size="small" effect="plain">{{stockLabels[row.stockStatus as StockStatus]}}</ElTag></template></ElTableColumn>
+      <ElTableColumn label="药品 / 计量单位" min-width="150"><template #default="{row}"><strong>{{row.title}}</strong><p class="inventory-meta">{{row.code}} · {{row.unit}}</p><p class="inventory-meta" v-if="compact">账面 {{q(row.balance)}} · 实物可用 {{q(row.usableBalance)}} · 当前版处方 {{q(row.prescriptionBalance)}} · 阈值 {{q(row.minimumBalance)}}</p><ElTag v-if="compact" :type="stockTone(row.stockStatus)" size="small" effect="plain">{{stockLabels[row.stockStatus as StockStatus]}}</ElTag></template></ElTableColumn>
       <ElTableColumn v-if="!compact" label="账面余额" min-width="108"><template #default="{row}">{{q(row.balance)}} {{row.unit}}</template></ElTableColumn>
-      <ElTableColumn v-if="!compact" label="处方可用" min-width="108"><template #default="{row}">{{q(row.usableBalance)}} {{row.unit}}</template></ElTableColumn>
+      <ElTableColumn v-if="!compact" label="实物可用" min-width="106"><template #default="{row}">{{q(row.usableBalance)}} {{row.unit}}</template></ElTableColumn>
+      <ElTableColumn v-if="!compact" label="当前版处方可用" min-width="140"><template #default="{row}">{{q(row.prescriptionBalance)}} {{row.unit}}</template></ElTableColumn>
       <ElTableColumn v-if="!compact" label="低库存阈值" min-width="112"><template #default="{row}">{{row.minimumBalance===null?'未设置':q(row.minimumBalance)+' '+row.unit}}</template></ElTableColumn>
       <ElTableColumn v-if="!compact" label="库存状态" min-width="125"><template #default="{row}"><ElTag :type="stockTone(row.stockStatus)" effect="plain">{{stockLabels[row.stockStatus as StockStatus]}}</ElTag><p v-if="!compact" class="inventory-meta">{{row.lotCount}} 个批次</p></template></ElTableColumn>
       <ElTableColumn label="操作" :width="compact?103:168" fixed="right"><template #default="{row}"><div class="mz-action-group"><ElButton link type="primary" @click="chooseGroup(row as InventoryGroup)">查看批次</ElButton><ElButton link type="primary" :disabled="busy||!!pending" @click="startThreshold(row as InventoryGroup)">预警阈值</ElButton></div></template></ElTableColumn>
@@ -215,15 +225,15 @@ onMounted(()=>run(refresh))
      </ElTable>
     </ElTabPane>
     <ElTabPane label="批次台账" name="batches">
-     <div class="mz-list-toolbar inv-gap"><div class="mz-filter-field"><label for="lot-filter">搜索药品或批号</label><ElInput id="lot-filter" v-model="filter" placeholder="药品名称、编码或批号" clearable/></div><div class="mz-filter-field inv-small-filter"><label>批次状态</label><ElSelect v-model="batchFilter"><ElOption value="ALL" label="全部批次"/><ElOption value="AVAILABLE" label="可用批次"/><ElOption value="EMPTY" label="零余额"/><ElOption value="UNAVAILABLE" label="有余额但不可用"/><ElOption value="EXPIRED" label="已过期（有库存）"/><ElOption value="EXPIRING" label="临期（有库存）"/><ElOption value="UNKNOWN" label="效期未知（有库存）"/><ElOption value="CATALOG" label="目录待核对"/></ElSelect></div><span class="inventory-count">{{filteredLots.length}} 个批号</span></div>
+     <div class="mz-list-toolbar inv-gap"><div class="mz-filter-field"><label for="lot-filter">搜索药品或批号</label><ElInput id="lot-filter" v-model="filter" placeholder="药品名称、编码或批号" clearable/></div><div class="mz-filter-field inv-small-filter"><label>批次状态</label><ElSelect v-model="batchFilter"><ElOption value="ALL" label="全部批次"/><ElOption value="AVAILABLE" label="当前版处方可用"/><ElOption value="EMPTY" label="零余额"/><ElOption value="UNAVAILABLE" label="有余额但当前版处方不可用"/><ElOption value="EXPIRED" label="已过期（有库存）"/><ElOption value="EXPIRING" label="临期（有库存）"/><ElOption value="UNKNOWN" label="效期未知（有库存）"/><ElOption value="CATALOG" label="目录待核对"/></ElSelect></div><span class="inventory-count">{{filteredLots.length}} 个批号</span></div>
      <div v-if="groupSelection" class="inv-selected"><ElTag closable @close="lotGroup=''">{{groupSelection.title}} · {{groupSelection.unit}}</ElTag></div>
      <ElTable :key="String(compact)" :data="paged(filteredLots)" v-loading="busy" row-key="id">
-      <ElTableColumn prop="title" label="药品" min-width="150"><template #default="{row}"><strong>{{row.title}}</strong> <ElTag v-if="row.recallReason" type="danger" size="small">已召回</ElTag> <ElTag v-if="row.catalogStatus!=='PUBLISHED'||!row.valid" type="warning" size="small">资料待核对</ElTag><p v-if="compact" class="inventory-meta">批号 {{row.lotNo}} · {{q(row.balance)}} {{row.unit}}<br/>有效期 {{row.expiresOn||'未登记'}} <ElTag v-if="lotExpiry(row as Lot,businessDay)" :type="expiryTone(lotExpiry(row as Lot,businessDay)!)" size="small">{{expiryLabels[lotExpiry(row as Lot,businessDay)!]}}</ElTag></p></template></ElTableColumn>
+      <ElTableColumn prop="title" label="药品" min-width="150"><template #default="{row}"><strong>{{row.title}} · V{{row.revision}}</strong> <ElTag v-if="row.recallReason" type="danger" size="small">已召回</ElTag><p v-if="row.recallReason" class="inventory-meta">禁止收发和处方扣减，可查流水、盘点或退供。</p> <ElTag v-if="row.catalogStatus!=='PUBLISHED'||!row.valid" type="warning" size="small">资料待核对</ElTag><p v-if="compact" class="inventory-meta">批号 {{row.lotNo}} · {{q(row.balance)}} {{row.unit}}<br/>当前版处方{{prescriptionAvailable(row as Lot)?'可用':'不可用'}}<br/>有效期 {{row.expiresOn||'未登记'}} <ElTag v-if="lotExpiry(row as Lot,businessDay)" :type="expiryTone(lotExpiry(row as Lot,businessDay)!)" size="small">{{expiryLabels[lotExpiry(row as Lot,businessDay)!]}}</ElTag></p></template></ElTableColumn>
       <ElTableColumn v-if="!compact" prop="lotNo" label="实际批号" min-width="120"/>
       <ElTableColumn v-if="!compact" label="账面余额" min-width="110"><template #default="{row}">{{q(row.balance)}} {{row.unit}}</template></ElTableColumn>
       <ElTableColumn v-if="!compact" label="有效期" min-width="175"><template #default="{row}">{{row.expiresOn||'未登记'}} <ElTag v-if="lotExpiry(row as Lot,businessDay)" :type="expiryTone(lotExpiry(row as Lot,businessDay)!)" size="small" effect="plain">{{expiryLabels[lotExpiry(row as Lot,businessDay)!]}}</ElTag></template></ElTableColumn>
-      <ElTableColumn v-if="!compact" label="处方可用" width="106"><template #default="{row}"><ElTag :type="row.usable?'success':'info'" effect="plain">{{row.usable===true?'可用':row.usable===false?'不可用':'待核对'}}</ElTag></template></ElTableColumn>
-      <ElTableColumn label="操作" :width="compact?136:155" fixed="right"><template #default="{row}"><div class="mz-action-group"><ElButton link type="primary" @click="inspect(row as Lot)">流水</ElButton><ElDropdown :disabled="busy||!!pending||!overview" trigger="click" @command="(command:Kind|'EXPIRY')=>lotCommand(command,row as Lot)"><ElButton link type="primary" :disabled="busy||!!pending||!overview">更多操作</ElButton><template #dropdown><ElDropdownMenu><ElDropdownItem command="RECEIPT">入库</ElDropdownItem><ElDropdownItem command="ISSUE">出库</ElDropdownItem><ElDropdownItem command="COUNT">盘点</ElDropdownItem><ElDropdownItem v-if="!row.expiresOn" command="EXPIRY">核实效期</ElDropdownItem></ElDropdownMenu></template></ElDropdown></div></template></ElTableColumn>
+      <ElTableColumn v-if="!compact" label="当前版处方可用" width="140"><template #default="{row}"><ElTag :type="prescriptionAvailable(row as Lot)?'success':'info'" effect="plain">{{prescriptionAvailable(row as Lot)?'可用':'不可用'}}</ElTag></template></ElTableColumn>
+      <ElTableColumn label="操作" :width="compact?136:155" fixed="right"><template #default="{row}"><div class="mz-action-group"><ElButton link type="primary" @click="inspect(row as Lot)">流水</ElButton><ElDropdown :disabled="busy||!!pending||!overview" trigger="click" @command="(command:Kind|'EXPIRY')=>lotCommand(command,row as Lot)"><ElButton link type="primary" :disabled="busy||!!pending||!overview">更多操作</ElButton><template #dropdown><ElDropdownMenu><ElDropdownItem command="RECEIPT" :disabled="!movementAllowed(row as Lot,'RECEIPT')">入库</ElDropdownItem><ElDropdownItem command="ISSUE" :disabled="!movementAllowed(row as Lot,'ISSUE')">出库</ElDropdownItem><ElDropdownItem command="COUNT">盘点</ElDropdownItem><ElDropdownItem v-if="!row.expiresOn" command="EXPIRY">核实效期</ElDropdownItem></ElDropdownMenu></template></ElDropdown></div></template></ElTableColumn>
       <template #empty><ElEmpty :image-size="76" :description="filter||batchFilter!=='ALL'||lotGroup?'没有符合条件的批次':'暂无库存，请先发布目录药品，再登记实际入库'"><ElButton v-if="filter||batchFilter!=='ALL'||lotGroup" @click="filter='';batchFilter='ALL';lotGroup=''">清除筛选</ElButton></ElEmpty></template>
      </ElTable>
     </ElTabPane>
@@ -260,7 +270,18 @@ onMounted(()=>run(refresh))
   </MzDrawer>
   <MzDialog v-model="expiryDialog" title="核实药品有效期" width="min(480px,94vw)" :close-on-click-modal="false" :show-close="!busy"><ElAlert v-if="problem" type="error" :title="problem" :closable="false"/><ElAlert v-if="pending&&!busy" type="warning" :closable="false" title="提交结果未确认，请使用原编号重试。"><ElButton :disabled="busy||!overview" @click="run(send)">原编号重试</ElButton></ElAlert><p class="inventory-meta">{{expiryLot?.title}} · 批号 {{expiryLot?.lotNo}} · {{q(expiryLot?.balance)}} {{expiryLot?.unit}}</p><ElAlert type="warning" :closable="false" title="仅限原效期未登记批次。请根据实际包装或经核实的凭据填写，不推测有效期；登记后不能再次修改。"/><ElForm label-position="top"><ElFormItem required label="实际有效期"><ElDatePicker v-model="expiryDate" type="date" value-format="YYYY-MM-DD" :disabled="busy||!!pending"/></ElFormItem><ElFormItem required label="核实依据"><ElInput v-model="expiryReason" type="textarea" maxlength="240" show-word-limit :disabled="busy||!!pending"/></ElFormItem></ElForm><template #footer><div class="mz-form-actions"><ElButton :disabled="busy" @click="expiryDialog=false">取消</ElButton><ElButton type="primary" :loading="busy" :disabled="!!pending" @click="submitExpiry">确认核实效期</ElButton></div></template></MzDialog>
   <MzDialog v-model="thresholdDialog" title="设置低库存预警阈值" width="min(470px,94vw)" :close-on-click-modal="false" :show-close="!busy">
-   <ElAlert v-if="problem" type="error" :title="problem" :closable="false"/><ElAlert v-if="pending&&!busy" type="warning" :closable="false" title="提交结果未确认，请使用原编号重试。"><ElButton :disabled="busy||!overview" @click="run(send)">原编号重试</ElButton></ElAlert><template v-if="thresholdGroup"><p class="inventory-meta">{{thresholdGroup.title}} · {{thresholdGroup.unit}} · 当前处方可用 {{q(thresholdGroup.usableBalance)}} {{thresholdGroup.unit}}</p><ElForm label-position="top"><ElCheckbox v-model="thresholdEnabled" :disabled="busy||!!pending">启用低库存阈值</ElCheckbox><ElFormItem v-if="thresholdEnabled" required label="最低可用数量"><ElInput v-model="thresholdValue" inputmode="decimal" maxlength="16" :disabled="busy||!!pending" placeholder="非负数，最多三位小数"><template #append>{{thresholdGroup.unit}}</template></ElInput></ElFormItem></ElForm><p class="inventory-meta">可用库存为0始终提示缺货；可用库存大于0且不高于阈值时提示低库存。取消启用只关闭低库存阈值，不关闭缺货和效期预警。</p></template>
+   <ElAlert v-if="problem" type="error" :title="problem" :closable="false"/><ElAlert v-if="pending&&!busy" type="warning" :closable="false" title="提交结果未确认，请使用原编号重试。"><ElButton :disabled="busy||!overview" @click="run(send)">原编号重试</ElButton></ElAlert>
+   <ElForm label-position="top" :disabled="busy||!!pending" @submit.prevent="submitThreshold">
+    <p v-if="thresholdGroup" class="inventory-meta">{{thresholdGroup.title}} · {{thresholdGroup.unit}} · 实物可用 {{q(thresholdGroup.usableBalance)}} {{thresholdGroup.unit}}</p>
+    <template v-else>
+     <ElFormItem label="药品目录" required>
+      <ElSelect v-model="thresholdMedicine" filterable placeholder="选择尚未入库的药品">
+       <ElOption v-for="medicine in medicines" :key="medicine.entryId" :value="medicine.entryId" :label="medicine.title+' · '+medicine.code"/>
+      </ElSelect>
+     </ElFormItem>
+     <ElFormItem label="库存计量单位" required><ElInput v-model="thresholdUnit" maxlength="24" placeholder="与实际入库一致，如瓶、盒、mL"/></ElFormItem>
+    </template>
+    <ElCheckbox v-if="thresholdGroup" v-model="thresholdEnabled" :disabled="busy||!!pending">启用低库存阈值</ElCheckbox><ElFormItem v-if="thresholdEnabled" required label="最低可用数量"><ElInput v-model="thresholdValue" inputmode="decimal" maxlength="16" :disabled="busy||!!pending" placeholder="非负数，最多三位小数"><template #append>{{thresholdGroup?.unit || thresholdUnit.trim() || '单位'}}</template></ElInput></ElFormItem></ElForm><p class="inventory-meta">可用库存为0始终提示缺货；可用库存大于0且不高于阈值时提示低库存。取消启用只关闭低库存阈值，不关闭缺货和效期预警。</p>
    <template #footer><div class="mz-form-actions"><ElButton :disabled="busy" @click="thresholdDialog=false">取消</ElButton><ElButton type="primary" :loading="busy" :disabled="!!pending" @click="submitThreshold">保存阈值</ElButton></div></template>
   </MzDialog>
   <MzDialog v-model="dialog" :title="labels[kind]" width="min(520px,94vw)" :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy">

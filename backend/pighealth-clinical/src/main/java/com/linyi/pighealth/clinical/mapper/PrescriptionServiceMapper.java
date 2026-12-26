@@ -1,5 +1,6 @@
 package com.linyi.pighealth.clinical.mapper;
 
+import com.linyi.pighealth.clinical.vo.ReviewCoverage;
 import java.util.*;
 import java.time.*;
 import org.apache.ibatis.annotations.Mapper;
@@ -7,6 +8,7 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface PrescriptionServiceMapper {
+    List<ReviewCoverage> reviewCoverage(@Param("farm") UUID farm);
     List<Map<String,Object>> findVisiblePrescriptions(@Param("actor") UUID actor, @Param("farm") UUID farm, @Param("id") UUID id);
     List<Map<String,Object>> findReviewerCandidates(@Param("id") UUID id);
     List<Map<String,Object>> findDraftTarget(@Param("confirmation") UUID confirmation, @Param("pen") UUID pen, @Param("version") long version, @Param("member") UUID member, @Param("farm") UUID farm, @Param("caseId") UUID caseId, @Param("actor") UUID actor, @Param("incident") UUID incident);

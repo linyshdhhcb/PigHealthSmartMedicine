@@ -26,7 +26,7 @@ public class InventoryOverviewService {
         LocalDate to=end.atZone(zone).toLocalDate(),from=to.minusDays(days-1);
         Instant start=from.atStartOfDay(zone).toInstant();
         var q=new InventoryOverviewMapper.Period(farm,zone.getId(),from,to,start.atOffset(ZoneOffset.UTC),end.atOffset(ZoneOffset.UTC));
-        var groups=mapper.groups(q).stream().map(g -> new Group(g.medicineEntryId(),g.title(),g.code(),g.unit(),g.balance(),g.usableBalance(),
+        var groups=mapper.groups(q).stream().map(g -> new Group(g.medicineEntryId(),g.title(),g.code(),g.unit(),g.balance(),g.usableBalance(),g.prescriptionBalance(),
             g.minimumBalance(),g.thresholdVersion(),status(g.usableBalance(),g.minimumBalance()),g.lotCount(),g.expiredLotCount(),g.expiringLotCount(),g.unknownExpiryLotCount())).toList();
         var lots=mapper.lots(q);List<Alert> alerts=new ArrayList<>();
         for(var l:lots)if(l.balance().signum()>0&&!"VALID".equals(l.expiryStatus())){

@@ -22,3 +22,9 @@
 经理 `GET /medicine-stock/overview?days=7|14|30` 返回 asOf、按猪场时区的连续日期窗口、summary、groups、alerts、trend。余额只按药品目录条目 **与原计量单位** 汇总；正余额且已登记未过期量为 usableBalance，过期/未知期限分别告警，不跨单位混加。临期是当地今日至30日含两端。缺货是可用量=0，低库存是 0<可用量≤配置阈值；未配置 minimumBalance=null，阈值0是有效配置，正余额时无低库存告警。阈值可在无批次时建立，缺货仍反映真实可用量0。
 `PUT /medicine-stock/thresholds` {medicineEntryId,unit,minimumBalance}，If-Match=thresholdVersion（无配置行0，新建返回ID）及Idempotency-Key；null明示禁用，非负数字最多三位小数，版本冲突412。阈值只影响告警，不自动补货或推荐治疗。
 trend按日和各独立单位返回 received、issued（包含处方ISSUE）、prescriptionIssued（issued子集）、reversed/adjustment/netChange（带符号净值）。原库存及大屏数据仍为账面业务数据，不模拟传感器或医疗剂量建议。
+
+## 批次与当前版处方可用量
+
+管理者可在药品汇总页为没有批次的药品与单位设置首次阈值。已有分组须按原版本调整。停用只关闭低库存提示，可用量为零时仍显示缺货。召回批次禁用普通入库、出库，保留盘点、查账和合规退供。
+
+usableBalance 继续按未召回、效期明确且未过期的实物汇总，用于预警。新增 prescriptionBalance 还要求库存所指药品版本处于发布状态且依据有效。具体执行仍要求与本次处方药品版本严格对应。历史批次保留原值，不做自动换版。

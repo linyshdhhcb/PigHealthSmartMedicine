@@ -8,17 +8,20 @@
     with counted as (
       select medicine_entry_id,unit,sum(balance) balance,
         coalesce(sum(balance) filter(where recall_reason is null and expires_on&gt;=#{q.to}),0) usable,
+        coalesce(sum(balance) filter(where recall_reason is null and expires_on&gt;=#{q.to}
+          and exists(select from catalog_state m where m.id=l.medicine_revision_id
+            and m.kind='MEDICINE' and m.status='PUBLISHED' and m.valid)),0) prescription,
         count(*) total,count(*) filter(where balance&gt;0 and expires_on&lt;#{q.to}) expired,
         count(*) filter(where balance&gt;0 and expires_on&gt;=#{q.to} and expires_on&lt;=cast(#{q.to} as date)+30) expiring,
         count(*) filter(where balance&gt;0 and expires_on is null) unknown
-      from medicine_stock_lot where farm_id=#{q.farm} group by medicine_entry_id,unit
+      from medicine_stock_lot l where farm_id=#{q.farm} group by medicine_entry_id,unit
     ), thresholds as (
       select * from medicine_stock_threshold where farm_id=#{q.farm}
     ), keys as (
       select medicine_entry_id,unit from counted union select medicine_entry_id,unit from thresholds
     )
     select k.medicine_entry_id as "medicineEntryId",r.title,e.code,k.unit,
-      coalesce(c.balance,0) balance,coalesce(c.usable,0) as "usableBalance",
+      coalesce(c.balance,0) balance,coalesce(c.usable,0) as "usableBalance",coalesce(c.prescription,0) as "prescriptionBalance",
       t.minimum_balance as "minimumBalance",coalesce(t.row_version,0) as "thresholdVersion",
       coalesce(c.total,0) as "lotCount",coalesce(c.expired,0) as "expiredLotCount",
       coalesce(c.expiring,0) as "expiringLotCount",coalesce(c.unknown,0) as "unknownExpiryLotCount"

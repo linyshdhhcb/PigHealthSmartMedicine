@@ -1,5 +1,6 @@
 package com.linyi.pighealth.clinical.service;
 
+import com.linyi.pighealth.clinical.vo.ReviewCoverage;
 import com.linyi.pighealth.clinical.dto.PrescriptionRequests.Change;
 import com.linyi.pighealth.clinical.dto.PrescriptionRequests.Draft;
 import com.linyi.pighealth.clinical.dto.PrescriptionRequests.Line;
@@ -38,6 +39,13 @@ public class PrescriptionService {
 
     private Map<String,Object> oneRows(List<Map<String,Object>> rows) {
         return rows.stream().findFirst().orElseThrow(() -> new ApiError(404, "NOT_FOUND"));
+    }
+
+    public List<ReviewCoverage> reviewCoverage(UUID farm) {
+        var scope = access.farm(farm, false);
+        scope.manage();
+        access.requireWeb(scope.user());
+        return mapper.reviewCoverage(farm);
     }
 
     public Object list(UUID farm, UUID id) {

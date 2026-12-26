@@ -39,7 +39,7 @@ function optionLabel(lot:StockOption){return lot.lotNo+(props.correction?' · �
           <ElRadio value="tracked">关联库存并扣减</ElRadio><ElRadio value="untracked">历史未追踪执行</ElRadio>
         </ElRadioGroup>
         <ElFormItem v-if="legacyMode" required label="未关联库存的实际原因">
-          <ElInput :model-value="legacyReason" :disabled="disabled" type="textarea" maxlength="500" show-word-limit placeholder="说明为何无法按实际库存登记，本次不会扣减库存" @update:model-value="v=>emit('update:legacyReason',v)"/>
+          <ElInput :model-value="legacyReason" :disabled="disabled" type="textarea" maxlength="240" show-word-limit placeholder="说明为何无法按实际库存登记，本次不会扣减库存" @update:model-value="v=>emit('update:legacyReason',v)"/>
         </ElFormItem>
       </div>
       <template v-if="!legacyMode">

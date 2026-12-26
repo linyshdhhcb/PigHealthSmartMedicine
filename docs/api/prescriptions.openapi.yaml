@@ -17,6 +17,28 @@ paths:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Prescription' } }
         default: { description: 请求或权限校验失败 }
+  /farms/{farm}/prescriptions/review-coverage:
+    get:
+      summary: 当前猪场 Web 管理者按舍栏查看待指定独立复核人的数量
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 仅返回本场人员协调信息
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [house, pen, pending, candidateAvailable]
+                  properties:
+                    house: { type: string }
+                    pen: { type: string }
+                    pending: { type: integer, format: int64 }
+                    candidateAvailable: { type: boolean }
+        default: { description: 请求或权限校验失败 }
   /farms/{farm}/prescriptions/{id}:
     get:
       summary: 查看处方及可用复核人
@@ -262,6 +284,7 @@ components:
         occurredAt: { type: string, format: date-time, nullable: true }
         targetChecked: { type: boolean }
         restrictionsChecked: { type: boolean }
+        legacyUntrackedReason: { type: string, maxLength: 240, description: 仅允许明确可不追踪的旧处方使用 }
         lots:
           type: array
           description: 仅 execute 允许非空。按处方行药品版本和去首尾空白的实际批号去重，重复返回 INVALID_LOTS。
@@ -291,6 +314,7 @@ components:
         reviewer: { type: boolean }
         worker: { type: boolean }
         validUntil: { type: string, format: date-time }
+        approvedAt: { type: string, format: date-time, nullable: true }
         blocked: { type: string, nullable: true }
         restrictions: { type: string }
         lines: { type: string, nullable: true, description: 按权限及有效性裁剪的 JSON 数组文本 }

@@ -3,7 +3,7 @@ export type StockStatus='OUT_OF_STOCK'|'LOW'|'OK'|'UNCONFIGURED'
 export type ExpiryStatus='EXPIRED'|'EXPIRING'|'VALID'|'UNKNOWN'
 export type AlertType='EXPIRED'|'EXPIRING'|'UNKNOWN_EXPIRY'|'LOW_STOCK'|'OUT_OF_STOCK'
 export type InventoryLot={recallReason?:string|null;id:string;medicineEntryId?:string;medicineRevisionId:string;title:string;code:string;revision:number;catalogStatus:string;valid:boolean;lotNo:string;unit:string;expiresOn:string|null;balance:number|string;rowVersion:number;expiryStatus?:ExpiryStatus;usable?:boolean}
-export type InventoryGroup={medicineEntryId:string;title:string;code:string;unit:string;balance:number|string;usableBalance:number|string;minimumBalance:number|string|null;thresholdVersion:number;stockStatus:StockStatus;lotCount:number;expiredLotCount:number;expiringLotCount:number;unknownExpiryLotCount:number}
+export type InventoryGroup={medicineEntryId:string;title:string;code:string;unit:string;balance:number|string;usableBalance:number|string;prescriptionBalance?:number|string;minimumBalance:number|string|null;thresholdVersion:number;stockStatus:StockStatus;lotCount:number;expiredLotCount:number;expiringLotCount:number;unknownExpiryLotCount:number}
 export type InventoryAlert={type:AlertType;medicineEntryId:string;title:string;unit:string;lotId:string|null;lotNo:string|null;expiresOn:string|null;balance:number|string;minimumBalance:number|string|null}
 export type InventoryTrendDay={day:string;unit:string;received:number|string;issued:number|string;prescriptionIssued:number|string;reversed:number|string;adjustment:number|string;netChange:number|string}
 export type InventoryOverview={asOf:string;window:{days:number;from:string;to:string;start:string;end:string};summary:{lotCount:number;inStockLotCount:number;emptyLotCount:number;expiredLotCount:number;expiringLotCount:number;unknownExpiryLotCount:number;lowGroupCount:number;outOfStockGroupCount:number;unconfiguredGroupCount:number};groups:InventoryGroup[];alerts:InventoryAlert[];trend:InventoryTrendDay[]}
@@ -37,4 +37,20 @@ export const stockTone=(s:StockStatus)=>s==='OUT_OF_STOCK'?'danger':s==='LOW'?'w
 export const expiryTone=(s:ExpiryStatus)=>s==='EXPIRED'?'danger':s==='EXPIRING'?'warning':s==='UNKNOWN'?'info':'success'
 export function sourceCorrectable(source:InventorySource|undefined){
  return Boolean(source?.latestSourceId&&source.consumptions.length&&source.lots.length&&source.mode!=='LEGACY_UNTRACKED'&&source.mode!=='HISTORICAL_UNTRACKED')
+}
+
+/** Eligibility for a new prescription against the currently published revision. */
+export function prescriptionAvailable(lot: InventoryLot){
+ return lot.usable === true && !lot.recallReason && lot.catalogStatus === 'PUBLISHED' && lot.valid === true
+}
+export function movementAllowed(lot: InventoryLot, action: string){
+ return !(lot.recallReason && (action === 'RECEIPT' || action === 'ISSUE'))
+}
+export function newThresholdTarget(medicineEntryId:string,unit:string,groups:InventoryGroup[]){
+ const trimmed = unit.trim()
+ if (!medicineEntryId || !trimmed || trimmed.length > 24 || /[\u0000-\u001f\u007f-\u009f]/.test(trimmed))
+   throw Error('请选择目录药品并填写有效的库存计量单位')
+ if (groups.some(g => g.medicineEntryId === medicineEntryId && g.unit === trimmed))
+   throw Error('药品和单位已有库存分组，请从该分组设置预警阈值')
+ return {medicineEntryId,unit:trimmed,thresholdVersion:0}
 }
