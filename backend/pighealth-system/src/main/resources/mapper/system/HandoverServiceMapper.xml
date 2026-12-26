@@ -53,7 +53,8 @@
   </select>
 
   <update id="updateState">
-    update manager_handover set status=#{state},row_version=row_version+1 where id=#{id}
+    update manager_handover set status=#{state},row_version=row_version+1
+    where id=#{id} and expires_at&gt;clock_timestamp()
   </update>
 
   <select id="lockEnabledAccount" resultType="java.util.UUID">

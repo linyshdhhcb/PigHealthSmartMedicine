@@ -132,6 +132,54 @@ class HandoverContentionIT {
     }
 
     @Test
+    void confirmationRollsBackIfTheIncomingAccountLockOutlastsTheDeadline() throws Exception {
+        UUID id = propose();
+        client.token = f.worker();
+        client.post("/me/handovers/" + id + "/accept", Map.of());
+        client.sign("admin");
+        client.version = 2;
+        client.key = UUID.randomUUID().toString();
+        String path = "/platform/handovers/" + id + "/confirm";
+        // The approval already owns the farm and the proposal locks when it waits
+        // for the incoming account. The final write must still check the deadline.
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            db.update("update manager_handover set expires_at=clock_timestamp()+interval '3 seconds' where id=?", id);
+            var response = new TransactionTemplate(transactions).execute(tx -> {
+                db.queryForObject("""
+                        select a.id from account a join manager_handover h on h.incoming=a.id
+                        where h.id=? for update of a
+                        """, UUID.class, id);
+                var pending = executor.submit(() -> client.send("POST", path, Map.of(), 412));
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (!pending.isDone() && System.nanoTime() < deadline) {
+                    if (Boolean.TRUE.equals(db.queryForObject("""
+                            select expires_at <= clock_timestamp() and exists(
+                              select from pg_locks where not granted and pid<>pg_backend_pid()
+                              and pg_backend_pid()=any(pg_blocking_pids(pid)))
+                            from manager_handover where id=?
+                            """, Boolean.class, id))) return pending;
+                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(40));
+                }
+                throw new AssertionError("Approval did not wait on the account past expiry");
+            });
+            assertThat(response.get(20, TimeUnit.SECONDS).path("code").asText()).isEqualTo("VERSION_MISMATCH");
+        }
+        assertThat(db.queryForObject("""
+                select count(*) from manager_handover h join farm_supervisor s on s.farm_id=h.farm_id
+                where h.id=? and h.status='ACCEPTED' and h.row_version=2 and s.account_id=h.outgoing
+                """, Integer.class, id)).isOne();
+        assertThat(db.queryForObject("select count(*) from command_receipt where key=?", Integer.class,
+                UUID.fromString(client.key))).isZero();
+        assertThat(db.queryForObject("""
+                select count(*) from audit_event where subject=? and action='HANDOVER_CONFIRMED'
+                """, Integer.class, id)).isZero();
+        assertThat(db.queryForObject("""
+                select count(*) from work_item w join notification n on n.work_id=w.id
+                where w.source_id=? and w.kind='REVIEW' and n.event='DONE'
+                """, Integer.class, id)).isZero();
+    }
+
+    @Test
     void managerReplayPreservesOneApprovalAndCannotRestoreTheFormerManagersAccess() throws Exception {
         String proposalKey = UUID.randomUUID().toString();
         client.key = proposalKey;

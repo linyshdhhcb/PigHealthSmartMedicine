@@ -102,7 +102,9 @@ public class HandoverServiceImpl implements HandoverService {
                         transfer(farm, (UUID) row.get("outgoing"), incoming, user.id());
                         state = "CONFIRMED";
                     }
-                    mapper.updateState(state, id);
+                    // Confirmation may also wait on the incoming account after locking the proposal.
+                    // Reject and roll back the entire role transfer if it expired meanwhile.
+                    require(mapper.updateState(state, id) == 1, 412, "VERSION_MISMATCH");
                     if (platform) access.audit(user, farm, "HANDOVER_" + state, id, null);
                     return id;
                 });
