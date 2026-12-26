@@ -16,10 +16,26 @@
 
 下列路径均基于 `/api/v1`。
 
-- `GET /public/catalog?kind=DISEASE` 或 `kind=MEDICINE`。无需 Cookie，返回完整公开数组。字段为 `kind, slug, title, category, aliases, summary, cautions, source, sourceUrl`。名称、别名、分类和正文检索在浏览器进行。找不到条目时可返回列表。
+- `GET /public/catalog?kind=DISEASE` 或 `kind=MEDICINE`。无需 Cookie，返回完整公开数组。字段为 `kind, slug, title, category, aliases, summary, cautions, source, sourceUrl`。名称、别名、分类和正文检索在浏览器进行，每页 12 条。找不到条目时可返回列表。
 - `POST /auth/registrations`。仅接收 JSON 字段 `login`、`password`，按 Web 同源请求校验，需 `X-PigHealth-Web: 1`。沿用已有账号规范、BCrypt 和登录限流。账号名忽略大小写，密码至少 12 字符、最多 72 个 UTF-8 字节。要求系统已有启用的管理员。创建普通账号和记录 SELF_REGISTER 审计在一个事务内完成。成功返回空 201，Web 再调用原登录接口建立会话。重名或未完成引导返回 409 REGISTRATION_UNAVAILABLE，原账号不变。不得指定管理权、角色、猪场或微信绑定。
-- `POST /me/knowledge-answers`。沿用现有登录会话、身份和空间版本校验，提交 `question`，最多 500 字。返回 `answer`、`mode` 及 `references`。每条引用只含官网的 `kind, slug, title`。匿名返回 401，输入无效返回 422，单实例每账号自然分钟超过 30 次返回 429。
-- RETRIEVAL 表示本地名称、别名或主题匹配，最多引用三项资料，回答取自相应的概要和提示。NO_MATCH 表示无可用依据或超出公开范围。SAFETY 表示不提供诊断或具体用药建议。不会按问句检索猪场、内部知识库和工作台对话，不调用外部模型。页面内存保留最近十轮，退出或换号即清除，不落入浏览器持久存储。
+- `POST /me/knowledge-answers`。复用现有登录会话、身份和空间版本校验。提交 `question`，最多 500 字。匿名返回 401，输入无效返回 422，单实例每账号自然分钟超过 30 次返回 429。返回 `answer, mode, references`，引用字段为 `key, kind, slug, title`。`key` 对应回答中的 `[K1]` 等编号，编号只在本次回答中有效。
+- `GET /me/knowledge-passages/{buildId}/{chunkId}`。登录后从 `PUBLICATION` 引用的 `slug` 取得这一对标识。返回当前有效的 `buildId, chunkId, title, revision, ordinal, body`，响应禁止缓存。片段序号从 0 开始，界面从 1 显示。未授权的文档、错误的标识组合及失效版本均返回 404。疾病和药品仍链接至原来的官网详情。
+
+## 回答模式
+
+| mode | 用户看到的内容 |
+| --- | --- |
+| GENERATED | 模型整理的科普回答及实际引用的来源 |
+| RETRIEVAL | 未生成回答，展示匹配的目录摘要或可查阅的文档片段入口 |
+| NO_MATCH | 无有效公开依据，或问题涉及场内业务 |
+| SAFETY | 诊断、处方及具体用药等问题提示联系兽医 |
+
+## 官网检索与生成
+
+1. 登录后在本地匹配公开目录的名称、别名和主题，最多选 3 条。同时对平台正式发布、无猪场归属、受众为全部用户的资料做 JDocIndex 关键词检索，最多选 3 个去重片段。搜索、复核和引用回查共享权限条件，核对当前构建、审核、有效期和原文摘要。场内资料、兽医专属资料、草稿及已撤销资料不可见。
+2. 仅允许[已探测并启用的公共对话模型](models.md)。问题原文先在本地提取主题与关注点，模型接收公开主题、固定意图和完整引用文本。不会附带提问者身份、历史对话、场内事实、业务附件或客户端指定的检索范围。为避免发送用户原文，复杂问题的细节可能无法全部保留。每次独立提问，页面内存保留最近十轮，退出或换号即清除。
+3. 模型请求不持有会话锁，单实例同时最多生成 4 个回答。生成前和返回前分别复核身份、空间版本和动态证据，资料有变返回 409，用户须重新提问。没有依据或触发安全提示时不调用模型。模型不可用、并发已满、无法装入有效依据、输出引用不合格或命中风险规则时回到资料查阅。
+4. 生成答案逐行检查引用编号、文本关联和数字，拦截业务引用及部分危险用药表达。这些检查不能证明结论一定正确。请结合原文核查，临床判断交由执业兽医。平台保留模型调用状态、耗时和计量信息，官网不持久化问答正文。
 
 ## 内容维护与验收
 
@@ -32,4 +48,4 @@ $env:PIGHEALTH_DEV_API_PORT = '19111'
 npm --prefix frontend run dev -- --host 127.0.0.1 --port 5721 --strictPort
 ```
 
-确认代理连到隔离环境后，使用装有 Playwright 和 Chrome 的测试机执行 `python -B -X utf8 frontend/tests/portal-browser.py --isolated-5721`。测试覆盖游客访问信息、注册和再次登录、账号与场内访问隔离、问答来源、撤销会话及 390px 和 320px 布局。
+确认代理连到隔离环境后，使用装有 Playwright 和 Chrome 的测试机执行 `python -B -X utf8 frontend/tests/portal-browser.py --isolated-5721`。默认要求未启用公共模型并验证查阅模式。启用公开对话模型后追加 `--generated`，会发生真实调用并可能计费。已导入青禾演示手册时可再加 `--handbook` 验证发布片段弹窗。测试覆盖游客访问、目录分页、别名搜索、注册和再次登录、账号与场内访问隔离、问答来源、撤销会话及 390px 和 320px 布局。
