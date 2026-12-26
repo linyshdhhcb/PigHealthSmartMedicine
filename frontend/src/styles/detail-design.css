@@ -6,7 +6,7 @@
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   min-width: 0;
-  gap: 20px;
+  gap: var(--mz-card-padding);
   color: var(--mz-text);
   font-size: 14px;
   line-height: 1.6;
@@ -22,15 +22,16 @@
 .mz-section-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--mz-action-gap);
   margin: 0;
   min-width: 0;
   color: var(--mz-heading);
-  font-size: 16px;
-  line-height: 22px;
-  font-weight: 500;
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
+h4.mz-section-title { font-size: 16px; }
 .mz-section-title > svg {
   flex: none;
   color: var(--mz-primary);
@@ -45,16 +46,20 @@
   overflow-wrap: anywhere;
 }
 .mz-facts.el-descriptions {
-  --el-descriptions-item-bordered-label-background: var(--mz-row-hover);
-  --el-descriptions-table-border: 1px solid var(--mz-control-line);
+  --el-descriptions-item-bordered-label-background: var(--mz-row-selected);
+  --el-descriptions-table-border: 1px solid var(--mz-card-line);
   --el-fill-color-blank: var(--mz-surface);
-  --el-text-color-primary: var(--mz-heading);
-  --el-text-color-regular: var(--mz-text);
+  --el-text-color-primary: var(--mz-text);
+  --el-text-color-regular: var(--mz-heading);
   min-width: 0;
+  border-radius: var(--mz-radius);
+  outline: 1px solid var(--mz-card-line);
+  outline-offset: -1px;
+  overflow: clip;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.mz-facts .el-descriptions__label.is-bordered-label { font-weight: 500; }
+.mz-facts .el-descriptions__label.is-bordered-label { font-weight: 600; }
 .mz-facts .el-descriptions__content.is-bordered-content { white-space: pre-line; }
 .mz-fact-label {
   display: inline-flex;
@@ -75,7 +80,7 @@
   line-height: 1.6;
 }
 @media (max-width: 760px) {
-  .mz-detail-stack { gap: 16px; }
+  .mz-section-title { font-size: 16px; }
   .mz-detail-block { gap: 10px; }
   .mz-detail-note { padding: 12px; }
   :is(.mz-detail-stack, .mz-detail-block, .mz-record-stack) .el-button:not(.is-circle, .el-pagination *) {

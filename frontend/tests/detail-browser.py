@@ -28,6 +28,13 @@ rows = [record, dict(record, id='old', entryId='old', valid=False, code='QY-AM',
              aliases='晚班复核', code='QY-PM')]
 
 
+def styles(locator, *properties):
+    return locator.first.evaluate("""(el, names) => {
+        const css = getComputedStyle(el)
+        return names.map(name => css[name])
+    }""", properties)
+
+
 def check(browser, width, dark, admin):
     page = browser.new_page(viewport={'width': width, 'height': 1100 if width > 760 else 844},
                             service_workers='block', reduced_motion='reduce')
@@ -44,6 +51,8 @@ def check(browser, width, dark, admin):
         '/me/profile': {'accountId': 'user', 'rowVersion': 1, 'displayName': '演练账号'},
         base + '/inbox-counts': {'pending': 0, 'unread': 0},
         '/farms/farm/directory': {'houses': [], 'pens': []},
+        '/platform/dashboard': {'jobs': [], 'farms': [], 'tasks': {'items': []}, 'asOf': '2026-12-27T00:00:00Z'},
+        '/platform/model-profiles': [],
         '/platform/catalog-entries': rows, '/farms/farm/diseases': rows, '/farms/farm/medicines': [],
         '/farms/farm/diseases/obs': record, '/farms/farm/diseases/old': rows[1],
     }
@@ -51,7 +60,7 @@ def check(browser, width, dark, admin):
     def api(route):
         path = urlsplit(route.request.url).path.removeprefix('/api/v1')
         if route.request.method == 'GET':
-            if path in (base + '/dashboard', '/farms/farm/diseases/other'):
+            if path in ('/farms/farm/dashboard', '/farms/farm/diseases/other'):
                 return route.fulfill(status=403, json={'code': 'ACTION_FORBIDDEN'})
             if path in fixtures:
                 return route.fulfill(content_type='application/json', body=json.dumps(fixtures[path]))
@@ -63,10 +72,33 @@ def check(browser, width, dark, admin):
     page.on('pageerror', lambda exc: errors.append(str(exc)))
     page.goto(origin)
     page.evaluate("dark => document.documentElement.classList.toggle('dark', dark)", dark)
+    typography = ('fontFamily', 'fontSize', 'fontWeight')
+    button_style = ('height', 'borderRadius', 'paddingInlineStart', 'backgroundColor', 'color')
+    if admin:
+        board = page.locator('.board')
+        expect(board.locator('.metrics strong')).to_have_count(4)
+        reference = {
+            'title': styles(board.locator('h1'), *typography),
+            'action': styles(board.locator('.filters button.el-button--primary'), *button_style),
+            'gap': styles(board, 'rowGap'),
+            'actions': styles(board.locator('.shortcuts'), 'columnGap'),
+            'radius': styles(board.locator('header'), 'borderRadius'),
+            'card': styles(board.locator('.el-card'), 'borderRadius', 'borderTopWidth'),
+        }
     page.get_by_role('menuitem', name='疾病与兽药', exact=True).click()
     listing = page.locator('.catalog-list')
     items = listing.locator('article' if width <= 760 else '.el-table__row')
     expect(items).to_have_count(3)
+    if admin:
+        heading = page.locator('.catalog-page .mz-page-heading')
+        assert reference['title'] == styles(heading.locator('h1'), *typography)
+        assert reference['action'] == styles(heading.locator('button.el-button--primary'), *button_style)
+        assert reference['gap'] == styles(page.locator('.catalog-page'), 'rowGap')
+        assert reference['actions'] == styles(heading.locator('.mz-action-group'), 'columnGap')
+        assert reference['radius'] == styles(heading, 'borderRadius')
+        assert reference['card'] == styles(listing, 'borderRadius', 'borderTopWidth')
+        if width <= 760:
+            assert listing.locator('.el-select').bounding_box()['height'] >= 44
     expect(listing.get_by_text('编码', exact=True)).to_have_count(int(width > 760))
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
     drawer = page.get_by_role('dialog')

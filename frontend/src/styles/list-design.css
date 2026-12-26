@@ -1,10 +1,10 @@
-/* MuZhi list and action system — scoped to real work pages, not dashboard metric cards. */
+/* Shared with the workspace dashboard. Compact pages keep a smaller illustration. */
 :root {
   --mz-page: #f5f9f7;
   --mz-surface: #ffffff;
   --mz-heading: #152f32;
   --mz-text: #405860;
-  --mz-muted: #617378;
+  --mz-muted: #566d72;
   --mz-primary: #007c60;
   --mz-primary-hover: #00654f;
   --mz-control-primary: #007c60;
@@ -17,7 +17,19 @@
   --mz-attention: #875000;
   --mz-danger: #b52b35;
   --mz-radius: 8px;
+  --mz-title-color: #153e33;
+  --mz-title-size: 22px;
+  --mz-title-note: #37564e;
+  --mz-heading-wash: #dff6ee;
+  --mz-number-size: 24px;
+  --mz-card-padding: 20px;
+  --mz-card-radius: 4px;
+  --mz-card-line: #e4e7ed;
+  --mz-banner-radius: 16px;
+  --mz-block-gap: 16px;
+  --mz-action-gap: 10px;
   --mz-space: 24px;
+  --mz-scene-shade: transparent;
 }
 html.dark {
   --mz-page: #121c1b;
@@ -34,6 +46,11 @@ html.dark {
   --mz-row-selected: #27443e;
   --mz-attention: #efbd75;
   --mz-danger: #ff9ba3;
+  --mz-title-color: #e7f4f0;
+  --mz-title-note: #cadbd7;
+  --mz-heading-wash: #203e36;
+  --mz-scene-shade: rgb(13 43 36 / 32%);
+  --mz-card-line: #3a504b;
 }
 /* Preserve contrast for status text across work pages and teleported details. */
 :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag:not(.el-tag--dark) {
@@ -47,6 +64,10 @@ html.dark {
 }
 :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--danger:not(.el-tag--dark) {
   --el-tag-text-color: var(--mz-danger);
+}
+html.dark :is(.mz-list-page, .mz-overlay-dialog, .mz-overlay-drawer) :is(.el-tabs, .el-button.is-link, .el-button.is-text) {
+  --el-color-primary: var(--mz-primary);
+  --el-color-primary-light-3: var(--mz-primary-hover);
 }
 html.dark .work-header .work-invite {
   --el-button-text-color: var(--mz-primary);
@@ -65,18 +86,17 @@ html.dark :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--wa
 html.dark :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--danger { --el-tag-text-color: var(--mz-danger); }
 .mz-list-page {
   display: grid;
-  gap: var(--mz-space);
+  gap: var(--mz-block-gap);
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   color: var(--mz-text);
   font-size: 14px;
-  line-height: 21px;
+  line-height: 1.6;
   --el-bg-color-page: var(--mz-page);
   --el-bg-color: var(--mz-surface);
   --el-text-color-primary: var(--mz-heading);
   --el-text-color-regular: var(--mz-text);
   --el-text-color-secondary: var(--mz-muted);
-  --el-border-color: var(--mz-control-line);
   --el-border-color-lighter: var(--mz-row-line);
   --el-border-radius-base: var(--mz-radius);
   --el-color-primary: var(--mz-control-primary);
@@ -84,47 +104,87 @@ html.dark :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--da
   --el-color-primary-dark-2: var(--mz-control-primary-hover);
   --el-fill-color-light: var(--mz-row-hover);
   --el-disabled-text-color: var(--mz-muted);
+  --el-text-color-placeholder: var(--mz-muted);
+}
+/* Only the active page downloads a scene. Preserve clear space for copy and controls. */
+[data-scene="knowledge"] { --mz-scene: url('/brand/knowledge.webp'); }
+[data-scene="inspection"] { --mz-scene: url('/brand/inspection.webp'); }
+[data-scene="triage"] { --mz-scene: url('/brand/triage.webp'); }
+[data-scene="execution"] { --mz-scene: url('/brand/execution.webp'); }
+[data-scene="models"] { --mz-scene: url('/brand/models.webp'); }
+:is(.mz-list-page, .mz-overlay-dialog, .mz-overlay-drawer, .work-header) .el-button--primary:not(.is-link, .is-text, .is-plain) {
+  --el-button-bg-color: var(--mz-control-primary);
+  --el-button-border-color: var(--mz-control-primary);
+  --el-button-hover-bg-color: var(--mz-control-primary-hover);
+  --el-button-hover-border-color: var(--mz-control-primary-hover);
+  --el-button-active-bg-color: var(--mz-control-primary-hover);
+  --el-button-active-border-color: var(--mz-control-primary-hover);
+  --el-button-disabled-bg-color: color-mix(in srgb, var(--mz-control-primary) 50%, var(--mz-surface));
+  --el-button-disabled-border-color: var(--el-button-disabled-bg-color);
 }
 .mz-page-heading {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px;
+  align-items: flex-start;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--mz-action-gap);
   min-width: 0;
+  min-height: 124px;
+  padding: 18px 28px;
+  border-radius: var(--mz-banner-radius);
+  background-color: var(--mz-heading-wash);
 }
-.mz-page-heading__main { min-width: 0; }
+.mz-page-heading > * { min-width: 0; max-width: 100%; }
+.mz-page-heading:not(.smart-header) .mz-page-heading__main { width: 100%; }
 .mz-page-heading h1 {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--mz-action-gap);
   margin: 0;
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 500;
+  font-size: var(--mz-title-size);
+  line-height: 1.35;
+  font-weight: 600;
   letter-spacing: normal;
-  color: var(--mz-heading);
-}
-.mz-page-heading h1 img { width: 32px; height: 32px; object-fit: contain; flex: 0 0 32px; }
-.mz-page-heading p {
-  margin: 4px 0 0;
-  color: var(--mz-muted);
-  font-size: 14px;
-  line-height: 21px;
+  color: var(--mz-title-color);
   overflow-wrap: anywhere;
+}
+.mz-page-heading h1 img { width: 40px; height: 40px; object-fit: contain; flex: none; }
+.mz-page-heading p {
+  margin: 6px 0 0;
+  color: var(--mz-title-note);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.mz-page-heading:not(.smart-header) {
+  background-image:
+    linear-gradient(to left, var(--mz-scene-shade) min(14%, 180px), var(--mz-heading-wash) min(35%, 360px)),
+    var(--mz-scene, url('/brand/farm.webp'));
+  background-size: 100% 100%, auto 100%;
+  background-position: right center;
+  background-repeat: no-repeat;
+}
+@media (min-width: 761px) {
+  .mz-page-heading:not(.smart-header) { padding-right: min(34%, 360px); }
+}
+.mz-page-heading.smart-header {
+  min-height: 0;
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
 }
 .mz-list-surface {
   background: var(--mz-surface);
-  border: 0;
-  border-radius: 0;
+  border: 1px solid var(--mz-card-line);
+  border-radius: var(--mz-card-radius);
   min-width: 0;
   box-shadow: none;
   --el-card-bg-color: var(--mz-surface);
-  --el-card-padding: var(--mz-space);
-  --el-card-border-color: transparent;
-  --el-card-border-radius: 0px;
+  --el-card-padding: var(--mz-card-padding);
+  --el-card-border-color: var(--mz-card-line);
+  --el-card-border-radius: var(--mz-card-radius);
 }
-.mz-list-surface.mz-padded { padding: var(--mz-space); }
+.mz-list-surface.mz-padded { padding: var(--mz-card-padding); }
 .mz-list-toolbar {
   display: flex;
   align-items: flex-end;
@@ -137,14 +197,16 @@ html.dark :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--da
 .mz-control-group, .mz-action-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--mz-action-gap);
   flex-wrap: wrap;
   min-width: 0;
 }
 .mz-control-group { align-items: flex-end; }
+.mz-page-heading .el-button:not(.is-link, .is-text) { padding-inline: 15px; }
+.mz-page-heading .el-button svg { flex: none; margin-right: 6px; }
 .mz-control-group label, .mz-filter-label {
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 20px;
   color: var(--mz-heading);
 }
@@ -172,18 +234,18 @@ html.dark :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--da
   --el-table-bg-color: var(--mz-surface);
   --el-table-text-color: var(--mz-text);
   font-size: 14px;
-  line-height: 21px;
+  line-height: 1.6;
 }
 .mz-list-page .el-table .el-table__cell { padding-block: 11px; }
-.mz-list-page .el-table th.el-table__cell { font-weight: 500; }
-.mz-list-page .el-table .cell { padding-inline: 12px; line-height: 21px; }
+:is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-table th.el-table__cell { font-weight: 600; }
+.mz-list-page .el-table .cell { padding-inline: 12px; line-height: 1.6; }
 .mz-list-page .el-table .el-button.is-link {
   min-height: 32px;
   padding: 0 2px;
   color: var(--mz-primary);
 }
 .mz-list-page .el-table .el-button.is-link.el-button--danger { color: var(--mz-danger); }
-.mz-list-page .el-table .el-button.is-link + .el-button.is-link { margin-left: 8px; }
+.mz-list-page .el-table .cell > .el-button.is-link + .el-button.is-link { margin-left: var(--mz-action-gap); }
 .mz-list-page .el-empty__description p { color: var(--mz-muted); font-size: 14px; }
 .mz-list-page .el-button:focus-visible,
 .mz-list-page .el-input__inner:focus-visible,
@@ -197,17 +259,37 @@ html.dark :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--da
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 12px;
+  gap: var(--mz-action-gap);
   flex-wrap: wrap;
-  padding-top: 24px;
+  padding-top: var(--mz-card-padding);
 }
 .mz-form-actions .el-button { min-height: 40px; padding-inline: 23px; font-size: 14px; }
 .mz-filter-drawer { display: grid; gap: 16px; }
 .mz-filter-drawer .el-button { min-height: 44px; }
 .mz-filter-drawer .el-input { --el-input-border-color: var(--mz-control-accessible); --el-input-height: 44px; }
 @media (max-width: 760px) {
-  .mz-list-page { --mz-space: 16px; }
-  .mz-page-heading { gap: 12px; }
+  :root {
+    --mz-title-size: 18px;
+    --mz-number-size: 19px;
+    --mz-card-padding: 16px;
+    --mz-block-gap: 10px;
+    --mz-space: 16px;
+  }
+  .mz-page-heading { min-height: 0; padding: 14px; }
+  .mz-page-heading:not(.smart-header) {
+    background-image:
+      linear-gradient(to left, color-mix(in srgb, var(--mz-heading-wash) 18%, transparent) 4%, var(--mz-heading-wash) 44%),
+      var(--mz-scene, url('/brand/farm.webp'));
+  }
+  .mz-page-heading .el-button, .mz-list-page .el-segmented { min-height: 44px; }
+  .mz-list-page .el-button:not(.is-link, .is-text, .is-circle, .el-input-group *, .el-pagination *) { min-height: 44px; }
+  .mz-page-heading:not(.smart-header) p { max-width: 72%; }
+  html.dark .mz-page-heading:not(.smart-header) {
+    background-image:
+      linear-gradient(to left, var(--mz-scene-shade), var(--mz-heading-wash) 41%),
+      var(--mz-scene, url('/brand/farm.webp'));
+  }
+  :is(.mz-list-page, .mz-overlay-dialog, .mz-overlay-drawer, .work-header) .el-select__wrapper { min-height: 44px; }
   .mz-list-toolbar { align-items: stretch; gap: 12px; }
   .mz-list-toolbar .el-button, .mz-action-group .el-button, .mz-form-actions .el-button { min-height: 44px; }
   .mz-list-page .el-table .el-button.is-link { min-height: 44px; min-width: 44px; }

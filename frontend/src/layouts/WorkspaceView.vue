@@ -144,6 +144,14 @@ const labels: Record<string, string> = {
   'audit-events': '操作审计',
   sessions: '登录设备',
 }
+const scenes: Record<string, string> = {
+  inspection: 'inspection', incidents: 'inspection', animals: 'inspection',
+  triage: 'triage', casebook: 'triage', prescriptions: 'triage', prevention: 'triage',
+  care: 'execution', medicineStock: 'execution', center: 'execution', 'audit-events': 'execution',
+  catalog: 'knowledge', catalogReviews: 'knowledge', library: 'knowledge', reviews: 'knowledge',
+  articleAdmin: 'knowledge', articles: 'knowledge',
+  models: 'models', assistant: 'models',
+}
 const icons: Record<string, string> = {
   animals: 'animal',
   prevention: 'prevention',
@@ -592,7 +600,7 @@ function act(label: string, row?: Row) {
           <ElButton link :disabled="s.busy" @click="act('退出登录', { id: s.me.user.sessionId } as Row)">退出登录</ElButton>
         </div>
       </header>
-      <section class="work-content">
+      <section class="work-content" :data-scene="scenes[page]">
         <ElMenu ref="workNavigation" class="work-navigation" mode="horizontal" :ellipsis="false" aria-label="业务导航" :default-active="page" @select="navigate">
           <ElMenuItem v-for="key in menu" :key="key" :index="key" class="work-tab"
             :aria-current="page === key ? 'page' : undefined" :disabled="s.busy">
@@ -708,8 +716,8 @@ function act(label: string, row?: Row) {
           @invite="act('处理邀请')"
           @changed="updateBadge"
         />
-        <ElCard v-else shadow="never" class="work-directory mz-list-page mz-list-surface">
-          <div class="heading mz-page-heading">
+        <section v-else class="work-directory mz-list-page">
+          <header class="mz-page-heading">
             <h1 :key="page"><img :src="'/icons/' + icons[page] + '.svg'" alt="" />{{ labels[page] }}</h1>
             <div class="mz-action-group">
               <ElButton :loading="reading" :disabled="s.busy" @click="refresh()">
@@ -724,103 +732,105 @@ function act(label: string, row?: Row) {
                 <HugeiconsIcon :icon="Add01Icon" :size="16" aria-hidden="true" />{{ create }}
               </ElButton>
             </div>
-          </div>
-          <NameCorrection v-if="s.manager && (page === 'houses' || page === 'pens')" :kind="page" :rows="records" @saved="refresh" />
-          <ChangeRequests v-if="page === 'members' || page === 'sessions' || page === 'farms'" :key="page+verifiedScope" :platform="page === 'farms'" @changed="refresh()" />
-          <ReviewCoverage v-if="page === 'members' && s.manager" />
-          <div v-if="page === 'sessions'">
-            <ReminderSettings />
-            <section class="mz-detail-block mz-detail-note">
-              <h2 class="mz-section-title"><HugeiconsIcon :icon="WechatIcon" :size="18" aria-hidden="true" />微信绑定</h2>
-              <p v-if="!bindings.length">暂未绑定微信，可在牧知小程序中验证账号并绑定。</p>
-              <p v-for="item in bindings" :key="item.id" class="mz-action-group">
-                微信绑定于 {{ new Date(item.createdAt).toLocaleString() }}
-                <ElPopconfirm
-                  title="解绑会退出关联的小程序设备，确定继续？"
-                  width="260"
-                  @confirm="unlink(item.id)"
-                >
-                  <template #reference
-                    ><ElButton type="danger" link :disabled="s.busy">解绑微信</ElButton></template
+          </header>
+          <ElCard shadow="never" class="mz-list-surface">
+            <NameCorrection v-if="s.manager && (page === 'houses' || page === 'pens')" :kind="page" :rows="records" @saved="refresh" />
+            <ChangeRequests v-if="page === 'members' || page === 'sessions' || page === 'farms'" :key="page+verifiedScope" :platform="page === 'farms'" @changed="refresh()" />
+            <ReviewCoverage v-if="page === 'members' && s.manager" />
+            <div v-if="page === 'sessions'">
+              <ReminderSettings />
+              <section class="mz-detail-block mz-detail-note">
+                <h2 class="mz-section-title"><HugeiconsIcon :icon="WechatIcon" :size="18" aria-hidden="true" />微信绑定</h2>
+                <p v-if="!bindings.length">暂未绑定微信，可在牧知小程序中验证账号并绑定。</p>
+                <p v-for="item in bindings" :key="item.id" class="mz-action-group">
+                  微信绑定于 {{ new Date(item.createdAt).toLocaleString() }}
+                  <ElPopconfirm
+                    title="解绑会退出关联的小程序设备，确定继续？"
+                    width="260"
+                    @confirm="unlink(item.id)"
                   >
-                </ElPopconfirm>
-              </p>
-            </section>
-            <h2 class="mz-section-title session-devices"><HugeiconsIcon :icon="ComputerPhoneSyncIcon" :size="18" aria-hidden="true" />登录设备记录</h2>
-          </div>
-          <section v-if="page === 'stock-events'" class="mz-detail-note stock-overview">
-            <div v-if="exitTotals.length" class="mz-action-group mb-3">
-              <h2 class="mz-section-title"><HugeiconsIcon :icon="DashboardSpeed01Icon" :size="18" aria-hidden="true" />本场累计净出栏 {{ totalOut }} 头</h2>
-              <ElTag v-for="item in exitTotals" :key="item.category" type="info">
-                {{ exitLabels[item.category] }} {{ item.heads }} 头
-                {{ totalOut ? '（' + (100 * item.heads / totalOut).toFixed(1) + '%）' : '' }}
-              </ElTag>
+                    <template #reference
+                      ><ElButton type="danger" link :disabled="s.busy">解绑微信</ElButton></template
+                    >
+                  </ElPopconfirm>
+                </p>
+              </section>
+              <h2 class="mz-section-title session-devices"><HugeiconsIcon :icon="ComputerPhoneSyncIcon" :size="18" aria-hidden="true" />登录设备记录</h2>
             </div>
-            <p>按全场历次出栏更正后的有效头数统计。未登记的类别保留为未分类。存栏按记账时间生效。</p>
-            <ElButton v-if="target" type="primary" link :disabled="s.busy" @click="navigate('stock-events')">
-              当前仅显示定位流水 · 查看全部
-            </ElButton>
-          </section>
-          <ElAlert v-if="locatedRecord" type="info" :closable="false">
-            <template #title>已定位业务记录：{{ locatedRecord.name || locatedRecord.login || locatedRecord.code || locatedRecord.id }}
-              <ElButton link type="primary" @click="target = ''; rememberTarget()">清除定位</ElButton></template>
-          </ElAlert>
-          <ElTable class="work-records" :data="records" :key="page" :aria-busy="reading" :row-class-name="sourceRowClass">
-            <ElTableColumn
-              v-for="col in fields[page]"
-              :key="col"
-              :label="col === 'id' && page === 'stock-events' ? '流水编号' : title[col]"
-              :min-width="
-                ['scopes', 'action', 'subject', 'correctsId', 'id'].includes(col)
-                  ? 230
-                  : /At|To/.test(col)
-                    ? 175
-                    : 110
-              "
-            >
-              <template #default="{ row }"
-                ><ElTag
-                  v-if="
-                    col === 'status' || (col === 'vetStatus' && row[col]) || typeof row[col] === 'boolean'
-                  "
-                  :type="
-                    row[col] === false ||
-                    (col === 'vetStatus' && row[col] !== '已核验') ||
-                    ['REMOVED', 'SUSPENDED', 'FROZEN'].includes(row[col])
-                      ? 'info'
-                      : 'success'
-                  "
-                  >{{ display(row[col], col) }}</ElTag
-                ><template v-else>{{ display(row[col], col) }}</template></template
+            <section v-if="page === 'stock-events'" class="mz-detail-note stock-overview">
+              <div v-if="exitTotals.length" class="mz-action-group mb-3">
+                <h2 class="mz-section-title"><HugeiconsIcon :icon="DashboardSpeed01Icon" :size="18" aria-hidden="true" />本场累计净出栏 {{ totalOut }} 头</h2>
+                <ElTag v-for="item in exitTotals" :key="item.category" type="info">
+                  {{ exitLabels[item.category] }} {{ item.heads }} 头
+                  {{ totalOut ? '（' + (100 * item.heads / totalOut).toFixed(1) + '%）' : '' }}
+                </ElTag>
+              </div>
+              <p>按全场历次出栏更正后的有效头数统计。未登记的类别保留为未分类。存栏按记账时间生效。</p>
+              <ElButton v-if="target" type="primary" link :disabled="s.busy" @click="navigate('stock-events')">
+                当前仅显示定位流水 · 查看全部
+              </ElButton>
+            </section>
+            <ElAlert v-if="locatedRecord" type="info" :closable="false">
+              <template #title>已定位业务记录：{{ locatedRecord.name || locatedRecord.login || locatedRecord.code || locatedRecord.id }}
+                <ElButton link type="primary" @click="target = ''; rememberTarget()">清除定位</ElButton></template>
+            </ElAlert>
+            <ElTable class="work-records" :data="records" :key="page" :aria-busy="reading" :row-class-name="sourceRowClass">
+              <ElTableColumn
+                v-for="col in fields[page]"
+                :key="col"
+                :label="col === 'id' && page === 'stock-events' ? '流水编号' : title[col]"
+                :min-width="
+                  ['scopes', 'action', 'subject', 'correctsId', 'id'].includes(col)
+                    ? 230
+                    : /At|To/.test(col)
+                      ? 175
+                      : 110
+                "
               >
-            </ElTableColumn>
-            <ElTableColumn
-              v-if="canAct"
-              label="操作"
-              :width="['houses', 'pens', 'invitations', 'stock-events', 'stock-reviews'].includes(page) ? 98 : page === 'sessions' ? 116 : 190"
-              fixed="right"
-              ><template #default="{ row }">
-                <ElButton
-                  v-for="label in actions(row as Row)"
-                  :key="label"
-                  link
-                  type="primary"
-                  :loading="label === '移除设备' && removing === row.id"
-                  :disabled="s.busy"
-                  @click="act(label, row as Row)"
-                  >{{ label }}</ElButton
+                <template #default="{ row }"
+                  ><ElTag
+                    v-if="
+                      col === 'status' || (col === 'vetStatus' && row[col]) || typeof row[col] === 'boolean'
+                    "
+                    :type="
+                      row[col] === false ||
+                      (col === 'vetStatus' && row[col] !== '已核验') ||
+                      ['REMOVED', 'SUSPENDED', 'FROZEN'].includes(row[col])
+                        ? 'info'
+                        : 'success'
+                    "
+                    >{{ display(row[col], col) }}</ElTag
+                  ><template v-else>{{ display(row[col], col) }}</template></template
                 >
-              </template></ElTableColumn
-            >
-            <template #empty>
-              <ElSkeleton v-if="reading" class="mz-table-skeleton" :count="3" :rows="3" role="status" aria-label="正在加载记录" />
-              <ElEmpty v-else :image-size="76" :description="readFailed ? '数据未加载，请刷新' : '暂无记录'" />
-            </template>
-          </ElTable>
-          <ElButton v-if="page === 'stock-events' && ledgerCursor" :loading="s.busy" @click="moreLedger">
-            加载更早的流水
-          </ElButton>
-        </ElCard>
+              </ElTableColumn>
+              <ElTableColumn
+                v-if="canAct"
+                label="操作"
+                :width="['houses', 'pens', 'invitations', 'stock-events', 'stock-reviews'].includes(page) ? 98 : page === 'sessions' ? 116 : 190"
+                fixed="right"
+                ><template #default="{ row }">
+                  <ElButton
+                    v-for="label in actions(row as Row)"
+                    :key="label"
+                    link
+                    type="primary"
+                    :loading="label === '移除设备' && removing === row.id"
+                    :disabled="s.busy"
+                    @click="act(label, row as Row)"
+                    >{{ label }}</ElButton
+                  >
+                </template></ElTableColumn
+              >
+              <template #empty>
+                <ElSkeleton v-if="reading" class="mz-table-skeleton" :count="3" :rows="3" role="status" aria-label="正在加载记录" />
+                <ElEmpty v-else :image-size="76" :description="readFailed ? '数据未加载，请刷新' : '暂无记录'" />
+              </template>
+            </ElTable>
+            <ElButton v-if="page === 'stock-events' && ledgerCursor" :loading="s.busy" @click="moreLedger">
+              加载更早的流水
+            </ElButton>
+          </ElCard>
+        </section>
       </section>
       <BatchLocations
         v-if="historyBatch && s.manager && page === 'batches'"
@@ -835,7 +845,7 @@ function act(label: string, row?: Row) {
 <style scoped>
 .workspace-entry-alert :deep(.el-alert__title) { color:var(--mz-heading); font-weight:600; }
 .workspace-entry-guide { color:var(--mz-text); display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; }
-.workspace-entry-guide :deep(.el-button) { max-width:100%; white-space:normal; height:auto; min-height:28px; padding-block:5px; }
+.workspace-entry-guide :deep(.el-button) { max-width:100%; white-space:normal; height:auto; min-height:32px; padding-block:5px; }
 :deep(.smart-farm-source-row) { --el-table-tr-bg-color: var(--mz-row-selected); }
 :deep(.smart-farm-source-row > td.el-table__cell) { background: var(--mz-row-selected) !important; }
 .live {
@@ -863,11 +873,12 @@ function act(label: string, row?: Row) {
   font-weight: 600;
   white-space: nowrap;
 }
+.work-brand img { border-radius: var(--mz-radius); }
 .work-brand small { font-size: 13px; color: var(--mz-primary); }
 .work-space { width: 230px; max-width: 100%; min-width: 0; --el-border-color: var(--mz-control-accessible); }
 .work-user { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--mz-muted); }
 .profile-trigger { min-width: 0; min-height: 44px; }
-.header-avatar { background: var(--mz-primary); color: var(--el-color-white); font-weight: 500; flex: 0 0 auto; }
+.header-avatar { background: var(--mz-control-primary); color: var(--el-color-white); font-weight: 500; flex: 0 0 auto; }
 .profile-name { display: inline-block; max-width: 136px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 8px; color: var(--mz-heading); }
 .work-content { width: min(1400px, calc(100% - 48px)); margin: 24px auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; min-width: 0; }
 .work-navigation {
@@ -905,27 +916,30 @@ function act(label: string, row?: Row) {
     transition: transform var(--mz-shift, 0s) var(--mz-ease-out);
   }
 }
-.heading, .stock-overview { margin-bottom: 16px; }
-.heading .el-button svg { margin-right: 6px; }
+.stock-overview { margin-bottom: 16px; }
 .session-devices { margin: 20px 0 12px; }
 @media (max-width: 760px) {
   .work-header { padding: 12px 16px; gap: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .work-brand { font-size: 18px; }
   .work-brand img { width: 32px; }
-  .work-space { width: 100%; max-width: 200px; }
-  .work-messages { justify-self: start; max-width: 100%; }
-  .work-invite { justify-self: end; }
-  .work-messages .el-button { padding-inline: 10px; }
-  .work-header .el-button { min-height: 44px; }
+  .work-space { width: 100%; grid-column: 1 / -1; grid-row: 2; }
+  .work-messages { width: 100%; grid-column: 1; grid-row: 3; }
+  .work-messages .el-button { padding-inline: 8px; width: 100%; }
+  .work-messages img { margin-right: 4px; }
+  .work-invite { grid-column: 2; grid-row: 3; }
+  .work-header .el-button, .workspace-entry-guide :deep(.el-button) { min-height: 44px; }
   .work-space { --el-input-height: 44px; --el-component-size: 44px; }
   .work-brand { grid-column: 1; grid-row: 1; }
   .work-user { grid-column: 2; grid-row: 1; margin-left: 0; justify-content: flex-end; }
   .profile-name { max-width: 60px; margin-left: 4px; }
-  .work-space { grid-column: 1; grid-row: 2; }
-  .work-messages { grid-column: 2; grid-row: 2; justify-self: end; }
   .work-messages :deep(.el-badge__content.is-fixed) { right: 8px; transform: translateY(-50%) translateX(50%); }
-  .work-invite { grid-column: 1 / -1; grid-row: 3; }
   .work-user > .el-button { padding-inline: 0; }
   .work-content { width: calc(100% - 32px); margin: 16px auto; gap: 16px; }
+}
+@media (max-width: 360px) {
+  .work-brand small { display:none; }
+  .profile-name { max-width: 34px; }
+  .work-messages .el-button { padding-inline: 2px; }
+  .work-messages img { width: 20px; }
 }
 </style>
