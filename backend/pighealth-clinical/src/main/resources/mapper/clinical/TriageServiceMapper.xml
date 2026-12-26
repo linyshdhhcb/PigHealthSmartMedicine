@@ -21,11 +21,16 @@
     where t.farm_id=#{farm} and t.id=#{id}
   </select>
 
-  <select id="findConflictWinner" resultType="string">
-    select a.login_norm from triage_conflict c
-    join on_call v on v.account_id=c.candidate and v.farm_id=#{farm} and v.pen_id=#{pen}
-    join account a on a.id=#{assignee}
-    where c.work_id=#{work} and c.candidate=#{actor} and c.previous_version=#{version}
+  <select id="findConflictWinner" resultType="com.linyi.pighealth.clinical.vo.ClaimWinnerVO">
+    <!-- The snapshot alone does not confer access. Match the current locked
+         assignment and recheck the caller's shift at the incident's pen. -->
+    select a.login_norm as login,c.previous_version as "previousVersion"
+    from triage_conflict c join work_item w on w.id=c.work_id
+    join incident i on i.id=w.source_id and i.farm_id=w.farm_id
+    join on_call v on v.account_id=c.candidate and v.farm_id=i.farm_id and v.pen_id=i.pen_id
+    join account a on a.id=w.assignee
+    where c.work_id=#{work} and c.candidate=#{actor} and c.previous_version=w.row_version-1
+      and w.kind='INCIDENT' and w.farm_id=#{farm} and w.source_id=#{id} and w.assignee&lt;&gt;#{actor}
   </select>
 
   <select id="findDutyActor" resultType="java.util.UUID">

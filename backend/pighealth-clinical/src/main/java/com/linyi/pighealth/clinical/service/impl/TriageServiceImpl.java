@@ -52,23 +52,20 @@ public class TriageServiceImpl implements TriageService {
                 body,
                 null,
                 () -> {
-                    // Read the joined views in a fresh statement after waiting for the winner.
-                    lookupRows(mapper.lockIncidentWork(farm, id));
+                    UUID work = lookupRows(mapper.lockIncidentWork(farm, id));
+                    // Read a fresh snapshot after any lock wait. Only the previous
+                    // queue's still-eligible candidates may learn who claimed it.
+                    if (action.equals("claim")) {
+                        var winner = mapper.findConflictWinner(farm, id, work, actor);
+                        if (!winner.isEmpty() && access.version() == winner.getFirst().previousVersion())
+                            throw new ApiError.ClaimConflict(winner.getFirst().login());
+                    }
                     var t =
                             mapper.findTriageSource(farm, id)
                                     .stream()
                                     .findFirst()
                                     .orElseThrow(() -> new ApiError(404, "NOT_FOUND"));
                     UUID reporter = (UUID) t.get("reporter"), pen = (UUID) t.get("pen_id");
-                    if (action.equals("claim")
-                            && t.get("assignee") != null
-                            && !actor.equals(t.get("assignee"))) {
-                        var winner =
-                                mapper.findConflictWinner(farm, pen, (UUID) t.get("assignee"), (UUID) t.get("work_id"), actor, (long) t.get("row_version") - 1);
-                        if (!winner.isEmpty()
-                                && access.version() == (long) t.get("row_version") - 1)
-                            throw new ApiError.ClaimConflict(winner.getFirst());
-                    }
                     if (action.equals("request-review")) {
                         require(actor.equals(reporter), 404, "NOT_FOUND");
                         if (!s.manager())

@@ -1,5 +1,6 @@
 package com.linyi.pighealth.clinical.mapper;
 
+import com.linyi.pighealth.clinical.vo.ClaimWinnerVO;
 import com.linyi.pighealth.clinical.vo.OpenCaseVO;
 
 import java.util.*;
@@ -12,7 +13,8 @@ public interface TriageServiceMapper {
     List<OpenCaseVO> findOpenCases(@Param("farm") UUID farm, @Param("user") UUID user);
     List<UUID> lockIncidentWork(@Param("farm") UUID farm, @Param("id") UUID id);
     List<Map<String,Object>> findTriageSource(@Param("farm") UUID farm, @Param("id") UUID id);
-    List<String> findConflictWinner(@Param("farm") UUID farm, @Param("pen") UUID pen, @Param("assignee") UUID assignee, @Param("work") UUID work, @Param("actor") UUID actor, @Param("version") long version);
+    List<ClaimWinnerVO> findConflictWinner(@Param("farm") UUID farm, @Param("id") UUID id,
+                                         @Param("work") UUID work, @Param("actor") UUID actor);
     List<UUID> findDutyActor(@Param("farm") UUID farm, @Param("pen") UUID pen, @Param("actor") UUID actor);
     List<UUID> findTriageActor(@Param("farm") UUID farm, @Param("id") UUID id, @Param("actor") UUID actor);
     List<UUID> findDuplicateTarget(@Param("farm") UUID farm, @Param("target") UUID target, @Param("actor") UUID actor, @Param("id") UUID id);
