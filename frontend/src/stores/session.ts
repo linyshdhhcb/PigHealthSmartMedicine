@@ -157,7 +157,7 @@ export const useSession = defineStore('workspace', () => {
     path: string, method = 'GET', body?: unknown, version?: number, key = crypto.randomUUID(),
   ): Promise<T> {
     if (!me.value && !authOperation && restoreState.value === 'ready'
-      && path === '/auth/password-resets' && method === 'POST')
+      && (path === '/auth/password-resets' || path === '/auth/registrations') && method === 'POST')
       return request<T>(path, method, body, version, key, undefined, 'auth')
     // Foreground handlers can request a fresh view during /me. Never queue writes.
     if (method === 'GET' && me.value && restoreState.value === 'pending' && restoration) {

@@ -114,6 +114,7 @@ export const messages: Record<string, string> = {
   SENSOR_CONFLICT: '编码已登记或位置不可用，请刷新场区后核对',
   SAMPLE_EXISTS: '该设备在同一采集时刻已有记录，请核对原始数据',
   HANDOVER_UNAVAILABLE: '请核对管理者状态，紧急接任仅用于原管理者已停用的冻结场',
+  REGISTRATION_UNAVAILABLE: '暂时无法创建账号，请更换账号名或联系管理员',
   INVALID_LOGIN: '账号需为 3–64 位英文、数字或 . _ @ + -',
   INVALID_PASSWORD: '密码至少 12 个字符，最多 72 字节',
   INVALID_CREDENTIALS: '账号或密码错误，或账号不可用',

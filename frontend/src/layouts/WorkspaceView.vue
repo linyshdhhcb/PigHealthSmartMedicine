@@ -597,7 +597,7 @@ function act(label: string, row?: Row) {
     <DigitalScreenPanel v-if="s.me && loadedScope === verifiedScope && s.restoreState === 'ready' && page === 'digital-screen' && s.farm && s.manager" :key="verifiedScope" @open="navigate" />
     <main v-else-if="s.me && loadedScope === verifiedScope" v-show="s.restoreState === 'ready'" :key="verifiedScope" class="live">
       <header class="work-header">
-        <strong class="work-brand"><img src="/brand/pig.webp" alt="" width="38" />牧知 <small>MuZhi</small></strong>
+        <RouterLink class="work-brand" to="/" title="返回牧知官网" aria-label="返回牧知官网"><img src="/brand/pig.webp" alt="" width="38" />牧知 <small>MuZhi</small></RouterLink>
         <ElSelect
           class="work-space"
           aria-label="切换空间"
@@ -644,7 +644,7 @@ function act(label: string, row?: Row) {
           v-if="!s.farm && !s.platform" class="workspace-entry-alert"
           type="info"
           :closable="false"
-          :title="s.me.spaces.length ? '您当前位于个人空间，进入猪场后才可使用场内业务' : '暂无可用猪场，请使用管理者提供的邀请码加入。'"
+          :title="s.me.spaces.length ? '您当前位于个人空间，进入猪场后才可使用场内业务' : '当前为普通账号，可直接使用官网问答。加入猪场需要管理者邀请。'"
         >
           <div v-if="s.me.spaces.length" class="workspace-entry-guide">
             <span>3D 智慧猪场、智慧养殖大屏等管理功能，仅在具备管理者角色的猪场空间中显示。</span>
@@ -652,6 +652,9 @@ function act(label: string, row?: Row) {
               进入猪场：{{ s.me.spaces[0]!.name }}
             </ElButton>
             <span v-else>请使用顶部空间下拉框选择要进入的猪场。</span>
+          </div>
+          <div v-else class="workspace-entry-guide">
+            <RouterLink to="/ask">前往智能问答 →</RouterLink>
           </div>
         </ElAlert>
         <ElAlert v-if="s.platform && page === 'dashboard'" class="workspace-entry-alert" type="info" :closable="false"

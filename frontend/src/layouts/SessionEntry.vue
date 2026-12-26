@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import * as actionIcon from '@/shared/utils/action-icons'
 import { nextTick, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElAlert, ElButton, ElCard, ElConfigProvider, ElSkeleton } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import LoginPanel from '@/features/auth/LoginPanel.vue'
@@ -8,6 +9,14 @@ import { useSession } from '@/stores/session'
 import { lazyPanel } from './lazyPanel'
 
 const s = useSession()
+const route = useRoute()
+const router = useRouter()
+document.title = '牧知 · 生猪健康管理'
+watch(() => [s.me, s.restoreState, route.path], () => {
+  if (!s.me || s.restoreState !== 'ready' || route.path === '/workspace') return
+  const staff = s.me.user.admin || s.me.spaces.length > 0
+  void router.replace(route.query.next === 'ask' ? '/ask' : staff ? '/workspace' : '/')
+}, { immediate: true })
 const loadWorkspace = () => import('./WorkspaceView.vue')
 const WorkspaceView = lazyPanel(loadWorkspace)
 
@@ -62,8 +71,8 @@ void s.restore()
         </template>
       </ElCard>
     </main>
-    <LoginPanel v-if="!s.me" v-show="s.restoreState === 'ready'" @signing-in="prepareWorkspace" />
-    <WorkspaceView v-else />
+    <LoginPanel v-if="!s.me" :key="route.path" :registering="route.path === '/register'" v-show="s.restoreState === 'ready'" @signing-in="prepareWorkspace" />
+    <WorkspaceView v-else-if="route.path === '/workspace'" />
   </ElConfigProvider>
 </template>
 <style scoped>

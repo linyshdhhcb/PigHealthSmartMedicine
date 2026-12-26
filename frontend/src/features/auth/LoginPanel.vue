@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import * as actionIcon from '@/shared/utils/action-icons'
 import { ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElCard, ElForm, ElFormItem, ElInput, ElButton, ElAlert, ElMessage } from 'element-plus'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import {
@@ -10,8 +11,13 @@ import {
 import { useSession } from '@/stores/session'
 import FarmScene from '@/features/auth/components/FarmScene.vue'
 
+const props = defineProps<{ registering?: boolean }>()
+const router = useRouter()
+const route = useRoute()
 const emit = defineEmits<{ signingIn: [] }>()
 const s = useSession()
+s.error = ''
+const confirmation = ref('')
 const paused = ref(false)
 const swapScene = ref(false)
 const reset = ref(false),
@@ -34,6 +40,19 @@ function submit() {
       toggle()
       ElMessage.success('密码已设置，请登录')
     } else {
+      if (props.registering) {
+        if (password.value !== confirmation.value) throw new Error('两次输入的密码不一致')
+        await s.api('/auth/registrations', 'POST', { login: name.value, password: password.value })
+        confirmation.value = ''
+        ElMessage.success('普通账号已创建')
+        try {
+          await s.login(name.value, password.value)
+        } catch {
+          await router.replace({ path: '/login', query: route.query.next === 'ask' ? { next: 'ask' } : {} })
+          throw new Error('账号已创建，请使用新账号登录')
+        }
+        return
+      }
       emit('signingIn')
       await s.login(name.value, password.value)
     }
@@ -43,10 +62,9 @@ function submit() {
 <template>
   <main class="sign-in" :class="{ 'swap-scene': swapScene }">
     <header>
-      <h1>
-        <img src="/brand/pig.webp" width="48" height="48" alt="" />
-        牧知 <span>MuZhi</span>
-      </h1>
+      <RouterLink to="/" aria-label="返回牧知首页">
+        <h1><img src="/brand/pig.webp" width="48" height="48" alt="" />牧知 <span>MuZhi</span></h1>
+      </RouterLink>
       <div class="scene-controls">
         <ElButton
           circle class="pause mz-press"
@@ -68,8 +86,9 @@ function submit() {
     </div>
     <ElCard shadow="never" class="entry">
       <h2>
-        <span :key="reset ? 'reset' : 'login'" class="mz-reveal">{{ reset ? '激活账号或重置密码' : '登录牧知' }}</span>
+        <span :key="reset ? 'reset' : 'login'" class="mz-reveal">{{ registering ? '注册普通账号' : reset ? '激活账号或重置密码' : '登录牧知' }}</span>
       </h2>
+      <p v-if="registering" class="reg-note">注册后可使用智能问答。加入猪场需另行接受邀请。</p>
       <ElForm label-position="top" @submit.prevent="submit">
         <ElFormItem v-if="reset" label="一次性验证码">
           <ElInput
@@ -82,7 +101,7 @@ function submit() {
           </ElInput>
         </ElFormItem>
         <ElFormItem v-else label="账号">
-          <ElInput v-model.trim="name" autocomplete="username" placeholder="请输入账号">
+          <ElInput v-model.trim="name" autocomplete="username" :placeholder="registering ? '3–64 位英文、数字或 . _ @ + -' : '请输入账号'" maxlength="64">
             <template #prefix><HugeiconsIcon :icon="UserIcon" :size="19" aria-hidden="true" /></template>
           </ElInput>
         </ElFormItem>
@@ -91,13 +110,18 @@ function submit() {
             v-model="password"
             type="password"
             show-password
-            :autocomplete="reset ? 'new-password' : 'current-password'"
-            :placeholder="reset ? '至少 12 个字符，最多 72 字节' : '请输入密码'"
+            :autocomplete="registering || reset ? 'new-password' : 'current-password'"
+            :placeholder="registering || reset ? '至少 12 个字符，最多 72 字节' : '请输入密码'"
           >
             <template #prefix><HugeiconsIcon :icon="SquareLock02Icon" :size="19" aria-hidden="true" /></template>
             <template #password-icon="{ visible }">
               <HugeiconsIcon :icon="visible ? ViewIcon : ViewOffIcon" :size="19" aria-hidden="true" />
             </template>
+          </ElInput>
+        </ElFormItem>
+        <ElFormItem v-if="registering" label="确认密码">
+          <ElInput v-model="confirmation" type="password" autocomplete="new-password" placeholder="请再次输入密码" show-password>
+            <template #prefix><HugeiconsIcon :icon="SquareLock02Icon" :size="19" aria-hidden="true" /></template>
           </ElInput>
         </ElFormItem>
         <ElAlert v-if="s.error" type="error" :title="s.error" :closable="false" />
@@ -107,13 +131,17 @@ function submit() {
           type="primary"
           native-type="submit"
           :loading="s.busy"
-          :disabled="!password || !(reset ? challenge : name)"
+          :disabled="!password || !(reset ? challenge : name) || (registering && !confirmation)"
         >
-          {{ reset ? '设置密码' : '登录' }}
+          {{ registering ? '注册并登录' : reset ? '设置密码' : '登录' }}
           <HugeiconsIcon v-if="!s.busy" class="arrow" :icon="ArrowRight02Icon" :size="20" aria-hidden="true" />
         </ElButton>
         <div class="account-help">
-          <ElButton :icon="reset ? actionIcon.back : actionIcon.key" link type="primary" :disabled="s.busy" @click="toggle">
+          <ElButton v-if="!reset" :icon="registering ? actionIcon.enter : actionIcon.user" link type="primary"
+            :disabled="s.busy" @click="router.push({path: registering ? '/login' : '/register', query: route.query.next === 'ask' ? { next: 'ask' } : {}})">
+            {{ registering ? '已有账号，去登录' : '注册账号' }}
+          </ElButton>
+          <ElButton v-if="!registering" :icon="reset ? actionIcon.back : actionIcon.key" link type="primary" :disabled="s.busy" @click="toggle">
             {{ reset ? '返回登录' : '激活账号 / 忘记密码' }}
           </ElButton>
         </div>
@@ -288,7 +316,8 @@ h2::after {
   outline-offset: 3px;
 }
 .arrow { margin-left: 10px; }
-.account-help { text-align: center; }
+.account-help { display: flex; align-items:center; justify-content:center; flex-wrap:wrap; }
+.reg-note { color:var(--ink); font-size:14px; line-height:1.65; margin:0 0 14px; }
 .account-help .el-button { min-height: 44px; }
 @media (max-width: 1100px) {
   .sign-in { padding-right: 5vw; }
