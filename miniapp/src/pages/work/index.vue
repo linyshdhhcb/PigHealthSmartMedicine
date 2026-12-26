@@ -594,7 +594,7 @@ async function resumePage() {
         <view class="muted">{{ new Date(when).toLocaleString() }}</view>
         <picker
           v-if="form === '临时上报'"
-          :value="index"
+          :value="index < 0 ? 0 : index"
           :range="places"
           range-key="label"
           @change="choose"
