@@ -7,6 +7,53 @@ const { page, hooks, mock } = await compilePage('work', {
   '../../core/field': { draftList: () => [], onlineDecision: (_, path) => mock.request(path) },
   '../../core/outbox': { RequestError },
 })
+const incident = '11111111-1111-4111-8111-111111111111'
+test('从待办或巡检进入异常只取授权详情，返回时才查列表', async () => {
+  const state = page.setup({}, { expose() {} })
+  const calls = []
+  mock.request = async path => {
+    calls.push(path)
+    return path === '/incidents' ? [{ id: incident }] : { id: incident, rowVersion: 7 }
+  }
+  hooks.load({ mode: 'incident', id: incident })
+  await flush()
+  assert.deepEqual(calls, ['/incidents/' + incident])
+  assert.equal(state.detail.value.rowVersion, 7)
+  assert.deepEqual(state.rows.value, [])
+  state.back()
+  await flush()
+  assert.deepEqual(calls, ['/incidents/' + incident, '/incidents'])
+  assert.equal(state.detail.value, undefined)
+  assert.equal(state.rows.value[0].id, incident)
+})
+test('异常深链接拒绝非法标识、失权和错配响应，不拉取整场列表', async () => {
+  for (const reason of ['malformed', 'denied', 'mismatch']) {
+    const state = page.setup({}, { expose() {} })
+    const calls = []
+    mock.request = async path => {
+      calls.push(path)
+      if (reason === 'denied') throw Object.assign(new RequestError('NOT_FOUND'), { status: 404 })
+      return { id: 'another' }
+    }
+    hooks.load({ mode: 'incident', id: reason === 'malformed' ? '../settings' : incident })
+    await flush()
+    assert.deepEqual(calls, reason === 'malformed' ? [] : ['/incidents/' + incident])
+    assert.equal(state.detail.value, undefined)
+    assert.deepEqual(state.rows.value, [])
+    assert.match(state.error.value, /记录已移交或无权查看/)
+  }
+})
+test('小程序隐藏时异常详情的迟到响应不可恢复旧内容', async () => {
+  const state = page.setup({}, { expose() {} })
+  const pending = Promise.withResolvers()
+  mock.request = () => pending.promise
+  hooks.load({ mode: 'incident', id: incident })
+  hooks.hide()
+  pending.resolve({ id: incident })
+  await flush()
+  assert.equal(state.detail.value, undefined)
+  assert.deepEqual(state.rows.value, [])
+})
 test('stale claim closes the detail and reloads the queue exactly once', async (t) => {
   const state = page.setup({}, { expose() {} })
   const calls = []

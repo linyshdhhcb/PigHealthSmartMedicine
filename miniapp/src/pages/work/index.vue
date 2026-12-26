@@ -337,16 +337,33 @@ async function edit(title: string, row?: Row) {
   form.value = title
   baseline.value = snapshot()
 }
+async function openIncident(id: string) {
+  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id))
+    throw Error('记录已移交或无权查看')
+  const view = viewGeneration
+  const current = () => visible && active.value && view === viewGeneration
+  try {
+    const data = await field<Row>('/incidents/' + id)
+    if (!current()) return
+    if (data?.id !== id) throw Error('记录已移交或无权查看')
+    detail.value = data
+  } catch (e) {
+    if (!current()) return
+    if (e instanceof RequestError && [403, 404].includes(e.status)) throw Error('记录已移交或无权查看')
+    throw e
+  }
+}
 async function loadDetail(row: Row) {
   resetIssues()
   history.value = undefined
+  if (mode.value === 0) return openIncident(row.id)
   if (mode.value === 1 && row.status === 'DONE') {
     const records = await field<RecordRow[]>('/inspection-records')
     const record = records.find(item => item.taskId === row.id)
     if (!record) throw Error('巡检记录不可用或已失去查看权限')
     history.value = historyView(record)
   }
-  detail.value = mode.value === 0 ? await field<Row>('/incidents/' + row.id) : row
+  detail.value = row
 }
 function linkedIncident(id: string) {
   if (!busy.value && active.value && /^[a-f0-9-]{36}$/.test(id))
@@ -566,6 +583,8 @@ function back() {
 let resume = false
 onLoad((q) =>
   run(async () => {
+    // The detail endpoint checks the current farm and actor. Fetch the full list only on return.
+    if (q?.mode === 'incident' && q.id) return openIncident(q.id)
     if (q?.mode === 'report' && canReport.value) await edit('临时上报')
     else {
       await list(q?.mode === 'drafts' ? 3 : q?.mode === 'inspection' ? 1 : 0)
