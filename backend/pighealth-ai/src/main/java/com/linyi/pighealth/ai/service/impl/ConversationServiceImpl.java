@@ -8,6 +8,7 @@ import com.linyi.pighealth.ai.service.ModelRegistry;
 
 import com.linyi.pighealth.ai.dto.ConversationRequests.Ask;
 import com.linyi.pighealth.ai.dto.ConversationRequests.Create;
+import com.linyi.pighealth.ai.dto.ConversationRequests.Feedback;
 
 import static com.linyi.pighealth.system.exception.ApiError.*;
 
@@ -143,6 +144,25 @@ public class ConversationServiceImpl implements ConversationService {
     public Map<String, Object> snapshot(Stream stream) {
         var u = stream.reader();
         return oneRows(mapper.findSnapshot(u.session(), u.account(), u.farm(), u.context(), stream.run()));
+    }
+
+    @Override
+    public UUID feedback(UUID farm, UUID id, Feedback input) {
+        var u = access.farm(farm, true).user();
+        var categories = Set.of("HELPFUL", "INCORRECT", "CITATION", "INCOMPLETE");
+        require(input.category() != null
+                        && (categories.contains(input.category()) || "CLEAR".equals(input.category()))
+                        && (input.previous() == null || categories.contains(input.previous())),
+                422, "INVALID_REQUEST");
+        return access.command(u, farm, input, null, () -> {
+            var row = oneRows(mapper.findSnapshot(u.sessionId(), u.id(), farm, u.contextVersion(), id));
+            require("COMPLETED".equals(row.get("status")) && row.get("body") != null, 404, "NOT_FOUND");
+            String category = "CLEAR".equals(input.category()) ? null : input.category();
+            require(mapper.updateFeedback(id, u.id(), farm, category, input.previous()) == 1,
+                    412, "CHANGED");
+            access.audit(u, farm, "ANSWER_FEEDBACK", id, null);
+            return id;
+        });
     }
 
     @Override

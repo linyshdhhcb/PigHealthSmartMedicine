@@ -58,6 +58,12 @@ public class ConversationController {
         return service.run(farm, id);
     }
 
+    @PostMapping("/answer-runs/{id}/feedback")
+    public UUID feedback(@PathVariable UUID farm, @PathVariable UUID id,
+            @RequestBody ConversationRequests.Feedback input) {
+        return service.feedback(farm, id, input);
+    }
+
     @PostMapping("/answer-runs/{id}/cancel")
     public UUID cancel(@PathVariable UUID farm, @PathVariable UUID id) {
         return service.cancel(farm, id);

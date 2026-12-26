@@ -214,6 +214,32 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Message' }
         default: { description: 请求或权限校验失败 }
+  /farms/{farm}/answer-runs/{id}/feedback:
+    post:
+      summary: 本人评价仍可见的完整回答或撤销评价
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category]
+              properties:
+                category: { type: string, enum: [HELPFUL, INCORRECT, CITATION, INCOMPLETE, CLEAR] }
+                previous: { type: string, nullable: true, enum: [HELPFUL, INCORRECT, CITATION, INCOMPLETE, null] }
+      responses:
+        '200':
+          description: 回答执行编号
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        '412': { description: 评价已变化 }
+        default: { description: 请求或权限校验失败 }
   /farms/{farm}/answer-runs/{id}/cancel:
     post:
       summary: 停止回答

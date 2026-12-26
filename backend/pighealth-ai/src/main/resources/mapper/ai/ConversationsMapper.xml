@@ -57,8 +57,14 @@
     select id from ai_conversation v where id=#{id} and owner_id=#{owner} and farm_id=#{farm} and conversation_allowed(v)
   </select>
 
+  <update id="updateFeedback">
+    update answer_run r set feedback=#{category,jdbcType=VARCHAR}
+    from ai_conversation c where c.id=r.conversation_id and c.owner_id=#{owner} and c.farm_id=#{farm}
+      and r.id=#{id} and r.status='COMPLETED' and r.feedback is not distinct from #{previous,jdbcType=VARCHAR}
+  </update>
   <select id="findMessages" resultType="map">
-    select m.id,m.reply_to as "replyTo",m.role,m.sequence_no as "sequence",m.created_at as "createdAt",r.id as "runId",r.status,
+    select case when v.ok and d.ok then r.feedback end as feedback,
+    m.id,m.reply_to as "replyTo",m.role,m.sequence_no as "sequence",m.created_at as "createdAt",r.id as "runId",r.status,
     r.error_code as "errorCode",r.warnings::text as warnings,r.chat_id as "chatProfileId",
     (select title||' V'||revision from model_profile where id=r.chat_id) as "chatLabel",
     (select title||' V'||revision from model_profile where id=r.embedding_id) as "embeddingLabel",

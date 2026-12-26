@@ -26,5 +26,7 @@ public interface ConversationsMapper {
     List<Map<String,Object>> findSnapshot(@Param("session") UUID session, @Param("owner") UUID owner, @Param("farm") UUID farm, @Param("context") long context, @Param("run") UUID run);
     List<Map<String,Object>> findOwnedRun(@Param("id") UUID id, @Param("owner") UUID owner, @Param("farm") UUID farm);
     int cancelRun(@Param("id") UUID id);
+    int updateFeedback(@Param("id") UUID id, @Param("owner") UUID owner, @Param("farm") UUID farm,
+            @Param("category") String category, @Param("previous") String previous);
     List<Map<String,Object>> findCitation(@Param("message") UUID message, @Param("session") UUID session, @Param("owner") UUID owner, @Param("farm") UUID farm, @Param("context") long context, @Param("key") String key);
 }

@@ -36,6 +36,7 @@ type Thread = {
 }
 type Model = { id: string; purpose: string; permittedScope: string; title: string; revision: number }
 type Message = {
+  feedback?: string
   replyTo?: string
   chatLabel?: string
   embeddingLabel?: string
@@ -347,6 +348,27 @@ function create() {
     await select(id)
   })
 }
+const feedbackLabels = {
+  HELPFUL: '有帮助', INCORRECT: '内容有误', CITATION: '引用不符', INCOMPLETE: '信息不全',
+}
+function rate(message: Message, category: string) {
+  if (ongoing.value || message.hidden || message.status !== 'COMPLETED') return
+  const id = active.value
+  run(async () => {
+    await request(base + '/answer-runs/' + message.runId + '/feedback', 'POST', {
+      category: message.feedback === category ? 'CLEAR' : category,
+      previous: message.feedback || null,
+    })
+    if (id === active.value) await history(id)
+  })
+}
+function followUp(message: Message) {
+  if (question.value || ongoing.value || message.hidden) return
+  const original = messages.value.find(m => m.id === message.replyTo && !m.hidden && m.role === 'USER')
+  if (!original?.body) return
+  question.value = original.body.slice(0, 160) + '。' +
+    (message.feedback === 'CITATION' ? '请逐条核对引用原文和结论是否一致。' : '哪些原文支持这一回答？请列出适用范围和仍缺少的依据。')
+}
 function reuse(message: Message) {
   if (question.value || ongoing.value) return
   const id = active.value
@@ -551,6 +573,14 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
               @click="source(m, 'D1', true)"
               >核对与采纳</ElButton
             >
+            <div v-if="m.role === 'ASSISTANT' && m.status === 'COMPLETED'" class="mz-action-group">
+              <ElButton v-for="(label, category) in feedbackLabels" :key="category"
+                :type="m.feedback === category ? 'primary' : 'default'" :aria-pressed="m.feedback === category"
+                :disabled="busy || !!ongoing" @click="rate(m, category)">{{ label }}</ElButton>
+              <ElButton link type="primary" :disabled="busy || !!ongoing || !!question" @click="followUp(m)">
+                生成追问草稿
+              </ElButton>
+            </div>
           </template>
         </article>
       </div>

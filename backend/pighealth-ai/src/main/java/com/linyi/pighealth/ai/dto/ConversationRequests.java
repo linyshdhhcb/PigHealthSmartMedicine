@@ -7,6 +7,8 @@ import java.util.*;
 public final class ConversationRequests {
     private ConversationRequests() {}
 
+    public record Feedback(String category, String previous) {}
+
     public record Create(
             String title, boolean publicOnly, UUID caseId, UUID houseId, Integer windowDays) {}
 

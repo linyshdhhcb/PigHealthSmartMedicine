@@ -1,5 +1,7 @@
 package com.linyi.pighealth.ai.service;
 
+import com.linyi.pighealth.ai.dto.ConversationRequests.Feedback;
+
 import com.linyi.pighealth.ai.dto.ConversationRequests.Ask;
 import com.linyi.pighealth.ai.dto.ConversationRequests.Create;
 import static com.linyi.pighealth.system.exception.ApiError.*;
@@ -24,6 +26,8 @@ public interface ConversationService {
     Map<String, Object> snapshot(Stream stream);
 
     UUID cancel(UUID farm, UUID id);
+
+    UUID feedback(UUID farm, UUID id, Feedback input);
 
     Object citation(UUID farm, UUID message, String key);
 }

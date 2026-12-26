@@ -1910,6 +1910,13 @@ class FarmAccessTest {
                 assertThat(send("GET", citationPath, null, 200).get("body").asText())
                         .contains("token1");
                 var stopped = send("POST", asks, Map.of("question", "token1"), 202);
+                String rating = answerPath + "/feedback";
+                send("POST", rating, Map.of("category", "FREE_TEXT"), 422);
+                post(rating, Map.of("category", "CITATION"));
+                send("POST", rating, Map.of("category", "HELPFUL"), 412);
+                assertThat(send("GET", conversations + "/" + convo + "/messages", null, 200)
+                                .at("/1/feedback").asText()).isEqualTo("CITATION");
+                post(rating, Map.of("category", "CLEAR", "previous", "CITATION"));
                 String stop = f.path() + "/answer-runs/" + stopped.get("runId").asText();
                 post(stop + "/cancel", Map.of());
                 post(stop + "/cancel", Map.of());
@@ -1917,6 +1924,7 @@ class FarmAccessTest {
                         .isEqualTo("CANCELLED");
                 token = f.owner();
                 send("GET", answerPath, null, 404);
+                send("POST", rating, Map.of("category", "HELPFUL"), 404);
                 send("GET", citationPath, null, 404);
                 token = f.worker();
                 var matches = post(search, request);
@@ -2085,6 +2093,7 @@ class FarmAccessTest {
                 token = f.worker();
                 send("GET", citationPath, null, 404);
                 var hidden = send("GET", answerPath, null, 200);
+                send("POST", answerPath + "/feedback", Map.of("category", "HELPFUL"), 404);
                 assertThat(hidden.get("hidden").asBoolean()).isTrue();
                 assertThat(hidden.get("body").isNull()).isTrue();
                 var stale = send("GET", detail, null, 200);

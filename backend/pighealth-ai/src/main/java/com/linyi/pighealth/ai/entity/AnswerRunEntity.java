@@ -11,6 +11,13 @@ import java.util.UUID;
 /** AI 回答执行记录。仅用于持久层，不直接作为 API 响应。 */
 @TableName(value = "answer_run", autoResultMap = true)
 public class AnswerRunEntity {
+    /** 会话所有者对完整回答的评价类别 */
+    @TableField("feedback")
+    private String feedback;
+
+    public String getFeedback() { return feedback; }
+    public void setFeedback(String feedback) { this.feedback = feedback; }
+
     /** 主键ID */
     @TableId(value = "id", type = IdType.INPUT)
     private UUID id;
