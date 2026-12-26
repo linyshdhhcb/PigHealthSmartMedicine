@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { BookEditIcon, CheckListIcon, ClipboardCheckIcon, Search01Icon, TransactionHistoryIcon } from '@hugeicons/core-free-icons'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
@@ -273,7 +274,7 @@ function change(action: string) {
         </div>
         <p v-if="!busy&&!people.length" class="section-note">暂无符合条件的其他兽医，请在权限及人员配置中核对。提交人和指派人不能作为同一资料的独立复核人。</p>
         <p v-if="job.expired" class="section-note">原有效期截至 {{job.validUntil}}。须由独立兽医通过续审并重新抽检、发布，期间不参与检索。</p>
-        <div class="action-row"><ElButton type="primary" :disabled="busy||!reviewer||(job.expired&&!renewalUntil)" @click="assign">{{job.expired?'指派续审':job.status==='IN_REVIEW'?'重新指派':'指派复核'}}</ElButton></div>
+        <div class="action-row"><ElButton :icon="actionIcon.assign" type="primary" :disabled="busy||!reviewer||(job.expired&&!renewalUntil)" @click="assign">{{job.expired?'指派续审':job.status==='IN_REVIEW'?'重新指派':'指派复核'}}</ElButton></div>
       </ElForm>
       <p v-else-if="!job.reviewer" class="section-note">当前状态不提供重新指派操作。</p>
     </section>
@@ -299,8 +300,8 @@ function change(action: string) {
           </ElFormItem>
         </div>
         <div class="action-row">
-          <ElButton v-if="approved||published" type="primary" :disabled="busy||!query||job.expired" @click="test(true)">抽检候选版本</ElButton>
-          <ElButton :disabled="busy||!query" @click="test(false)">查询线上版本</ElButton>
+          <ElButton :icon="actionIcon.review" v-if="approved||published" type="primary" :disabled="busy||!query||job.expired" @click="test(true)">抽检候选版本</ElButton>
+          <ElButton :icon="actionIcon.search" :disabled="busy||!query" @click="test(false)">查询线上版本</ElButton>
         </div>
       </ElForm>
       <ElAlert v-if="summary" :title="summary" :type="summaryType" :closable="false" show-icon class="result-summary"/>
@@ -334,12 +335,12 @@ function change(action: string) {
         <ElForm label-position="top" class="publication-form">
           <ElFormItem label="变更原因"><ElInput v-model.trim="reason" maxlength="240" placeholder="记录发布、切换或撤回的依据"/></ElFormItem>
           <div class="action-row">
-            <ElButton v-if="approved" type="primary" :disabled="busy||!reason||!job.candidateId||job.expired" @click="change(job.historical?'rollback':'publish')">{{job.historical?'回退至此版本':'发布此版本'}}</ElButton>
-            <ElButton v-if="published" type="primary" :disabled="busy||!reason||!job.candidateId||whole||job.expired" @click="change('reindex')">切换索引</ElButton>
+            <ElButton :icon="job.historical ? actionIcon.undo : actionIcon.publish" v-if="approved" type="primary" :disabled="busy||!reason||!job.candidateId||job.expired" @click="change(job.historical?'rollback':'publish')">{{job.historical?'回退至此版本':'发布此版本'}}</ElButton>
+            <ElButton :icon="actionIcon.switchIndex" v-if="published" type="primary" :disabled="busy||!reason||!job.candidateId||whole||job.expired" @click="change('reindex')">切换索引</ElButton>
           </div>
           <div v-if="!approved" class="withdraw">
             <ElCheckbox v-model="whole">包含该来源所有版本</ElCheckbox>
-            <ElButton type="danger" plain :disabled="busy||!reason" @click="change('withdraw')">撤回</ElButton>
+            <ElButton :icon="actionIcon.undo" type="danger" plain :disabled="busy||!reason" @click="change('withdraw')">撤回</ElButton>
           </div>
         </ElForm>
       </template>

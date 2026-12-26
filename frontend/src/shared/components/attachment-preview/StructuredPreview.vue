@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { BookOpen01Icon, FileCodeIcon } from '@hugeicons/core-free-icons'
 import { ElAlert, ElButton, ElEmpty, ElImage, ElOption, ElPagination, ElSelect, ElSkeleton, ElTable, ElTableColumn, ElTabPane, ElTabs } from 'element-plus'
 import { decodeText, type PreviewKind } from './attachment'
 import { docxText, epub, odt, rasterUrls, readArchive, readDelimited, rtfText, slides, spreadsheet, workbook, type Archive, type Grid, type Section } from './structured'
@@ -67,16 +70,16 @@ onBeforeUnmount(()=>{alive=false;++ticket;revoke();files=undefined;grid.value=un
         <ElOption v-for="(item,i) in sheets.length?sheets:sections" :key="i" :value="i" :label="item.title"/>
       </ElSelect>
       <span>{{ selected + 1 }} / {{ sheets.length || sections.length }}</span>
-      <ElButton :disabled="selected===0" @click="selected--">上一项</ElButton>
-      <ElButton :disabled="selected+1>=(sheets.length||sections.length)" @click="selected++">下一项</ElButton>
+      <ElButton :icon="actionIcon.prev" :disabled="selected===0" @click="selected--">上一项</ElButton>
+      <ElButton :icon="actionIcon.next" :disabled="selected+1>=(sheets.length||sections.length)" @click="selected++">下一项</ElButton>
     </div>
     <template v-if="grid">
       <div class="structured-controls">
         <span>{{ grid.rows.length }} 行 · {{ grid.headers.length }} 列</span>
         <template v-if="columnCount>1">
-          <ElButton :disabled="colPage<=1" @click="colPage--">上一组列</ElButton>
+          <ElButton :icon="actionIcon.prev" :disabled="colPage<=1" @click="colPage--">上一组列</ElButton>
           <span>{{colPage}} / {{columnCount}}</span>
-          <ElButton :disabled="colPage>=columnCount" @click="colPage++">下一组列</ElButton>
+          <ElButton :icon="actionIcon.next" :disabled="colPage>=columnCount" @click="colPage++">下一组列</ElButton>
         </template>
       </div>
       <ElTable :data="rowData" border max-height="440" empty-text="原件为空表">
@@ -88,8 +91,14 @@ onBeforeUnmount(()=>{alive=false;++ticket;revoke();files=undefined;grid.value=un
     <template v-else-if="selectedSection">
       <h3>{{selectedSection.title}}</h3>
       <ElTabs v-if="kind==='rtf'" v-model="tab">
-        <ElTabPane label="原件阅读" name="read"><pre>{{readingText}}</pre></ElTabPane>
-        <ElTabPane label="RTF 源文" name="source"><pre>{{rawRtf.slice((textPage-1)*25000,textPage*25000)}}</pre></ElTabPane>
+        <ElTabPane label="原件阅读" name="read">
+          <template #label><span class="mz-option-label"><HugeiconsIcon :icon="BookOpen01Icon" :size="16" aria-hidden="true" />原件阅读</span></template>
+          <pre>{{readingText}}</pre>
+        </ElTabPane>
+        <ElTabPane label="RTF 源文" name="source">
+          <template #label><span class="mz-option-label"><HugeiconsIcon :icon="FileCodeIcon" :size="16" aria-hidden="true" />RTF 源文</span></template>
+          <pre>{{rawRtf.slice((textPage-1)*25000,textPage*25000)}}</pre>
+        </ElTabPane>
       </ElTabs>
       <pre v-else>{{readingText}}</pre>
       <ElPagination v-if="textCount>1 || (kind==='rtf' && tab==='source' && rawRtf.length>25000)" v-model:current-page="textPage"

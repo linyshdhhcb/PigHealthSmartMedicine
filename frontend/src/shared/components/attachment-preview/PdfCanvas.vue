@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { ElAlert, ElButton, ElInputNumber, ElTag } from 'element-plus'
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type PDFDocumentLoadingTask, type RenderTask } from 'pdfjs-dist'
@@ -180,14 +181,18 @@ onBeforeUnmount(()=>{
 <template>
   <div class="pdf-canvas-preview">
     <div class="pdf-controls" aria-label="PDF 阅读控制">
-      <ElButton :disabled="current<=1||!count" @click="jump(current-1)">上一页</ElButton>
-      <ElInputNumber :model-value="current" :min="1" :max="count||1" :disabled="!count" :controls="false" aria-label="PDF 页码" @change="jump"/>
-      <span>/ {{count||'—'}} 页</span>
-      <ElButton :disabled="current>=count" @click="jump(current+1)">下一页</ElButton>
-      <ElButton :disabled="zoom<=50||!count" aria-label="缩小 PDF" @click="relayout(zoom-25)">−</ElButton>
-      <ElTag>{{zoom}}%</ElTag>
-      <ElButton :disabled="zoom>=200||!count" aria-label="放大 PDF" @click="relayout(zoom+25)">+</ElButton>
-      <ElButton :disabled="!count||zoom===100" @click="relayout(100)">适合宽度</ElButton>
+      <div class="pdf-control-group">
+        <ElButton :icon="actionIcon.prev" :disabled="current<=1||!count" @click="jump(current-1)">上一页</ElButton>
+        <ElInputNumber :model-value="current" :min="1" :max="count||1" :disabled="!count" :controls="false" aria-label="PDF 页码" @change="jump"/>
+        <span>/ {{count||'—'}} 页</span>
+        <ElButton :icon="actionIcon.next" :disabled="current>=count" @click="jump(current+1)">下一页</ElButton>
+      </div>
+      <div class="pdf-control-group">
+        <ElButton :icon="actionIcon.minus" :disabled="zoom<=50||!count" aria-label="缩小 PDF" @click="relayout(zoom-25)" />
+        <ElTag>{{zoom}}%</ElTag>
+        <ElButton :icon="actionIcon.add" :disabled="zoom>=200||!count" aria-label="放大 PDF" @click="relayout(zoom+25)" />
+        <ElButton :icon="actionIcon.fit" :disabled="!count||zoom===100" @click="relayout(100)">适合宽度</ElButton>
+      </div>
     </div>
     <ElAlert v-if="loading" type="info" :closable="false" title="正在加载 PDF 原件…"/>
     <div ref="container" class="pdf-scroll" role="region" aria-label="PDF 连续滚动阅读区" tabindex="0" @scroll.passive="schedule">
@@ -201,7 +206,8 @@ onBeforeUnmount(()=>{
   </div>
 </template>
 <style scoped>
-.pdf-controls {display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0 12px}
+.pdf-controls,.pdf-control-group {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.pdf-controls {padding:8px 0 12px;column-gap:16px}
 .pdf-controls :deep(.el-button){margin-left:0}
 .pdf-controls :deep(.el-input-number){width:60px}
 .pdf-scroll {background:var(--el-fill-color-light);border:1px solid var(--el-border-color-light);border-radius:8px;padding:12px;overflow:auto;height:62vh;min-height:180px;scrollbar-gutter:stable;}
@@ -210,4 +216,9 @@ onBeforeUnmount(()=>{
 .pdf-placeholder {position:absolute;inset:0;display:grid;place-items:center;color:var(--el-text-color-secondary);background:var(--el-fill-color-lighter)}
 .pdf-status{display:block;font-size:13px;color:var(--el-text-color-secondary);padding-top:8px}
 @media(max-width:600px){.pdf-controls :deep(.el-button){min-height:44px}.pdf-scroll{height:50vh}}
+@media(max-width:380px){
+  .pdf-control-group{gap:4px}
+  .pdf-controls :deep(.el-button){padding-inline:4px;min-width:44px}
+  .pdf-controls :deep(.el-input-number){width:50px}
+}
 </style>

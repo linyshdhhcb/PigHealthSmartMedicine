@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { Add01Icon, BookOpen01Icon, Clock01Icon, FileAttachmentIcon, FolderLibraryIcon, RefreshIcon, UserIcon } from '@hugeicons/core-free-icons'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
@@ -412,11 +413,11 @@ watch(drawer, (open) => {
             </div>
           </div>
           <div class="mz-action-group">
-            <ElButton link @click="editing=r;topic=r.topic||'';until=r.validUntil||''">主题与有效期</ElButton>
+            <ElButton :icon="actionIcon.clock" link @click="editing=r;topic=r.topic||'';until=r.validUntil||''">主题与有效期</ElButton>
             <ElButton link type="primary" @click="inspect(r)">
               <HugeiconsIcon :icon="BookOpen01Icon" :size="16" aria-hidden="true" />入库详情
             </ElButton>
-            <ElButton link @click="open(false, r)">上传新版</ElButton>
+            <ElButton :icon="actionIcon.upload" link @click="open(false, r)">上传新版</ElButton>
           </div>
         </article>
       </div>
@@ -430,7 +431,7 @@ watch(drawer, (open) => {
       </ElFormItem>
       <p class="mz-detail-note">到期后退出检索。已有期限只能缩短，延期请提交新版复核。</p>
     </ElForm>
-    <template #footer><ElButton type="primary" :loading="busy" :disabled="!topic.trim() || !!editing?.validUntil && (!until || until>editing.validUntil)" @click="saveMetadata">保存</ElButton></template>
+    <template #footer><ElButton :icon="actionIcon.save" type="primary" :loading="busy" :disabled="!topic.trim() || !!editing?.validUntil && (!until || until>editing.validUntil)" @click="saveMetadata">保存</ElButton></template>
   </MzDialog>
   <MzDialog
     v-model="visible"
@@ -475,7 +476,7 @@ watch(drawer, (open) => {
           </div>
           <p v-if="file" class="mz-detail-note">{{ file.name }} · {{ Math.max(1, Math.round(file.size/1024)) }} KiB</p>
           <ElAlert v-if="formatsError" type="warning" :title="formatsError" :closable="false"/>
-          <ElButton v-if="formatsError" link type="primary" @click="loadFormats">重试格式清单</ElButton>
+          <ElButton :icon="actionIcon.retry" v-if="formatsError" link type="primary" @click="loadFormats">重试格式清单</ElButton>
           <p v-if="formatsLoading">正在读取服务器支持格式…</p>
           <template v-if="formats">
             <ElAlert v-if="formatsLegacy" type="info" :closable="false" title="服务器尚未提供新版清单，暂保留原有 PDF、Markdown、TXT 支持"/>
@@ -500,8 +501,8 @@ watch(drawer, (open) => {
       </template>
     </ElForm>
     <template #footer
-      ><ElButton :disabled="busy" @click="visible = false">取消</ElButton
-      ><ElButton type="primary" :loading="busy" :disabled="!creating && contentMode==='file' && !formats" @click="submit">{{
+      ><ElButton :icon="actionIcon.cancel" :disabled="busy" @click="visible = false">取消</ElButton
+      ><ElButton :icon="creating ? actionIcon.add : actionIcon.stockIn" type="primary" :loading="busy" :disabled="!creating && contentMode==='file' && !formats" @click="submit">{{
         creating ? '确认创建' : '提交入库'
       }}</ElButton></template
     >
@@ -512,7 +513,7 @@ watch(drawer, (open) => {
     </div>
     <div v-else-if="detailError" class="detail-pending">
       <ElAlert type="error" :closable="false" show-icon title="无法读取入库详情" :description="detailError"/>
-      <ElButton v-if="pendingDetail" type="primary" @click="inspect(pendingDetail)">重新加载详情</ElButton>
+      <ElButton :icon="actionIcon.retry" v-if="pendingDetail" type="primary" @click="inspect(pendingDetail)">重新加载详情</ElButton>
     </div>
     <IngestionDetail v-else-if="job" v-model:tab="tab" :job="job" :busy="busy" :library-title="library?.title"
       @preview="(page) => previewOriginal(job!,page)" @download="download(job)" @retry="retry(job)" @changed="updated" />

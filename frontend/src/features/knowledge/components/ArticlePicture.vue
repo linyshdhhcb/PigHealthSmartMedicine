@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { ref, watch, onMounted, onBeforeUnmount, computed } from 'vue'
 import { ElButton } from 'element-plus'
 import { useSession } from '@/stores/session'
@@ -37,7 +38,7 @@ onBeforeUnmount(() => { observer?.disconnect(); clear() })
     <div v-else class="picture-placeholder">
       <img src="/icons/document.svg" alt="" />
       <span>{{ !id ? '无封面' : failed ? '图片暂不可用' : '图片加载中' }}</span>
-      <ElButton v-if="failed" size="small" text @click="load">重试</ElButton>
+      <ElButton :icon="actionIcon.retry" v-if="failed" size="small" text @click="load">重试</ElButton>
     </div>
   </div>
 </template>

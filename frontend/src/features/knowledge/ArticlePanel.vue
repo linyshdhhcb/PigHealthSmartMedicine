@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { Add01Icon, BookEditIcon, BookOpen01Icon, Clock01Icon, FileAttachmentIcon, RefreshIcon } from '@hugeicons/core-free-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
@@ -183,16 +184,16 @@ onMounted(() => run(load))
           </ElSelect>
         </div>
         <div class="mz-action-group article-search-actions">
-          <ElButton type="primary" :disabled="busy" @click="search()">查询</ElButton>
-          <ElButton :disabled="busy" @click="search(true)">重置</ElButton>
+          <ElButton :icon="actionIcon.search" type="primary" :disabled="busy" @click="search()">查询</ElButton>
+          <ElButton :icon="actionIcon.reset" :disabled="busy" @click="search(true)">重置</ElButton>
         </div>
       </ElForm>
       <div class="article-total">共 {{ total }} 篇文章</div>
       <ElSkeleton v-if="busy && !rows.length" :rows="4" animated />
       <ElEmpty v-else-if="!rows.length" :image-size="80" :description="problem ? '文章未加载，请重试' : applied.query || applied.category || applied.status ? '未找到符合条件的文章' : '暂无文章'">
-        <ElButton v-if="problem" @click="run(load)">重新加载</ElButton>
-        <ElButton v-else-if="admin && !applied.query && !applied.category && !applied.status" @click="begin()">新建文章</ElButton>
-        <ElButton v-else-if="applied.query || applied.category || applied.status" @click="search(true)">清除筛选</ElButton>
+        <ElButton :icon="actionIcon.refresh" v-if="problem" @click="run(load)">重新加载</ElButton>
+        <ElButton :icon="actionIcon.add" v-else-if="admin && !applied.query && !applied.category && !applied.status" @click="begin()">新建文章</ElButton>
+        <ElButton :icon="actionIcon.clear" v-else-if="applied.query || applied.category || applied.status" @click="search(true)">清除筛选</ElButton>
       </ElEmpty>
       <article v-for="row in rows" :key="row.id" class="article-row">
         <ArticlePicture v-if="row.coverImageId" class="article-row-cover" :id="row.coverImageId" :article-id="row.id" :alt="row.title + '封面'" />
@@ -227,19 +228,19 @@ onMounted(() => run(load))
           <ArticlePicture v-if="detail.coverImageId" class="article-reading-cover" :id="detail.coverImageId" :article-id="detail.id" :alt="detail.title + '封面'" eager contain />
           <p class="article-summary">{{ detail.summary }}</p>
           <div v-if="readingImages.loading.value" class="article-image-status" aria-live="polite">正在加载正文图片…</div>
-          <ElAlert v-if="readingImages.failed.size" title="部分配图暂不可用，正文仍可阅读" type="warning" :closable="false"><ElButton text @click="readingImages.retry(detail.id)">重新加载图片</ElButton></ElAlert>
+          <ElAlert v-if="readingImages.failed.size" title="部分配图暂不可用，正文仍可阅读" type="warning" :closable="false"><ElButton :icon="actionIcon.image" text @click="readingImages.retry(detail.id)">重新加载图片</ElButton></ElAlert>
           <!-- Restricted Markdown renderer; only authorized UUIDs resolve to local Blob URLs. -->
           <div class="mz-rich-content article-body" v-html="viewerHtml"></div>
           <ElAlert type="info" title="本文仅作科普参考，不能替代兽医专业诊断和处置。" :closable="false" />
         </div>
         <div v-if="admin" class="mz-form-actions article-drawer-actions">
           <template v-if="detail.status === 'DRAFT' || detail.status === 'WITHDRAWN'">
-            <ElButton :disabled="busy" @click="begin(detail)">编辑</ElButton>
-            <ElButton :disabled="busy" @click="transition('archive')">归档</ElButton>
-            <ElButton type="primary" :disabled="busy" @click="transition('publish')">发布</ElButton>
+            <ElButton :icon="actionIcon.edit" :disabled="busy" @click="begin(detail)">编辑</ElButton>
+            <ElButton :icon="actionIcon.archive" :disabled="busy" @click="transition('archive')">归档</ElButton>
+            <ElButton :icon="actionIcon.publish" type="primary" :disabled="busy" @click="transition('publish')">发布</ElButton>
           </template>
-          <ElButton v-else-if="detail.status === 'PUBLISHED'" type="warning" plain :disabled="busy" @click="transition('withdraw')">撤回</ElButton>
-          <ElButton v-else :disabled="busy" @click="transition('restore')">恢复草稿</ElButton>
+          <ElButton :icon="actionIcon.undo" v-else-if="detail.status === 'PUBLISHED'" type="warning" plain :disabled="busy" @click="transition('withdraw')">撤回</ElButton>
+          <ElButton :icon="actionIcon.reset" v-else :disabled="busy" @click="transition('restore')">恢复草稿</ElButton>
         </div>
       </template>
     </MzDrawer>
@@ -249,20 +250,20 @@ onMounted(() => run(load))
         <ElFormItem label="文章封面">
           <div class="article-cover-editor">
             <ArticlePicture :id="form.coverImageId" alt="封面预览" eager contain />
-            <div class="article-cover-controls"><ElUpload accept="image/png,image/jpeg" :show-file-list="false" :before-upload="chooseCover" :disabled="busy || imageBusy"><ElButton :loading="imageBusy" :disabled="busy">{{form.coverImageId?'替换封面':'上传封面'}}</ElButton></ElUpload><ElButton v-if="form.coverImageId" text :disabled="busy || imageBusy" @click="form.coverImageId=null">移除封面</ElButton><p>推荐横向 16:9，PNG/JPEG ≤4 MiB，封面可选。</p></div>
+            <div class="article-cover-controls"><ElUpload accept="image/png,image/jpeg" :show-file-list="false" :before-upload="chooseCover" :disabled="busy || imageBusy"><ElButton :icon="actionIcon.uploadImage" :loading="imageBusy" :disabled="busy">{{form.coverImageId?'替换封面':'上传封面'}}</ElButton></ElUpload><ElButton :icon="actionIcon.remove" v-if="form.coverImageId" text :disabled="busy || imageBusy" @click="form.coverImageId=null">移除封面</ElButton><p>推荐横向 16:9，PNG/JPEG ≤4 MiB，封面可选。</p></div>
           </div>
         </ElFormItem>
         <ElFormItem label="标题" required><ElInput v-model="form.title" placeholder="请输入文章标题" maxlength="120" show-word-limit /></ElFormItem>
         <ElFormItem label="分类" required><ElSelect v-model="form.category" placeholder="选择分类"><ElOption v-for="item in categories" :key="item" :value="item" :label="item" /></ElSelect></ElFormItem>
         <ElFormItem label="摘要" required><ElInput v-model="form.summary" type="textarea" :rows="3" maxlength="300" show-word-limit placeholder="概括文章内容" /></ElFormItem>
-        <ElFormItem label="正文" required><div class="article-editor-image-tools"><ElInput v-model="imageDescription" placeholder="配图说明（建议填写，便于阅读）" maxlength="240" :disabled="busy || imageBusy" /><ElUpload accept="image/png,image/jpeg" :show-file-list="false" :before-upload="chooseBody" :disabled="busy || imageBusy || !richEditor"><ElButton :loading="imageBusy" :disabled="busy || !richEditor">插入正文图片</ElButton></ElUpload></div>
+        <ElFormItem label="正文" required><div class="article-editor-image-tools"><ElInput v-model="imageDescription" placeholder="配图说明（建议填写，便于阅读）" maxlength="240" :disabled="busy || imageBusy" /><ElUpload accept="image/png,image/jpeg" :show-file-list="false" :before-upload="chooseBody" :disabled="busy || imageBusy || !richEditor"><ElButton :icon="actionIcon.uploadImage" :loading="imageBusy" :disabled="busy || !richEditor">插入正文图片</ElButton></ElUpload></div>
           <p class="article-image-status">图片将插入当前正文光标，封面与正文最多20张不同图片（已使用 {{imageCount}} 张）。</p>
-          <ElAlert v-if="imageProblem" type="warning" :title="imageProblem" :closable="false"><ElButton v-if="pendingUpload" text :disabled="imageBusy" @click="retryImage">原编号重试上传</ElButton></ElAlert>
+          <ElAlert v-if="imageProblem" type="warning" :title="imageProblem" :closable="false"><ElButton :icon="actionIcon.retry" v-if="pendingUpload" text :disabled="imageBusy" @click="retryImage">原编号重试上传</ElButton></ElAlert>
           <RichTextEditor ref="richEditor" :trusted-images="editingImages.trusted" v-model="form.body" label="文章正文" :maxlength="30000" :disabled="busy" placeholder="输入科普正文，使用工具栏排版" /></ElFormItem>
         <ElFormItem label="资料来源" required><ElInput v-model="form.source" type="textarea" :autosize="{ minRows: 2, maxRows: 5 }" maxlength="300" show-word-limit placeholder="资料名称、作者或出处" /></ElFormItem>
         <div class="mz-form-actions">
-          <ElButton :disabled="busy || imageBusy" @click="editor = false">取消</ElButton>
-          <ElButton type="primary" native-type="submit" :disabled="!valid" :loading="busy">保存文章</ElButton>
+          <ElButton :icon="actionIcon.cancel" :disabled="busy || imageBusy" @click="editor = false">取消</ElButton>
+          <ElButton :icon="actionIcon.save" type="primary" native-type="submit" :disabled="!valid" :loading="busy">保存文章</ElButton>
         </div>
       </ElForm>
     </MzDrawer>
@@ -307,6 +308,7 @@ onMounted(() => run(load))
   .article-editor-image-tools { flex-wrap:wrap; }
   .article-editor-image-tools .el-input { flex-basis:100%; }
   .article-row .el-button { min-height: 44px; }
+  .article-drawer-actions .el-button:not(:only-child) { flex:1; padding-inline:8px; }
   .article-page :deep(.el-form-item) { margin-bottom: 16px; }
 }
 @media(max-width:360px) {

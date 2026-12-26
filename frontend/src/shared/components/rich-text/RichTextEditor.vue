@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { computed, ref, watch } from 'vue'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
@@ -120,18 +121,18 @@ const tools = [
   <section class="mz-rich-editor" :class="{ 'is-compact': compact, 'is-focused': focused, 'is-over': count > maxlength }"
     @focusin="focused = true" @focusout="focused = false">
     <div class="mz-rich-toolbar" role="toolbar" :aria-label="label + '排版工具'">
-      <ElButton v-for="tool in tools" :key="tool.action" size="small"
+      <ElButton :icon="actionIcon.editor[tool.action]" v-for="tool in tools" :key="tool.action" size="small"
         :type="tool.mark && active(tool.mark, tool.attrs) ? 'primary' : 'default'"
         :plain="!!tool.mark && active(tool.mark, tool.attrs)"
         :aria-pressed="tool.mark ? active(tool.mark, tool.attrs) : undefined"
         :disabled="disabled || !editor" @mousedown.prevent @click="click(tool.action)">{{ tool.label }}</ElButton>
     </div>
     <div v-if="inTable" class="mz-rich-toolbar mz-rich-table-toolbar" role="toolbar" aria-label="表格编辑">
-      <ElButton size="small" :disabled="disabled" @mousedown.prevent @click="click('row')">添加行</ElButton>
-      <ElButton size="small" :disabled="disabled" @mousedown.prevent @click="click('col')">添加列</ElButton>
-      <ElButton size="small" :disabled="disabled" @mousedown.prevent @click="click('remove-row')">删除行</ElButton>
-      <ElButton size="small" :disabled="disabled" @mousedown.prevent @click="click('remove-col')">删除列</ElButton>
-      <ElButton size="small" :disabled="disabled" @mousedown.prevent @click="click('remove-table')">删除表格</ElButton>
+      <ElButton :icon="actionIcon.rowAdd" size="small" :disabled="disabled" @mousedown.prevent @click="click('row')">添加行</ElButton>
+      <ElButton :icon="actionIcon.colAdd" size="small" :disabled="disabled" @mousedown.prevent @click="click('col')">添加列</ElButton>
+      <ElButton :icon="actionIcon.rowDelete" size="small" :disabled="disabled" @mousedown.prevent @click="click('remove-row')">删除行</ElButton>
+      <ElButton :icon="actionIcon.colDelete" size="small" :disabled="disabled" @mousedown.prevent @click="click('remove-col')">删除列</ElButton>
+      <ElButton :icon="actionIcon.tableDelete" size="small" :disabled="disabled" @mousedown.prevent @click="click('remove-table')">删除表格</ElButton>
     </div>
     <div class="mz-rich-surface">
       <span v-if="empty" class="mz-rich-placeholder" aria-hidden="true">{{ placeholder }}</span>
@@ -147,10 +148,21 @@ const tools = [
 .mz-rich-editor { min-width: 0; width: 100%; border: 1px solid var(--mz-control-line, var(--el-border-color)); border-radius: 8px; background: var(--mz-surface, var(--el-bg-color)); overflow: hidden; }
 .mz-rich-editor.is-focused { border-color: var(--mz-primary, var(--el-color-primary)); box-shadow: 0 0 0 1px var(--mz-primary, var(--el-color-primary)); }
 .mz-rich-editor.is-over { border-color: var(--el-color-danger); }
-.mz-rich-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px; border-bottom:1px solid var(--el-border-color-lighter); background:var(--mz-page, var(--el-fill-color-light)); }
-.mz-rich-toolbar .el-button { min-height:32px; font-size:13px; }
+.mz-rich-editor { container-type:inline-size; }
+.mz-rich-toolbar { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:8px; padding:8px; border-bottom:1px solid var(--el-border-color-lighter); background:var(--mz-page, var(--el-fill-color-light)); }
+.mz-rich-toolbar .el-button { min-height:32px; font-size:13px; padding-inline:4px; }
 .mz-rich-toolbar .el-button + .el-button { margin-left: 0; }
-.mz-rich-table-toolbar { border-bottom: 1px solid var(--el-border-color-lighter); }
+.mz-rich-table-toolbar { grid-template-columns:repeat(5, minmax(0, 1fr)); }
+@container (max-width:600px) {
+  .mz-rich-toolbar { grid-template-columns:repeat(4, minmax(0, 1fr)); }
+  .mz-rich-table-toolbar { grid-template-columns:repeat(auto-fit, minmax(84px, 1fr)); }
+}
+@container (max-width:399px) {
+  .mz-rich-toolbar { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; }
+}
+@container (max-width:279px) {
+  .mz-rich-toolbar { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+}
 .mz-rich-surface { position: relative; padding: 0; }
 .mz-rich-placeholder { position:absolute; top:12px; left:12px; color:var(--el-text-color-placeholder); pointer-events:none; }
 .mz-rich-surface :deep(.mz-rich-input) { min-height: 240px; padding:12px; outline: none; overflow: auto; }

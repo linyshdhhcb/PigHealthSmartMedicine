@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, onMounted, ref, useId } from 'vue'
 import { HugeiconsIcon } from '@hugeicons/vue'
-import { AiChipIcon, Analytics01Icon, Clock01Icon, Settings01Icon } from '@hugeicons/core-free-icons'
+import { AiChat02Icon, AiChipIcon, Analytics01Icon, Clock01Icon, Layers01Icon, Settings01Icon, Sorting01Icon } from '@hugeicons/core-free-icons'
 import {
   ElAlert,
   ElButton,
@@ -27,6 +28,7 @@ import { time, err } from '@/shared/utils/format'
 import { pricedSubtotal, summarizeCalls } from './call-summary'
 type Kind = 'CHAT' | 'EMBEDDING' | 'RERANK'
 const kinds = { CHAT: '对话 Chat', EMBEDDING: '嵌入 Embedding', RERANK: '重排 Rerank' }
+const kindIcons = { CHAT: AiChat02Icon, EMBEDDING: Layers01Icon, RERANK: Sorting01Icon }
 const scopes = { PUBLIC: '公共资料', FARM: '猪场私有资料', CLINICAL: '临床数据' }
 type Endpoint = { ref: string; purpose: Kind; url: string; configured: boolean; keyRequired: boolean }
 type Farm = { id: string; name: string }
@@ -79,7 +81,7 @@ const versionForm = useId()
 const s = useSession(),
   admin = s.platform,
   path = s.base + '/model-profiles'
-const compact = useCompactTable(admin ? 1120 : 760)
+const compact = useCompactTable(admin ? 1140 : 760)
 function modelStatus(profile: Profile) {
   if (!admin) return '可用'
   if (!profile.configured) return '服务未就绪'
@@ -182,9 +184,16 @@ function logs(p: Profile) {
     </header>
     <ElCard shadow="never" class="mz-list-surface">
       <ElAlert v-if="error" type="error" :title="error" />
-      <ElTabs v-model="kind"
-        ><ElTabPane v-for="(label, key) in kinds" :key="key" :name="key" :label="label"
-      /></ElTabs>
+      <ElTabs v-model="kind" class="model-tabs">
+        <ElTabPane v-for="(label, key) in kinds" :key="key" :name="key" :label="label">
+          <template #label>
+            <span class="mz-option-label">
+              <HugeiconsIcon :icon="kindIcons[key]" :size="16" aria-hidden="true" />
+              {{ label }}
+            </span>
+          </template>
+        </ElTabPane>
+      </ElTabs>
       <ElAlert
         v-if="admin && !options.length && !busy"
         type="info"
@@ -195,10 +204,10 @@ function logs(p: Profile) {
         <p v-if="options.length" class="mz-detail-note">
           测试连接会发送{{ kind === 'CHAT' ? '一条' : '两条' }}固定样本，可能产生费用。测试失败将停用该版本。
         </p>
-        <ElButton :disabled="busy || !options.length" type="primary" @click="edit()">新增配置</ElButton>
+        <ElButton :icon="actionIcon.add" :disabled="busy || !options.length" type="primary" @click="edit()">新增配置</ElButton>
       </div>
       <ElTable :data="rows" :empty-text="busy ? '正在加载模型…' : '暂无模型'" aria-label="模型配置">
-        <ElTableColumn :label="compact ? '配置与版本' : '配置名称'" min-width="156">
+        <ElTableColumn :label="compact ? '配置与版本' : '配置名称'" :min-width="compact ? 140 : 156">
           <template #default="{ row: p }">
             <strong>{{ p.title }} · V{{ p.revision }}</strong>
             <p v-if="admin">{{ p.code }}</p>
@@ -238,15 +247,15 @@ function logs(p: Profile) {
         <ElTableColumn v-if="admin && !compact" label="调用限制" min-width="132">
           <template #default="{ row: p }">输入 {{ p.maxInputChars }} 字符<p>超时 {{ p.timeoutSeconds }} 秒</p></template>
         </ElTableColumn>
-        <ElTableColumn v-if="admin" label="操作" :width="compact ? 90 : 174">
+        <ElTableColumn v-if="admin" label="操作" :width="compact ? 110 : 210">
           <template #default="{ row: p }">
             <div class="model-actions" :class="{ 'model-actions--compact': compact }">
-              <ElButton link type="primary" :disabled="busy || !p.configured" @click="change(p as Profile, 'probe')">测试连接</ElButton>
-              <ElButton link :type="p.enabled ? 'danger' : 'primary'"
+              <ElButton :icon="actionIcon.connect" link type="primary" :disabled="busy || !p.configured" @click="change(p as Profile, 'probe')">测试连接</ElButton>
+              <ElButton :icon="p.enabled ? actionIcon.pause : actionIcon.play" link :type="p.enabled ? 'danger' : 'primary'"
                 :disabled="busy || (!p.enabled && (!p.verifiedAt || !p.configured))"
                 @click="change(p as Profile, p.enabled ? 'disable' : 'enable')">{{ p.enabled ? '停用' : '启用' }}</ElButton>
-              <ElButton link type="primary" :disabled="busy" @click="edit(p as Profile)">复制配置</ElButton>
-              <ElButton link @click="logs(p as Profile)" :disabled="busy">调用记录</ElButton>
+              <ElButton :icon="actionIcon.copy" link type="primary" :disabled="busy" @click="edit(p as Profile)">复制配置</ElButton>
+              <ElButton :icon="actionIcon.history" link @click="logs(p as Profile)" :disabled="busy">调用记录</ElButton>
             </div>
           </template>
         </ElTableColumn>
@@ -296,8 +305,8 @@ function logs(p: Profile) {
         /></ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton :disabled="busy" @click="editing = false">取消</ElButton>
-        <ElButton type="primary" native-type="submit" :form="versionForm" :loading="busy">保存版本</ElButton>
+        <ElButton :icon="actionIcon.cancel" :disabled="busy" @click="editing = false">取消</ElButton>
+        <ElButton :icon="actionIcon.save" type="primary" native-type="submit" :form="versionForm" :loading="busy">保存版本</ElButton>
       </template>
     </MzDialog>
     <MzDrawer v-model="history" title="最近 50 次调用" :title-icon="AiChipIcon" size="min(780px,100%)">
@@ -363,6 +372,9 @@ function logs(p: Profile) {
 .model-endpoint p { min-width:0; margin-top:6px; }
 @media (max-width:640px) {
   .model-form { grid-template-columns:minmax(0,1fr); }
+  .model-tabs { --el-tabs-header-height:52px; }
+  .model-tabs .mz-option-label { flex-direction:column; gap:3px; font-size:13px; }
+  .model-tabs :deep(.el-tabs__item) { padding-inline:clamp(4px, 10vw - 28px, 16px); }
 }
 strong { color:var(--mz-heading); font-weight:600; overflow-wrap:anywhere; }
 .el-table p, .el-form p, .mz-detail-block > p { color:var(--mz-muted); line-height:1.6; overflow-wrap:anywhere; }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { ElButton, ElSelect, ElOption, ElAlert } from 'element-plus'
 import { useSession } from '@/stores/session'
@@ -72,12 +73,12 @@ async function assign() {
         <ElOption v-for="r in options" :key="r.revisionId" :value="r.revisionId"
           :label="r.title + ' · V' + r.revision"/>
       </ElSelect>
-      <ElButton v-if="!people.length" :disabled="!selected.length" :loading="busy" @click="check">核对复核资格</ElButton>
+      <ElButton :icon="actionIcon.verify" v-if="!people.length" :disabled="!selected.length" :loading="busy" @click="check">核对复核资格</ElButton>
       <template v-else>
         <ElSelect v-model="reviewer" filterable :disabled="busy" aria-label="共同复核人" placeholder="共同复核人" style="width:min(100%,215px)">
           <ElOption v-for="p in people" :key="p.id" :value="p.id" :label="p.login"/>
         </ElSelect>
-        <ElButton :disabled="!reviewer" :loading="busy" @click="assign">指派 {{ selected.length }} 份 · 48 小时</ElButton>
+        <ElButton :icon="actionIcon.send" :disabled="!reviewer" :loading="busy" @click="assign">指派 {{ selected.length }} 份 · 48 小时</ElButton>
       </template>
     </div>
     <ElAlert v-if="error" :title="error" type="warning" :closable="false"/>

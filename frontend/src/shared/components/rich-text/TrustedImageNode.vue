@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { computed } from 'vue'
 import { NodeViewWrapper } from '@tiptap/vue-3'
 import type { NodeViewProps } from '@tiptap/core'
@@ -15,7 +16,7 @@ const url = computed(() => {
   <NodeViewWrapper as="span" class="mz-editor-trusted-image" :class="{selected: selected}" contenteditable="false">
     <img v-if="url" :src="url" :alt="node.attrs.alt || '文章配图'" />
     <span v-else class="missing">图片暂不可用</span>
-    <span class="caption">{{ node.attrs.alt || '文章配图' }}<ElButton v-if="editor.isEditable" size="small" text type="danger" @click.stop="deleteNode">移除图片</ElButton></span>
+    <span class="caption">{{ node.attrs.alt || '文章配图' }}<ElButton :icon="actionIcon.remove" v-if="editor.isEditable" size="small" text type="danger" @click.stop="deleteNode">移除图片</ElButton></span>
   </NodeViewWrapper>
 </template>
 <style scoped>

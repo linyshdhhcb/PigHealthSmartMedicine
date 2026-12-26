@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
-import { Alert02Icon, BookOpen01Icon, DashboardSpeed01Icon, FileViewIcon, InformationCircleIcon, Layers01Icon, LinkSquare01Icon, TransactionHistoryIcon } from '@hugeicons/core-free-icons'
+import { Alert02Icon, BookOpen01Icon, ClipboardCheckIcon, DashboardSpeed01Icon, FileCodeIcon, FileViewIcon, InformationCircleIcon, Layers01Icon, LinkSquare01Icon, TransactionHistoryIcon } from '@hugeicons/core-free-icons'
 import { computed, ref, watch } from 'vue'
 import { useCompactTable } from '@/shared/utils/useCompactTable'
 import { ElAlert, ElButton, ElCollapse, ElCollapseItem, ElDescriptions, ElDescriptionsItem, ElEmpty, ElInputNumber, ElMessage, ElPagination, ElRadioButton, ElRadioGroup, ElTabPane, ElTabs, ElTag, ElTimeline, ElTimelineItem } from 'element-plus'
@@ -67,15 +68,16 @@ function chunkLabel(kind?:string) {
         <ElDescriptionsItem label="处理状态" :span="columns">{{ stageLabel(job.state) }} · 第 {{ job.attempt }} 次</ElDescriptionsItem>
       </ElDescriptions>
       <div class="document-actions">
-        <ElButton type="primary" @click="emit('preview')">预览原件</ElButton>
-        <ElButton @click="emit('download')">下载原件</ElButton>
-        <ElButton v-if="job.retryable" :loading="busy" @click="emit('retry')">重新处理</ElButton>
+        <ElButton :icon="actionIcon.view" type="primary" @click="emit('preview')">预览原件</ElButton>
+        <ElButton :icon="actionIcon.download" @click="emit('download')">下载原件</ElButton>
+        <ElButton :icon="actionIcon.retry" v-if="job.retryable" :loading="busy" @click="emit('retry')">重新处理</ElButton>
       </div>
       <ElAlert v-if="job.errorCode" type="error" show-icon :title="stageLabel(job.errorCode)" :closable="false"/>
     </header>
 
     <ElTabs v-model="tab" class="detail-tabs">
       <ElTabPane label="质量报告" name="quality">
+        <template #label><span class="mz-option-label"><HugeiconsIcon :icon="DashboardSpeed01Icon" :size="16" aria-hidden="true" />质量报告</span></template>
         <template v-if="report">
           <div class="quality-heading">
             <h3 class="mz-section-title"><HugeiconsIcon :icon="DashboardSpeed01Icon" :size="18" aria-hidden="true" />质量概览</h3>
@@ -110,7 +112,7 @@ function chunkLabel(kind?:string) {
             </dl>
             <div class="page-legend"><span><i class="legend-normal"></i>提取到正文</span><span><i class="legend-warning"></i>空白或未提取／其他状态</span></div>
             <div class="coverage-map">
-              <ElButton v-for="p in visiblePages" :key="p.number" plain :type="p.state==='PROCESSED_NONEMPTY'?'default':'warning'"
+              <ElButton :icon="actionIcon.page" v-for="p in visiblePages" :key="p.number" plain :type="p.state==='PROCESSED_NONEMPTY'?'default':'warning'"
                 :title="'第 '+p.number+' 页 · '+coverageState(p.state)" :aria-label="'预览原件第 '+p.number+' 页，'+coverageState(p.state)"
                 @click="emit('preview',p.number)">{{p.number}}</ElButton>
             </div>
@@ -136,11 +138,11 @@ function chunkLabel(kind?:string) {
                 </div>
               </div>
               <dl class="digest-list">
-                <div v-for="h in hashes" :key="h.label"><dt>{{h.label}}</dt><dd><code>{{h.value}}</code><ElButton link type="primary" :aria-label="'复制'+h.label" @click="copy(h.value)">复制</ElButton></dd></div>
+                <div v-for="h in hashes" :key="h.label"><dt>{{h.label}}</dt><dd><code>{{h.value}}</code><ElButton :icon="actionIcon.copy" link type="primary" :aria-label="'复制'+h.label" @click="copy(h.value)">复制</ElButton></dd></div>
               </dl>
             </ElCollapseItem>
             <ElCollapseItem name="raw" title="完整报告（JSON）">
-              <div class="reading-toolbar"><span>原始质量报告 · 只读</span><ElButton link type="primary" @click="copy(job.report)">复制报告</ElButton></div>
+              <div class="reading-toolbar"><span>原始质量报告 · 只读</span><ElButton :icon="actionIcon.copy" link type="primary" @click="copy(job.report)">复制报告</ElButton></div>
               <pre class="source-body">{{JSON.stringify(report,null,2)}}</pre>
             </ElCollapseItem>
           </ElCollapse>
@@ -149,7 +151,7 @@ function chunkLabel(kind?:string) {
           <ElAlert v-if="job.report" type="warning" title="质量报告暂无法解析" description="请刷新详情后重试，原始报告仍可复制核对。" :closable="false" show-icon/>
           <ElEmpty v-else :image-size="76" :description="job.state==='FAILED'?'处理失败，尚无质量报告':'当前尚未生成质量报告'"/>
           <ElCollapse v-if="job.report"><ElCollapseItem title="原始质量报告"><pre class="source-body">{{job.report}}</pre></ElCollapseItem></ElCollapse>
-          <dl class="digest-list"><div v-for="h in hashes" :key="h.label"><dt>{{h.label}}</dt><dd><code>{{h.value}}</code><ElButton link type="primary" @click="copy(h.value)">复制</ElButton></dd></div></dl>
+          <dl class="digest-list"><div v-for="h in hashes" :key="h.label"><dt>{{h.label}}</dt><dd><code>{{h.value}}</code><ElButton :icon="actionIcon.copy" link type="primary" @click="copy(h.value)">复制</ElButton></dd></div></dl>
         </template>
         <section class="detail-section history-section">
           <div class="section-title"><h3 class="mz-section-title"><HugeiconsIcon :icon="TransactionHistoryIcon" :size="18" aria-hidden="true" />处理记录</h3><span class="muted">{{job.history?.length||0}} 次</span></div>
@@ -163,27 +165,35 @@ function chunkLabel(kind?:string) {
         </section>
       </ElTabPane>
       <ElTabPane v-if="job.state==='SUCCEEDED'" lazy label="复核与发布" name="publish">
+        <template #label><span class="mz-option-label"><HugeiconsIcon :icon="ClipboardCheckIcon" :size="16" aria-hidden="true" />复核与发布</span></template>
         <PublicationPanel :key="job.revisionId+job.status" :job="job" @changed="emit('changed')"/>
       </ElTabPane>
       <ElTabPane v-if="job.markdown" lazy label="清洗正文" name="markdown">
+        <template #label><span class="mz-option-label"><HugeiconsIcon :icon="BookOpen01Icon" :size="16" aria-hidden="true" />清洗正文</span></template>
         <div class="reading-heading">
           <div><h3 class="mz-section-title"><HugeiconsIcon :icon="BookOpen01Icon" :size="18" aria-hidden="true" />清洗后的正文</h3><p>处理后内容 · {{job.markdown.length.toLocaleString('zh-CN')}} 字符</p></div>
-          <ElButton @click="emit('preview')">对照原件</ElButton>
+          <ElButton :icon="actionIcon.compare" @click="emit('preview')">对照原件</ElButton>
         </div>
         <ElAlert type="info" :closable="false" title="清洗正文用于核对分块，不等同于原始版式或物理页码。"/>
         <div class="reading-toolbar">
           <ElRadioGroup v-model="readingMode" aria-label="清洗正文阅读方式">
-            <ElRadioButton value="read">排版阅读</ElRadioButton><ElRadioButton value="source">Markdown 源文</ElRadioButton>
+            <ElRadioButton value="read">
+              <span class="mz-option-label"><HugeiconsIcon :icon="BookOpen01Icon" :size="16" aria-hidden="true" />排版阅读</span>
+            </ElRadioButton>
+            <ElRadioButton value="source">
+              <span class="mz-option-label"><HugeiconsIcon :icon="FileCodeIcon" :size="16" aria-hidden="true" />Markdown 源文</span>
+            </ElRadioButton>
           </ElRadioGroup>
-          <ElButton link type="primary" @click="copy(job.markdown)">复制源文</ElButton>
+          <ElButton :icon="actionIcon.copy" link type="primary" @click="copy(job.markdown)">复制源文</ElButton>
         </div>
         <div v-if="readingMode==='read'" class="reading-surface"><RichTextView :value="job.markdown"/></div>
         <pre v-else class="source-body">{{job.markdown}}</pre>
       </ElTabPane>
       <ElTabPane v-if="job.chunks?.length" lazy label="分块与定位" name="chunks">
+        <template #label><span class="mz-option-label"><HugeiconsIcon :icon="Layers01Icon" :size="16" aria-hidden="true" />分块与定位</span></template>
         <div class="reading-heading">
           <div><h3 class="mz-section-title"><HugeiconsIcon :icon="Layers01Icon" :size="18" aria-hidden="true" />分块与原文定位</h3><p>{{job.chunks.length}} 个分块 · 当前第 {{chunkPage}} 个</p></div>
-          <ElButton @click="emit('preview')">对照原件</ElButton>
+          <ElButton :icon="actionIcon.compare" @click="emit('preview')">对照原件</ElButton>
         </div>
         <div class="chunk-toolbar">
           <ElPagination v-model:current-page="chunkPage" layout="prev,pager,next" :page-size="1" :total="job.chunks.length" :pager-count="5" size="small"/>
@@ -192,7 +202,7 @@ function chunkLabel(kind?:string) {
         <template v-if="chunk">
           <div class="chunk-summary">
             <div><ElTag effect="plain">{{chunkLabel(chunk.kind)}}</ElTag><span>约 {{chunk.tokens}} tokens</span></div>
-            <ElButton link type="primary" @click="copy(chunk.body)">复制分块</ElButton>
+            <ElButton :icon="actionIcon.copy" link type="primary" @click="copy(chunk.body)">复制分块</ElButton>
           </div>
           <pre class="chunk-body">{{chunk.body}}</pre>
           <div class="section-title evidence-title"><h3 class="mz-section-title"><HugeiconsIcon :icon="LinkSquare01Icon" :size="18" aria-hidden="true" />原文定位</h3><span class="muted">{{ranges?.length??0}} 处范围</span></div>
@@ -202,7 +212,7 @@ function chunkLabel(kind?:string) {
             <section v-for="(range,i) in ranges" :key="i" class="range-row">
               <div class="range-top">
                 <div><strong>位置 {{i+1}}</strong><span v-for="loc in rangeLocation(range)" :key="loc" class="range-location">{{loc}}</span></div>
-                <ElButton v-if="range.pdfPage && range.pdfPage>0" link type="primary" @click="emit('preview',range.pdfPage)">查看原件第 {{range.pdfPage}} 页</ElButton>
+                <ElButton :icon="actionIcon.view" v-if="range.pdfPage && range.pdfPage>0" link type="primary" @click="emit('preview',range.pdfPage)">查看原件第 {{range.pdfPage}} 页</ElButton>
               </div>
               <p class="range-offset">清洗正文 UTF-16 偏移 {{range.markdownStart}}–{{range.markdownEnd}}<span v-if="!rangeLocation(range).length"> · 未提供物理页定位</span></p>
               <pre>{{job.markdown?.slice(range.markdownStart,range.markdownEnd)}}</pre>
@@ -275,7 +285,7 @@ function chunkLabel(kind?:string) {
 .page-legend span{display:flex;align-items:center;gap:5px}
 .page-legend i{display:block;width:9px;height:9px;border:1px solid var(--mz-control-line);border-radius:2px;background:var(--mz-surface)}
 .page-legend .legend-warning{border-color:var(--el-color-warning);background:var(--el-color-warning-light-9)}
-.coverage-map{display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:7px;margin-bottom:10px}
+.coverage-map{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:7px;margin-bottom:10px}
 .coverage-map .el-button{margin:0;min-height:36px;min-width:0;padding:0;font-variant-numeric:tabular-nums}
 .technical-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
 .technical-collapse{margin-top:16px}
@@ -319,8 +329,9 @@ function chunkLabel(kind?:string) {
   .metric-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
   .quality-metric{padding:11px 13px}.quality-metric:nth-child(3){border-left:0}
   .quality-metric:nth-child(n+3){border-top:1px solid var(--mz-control-line)}
-  .detail-tabs :deep(.el-tabs__item){padding-inline:11px}
-  .coverage-map{grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px}
+  .detail-tabs :deep(.el-tabs__item){height:52px;padding-inline:8px}
+  .detail-tabs :deep(.el-tabs__item) .mz-option-label{flex-direction:column;gap:3px;font-size:13px}
+  .coverage-map{gap:6px}
   .coverage-map .el-button,.reading-heading .el-button{min-height:44px}
   .reading-surface{padding:12px}.reading-heading{flex-wrap:wrap}
   .digest-list dd{gap:8px}

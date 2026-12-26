@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { BookOpen01Icon, CheckListIcon, DashboardSpeed01Icon, InformationCircleIcon, Search01Icon } from '@hugeicons/core-free-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
@@ -256,7 +257,7 @@ function record(question: number, method: Method, rank: number, chunkId: string,
 }
 </script>
 <template>
-  <ElButton @click="start">检索实验</ElButton>
+  <ElButton :icon="actionIcon.search" @click="start">检索实验</ElButton>
   <MzDrawer v-model="open" title="检索实验" :title-icon="Search01Icon" size="min(860px,100%)" append-to-body destroy-on-close>
     <section class="experiment">
       <ElAlert v-if="error" :title="error" type="error" :closable="false" />
@@ -282,7 +283,7 @@ function record(question: number, method: Method, rank: number, chunkId: string,
         />
       </ElSelect>
       <template v-if="data">
-        <ElButton
+        <ElButton :icon="actionIcon.add"
           @click="
             () => {
               id = ''
@@ -292,7 +293,7 @@ function record(question: number, method: Method, rank: number, chunkId: string,
           :disabled="busy"
           >新实验</ElButton
         >
-        <ElButton type="primary" :disabled="busy" @click="repeat()">按原配置复跑</ElButton>
+        <ElButton :icon="actionIcon.retry" type="primary" :disabled="busy" @click="repeat()">按原配置复跑</ElButton>
         <template v-if="data.report.reranker?.id">
           <ElAlert
             v-if="!comparable"
@@ -315,7 +316,7 @@ function record(question: number, method: Method, rank: number, chunkId: string,
                 :value="r.id"
               />
             </ElSelect>
-            <ElButton :disabled="busy || !alternative" @click="repeat(true)">更换重排模型对照</ElButton>
+            <ElButton :icon="actionIcon.compare" :disabled="busy || !alternative" @click="repeat(true)">更换重排模型对照</ElButton>
           </template>
           <p v-else>暂无其他可用的同范围重排版本。</p>
         </template>
@@ -382,9 +383,9 @@ function record(question: number, method: Method, rank: number, chunkId: string,
                     sample(i, m, j + 1, src.chunkId)?.supported ? '支持' : '不支持'
                   }}</ElTag>
                   <template v-else
-                    ><ElButton :disabled="busy" @click="record(i, m, j + 1, src.chunkId, true)"
+                    ><ElButton :icon="actionIcon.like" :disabled="busy" @click="record(i, m, j + 1, src.chunkId, true)"
                       >支持问题</ElButton
-                    ><ElButton :disabled="busy" @click="record(i, m, j + 1, src.chunkId, false)"
+                    ><ElButton :icon="actionIcon.reject" :disabled="busy" @click="record(i, m, j + 1, src.chunkId, false)"
                       >不支持</ElButton
                     ></template
                   >
@@ -462,11 +463,11 @@ function record(question: number, method: Method, rank: number, chunkId: string,
               :label="o.title + ' v' + o.revision + ' #' + (o.ordinal + 1) + ' · ' + o.excerpt"
             />
           </ElSelect>
-          <ElButton v-if="labels.length > 1" text :disabled="busy" @click="labels.splice(i, 1)"
+          <ElButton :icon="actionIcon.remove" v-if="labels.length > 1" text :disabled="busy" @click="labels.splice(i, 1)"
             >删除此题</ElButton
           >
         </article>
-        <ElButton
+        <ElButton :icon="actionIcon.question"
           :disabled="busy || labels.length >= 8"
           @click="
             () => {
@@ -478,7 +479,7 @@ function record(question: number, method: Method, rank: number, chunkId: string,
         >
         <p>仅填写合成问题。问题将发送至所选嵌入服务，实验记录保存在当前空间。</p>
         <ElCheckbox v-model="synthetic" :disabled="busy">已确认全部为合成问题</ElCheckbox>
-        <ElButton
+        <ElButton :icon="actionIcon.compare"
           type="primary"
           :loading="busy"
           :disabled="!synthetic || labels.some((l) => !l.query || !l.chunkIds.length)"

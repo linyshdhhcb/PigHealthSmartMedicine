@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { BookOpen01Icon, ClipboardCheckIcon, Clock01Icon, Download04Icon, FileViewIcon, Layers01Icon, NoteEditIcon, RefreshIcon } from '@hugeicons/core-free-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
@@ -152,7 +153,7 @@ watch(visible, (open) => { if (!open) { originalOpen.value = false; original.val
               <ElTag v-if="r.renewalUntil" type="warning">续审至 {{ r.renewalUntil }}</ElTag>
             </div>
           </div>
-          <ElButton link type="primary" :disabled="busy" @click="run(() => open(r.id))">核对材料</ElButton>
+          <ElButton :icon="actionIcon.verify" link type="primary" :disabled="busy" @click="run(() => open(r.id))">核对材料</ElButton>
         </article>
       </div>
     </ElCard>
@@ -212,8 +213,8 @@ watch(visible, (open) => { if (!open) { originalOpen.value = false; original.val
         <ElInput v-model.trim="reason" type="textarea" aria-label="复核意见"
           placeholder="填写复核依据或需修正的问题" maxlength="1000" :rows="3" />
         <div class="mz-action-group">
-          <ElButton :disabled="busy || !reason" @click="decide(detail, 'RETURN')">退回修改</ElButton>
-          <ElButton :disabled="busy || !reason" type="primary" @click="decide(detail, 'APPROVE')">复核通过</ElButton>
+          <ElButton :icon="actionIcon.returnEdit" :disabled="busy || !reason" @click="decide(detail, 'RETURN')">退回修改</ElButton>
+          <ElButton :icon="actionIcon.check" :disabled="busy || !reason" type="primary" @click="decide(detail, 'APPROVE')">复核通过</ElButton>
         </div>
       </section>
     </div>

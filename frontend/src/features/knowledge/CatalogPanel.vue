@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { defineAsyncComponent, computed, onMounted, ref } from 'vue'
@@ -29,7 +30,7 @@ import { HugeiconsIcon } from '@hugeicons/vue'
 import {
   Add01Icon, Alert02Icon, BookEditIcon, BookOpen01Icon, CheckListIcon, ClipboardCheckIcon,
   FileAttachmentIcon, FileValidationIcon, LinkSquare01Icon, NoteEditIcon, RefreshIcon,
-  Search01Icon, UserIcon,
+  Search01Icon, StethoscopeIcon, Medicine01Icon, UserIcon,
 } from '@hugeicons/core-free-icons'
 import { useSession } from '@/stores/session'
 import RichTextView from '@/shared/components/rich-text/RichTextView.vue'
@@ -304,7 +305,14 @@ function change(r: Row, action: string) {
           }
         "
       >
-        <ElTabPane v-for="(name, key) in labels" :key="key" :name="key" :label="name + '目录'" />
+        <ElTabPane v-for="(name, key) in labels" :key="key" :name="key" :label="name + '目录'">
+          <template #label>
+            <span class="mz-option-label">
+              <HugeiconsIcon :icon="key === 'DISEASE' ? StethoscopeIcon : Medicine01Icon" :size="16" aria-hidden="true" />
+              {{ name }}目录
+            </span>
+          </template>
+        </ElTabPane>
       </ElTabs>
       <div class="mz-list-toolbar">
         <div class="mz-control-group">
@@ -333,7 +341,7 @@ function change(r: Row, action: string) {
             <ElTag v-if="!r.valid" type="warning">依据需重新核对</ElTag>
           </div>
           <span v-if="review">{{ time(r.expiresAt) }} 截止</span>
-          <ElButton link type="primary" :disabled="busy" @click="run(() => open(r))">
+          <ElButton :icon="review ? actionIcon.review : actionIcon.view" link type="primary" :disabled="busy" @click="run(() => open(r))">
             {{ review ? '核对材料' : '查看详情' }}
           </ElButton>
         </article>
@@ -362,9 +370,9 @@ function change(r: Row, action: string) {
         <ElTableColumn v-if="review" label="复核截止" min-width="174">
           <template #default="{ row }">{{ time(row.expiresAt) }}</template>
         </ElTableColumn>
-        <ElTableColumn label="操作" width="104" fixed="right">
+        <ElTableColumn label="操作" width="116" fixed="right">
           <template #default="{ row }">
-            <ElButton :disabled="busy" link type="primary" @click="run(() => open(row as Row))">
+            <ElButton :icon="review ? actionIcon.review : actionIcon.view" :disabled="busy" link type="primary" @click="run(() => open(row as Row))">
               {{ review ? '核对材料' : '查看详情' }}
             </ElButton>
           </template>
@@ -429,7 +437,7 @@ function change(r: Row, action: string) {
           <ElDescriptionsItem v-if="detail.changeReason" label="变更说明" :span="compact ? 1 : 2">{{ detail.changeReason }}</ElDescriptionsItem>
         </ElDescriptions>
         <div v-if="!rows.some((r) => r.entryId === detail?.entryId && r.revision > (detail?.revision ?? 0))" class="mz-action-group">
-          <ElButton :disabled="busy" @click="edit(detail)">创建新版</ElButton>
+          <ElButton :icon="actionIcon.add" :disabled="busy" @click="edit(detail)">创建新版</ElButton>
         </div>
       </section>
       <section class="mz-detail-block"
@@ -451,18 +459,18 @@ function change(r: Row, action: string) {
         />
         <div class="mz-action-group">
           <template v-if="review">
-            <ElButton :disabled="!reason || busy" @click="change(detail, 'RETURN')">退回修改</ElButton
-            ><ElButton type="primary" :disabled="!reason || busy" @click="change(detail, 'APPROVE')"
+            <ElButton :icon="actionIcon.returnEdit" :disabled="!reason || busy" @click="change(detail, 'RETURN')">退回修改</ElButton
+            ><ElButton :icon="actionIcon.check" type="primary" :disabled="!reason || busy" @click="change(detail, 'APPROVE')"
               >通过复核</ElButton
             > </template
-          ><ElButton
+          ><ElButton :icon="actionIcon.publish"
             v-else-if="detail.status === 'APPROVED'"
             type="primary"
             :disabled="!reason || busy"
             @click="change(detail, 'publish')"
             >发布目录</ElButton
           >
-          <ElButton v-else type="danger" :disabled="!reason || busy" @click="change(detail, 'withdraw')"
+          <ElButton :icon="actionIcon.undo" v-else type="danger" :disabled="!reason || busy" @click="change(detail, 'withdraw')"
             >撤回目录</ElButton
           >
         </div>
@@ -507,7 +515,7 @@ function change(r: Row, action: string) {
           maxlength="240"
           @keyup.enter="find"
           ><template #append
-            ><ElButton :disabled="busy || !search" @click="find">检索依据</ElButton></template
+            ><ElButton :icon="actionIcon.book" :disabled="busy || !search" @click="find">检索依据</ElButton></template
           ></ElInput
         ></ElFormItem
       >
@@ -519,7 +527,7 @@ function change(r: Row, action: string) {
           <strong>{{ e.title }} · V{{ e.revision }} · {{ e.ordinal + 1 }}</strong>
           <p>{{ e.body }}</p>
         </div>
-        <ElButton
+        <ElButton :icon="actionIcon.link"
           :disabled="selected.length >= 10 || selected.some((x) => x.chunkId === e.chunkId)"
           @click="selected.push(e)"
           >引用</ElButton
@@ -533,7 +541,7 @@ function change(r: Row, action: string) {
       <ElFormItem label="有效期（小时）"
         ><ElInputNumber v-model="form.hours" :min="1" :max="720" :precision="0"
       /></ElFormItem>
-      <ElButton type="primary" :loading="busy" @click="submit">提交复核</ElButton>
+      <ElButton :icon="actionIcon.send" type="primary" :loading="busy" @click="submit">提交复核</ElButton>
     </ElForm>
   </MzDrawer>
 </template>

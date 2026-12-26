@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { BookOpen01Icon, FileCodeIcon } from '@hugeicons/core-free-icons'
 import { computed, defineAsyncComponent, onBeforeUnmount, onErrorCaptured, ref, shallowRef, watch } from 'vue'
 import { ElAlert, ElButton, ElEmpty, ElImage, ElPagination, ElSkeleton, ElTabPane, ElTabs, ElTag } from 'element-plus'
 import { useSession } from '@/stores/session'
@@ -150,8 +153,14 @@ function blockLink(e: Event) {
           <div v-else-if="kind === 'markdown'">
           <ElPagination v-if="textPages>1" v-model:current-page="textPage" :page-size="1" :total="textPages" layout="prev,pager,next" :pager-count="5"/>
           <ElTabs v-model="tab">
-            <ElTabPane label="阅读" name="preview"><RichTextView  :value="pagedText" /></ElTabPane>
-            <ElTabPane label="Markdown 源文" name="source"><pre>{{ pagedText }}</pre></ElTabPane>
+            <ElTabPane label="阅读" name="preview">
+              <template #label><span class="mz-option-label"><HugeiconsIcon :icon="BookOpen01Icon" :size="16" aria-hidden="true" />阅读</span></template>
+              <RichTextView :value="pagedText" />
+            </ElTabPane>
+            <ElTabPane label="Markdown 源文" name="source">
+              <template #label><span class="mz-option-label"><HugeiconsIcon :icon="FileCodeIcon" :size="16" aria-hidden="true" />Markdown 源文</span></template>
+              <pre>{{ pagedText }}</pre>
+            </ElTabPane>
           </ElTabs></div>
           <div v-else-if="kind === 'text'">
             <ElAlert v-if="source?.extension !== 'txt'" type="info" :closable="false" title="原件源文 · 不执行 HTML、XML、脚本或外部链接"/>
@@ -169,9 +178,9 @@ function blockLink(e: Event) {
     </div>
     <template #footer>
       <div class="attachment-actions">
-        <ElButton @click="visible = false">关闭</ElButton>
-        <ElButton v-if="status === 'error'" @click="load">重试预览</ElButton>
-        <ElButton type="primary" :loading="downloadBusy" :disabled="!source" @click="download">下载原件</ElButton>
+        <ElButton :icon="actionIcon.cancel" @click="visible = false">关闭</ElButton>
+        <ElButton :icon="actionIcon.retry" v-if="status === 'error'" @click="load">重试预览</ElButton>
+        <ElButton :icon="actionIcon.download" type="primary" :loading="downloadBusy" :disabled="!source" @click="download">下载原件</ElButton>
       </div>
     </template>
   </MzDialog>

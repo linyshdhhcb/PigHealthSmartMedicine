@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, useId } from 'vue'
@@ -559,8 +560,8 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
           "
         />
         <div v-if="earlier || cursors.length" class="mz-action-group line">
-          <ElButton v-if="earlier" link :disabled="busy || !!ongoing" @click="page(true)">更早消息</ElButton>
-          <ElButton v-if="cursors.length" link :disabled="busy" @click="page(false)">较新消息</ElButton>
+          <ElButton :icon="actionIcon.older" v-if="earlier" link :disabled="busy || !!ongoing" @click="page(true)">更早消息</ElButton>
+          <ElButton :icon="actionIcon.newer" v-if="cursors.length" link :disabled="busy" @click="page(false)">较新消息</ElButton>
         </div>
         <div ref="log" class="log" role="log" aria-label="会话记录">
           <ElEmpty
@@ -589,7 +590,7 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
                 <small>所选嵌入 · {{ m.embeddingLabel || '仅关键词' }}</small>
                 <small>重排 · {{ m.rerankLabel || '未启用' }}</small>
               </div>
-              <ElButton
+              <ElButton :icon="actionIcon.edit"
                 v-if="(m.status === 'FAILED' || m.status === 'REFUSED') && m.replyTo"
                 link
                 type="primary"
@@ -601,7 +602,7 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
                 <ElAlert type="warning" :closable="false" :title="hints[w] || w" />
               </div>
               <div v-if="m.citationKeys" class="mz-action-group citations">
-                <ElButton
+                <ElButton :icon="actionIcon.book"
                   v-for="key in m.citationKeys?.split(',').filter(Boolean)"
                   :key="key"
                   type="primary"
@@ -609,7 +610,7 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
                   @click="source(m, key)"
                   >[{{ key }}] {{ key === 'D1' ? '业务快照' : '查看原文' }}</ElButton
                 >
-                <ElButton
+                <ElButton :icon="actionIcon.check"
                   v-if="
                     current.caseId &&
                     m.chatProfileId &&
@@ -623,10 +624,10 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
                 >
               </div>
               <div v-if="m.role === 'ASSISTANT' && m.status === 'COMPLETED'" class="mz-action-group">
-                <ElButton v-for="(label, category) in feedbackLabels" :key="category"
+                <ElButton :icon="actionIcon.byLabel(label)" v-for="(label, category) in feedbackLabels" :key="category"
                   :type="m.feedback === category ? 'primary' : 'default'" :aria-pressed="m.feedback === category"
                   :disabled="busy || !!ongoing" @click="rate(m, category)">{{ label }}</ElButton>
-                <ElButton link type="primary" :disabled="busy || !!ongoing || !!question" @click="followUp(m)">
+                <ElButton :icon="actionIcon.question" link type="primary" :disabled="busy || !!ongoing || !!question" @click="followUp(m)">
                   生成追问草稿
                 </ElButton>
               </div>
@@ -656,10 +657,10 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
           @keydown.ctrl.enter.prevent="send"
         />
         <div class="mz-action-group line">
-          <ElButton v-if="ongoing" type="danger" :loading="busy" @click="stop(ongoing.runId)"
+          <ElButton :icon="actionIcon.stop" v-if="ongoing" type="danger" :loading="busy" @click="stop(ongoing.runId)"
             >停止回答</ElButton
           >
-          <ElButton v-else type="primary" :loading="busy" :disabled="!question.trim()" @click="send"
+          <ElButton :icon="actionIcon.send" v-else type="primary" :loading="busy" :disabled="!question.trim()" @click="send"
             >发送问题</ElButton
           >
         </div>
@@ -699,8 +700,8 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
       >
     </ElForm>
     <template #footer>
-      <ElButton :disabled="busy" @click="creating = false">取消</ElButton>
-      <ElButton type="primary" native-type="submit" :form="creationForm" :disabled="!title" :loading="busy">创建</ElButton>
+      <ElButton :icon="actionIcon.cancel" :disabled="busy" @click="creating = false">取消</ElButton>
+      <ElButton :icon="actionIcon.add" type="primary" native-type="submit" :form="creationForm" :disabled="!title" :loading="busy">创建</ElButton>
     </template>
   </MzDialog>
   <MzDrawer v-model="drawer" title="引用原文" size="min(98vw,620px)" destroy-on-close>
@@ -766,7 +767,7 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
         <ElInput v-model="edited" @input="confirmed = false" type="textarea" :rows="5" maxlength="2000" show-word-limit />
         <div class="mz-action-group">
           <ElCheckbox v-model="confirmed">已核对所选依据，仅写入草稿</ElCheckbox>
-          <ElButton type="primary" :loading="busy" :disabled="!canAdopt" @click="adopt">确认采纳</ElButton>
+          <ElButton :icon="actionIcon.check" type="primary" :loading="busy" :disabled="!canAdopt" @click="adopt">确认采纳</ElButton>
         </div>
       </section>
     </div>
