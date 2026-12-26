@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { BookOpen01Icon, CheckListIcon, DashboardSpeed01Icon, InformationCircleIcon, Search01Icon } from '@hugeicons/core-free-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { computed, ref } from 'vue'
@@ -12,7 +14,11 @@ import {
   ElCollapse,
   ElCollapseItem,
   ElTag,
+  ElDescriptions,
+  ElDescriptionsItem,
   ElEmpty,
+  ElTable,
+  ElTableColumn,
 } from 'element-plus'
 import { useSession } from '@/stores/session'
 import { err, time } from '@/shared/utils/format'
@@ -170,20 +176,16 @@ function summary(m: Method) {
   const recall = q.reduce((total, x) => total + (x[m].recallAt5 ?? Number(x[m].rank > 0)), 0) / q.length
   const mrr =
     q.reduce((total, x) => total + (x[m].reciprocalRank ?? (x[m].rank ? 1 / x[m].rank : 0)), 0) / q.length
-  return (
-    'Recall@5 ' +
-    (100 * recall).toFixed(1) +
-    '% · MRR ' +
-    mrr.toFixed(3) +
-    ' · ' +
-    hits +
-    '/' +
-    q.length +
-    ' 题命中 · 平均 ' +
-    ms.toFixed(2) +
-    ' ms'
-  )
+  return {
+    method: names[m],
+    recall: (100 * recall).toFixed(1) + '%',
+    mrr: mrr.toFixed(3),
+    hits: hits + '/' + q.length,
+    latency: ms.toFixed(2) + ' ms',
+    difference: difference(m),
+  }
 }
+const scores = computed(() => questions.value.length ? methods.value.map(summary) : [])
 async function guard(fn: () => Promise<void>) {
   if (busy.value) return
   busy.value = true
@@ -255,7 +257,7 @@ function record(question: number, method: Method, rank: number, chunkId: string,
 </script>
 <template>
   <ElButton @click="start">检索实验</ElButton>
-  <MzDrawer v-model="open" title="检索实验" size="min(860px,100%)" append-to-body destroy-on-close>
+  <MzDrawer v-model="open" title="检索实验" :title-icon="Search01Icon" size="min(860px,100%)" append-to-body destroy-on-close>
     <section class="experiment">
       <ElAlert v-if="error" :title="error" type="error" :closable="false" />
       <ElSelect
@@ -317,41 +319,45 @@ function record(question: number, method: Method, rank: number, chunkId: string,
           </template>
           <p v-else>暂无其他可用的同范围重排版本。</p>
         </template>
-        <p :title="data.report.application?.commit">应用版本 · {{ revision(data.report.application) }}</p>
-        <p v-if="data.report.baseline?.id" :title="data.report.baseline.application?.commit">
-          基线报告 · {{ data.report.baseline.id }}<br />基线版本 ·
-          {{ revision(data.report.baseline.application) }}
-        </p>
-        <p>
-          {{ data.report.profile.code }} v{{ data.report.profile.revision }} ·
-          {{ data.report.profile.modelRevision }}<br />{{ data.report.settings }}
-        </p>
-        <p v-if="data.report.reranker?.id">
-          重排 · {{ data.report.reranker.code }} v{{ data.report.reranker.revision }} ·
-          {{ data.report.reranker.modelRevision }}，计时含融合与重排请求。
-        </p>
-        <p
-          v-if="
-            data.report.baseline?.reranker?.id &&
-            data.report.baseline.reranker.id !== data.report.reranker?.id
-          "
-        >
-          基线重排 · {{ data.report.baseline.reranker.code }} v{{
-            data.report.baseline.reranker.revision
-          }}
-          · {{ data.report.baseline.reranker.modelRevision }}。已核对每题候选片段及顺序一致。
-        </p>
-        <div class="summary">
-          <article v-for="m in methods" :key="m">
-            <strong>{{ names[m] }}</strong>
-            <p>{{ summary(m) }}</p>
-            <p v-if="difference(m)">{{ difference(m) }}</p>
-          </article>
-        </div>
-        <p>
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="InformationCircleIcon" :size="18" aria-hidden="true" />实验配置</h3>
+        <ElDescriptions class="mz-facts" border :column="1" label-width="98px">
+          <ElDescriptionsItem label="应用版本">
+            <span :title="data.report.application?.commit">{{ revision(data.report.application) }}</span>
+          </ElDescriptionsItem>
+          <ElDescriptionsItem v-if="data.report.baseline?.id" label="基线报告">
+            {{ data.report.baseline.id }}
+          </ElDescriptionsItem>
+          <ElDescriptionsItem v-if="data.report.baseline?.id" label="基线版本">
+            <span :title="data.report.baseline.application?.commit">{{ revision(data.report.baseline.application) }}</span>
+          </ElDescriptionsItem>
+          <ElDescriptionsItem label="嵌入模型">
+            {{ data.report.profile.code }} v{{ data.report.profile.revision }} · {{ data.report.profile.modelRevision }}
+          </ElDescriptionsItem>
+          <ElDescriptionsItem label="检索配置">{{ data.report.settings }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="data.report.reranker?.id" label="重排">
+            {{ data.report.reranker.code }} v{{ data.report.reranker.revision }} ·
+            {{ data.report.reranker.modelRevision }}，计时含融合与重排请求。
+          </ElDescriptionsItem>
+          <ElDescriptionsItem v-if="data.report.baseline?.reranker?.id &&
+            data.report.baseline.reranker.id !== data.report.reranker?.id" label="基线重排">
+            {{ data.report.baseline.reranker.code }} v{{ data.report.baseline.reranker.revision }}
+            · {{ data.report.baseline.reranker.modelRevision }}。已核对每题候选片段及顺序一致。
+          </ElDescriptionsItem>
+        </ElDescriptions>
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="DashboardSpeed01Icon" :size="18" aria-hidden="true" />检索效果对比</h3>
+        <ElTable :data="scores" row-key="method" aria-label="检索效果对比" empty-text="暂无实验问题">
+          <ElTableColumn prop="method" label="方式" fixed min-width="112" />
+          <ElTableColumn prop="recall" label="Recall@5" align="right" min-width="106" />
+          <ElTableColumn prop="mrr" label="MRR" align="right" min-width="84" />
+          <ElTableColumn prop="hits" label="命中题数" align="right" min-width="100" />
+          <ElTableColumn prop="latency" label="平均耗时" align="right" min-width="118" />
+          <ElTableColumn v-if="scores.some(row => row.difference)" prop="difference" label="基线对比" min-width="184" />
+        </ElTable>
+        <p class="mz-detail-note">
           前 5 条命中至少一个标注片段即算该题命中。Recall@5 按题平均标注片段找回比例，MRR
           按题平均首次命中排名的倒数，未命中计零。向量计时含模型请求，混合仅计复用两路结果后的融合与排序。
         </p>
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="CheckListIcon" :size="18" aria-hidden="true" />逐题核对</h3>
         <ElCollapse>
           <ElCollapseItem v-for="(q, i) in questions" :key="i" :name="i" :title="i + 1 + ' · ' + q.query">
             <p>标注 {{ targets(q).length }} 个片段 · {{ targets(q).join('、') }}</p>
@@ -389,7 +395,7 @@ function record(question: number, method: Method, rank: number, chunkId: string,
         </ElCollapse>
       </template>
       <template v-else-if="profiles.length">
-        <h3>{{ s.platform ? '公共知识' : '本场私有知识' }} · 同模型已发布版本</h3>
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="BookOpen01Icon" :size="18" aria-hidden="true" />{{ s.platform ? '公共知识' : '本场私有知识' }} · 同模型已发布版本</h3>
         <ElSelect
           v-model="profile"
           :disabled="busy"
@@ -502,11 +508,8 @@ function record(question: number, method: Method, rank: number, chunkId: string,
 .experiment .el-select {
   margin: 8px 0;
 }
-.summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(196px, 1fr));
-  gap: 8px;
-}
+.experiment .mz-section-title { margin: 22px 0 12px; }
+.experiment .mz-detail-note { margin-block: 12px; }
 .experiment .el-checkbox {
   margin-right: 16px;
 }

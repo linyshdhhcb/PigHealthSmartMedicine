@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { Add01Icon, BookOpen01Icon, Clock01Icon, FileAttachmentIcon, FolderLibraryIcon, RefreshIcon, UserIcon } from '@hugeicons/core-free-icons'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { defineAsyncComponent, computed, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -22,7 +24,7 @@ import {
   type UploadRawFile,
 } from 'element-plus'
 import Experiments from '@/features/knowledge/components/Experiments.vue'
-import { status, type IngestionJob as Job } from './components/ingestion-detail'
+import { status, statusType, type IngestionJob as Job } from './components/ingestion-detail'
 import ReviewBatch from './components/ReviewBatch.vue'
 import { useSession } from '@/stores/session'
 import { attachmentName, downloadAttachment, extensionOf, type AttachmentSource } from '@/shared/components/attachment-preview/attachment'
@@ -123,10 +125,10 @@ const duplicates = computed(() => {
   return repeated
 })
 const queues = computed(() => [
-  { label: '待复核', key: 'pending', test: (r: Job) => r.status === 'PENDING_REVIEW' },
-  { label: '复核中', key: 'review', test: (r: Job) => r.status === 'IN_REVIEW' },
-  { label: '待发布', key: 'approved', test: (r: Job) => r.status === 'APPROVED' },
-  { label: '已发布', key: 'published', test: (r: Job) => r.status === 'PUBLISHED' },
+  { label: '待复核', key: 'pending', icon: 'review', test: (r: Job) => r.status === 'PENDING_REVIEW' },
+  { label: '复核中', key: 'review', icon: 'audit', test: (r: Job) => r.status === 'IN_REVIEW' },
+  { label: '待发布', key: 'approved', icon: 'document', test: (r: Job) => r.status === 'APPROVED' },
+  { label: '已发布', key: 'published', icon: 'knowledge', test: (r: Job) => r.status === 'PUBLISHED' },
   { label: '失败或退回', key: 'failed', test: (r: Job) => r.state === 'FAILED' || r.status === 'RETURNED' },
   { label: '质检未通过', key: 'quality', test: (r: Job) => r.qualityConclusion === 'FAILED' },
   { label: '资料已到期', key: 'expired', test: (r: Job) => !!r.expired },
@@ -334,66 +336,87 @@ watch(drawer, (open) => {
       </div>
       <div class="mz-action-group">
         <Experiments />
-        <ElButton type="primary" @click="open(true)">新建知识库</ElButton>
+        <ElButton type="primary" @click="open(true)"><HugeiconsIcon :icon="Add01Icon" :size="16" aria-hidden="true" />新建知识库</ElButton>
       </div>
     </header>
     <ElCard shadow="never" class="mz-list-surface">
       <ElAlert v-if="error" type="error" :title="error" :closable="false" />
-      <div class="line">
+      <div class="mz-control-group mz-list-toolbar library-toolbar">
         <ElSelect
           v-model="selected"
+          class="library-filter"
           placeholder="选择知识库"
           aria-label="知识库"
-          style="width: 230px"
           filterable
           @change="refresh()"
           ><ElOption v-for="b in libraries" :key="b.id" :label="b.title" :value="b.id"
         /></ElSelect>
         <ElInput
           v-model.trim="search"
+          class="library-filter"
           placeholder="查找标题、来源或提交人"
           clearable
-          style="width: 225px"
+          aria-label="查找标题、来源或提交人"
         />
-        <ElSelect v-model="topicFilter" clearable filterable placeholder="主题 · 已发布 / 全部来源" style="width:230px">
+        <ElSelect v-model="topicFilter" clearable filterable placeholder="全部主题" aria-label="按主题筛选，选项显示已发布来源数和全部来源数">
           <ElOption v-for="t in topics" :key="t.key" :label="t.label" :value="t.key"/>
         </ElSelect>
-        <ElSelect v-model="queue" clearable aria-label="文档队列" placeholder="全部文档" style="width:200px">
+        <ElSelect v-model="queue" clearable aria-label="文档队列" placeholder="全部文档">
           <ElOption v-for="q in queues" :key="q.key" :value="q.key" :label="q.label+' · '+q.count"/>
         </ElSelect>
-        <ElButton @click="refresh(false)">刷新</ElButton>
-        <ElButton type="primary" :disabled="!selected" @click="open(false)">登记文档</ElButton>
+        <ElButton @click="refresh(false)"><HugeiconsIcon :icon="RefreshIcon" :size="16" aria-hidden="true" />刷新</ElButton>
+        <ElButton type="primary" :disabled="!selected" @click="open(false)"><HugeiconsIcon :icon="Add01Icon" :size="16" aria-hidden="true" />登记文档</ElButton>
       </div>
-      <p v-if="library">
-        {{ library.code }} · {{ library.audience === 'VET' ? '仅兽医' : '全部授权角色' }} ·
-        已发布来源覆盖率 {{ coverage }}
-      </p>
-      <p v-if="library">{{ queues.slice(0,4).map(q=>q.label+' '+q.count).join(' · ') }}</p>
-      <p v-if="library && formatCoverage.length">按原件格式统计已发布来源 / 全部来源（跨格式分别计入） · {{formatCoverage.join(' · ')}}</p>
+      <section v-if="library" class="mz-detail-block library-overview">
+        <div class="mz-action-group">
+          <h2 class="mz-section-title"><HugeiconsIcon :icon="FolderLibraryIcon" :size="18" aria-hidden="true" />{{ library.code }}</h2>
+          <ElTag effect="plain" type="info">{{ library.audience === 'VET' ? '仅兽医' : '全部授权角色' }}</ElTag>
+          <span class="coverage">已发布来源覆盖率 <strong>{{ coverage }}</strong></span>
+        </div>
+        <dl class="queues">
+          <div v-for="q in queues.slice(0, 4)" :key="q.key">
+            <dt><img alt="" width="32" height="32" :src="'/icons/' + q.icon + '.svg'" />{{ q.label }}</dt>
+            <dd>{{ q.count }}</dd>
+          </div>
+        </dl>
+        <div v-if="formatCoverage.length" class="mz-action-group">
+          <span>按原件格式统计已发布来源 / 全部来源（跨格式分别计入）</span>
+          <ElTag v-for="stat in formatCoverage" :key="stat" effect="plain">{{ stat }}</ElTag>
+        </div>
+      </section>
       <ReviewBatch v-if="library" :key="selected" :rows="rows" @changed="refresh(false)"/>
       <ElEmpty
         v-if="!matches.length"
         :description="!selected ? '请先创建知识库' : '暂无符合条件的文档'"
       />
-      <article v-for="r in matches" :key="r.jobId">
-        <img src="/icons/document.svg" alt="" width="38" height="38" />
-        <div>
-          <strong>{{ r.title }} · V{{ r.revision }}</strong>
-          <p>{{ r.sourceKey }} · {{ r.submitter }} · {{ time(r.createdAt) }}</p>
-        </div>
-        <ElTag :type="r.state === 'FAILED' ? 'danger' : active(r) ? 'info' : 'warning'">{{
-          status(r)
-        }}</ElTag>
-        <ElTag v-if="r.reviewOverdue" type="danger">复核超期</ElTag>
-        <ElTag v-if="r.qualityConclusion === 'FAILED'" type="warning">质检未通过</ElTag>
-        <div class="line">
-          <ElTag :type="r.expired?'danger':'info'">{{r.topic || '未分类'}} · {{r.expired?'已到期':r.validUntil || '未设有效期'}}</ElTag>
-          <ElButton link @click="editing=r;topic=r.topic||'';until=r.validUntil||''">主题与有效期</ElButton>
-          <ElButton link type="primary" @click="inspect(r)">入库详情</ElButton
-          ><ElButton link @click="open(false, r)">上传新版</ElButton>
-        </div>
-      </article></ElCard
-    >
+      <div v-else class="mz-record-stack">
+        <article v-for="r in matches" :key="r.jobId">
+          <img src="/icons/document.svg" alt="" width="38" height="38" />
+          <div class="mz-detail-block">
+            <div class="mz-action-group">
+              <strong>{{ r.title }}</strong>
+              <ElTag effect="plain" type="info">V{{ r.revision }}</ElTag>
+              <ElTag :type="statusType(r)">{{ status(r) }}</ElTag>
+              <ElTag v-if="r.reviewOverdue" type="danger">复核超期</ElTag>
+              <ElTag v-if="r.qualityConclusion === 'FAILED'" type="warning">质检未通过</ElTag>
+            </div>
+            <div class="mz-action-group origin">
+              <span class="mz-fact-label"><HugeiconsIcon :icon="FileAttachmentIcon" :size="16" aria-hidden="true" />{{ r.sourceKey }}</span>
+              <span class="mz-fact-label"><HugeiconsIcon :icon="UserIcon" :size="16" aria-hidden="true" />{{ r.submitter }}</span>
+              <span class="mz-fact-label"><HugeiconsIcon :icon="Clock01Icon" :size="16" aria-hidden="true" />{{ time(r.createdAt) }}</span>
+              <ElTag :type="r.expired ? 'danger' : 'info'">{{ r.topic || '未分类' }} · {{ r.expired ? '已到期' : r.validUntil || '未设有效期' }}</ElTag>
+            </div>
+          </div>
+          <div class="mz-action-group">
+            <ElButton link @click="editing=r;topic=r.topic||'';until=r.validUntil||''">主题与有效期</ElButton>
+            <ElButton link type="primary" @click="inspect(r)">
+              <HugeiconsIcon :icon="BookOpen01Icon" :size="16" aria-hidden="true" />入库详情
+            </ElButton>
+            <ElButton link @click="open(false, r)">上传新版</ElButton>
+          </div>
+        </article>
+      </div>
+    </ElCard>
   </div>
   <MzDialog :model-value="!!editing" @close="editing=undefined" title="版本主题与有效期" width="min(450px,95vw)">
     <ElForm label-position="top">
@@ -489,32 +512,28 @@ watch(drawer, (open) => {
 .format-picker p{margin:0;color:var(--el-text-color-secondary);line-height:1.6;}
 .format-tags{display:flex;flex-wrap:wrap;gap:6px;}
 .format-tags :deep(.el-tag){max-width:100%;white-space:normal;height:auto;min-height:24px;}
-.library {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+article { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+strong { font-weight: 500; color: var(--mz-heading); overflow-wrap: anywhere; }
+.library-toolbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto auto; }
+.library-toolbar .el-input { width: 100%; }
+@media (max-width: 1120px) {
+  .library-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)) auto auto; }
+  .library-toolbar .library-filter { grid-column: span 2; }
 }
-/* Dense work pages use the shared compact heading instead of a banner. */
-h1,
-.line,
-article {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-h1,
-strong {
-  color: var(--mz-heading);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-h1 {
-  font-size: 20px;
-}
-article {
-  padding: 16px 0;
-  border-top: 1px solid var(--el-border-color-lighter);
+.library-overview { margin-bottom: 20px; }
+.coverage { margin-left: auto; }
+.queues { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.queues div, .queues dt { display: flex; align-items: center; gap: 8px; }
+.queues div { padding: 12px; flex-wrap: wrap; border-radius: var(--mz-radius); background: var(--mz-row-hover); }
+.queues dd { margin-left: auto; color: var(--mz-heading); font-size: 20px; font-weight: 500; }
+.mz-record-stack { padding-top: 16px; border-top: 1px solid var(--mz-control-line); }
+article strong { font-size: 16px; font-weight: 500; }
+.origin { color: var(--mz-muted); column-gap: 16px; }
+.el-button svg { margin-right: 6px; }
+@media (max-width: 900px) {
+  .queues { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .queues div { padding: 8px; }
+  .coverage { width: 100%; }
 }
 article > div:first-of-type {
   flex: 1;
@@ -528,13 +547,7 @@ p {
   overflow-wrap: anywhere;
 }
 @media (max-width: 760px) {
-  /* Dense work pages use the shared compact heading instead of a banner. */
-  header p {
-    max-width: 50%;
-  }
-  h1 {
-    font-size: 18px;
-  }
+  .library-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   article > div:first-of-type {
     min-width: 65%;
   }

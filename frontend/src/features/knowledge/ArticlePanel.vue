@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { BookEditIcon, BookOpen01Icon, Clock01Icon, FileAttachmentIcon } from '@hugeicons/core-free-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { defineAsyncComponent, computed, onMounted, ref, watch } from 'vue'
@@ -207,14 +209,17 @@ onMounted(() => run(load))
       </article>
       <ElPagination v-if="total > size" v-model:current-page="page" :page-size="size" :total="total" layout="prev, pager, next" :pager-count="5" :disabled="busy" @current-change="run(load)" />
     </ElCard>
-    <MzDrawer v-model="drawer" :title="admin ? '文章详情' : '阅读文章'" size="min(740px, 100vw)" destroy-on-close>
+    <MzDrawer v-model="drawer" :title-icon="BookOpen01Icon" :title="admin ? '文章详情' : '阅读文章'" size="min(740px, 100vw)" destroy-on-close>
       <template v-if="detail">
         <div class="article-reading">
           <div class="article-labels">
             <ElTag>{{ detail.category }}</ElTag><ElTag v-if="admin" :type="detail.status === 'PUBLISHED' ? 'success' : 'info'">{{ labels[detail.status] }}</ElTag>
           </div>
           <h2>{{ detail.title }}</h2>
-          <p class="article-byline">来源：{{ detail.source }}<br />{{ detail.publishedAt ? '最近发布：' + time(detail.publishedAt) : '未发布' }}</p>
+          <div class="article-byline">
+            <span class="mz-fact-label"><HugeiconsIcon :icon="FileAttachmentIcon" :size="16" aria-hidden="true" />来源：{{ detail.source }}</span>
+            <span class="mz-fact-label"><HugeiconsIcon :icon="Clock01Icon" :size="16" aria-hidden="true" />{{ detail.publishedAt ? '最近发布：' + time(detail.publishedAt) : '未发布' }}</span>
+          </div>
           <ArticlePicture v-if="detail.coverImageId" class="article-reading-cover" :id="detail.coverImageId" :article-id="detail.id" :alt="detail.title + '封面'" eager contain />
           <p class="article-summary">{{ detail.summary }}</p>
           <div v-if="readingImages.loading.value" class="article-image-status" aria-live="polite">正在加载正文图片…</div>
@@ -234,7 +239,7 @@ onMounted(() => run(load))
         </div>
       </template>
     </MzDrawer>
-    <MzDrawer v-model="editor" :title="prior ? '编辑文章' : '新建文章'" size="min(820px, 100vw)" :close-on-click-modal="false" :before-close="(done:()=>void)=>{if(!imageBusy && !busy)done()}" destroy-on-close>
+    <MzDrawer v-model="editor" :title-icon="BookEditIcon" :title="prior ? '编辑文章' : '新建文章'" size="min(820px, 100vw)" :close-on-click-modal="false" :before-close="(done:()=>void)=>{if(!imageBusy && !busy)done()}" destroy-on-close>
       <ElForm label-position="top" @submit.prevent="save">
         <ElAlert v-if="editorProblem" type="error" :title="editorProblem" :closable="false" />
         <ElFormItem label="文章封面">
@@ -266,7 +271,7 @@ onMounted(() => run(load))
 .article-select-field :deep(.el-select) { width: 100%; }
 .article-row { display: flex; align-items: center; gap: 16px; justify-content: space-between; padding: 18px 4px; border-bottom: 1px solid var(--mz-row-line); }
 .article-copy { min-width: 0; flex:1; }
-.article-row-cover{flex:0 0 150px;width:150px}.article-reading-cover{max-height:340px;width:100%;aspect-ratio: 16/9}.article-cover-editor{display:grid;grid-template-columns:minmax(140px,220px) 1fr;gap:16px;width:100%;align-items:center}.article-cover-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.article-cover-controls p,.article-image-status{color:var(--mz-muted);font-size:12px;line-height:18px;margin:4px 0;overflow-wrap:anywhere}.article-editor-image-tools{display:flex;gap:8px;width:100%;margin-bottom:6px;align-items:center}.article-editor-image-tools .el-input{flex:1;min-width:0}.article-body :deep(.mz-article-image){display:block;margin:18px auto;text-align:center}.article-body :deep(.mz-article-image img){display:block;max-width:100%;max-height:520px;object-fit:contain;margin:0 auto;border-radius:8px}.article-body :deep(.mz-article-image span){display:block;color:var(--mz-muted);font-size:12px;margin-top:6px}.article-body :deep(.mz-article-image-missing){display:block;color:var(--mz-muted);background:var(--mz-page);padding:16px;text-align:center;overflow-wrap:anywhere}.article-reading{max-width:780px;margin:auto}.article-reading :deep(.mz-rich-content){font-size:16px;line-height:1.9}.article-reading h2{margin:0}.article-byline{margin:0}.article-summary{margin:0}.article-editor-image-tools+.article-image-status{width:100%}
+.article-row-cover{flex:0 0 150px;width:150px}.article-reading-cover{max-height:340px;width:100%;aspect-ratio: 16/9}.article-cover-editor{display:grid;grid-template-columns:minmax(140px,220px) 1fr;gap:16px;width:100%;align-items:center}.article-cover-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.article-cover-controls p,.article-image-status{color:var(--mz-muted);font-size:12px;line-height:18px;margin:4px 0;overflow-wrap:anywhere}.article-editor-image-tools{display:flex;gap:8px;width:100%;margin-bottom:6px;align-items:center}.article-editor-image-tools .el-input{flex:1;min-width:0}.article-body :deep(.mz-article-image){display:block;margin:18px auto;text-align:center}.article-body :deep(.mz-article-image img){display:block;max-width:100%;max-height:520px;object-fit:contain;margin:0 auto;border-radius:8px}.article-body :deep(.mz-article-image span){display:block;color:var(--mz-muted);font-size:12px;margin-top:6px}.article-body :deep(.mz-article-image-missing){display:block;color:var(--mz-muted);background:var(--mz-page);padding:16px;text-align:center;overflow-wrap:anywhere}.article-reading{max-width:780px;margin:auto}.article-reading :deep(.mz-rich-content){font-size:16px;line-height:1.9}.article-reading h2{margin:0}.article-byline{display:flex;flex-wrap:wrap;gap:8px 20px;line-height:1.6}.article-summary{margin:0}.article-editor-image-tools+.article-image-status{width:100%}
 .article-labels { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
 .article-row h2 { font-size: 18px; line-height: 24px; font-weight: 500; color: var(--mz-heading); overflow-wrap: anywhere; margin: 0; }
 .article-row p { margin: 6px 0; overflow-wrap: anywhere; }

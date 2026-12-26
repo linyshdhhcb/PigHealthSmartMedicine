@@ -1,13 +1,18 @@
 <script setup lang="ts">
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { BookOpen01Icon, ClipboardCheckIcon, Clock01Icon, Download04Icon, FileViewIcon, Layers01Icon, NoteEditIcon, RefreshIcon } from '@hugeicons/core-free-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
-import { defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ElAlert,
   ElButton,
   ElCard,
   ElCollapse,
   ElCollapseItem,
+  ElDescriptions,
+  ElDescriptionsItem,
   ElEmpty,
+  ElTag,
   ElInput,
   ElMessage,
   ElPagination,
@@ -15,6 +20,7 @@ import {
 import { useSession } from '@/stores/session'
 import RichTextView from '@/shared/components/rich-text/RichTextView.vue'
 import { attachmentName, downloadAttachment, type AttachmentSource } from '@/shared/components/attachment-preview/attachment'
+import { decodeRanges, decodeReport, qualityVerdict, rangeLocation } from './components/ingestion-detail'
 import { knowledgeOriginal } from './components/formats'
 const AttachmentPreview = defineAsyncComponent(() => import('@/shared/components/attachment-preview/AttachmentPreview.vue'))
 const originalOpen = ref(false), original = ref<AttachmentSource>()
@@ -50,6 +56,10 @@ const rows = ref<Task[]>([]),
   busy = ref(false),
   error = ref(''),
   page = ref(1)
+const chunk = computed(() => detail.value?.chunks[page.value - 1])
+const ranges = computed(() => decodeRanges(chunk.value?.ranges))
+const report = computed(() => decodeReport(detail.value?.report))
+const verdict = computed(() => qualityVerdict(report.value?.conclusion))
 async function run(action: () => Promise<void>) {
   if (busy.value) return
   busy.value = true
@@ -120,84 +130,104 @@ function decide(task: Task, decision: string) {
 watch(visible, (open) => { if (!open) { originalOpen.value = false; original.value = undefined } }, { flush: 'sync' })
 </script>
 <template>
-  <ElCard shadow="never" class="mz-list-page mz-list-surface"
-    ><div class="mz-page-heading"><h1>我的专业复核</h1>
-    <ElButton :loading="busy" @click="run(refresh)">刷新任务</ElButton></div>
-    <ElAlert v-if="error" :title="error" type="warning" />
-    <ElEmpty v-if="!rows.length && !busy" description="暂无待复核文档" />
-    <article v-for="r in rows" :key="r.id">
-      <div>
-        <strong>{{ r.title }} · V{{ r.revision }}</strong>
-        <p v-if="r.renewalUntil">续审至 {{r.renewalUntil}}</p>
-        <p>{{ r.farmId ? '本场' : '公共' }} · {{ r.sourceKey }} · {{ time(r.expiresAt) }} 截止</p>
+  <section class="mz-list-page">
+    <header class="mz-page-heading">
+      <h1><img src="/icons/review.svg" alt="" />我的专业复核</h1>
+      <ElButton :loading="busy" @click="run(refresh)">
+        <HugeiconsIcon v-if="!busy" :icon="RefreshIcon" :size="16" aria-hidden="true" />刷新任务
+      </ElButton>
+    </header>
+    <ElCard shadow="never" class="mz-list-surface">
+      <ElAlert v-if="error" :title="error" type="warning" />
+      <ElEmpty v-else-if="!rows.length && !busy" description="暂无待复核文档" />
+      <div v-if="rows.length" class="mz-record-stack">
+        <article v-for="r in rows" :key="r.id">
+          <img src="/icons/document.svg" alt="" width="38" height="38" />
+          <div class="document">
+            <div class="mz-action-group"><strong>{{ r.title }}</strong><ElTag>V{{ r.revision }}</ElTag></div>
+            <div class="mz-action-group">
+              <ElTag type="info" effect="plain">{{ r.farmId ? '本场' : '公共' }}</ElTag>
+              <span>{{ r.sourceKey }}</span>
+              <span class="mz-fact-label"><HugeiconsIcon :icon="Clock01Icon" :size="16" aria-hidden="true" />{{ time(r.expiresAt) }} 截止</span>
+              <ElTag v-if="r.renewalUntil" type="warning">续审至 {{ r.renewalUntil }}</ElTag>
+            </div>
+          </div>
+          <ElButton link type="primary" :disabled="busy" @click="run(() => open(r.id))">核对材料</ElButton>
+        </article>
       </div>
-      <ElButton link type="primary" :disabled="busy" @click="run(() => open(r.id))">核对材料</ElButton>
-    </article>
-  </ElCard>
-  <MzDrawer v-model="visible" title="专业复核" size="min(720px,98vw)" :close-on-click-modal="false" destroy-on-close>
-    <template v-if="detail">
-      <h3>{{ detail.title }} · V{{ detail.revision }}</h3>
-      <ElButton type="primary" :disabled="busy" @click="previewOriginal(detail)">预览原件</ElButton>
-      <ElButton :disabled="busy" @click="download(detail)">下载原件</ElButton>
-      <ElAlert v-if="detail.renewalUntil" type="warning" :closable="false"
-        :title="'同原件续审。请核实资料是否可继续使用至 '+detail.renewalUntil+'（北京时间，含当日）。通过后仍须重新抽检发布。'" />
-      <p>请对照原件检查缺页、表格、单位和适用范围。通过后仍需管理员抽检发布。</p>
-      <ElCollapse
-        ><ElCollapseItem title="质量报告">
-          <pre>{{ JSON.stringify(JSON.parse(detail.report), null, 2) }}</pre>
-        </ElCollapseItem>
-        <ElCollapseItem title="清洗正文">
-          <RichTextView :value="detail.markdown" />
-          <ElCollapse><ElCollapseItem title="Markdown 源文（核对定位）"><pre>{{ detail.markdown }}</pre></ElCollapseItem></ElCollapse>
-        </ElCollapseItem></ElCollapse
-      >
-      <h4>分块与原文位置</h4>
-      <ElPagination
-        v-model:current-page="page"
-        layout="prev,pager,next"
-        :page-size="1"
-        :total="detail.chunks.length"
-        :pager-count="5"
-      />
-      <pre>{{ detail.chunks[page - 1]?.body }}</pre>
-      <p>{{ detail.chunks[page - 1]?.ranges }}</p>
-      <ElInput
-        v-model.trim="reason"
-        type="textarea"
-        placeholder="填写复核依据或需修正的问题"
-        maxlength="1000"
-        :rows="3"
-      />
-      <article>
-        <ElButton :disabled="busy || !reason" @click="decide(detail, 'RETURN')">退回修改</ElButton>
-        <ElButton :disabled="busy || !reason" type="primary" @click="decide(detail, 'APPROVE')"
-          >复核通过</ElButton
-        >
-      </article>
-    </template></MzDrawer
-  >
+    </ElCard>
+  </section>
+  <MzDrawer v-model="visible" title="专业复核" :title-icon="ClipboardCheckIcon"
+    size="min(720px,100vw)" :close-on-click-modal="false" destroy-on-close>
+    <div v-if="detail" class="mz-detail-stack materials">
+      <section class="mz-detail-block">
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="BookOpen01Icon" :size="18" aria-hidden="true" />{{ detail.title }}</h3>
+        <ElDescriptions class="mz-facts" border :column="1" label-width="94px">
+          <ElDescriptionsItem label="文档来源">{{ detail.farmId ? '本场' : '公共' }} · {{ detail.sourceKey }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="文档版本"><ElTag>V{{ detail.revision }}</ElTag></ElDescriptionsItem>
+          <ElDescriptionsItem label="复核截止">{{ time(detail.expiresAt) }}</ElDescriptionsItem>
+        </ElDescriptions>
+        <div class="mz-action-group">
+          <ElButton type="primary" :disabled="busy" @click="previewOriginal(detail)">
+            <HugeiconsIcon :icon="FileViewIcon" :size="16" aria-hidden="true" />预览原件
+          </ElButton>
+          <ElButton :disabled="busy" @click="download(detail)">
+            <HugeiconsIcon :icon="Download04Icon" :size="16" aria-hidden="true" />下载原件
+          </ElButton>
+        </div>
+        <ElAlert v-if="detail.renewalUntil" type="warning" :closable="false"
+          :title="'同原件续审。请核实资料是否可继续使用至 '+detail.renewalUntil+'（北京时间，含当日）。通过后仍须重新抽检发布。'" />
+        <p class="mz-detail-note">请对照原件检查缺页、表格、单位和适用范围。通过后仍需管理员抽检发布。</p>
+        <ElCollapse>
+          <ElCollapseItem title="质量报告">
+            <ElAlert :type="verdict.type" :title="verdict.title" :description="verdict.description" :closable="false" show-icon />
+            <pre>{{ report ? JSON.stringify(report, null, 2) : detail.report }}</pre>
+          </ElCollapseItem>
+          <ElCollapseItem title="清洗正文">
+            <RichTextView :value="detail.markdown" />
+            <ElCollapse>
+              <ElCollapseItem title="Markdown 源文（核对定位）"><pre>{{ detail.markdown }}</pre></ElCollapseItem>
+            </ElCollapse>
+          </ElCollapseItem>
+        </ElCollapse>
+      </section>
+      <section class="mz-detail-block">
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="Layers01Icon" :size="18" aria-hidden="true" />分块与原文位置</h3>
+        <ElPagination v-model:current-page="page" layout="prev,pager,next"
+          :page-size="1" :total="detail.chunks.length" :pager-count="5" />
+        <template v-if="chunk">
+          <div v-for="(r, i) in ranges" :key="i" class="mz-action-group">
+            <ElTag v-for="part in rangeLocation(r)" :key="part" effect="plain">{{ part }}</ElTag>
+            <span>正文 {{ r.markdownStart }}–{{ r.markdownEnd }}</span>
+          </div>
+          <pre class="mz-detail-note">{{ chunk.body }}</pre>
+          <ElCollapse>
+            <ElCollapseItem title="原始定位数据"><pre>{{ chunk.ranges }}</pre></ElCollapseItem>
+          </ElCollapse>
+        </template>
+        <ElEmpty v-else description="暂无分块" :image-size="64" />
+      </section>
+      <section class="mz-detail-block">
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="NoteEditIcon" :size="18" aria-hidden="true" />复核意见</h3>
+        <ElInput v-model.trim="reason" type="textarea" aria-label="复核意见"
+          placeholder="填写复核依据或需修正的问题" maxlength="1000" :rows="3" />
+        <div class="mz-action-group">
+          <ElButton :disabled="busy || !reason" @click="decide(detail, 'RETURN')">退回修改</ElButton>
+          <ElButton :disabled="busy || !reason" type="primary" @click="decide(detail, 'APPROVE')">复核通过</ElButton>
+        </div>
+      </section>
+    </div>
+  </MzDrawer>
   <AttachmentPreview v-if="original && visible" v-model="originalOpen" :source="original" />
 </template>
 <style scoped>
-article {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 24px 0;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-  flex-wrap: wrap;
-}
-p,
-pre {
-  font-size: 14px;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-  color: var(--mz-text);
-}
-pre {
-  white-space: pre-wrap;
-  background: #f5f8f7;
-  padding: 14px;
+article { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.document { display: grid; flex: 1 1 min(280px, 75%); gap: 6px; min-width: 0; }
+.document strong { color: var(--mz-heading); font-size: 16px; font-weight: 500; }
+.materials { max-width: 860px; margin-inline: auto; }
+.el-button svg { margin-right: 6px; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--mz-text); line-height: 1.75; }
+@media (max-width: 760px) {
+  article .el-button { min-height: 44px; margin-left: auto; }
 }
 </style>

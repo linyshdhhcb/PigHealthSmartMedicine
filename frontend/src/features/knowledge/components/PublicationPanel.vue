@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { BookEditIcon, CheckListIcon, ClipboardCheckIcon, Search01Icon, TransactionHistoryIcon } from '@hugeicons/core-free-icons'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { computed, onMounted, ref } from 'vue'
 import {
@@ -237,7 +239,7 @@ function change(action: string) {
 <template>
   <div class="publication-workspace">
     <div class="publication-heading">
-      <div><h3>复核与发布流程</h3><p>质量核验、候选抽检与正式发布各自独立。</p></div>
+      <div><h3 class="mz-section-title"><HugeiconsIcon :icon="CheckListIcon" :size="18" aria-hidden="true" />复核与发布流程</h3><p>质量核验、候选抽检与正式发布各自独立。</p></div>
       <ElTag :type="published?'success':job.status==='RETURNED'?'danger':'warning'" effect="light">{{stageLabel(job.status)}}</ElTag>
     </div>
     <ElSteps :active="workflowActive" finish-status="success" align-center class="publication-steps">
@@ -248,7 +250,7 @@ function change(action: string) {
     <ElAlert v-if="error" type="error" :title="error" :closable="false" show-icon/>
 
     <section class="publication-section">
-      <header class="section-header"><div><h3>专业复核</h3><p>由符合条件的独立兽医核对原件、质量报告和分块。</p></div>
+      <header class="section-header"><div><h3 class="mz-section-title"><HugeiconsIcon :icon="ClipboardCheckIcon" :size="18" aria-hidden="true" />专业复核</h3><p>由符合条件的独立兽医核对原件、质量报告和分块。</p></div>
         <ElTag v-if="job.status==='IN_REVIEW'" type="warning" effect="plain">复核中</ElTag>
       </header>
       <div v-if="job.reviewer" class="review-record">
@@ -277,7 +279,7 @@ function change(action: string) {
     </section>
 
     <section class="publication-section">
-      <header class="section-header"><div><h3>检索抽检</h3><p>通过指定分块核验检索结果，避免错误内容上线。</p></div>
+      <header class="section-header"><div><h3 class="mz-section-title"><HugeiconsIcon :icon="Search01Icon" :size="18" aria-hidden="true" />检索抽检</h3><p>通过指定分块核验检索结果，避免错误内容上线。</p></div>
         <ElTag v-if="job.candidateId" type="success" effect="plain">候选已通过抽检</ElTag>
       </header>
       <ElAlert v-if="!approved&&!published" type="info" :closable="false"
@@ -325,7 +327,7 @@ function change(action: string) {
     </section>
 
     <section class="publication-section">
-      <header class="section-header"><div><h3>发布与变更</h3><p>发布、撤回和索引切换均影响线上检索，需明确变更原因。</p></div></header>
+      <header class="section-header"><div><h3 class="mz-section-title"><HugeiconsIcon :icon="BookEditIcon" :size="18" aria-hidden="true" />发布与变更</h3><p>发布、撤回和索引切换均影响线上检索，需明确变更原因。</p></div></header>
       <ElAlert v-if="!releaseActions" type="info" :closable="false" title="当前尚未到达发布或变更阶段"/>
       <template v-else>
         <div v-if="job.candidateId" class="candidate-record"><ElTag type="success" effect="plain">已通过抽检</ElTag><span>{{profile(job.candidateEmbeddingId)}}</span></div>
@@ -344,7 +346,7 @@ function change(action: string) {
     </section>
 
     <section class="publication-section">
-      <header class="section-header"><div><h3>来源变更记录</h3><p>追踪该资料的发布、切换、回退及撤回。</p></div><span class="section-note">{{events.length}} 条</span></header>
+      <header class="section-header"><div><h3 class="mz-section-title"><HugeiconsIcon :icon="TransactionHistoryIcon" :size="18" aria-hidden="true" />来源变更记录</h3><p>追踪该资料的发布、切换、回退及撤回。</p></div><span class="section-note">{{events.length}} 条</span></header>
       <p v-if="!events.length" class="empty-record">暂无变更记录</p>
       <ElTimeline v-else class="event-timeline">
         <ElTimelineItem v-for="(e,i) in events" :key="i" :timestamp="time(e.createdAt)" :type="e.action.includes('WITHDRAW')?'warning':'primary'" hollow>

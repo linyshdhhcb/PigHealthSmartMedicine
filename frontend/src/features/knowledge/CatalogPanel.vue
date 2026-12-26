@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
-import { defineAsyncComponent, computed, onMounted, ref } from 'vue'
+import { defineAsyncComponent, computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   ElAlert,
   ElButton,
   ElCard,
+  ElDescriptions,
+  ElDescriptionsItem,
   ElEmpty,
+  ElSkeleton,
+  ElTable,
+  ElTableColumn,
   ElForm,
   ElFormItem,
   ElInput,
@@ -19,6 +24,12 @@ import {
   ElTabs,
   ElTag,
 } from 'element-plus'
+import { HugeiconsIcon } from '@hugeicons/vue'
+import {
+  Add01Icon, Alert02Icon, BookEditIcon, BookOpen01Icon, CheckListIcon, ClipboardCheckIcon,
+  FileAttachmentIcon, FileValidationIcon, LinkSquare01Icon, NoteEditIcon, RefreshIcon,
+  Search01Icon, UserIcon,
+} from '@hugeicons/core-free-icons'
 import { useSession } from '@/stores/session'
 import RichTextView from '@/shared/components/rich-text/RichTextView.vue'
 import { err, time } from '@/shared/utils/format'
@@ -72,6 +83,12 @@ const statuses: Record<string, string> = {
   RETURNED: '已退回',
   WITHDRAWN: '已撤回',
 }
+function statusTone(status: string) {
+  if (status === 'PUBLISHED') return 'success'
+  if (status === 'IN_REVIEW' || status === 'APPROVED') return 'primary'
+  if (status === 'RETURNED') return 'warning'
+  return 'info'
+}
 const kind = ref<Kind>('DISEASE'),
   query = ref(''),
   category = ref(''),
@@ -113,6 +130,12 @@ const matches = computed(() =>
         .includes(query.value.toLowerCase()),
   ),
 )
+const viewport = window.matchMedia('(max-width: 760px)')
+const compact = ref(viewport.matches)
+function updateLayout() { compact.value = viewport.matches }
+viewport.addEventListener('change', updateLayout)
+onUnmounted(() => viewport.removeEventListener('change', updateLayout))
+const pageRows = computed(() => matches.value.slice((page.value - 1) * 10, page.value * 10))
 const citations = computed<Evidence[]>(() => JSON.parse(detail.value?.evidence || '[]'))
 function positions(item: Evidence) {
   const ranges: Exclude<Evidence['ranges'], string> =
@@ -254,124 +277,182 @@ function change(r: Row, action: string) {
 }
 </script>
 <template>
-  <ElCard shadow="never" class="mz-list-page mz-list-surface">
-    <div class="line mz-page-heading">
-      <h1>{{ review ? '我的目录复核' : admin ? '公共目录管理' : '疾病与兽药查询' }}</h1>
-      <div class="mz-action-group catalog-actions">
-        <ElButton :loading="busy" @click="run(load)">刷新</ElButton>
-        <ElButton v-if="admin" type="primary" :disabled="busy" @click="edit()"
-          >新增{{ labels[kind] }}</ElButton
-        >
+  <section class="mz-list-page catalog-page">
+    <header class="mz-page-heading">
+      <div class="mz-page-heading__main">
+        <h1>
+          <img :src="review ? '/icons/review.svg' : '/icons/knowledge.svg'" alt="" />
+          {{ review ? '我的目录复核' : admin ? '公共目录管理' : '疾病与兽药查询' }}
+        </h1>
       </div>
-    </div>
-    <ElAlert v-if="error" :title="error" type="error" />
-    <ElTabs
-      v-if="!review"
-      v-model="kind"
-      @tab-change="
-        () => {
-          page = 1
-          category = ''
-          query = ''
-        }
-      "
-    >
-      <ElTabPane v-for="(name, key) in labels" :key="key" :name="key" :label="name + '目录'" />
-    </ElTabs>
-    <div class="line">
-      <ElInput
-        v-model.trim="query"
-        placeholder="名称、别名或编码"
-        clearable
-        style="width: min(100%, 300px)"
-        @input="page = 1"
-      />
-      <ElSelect
-        v-model="category"
-        clearable
-        placeholder="全部分类"
-        style="width: 180px"
-        @change="page = 1"
-        ><ElOption v-for="c in categories" :key="c" :label="c" :value="c"
-      /></ElSelect>
-    </div>
-    <ElEmpty v-if="!busy && !matches.length" description="暂无匹配条目" />
-    <article v-for="r in matches.slice((page - 1) * 10, page * 10)" :key="r.id">
-      <img
-        :src="r.kind === 'DISEASE' ? '/icons/disease.svg' : '/icons/medicine.svg'"
-        width="40"
-        height="40"
-        alt=""
-      />
-      <div class="main">
-        <strong>{{ r.title }} · V{{ r.revision }}</strong>
-        <p>
-          {{ r.category }} · {{ r.code }} {{ r.aliases }}
-          {{ review ? ' · ' + time(r.expiresAt) + ' 截止' : '' }}
-        </p>
+      <div class="mz-action-group">
+        <ElButton :loading="busy" @click="run(load)">
+          <HugeiconsIcon v-if="!busy" :icon="RefreshIcon" :size="16" aria-hidden="true" />刷新
+        </ElButton>
+        <ElButton v-if="admin" type="primary" :disabled="busy" @click="edit()">
+          <HugeiconsIcon :icon="Add01Icon" :size="16" aria-hidden="true" />新增{{ labels[kind] }}
+        </ElButton>
       </div>
-      <ElTag v-if="admin">{{ statuses[r.status] }}</ElTag>
-      <ElTag v-if="!r.valid" type="warning">依据需重新核对</ElTag>
-      <ElButton :disabled="busy" link type="primary" @click="run(() => open(r))">{{
-        review ? '核对材料' : '查看详情'
-      }}</ElButton>
-    </article>
-    <ElPagination
-      v-model:current-page="page"
-      hide-on-single-page
-      :total="matches.length"
-      layout="prev,pager,next"
-      :pager-count="5"
-    />
-  </ElCard>
-  <MzDrawer v-model="visible" :title="detail?.title" size="min(660px,98vw)" destroy-on-close>
-    <template v-if="detail">
-      <p>{{ detail.category }} · {{ detail.code }} · V{{ detail.revision }} {{ detail.aliases }}</p>
-      <ElAlert
-        v-if="!detail.valid"
-        title="依据已变更或撤回，需重新核对。请勿沿用旧版资料。"
-        type="warning"
-        :closable="false"
+    </header>
+    <ElAlert v-if="error" :title="error" type="error" :closable="false" />
+    <ElCard shadow="never" class="mz-list-surface catalog-list">
+      <ElTabs
+        v-if="!review"
+        v-model="kind"
+        @tab-change="
+          () => {
+            page = 1
+            category = ''
+            query = ''
+          }
+        "
+      >
+        <ElTabPane v-for="(name, key) in labels" :key="key" :name="key" :label="name + '目录'" />
+      </ElTabs>
+      <div class="mz-list-toolbar">
+        <div class="mz-control-group">
+          <ElInput v-model.trim="query" aria-label="检索目录" placeholder="名称、别名或编码" clearable @input="page = 1">
+            <template #prefix><HugeiconsIcon :icon="Search01Icon" :size="17" aria-hidden="true" /></template>
+          </ElInput>
+          <ElSelect v-model="category" clearable placeholder="全部分类" aria-label="分类" @change="page = 1">
+            <ElOption v-for="c in categories" :key="c" :label="c" :value="c" />
+          </ElSelect>
+        </div>
+        <span class="catalog-count">共 {{ matches.length }} 条</span>
+      </div>
+      <ElSkeleton v-if="busy && !rows.length" :rows="4" animated />
+      <ElEmpty v-else-if="!matches.length" :image-size="84" :description="error ? '目录未加载，请重试' : '暂无匹配条目'" />
+      <div v-else-if="compact" class="mz-record-stack">
+        <article v-for="r in pageRows" :key="r.id" class="catalog-row">
+          <img :src="r.kind === 'DISEASE' ? '/icons/disease.svg' : '/icons/medicine.svg'" width="36" height="36" alt="" />
+          <div>
+            <strong>{{ r.title }}</strong>
+            <p v-if="r.aliases">别名　{{ r.aliases }}</p>
+          </div>
+          <div class="mz-action-group row-tags">
+            <ElTag effect="plain">{{ r.category }}</ElTag>
+            <span>{{ r.code }}</span><span>V{{ r.revision }}</span>
+            <ElTag v-if="admin" :type="statusTone(r.status)">{{ statuses[r.status] }}</ElTag>
+            <ElTag v-if="!r.valid" type="warning">依据需重新核对</ElTag>
+          </div>
+          <span v-if="review">{{ time(r.expiresAt) }} 截止</span>
+          <ElButton link type="primary" :disabled="busy" @click="run(() => open(r))">
+            {{ review ? '核对材料' : '查看详情' }}
+          </ElButton>
+        </article>
+      </div>
+      <ElTable v-else :data="pageRows" row-key="id" aria-label="目录条目">
+        <ElTableColumn label="名称与别名" min-width="220">
+          <template #default="{ row }">
+            <div class="catalog-name">
+              <img :src="row.kind === 'DISEASE' ? '/icons/disease.svg' : '/icons/medicine.svg'" width="36" height="36" alt="" />
+              <div>
+                <strong>{{ row.title }}</strong>
+                <p v-if="row.aliases">{{ row.aliases }}</p>
+                <ElTag v-if="!row.valid" type="warning">依据需重新核对</ElTag>
+              </div>
+            </div>
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="分类" prop="category" min-width="110" />
+        <ElTableColumn label="编码" prop="code" min-width="130" />
+        <ElTableColumn label="版本" width="80">
+          <template #default="{ row }">V{{ row.revision }}</template>
+        </ElTableColumn>
+        <ElTableColumn v-if="admin" label="状态" width="104">
+          <template #default="{ row }"><ElTag :type="statusTone(row.status)">{{ statuses[row.status] }}</ElTag></template>
+        </ElTableColumn>
+        <ElTableColumn v-if="review" label="复核截止" min-width="174">
+          <template #default="{ row }">{{ time(row.expiresAt) }}</template>
+        </ElTableColumn>
+        <ElTableColumn label="操作" width="104" fixed="right">
+          <template #default="{ row }">
+            <ElButton :disabled="busy" link type="primary" @click="run(() => open(row as Row))">
+              {{ review ? '核对材料' : '查看详情' }}
+            </ElButton>
+          </template>
+        </ElTableColumn>
+      </ElTable>
+      <ElPagination
+        v-model:current-page="page"
+        hide-on-single-page
+        :total="matches.length"
+        layout="prev,pager,next"
+        :pager-count="5"
       />
+    </ElCard>
+  </section>
+  <MzDrawer v-model="visible" :title="detail?.title" :title-icon="BookOpen01Icon" size="min(700px,100vw)" destroy-on-close>
+    <div v-if="detail" class="mz-detail-stack catalog-detail">
+      <ElDescriptions class="mz-facts" border :column="compact ? 1 : 2" label-width="78px">
+        <ElDescriptionsItem label="分类">{{ detail.category }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="版本"><ElTag>V{{ detail.revision }}</ElTag></ElDescriptionsItem>
+        <ElDescriptionsItem label="编码">{{ detail.code }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="别名">{{ detail.aliases || '—' }}</ElDescriptionsItem>
+      </ElDescriptions>
+      <ElAlert v-if="!detail.valid" type="warning" show-icon :closable="false"
+        title="依据已变更或撤回，需重新核对。请勿沿用旧版资料。" />
       <template v-else>
-        <h3>资料概述</h3>
-        <RichTextView :value="detail.summary" />
-        <h3>注意事项</h3>
-        <RichTextView :value="detail.cautions" />
-        <h3>已发布依据</h3>
-        <ElCard v-for="e in citations" :key="e.chunkId" shadow="never"
-          ><strong>{{ e.title }} · V{{ e.revision }}</strong>
-          <p>{{ e.sourceKey }} · 分块 {{ e.ordinal + 1 }} · {{ positions(e) }}</p>
-          <p>{{ e.body }}</p></ElCard
-        >
+        <section class="mz-detail-block">
+          <h3 class="mz-section-title"><HugeiconsIcon :icon="CheckListIcon" :size="18" aria-hidden="true" />资料概述</h3>
+          <RichTextView :value="detail.summary" />
+        </section>
+        <section class="mz-detail-block catalog-cautions">
+          <h3 class="mz-section-title"><HugeiconsIcon :icon="Alert02Icon" :size="18" aria-hidden="true" />注意事项</h3>
+          <RichTextView :value="detail.cautions" />
+        </section>
+        <section class="mz-detail-block">
+          <h3 class="mz-section-title">
+            <HugeiconsIcon :icon="FileValidationIcon" :size="18" aria-hidden="true" />已发布依据
+            <small>{{ citations.length }} 条</small>
+          </h3>
+          <article v-for="e in citations" :key="e.chunkId" class="catalog-evidence">
+            <header>
+              <h4><HugeiconsIcon :icon="FileAttachmentIcon" :size="17" aria-hidden="true" />{{ e.title }}</h4>
+              <ElTag effect="plain" size="small">V{{ e.revision }}</ElTag>
+            </header>
+            <div class="evidence-location">
+              <span>{{ e.sourceKey }}</span><span>分块 {{ e.ordinal + 1 }}</span><span>{{ positions(e) }}</span>
+            </div>
+            <blockquote>{{ e.body }}</blockquote>
+          </article>
+        </section>
       </template>
-      <template v-if="admin">
-        <p>
-          复核人 {{ detail.reviewer }} · {{ statuses[detail.status] }}
-          {{ detail.reviewReason || time(detail.expiresAt) + ' 截止' }}
-        </p>
-        <p v-if="detail.changeReason">变更说明 · {{ detail.changeReason }}</p>
-        <ElButton
-          v-if="!rows.some((r) => r.entryId === detail?.entryId && r.revision > (detail?.revision ?? 0))"
-          :disabled="busy"
-          @click="edit(detail)"
-          >创建新版</ElButton
-        >
-      </template>
-      <template
+      <section v-if="admin" class="mz-detail-block">
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="ClipboardCheckIcon" :size="18" aria-hidden="true" />复核记录</h3>
+        <ElDescriptions class="mz-facts" border :column="compact ? 1 : 2" label-width="104px">
+          <ElDescriptionsItem>
+            <template #label><span class="mz-fact-label"><HugeiconsIcon :icon="UserIcon" :size="16" aria-hidden="true" />复核人</span></template>
+            {{ detail.reviewer || '—' }}
+          </ElDescriptionsItem>
+          <ElDescriptionsItem label="目录状态"><ElTag :type="statusTone(detail.status)">{{ statuses[detail.status] }}</ElTag></ElDescriptionsItem>
+          <ElDescriptionsItem :label="detail.reviewReason ? '复核意见' : '复核截止'" :span="compact ? 1 : 2">
+            {{ detail.reviewReason || time(detail.expiresAt) }}
+          </ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detail.changeReason" label="变更说明" :span="compact ? 1 : 2">{{ detail.changeReason }}</ElDescriptionsItem>
+        </ElDescriptions>
+        <div v-if="!rows.some((r) => r.entryId === detail?.entryId && r.revision > (detail?.revision ?? 0))" class="mz-action-group">
+          <ElButton :disabled="busy" @click="edit(detail)">创建新版</ElButton>
+        </div>
+      </section>
+      <section class="mz-detail-block"
         v-if="
           review ||
           (admin && (detail.status === 'PUBLISHED' || (detail.status === 'APPROVED' && detail.valid)))
         "
       >
+        <h3 class="mz-section-title">
+          <HugeiconsIcon :icon="NoteEditIcon" :size="18" aria-hidden="true" />{{ review ? '复核意见' : '变更原因' }}
+        </h3>
         <ElInput
+          :aria-label="review ? '复核意见' : '变更原因'"
           v-model.trim="reason"
           type="textarea"
           :rows="3"
           :maxlength="review ? 1000 : 240"
           :placeholder="review ? '复核意见' : '变更原因'"
         />
-        <div class="line">
+        <div class="mz-action-group">
           <template v-if="review">
             <ElButton :disabled="!reason || busy" @click="change(detail, 'RETURN')">退回修改</ElButton
             ><ElButton type="primary" :disabled="!reason || busy" @click="change(detail, 'APPROVE')"
@@ -388,11 +469,12 @@ function change(r: Row, action: string) {
             >撤回目录</ElButton
           >
         </div>
-      </template></template
-    >
+      </section>
+    </div>
   </MzDrawer>
   <MzDrawer
     v-model="editing"
+    :title-icon="BookEditIcon"
     :title="labels[kind] + ' · 提交专业复核'"
     size="min(680px,98vw)"
     destroy-on-close
@@ -420,6 +502,7 @@ function change(r: Row, action: string) {
         ><RichTextEditor v-model="form.summary" label="资料概述" :maxlength="2000" compact :disabled="busy" /></ElFormItem>
       <ElFormItem label="注意事项" required
         ><RichTextEditor v-model="form.cautions" label="注意事项" :maxlength="1000" compact :disabled="busy" /></ElFormItem>
+      <h3 class="mz-section-title edit-heading"><HugeiconsIcon :icon="LinkSquare01Icon" :size="18" aria-hidden="true" />选择依据</h3>
       <ElFormItem label="公开依据 · 最多 10 个分块" required>
         <ElInput
           v-model.trim="search"
@@ -434,7 +517,7 @@ function change(r: Row, action: string) {
       <ElTag v-for="(e, i) in selected" :key="e.chunkId" closable @close="selected.splice(i, 1)"
         >{{ e.title }} V{{ e.revision }} · {{ e.ordinal + 1 }}</ElTag
       >
-      <article v-for="e in results" :key="e.chunkId">
+      <article class="result" v-for="e in results" :key="e.chunkId">
         <div class="main">
           <strong>{{ e.title }} · V{{ e.revision }} · {{ e.ordinal + 1 }}</strong>
           <p>{{ e.body }}</p>
@@ -445,6 +528,7 @@ function change(r: Row, action: string) {
           >引用</ElButton
         >
       </article>
+      <h3 class="mz-section-title edit-heading"><HugeiconsIcon :icon="ClipboardCheckIcon" :size="18" aria-hidden="true" />复核安排</h3>
       <ElFormItem label="复核兽医" required
         ><ElSelect v-model="form.reviewerId" filterable
           ><ElOption v-for="p in reviewers" :key="p.id" :value="p.id" :label="p.login" /></ElSelect
@@ -457,48 +541,64 @@ function change(r: Row, action: string) {
   </MzDrawer>
 </template>
 <style scoped>
-.catalog-actions { margin-inline-start: auto; }
-.line,
-article {
+.mz-page-heading .el-button svg { margin-right: 6px; }
+.mz-list-toolbar { align-items: center; }
+.mz-control-group .el-input { width: 300px; }
+.mz-control-group .el-select { width: 190px; }
+.catalog-count, .catalog-name p, .catalog-row p { color: var(--mz-muted); }
+.catalog-name, .catalog-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 8px 12px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.catalog-row { grid-template-columns: 36px minmax(0, 1fr) auto; }
+.catalog-row > div:first-of-type { grid-column: 2; }
+.catalog-row > span { grid-column: 1 / -1; color: var(--mz-muted); }
+.catalog-row > .el-button { grid-area: 1 / 3; min-height: 44px; }
+.row-tags { grid-column: 1 / -1; }
+.row-tags .el-tag { max-width: 100%; height: auto; min-height: 24px; line-height: 1.5; white-space: normal; }
+.catalog-list strong, .result strong { color: var(--mz-heading); font-weight: 500; font-size: 16px; }
+.catalog-list .el-pagination { margin-top: 18px; justify-content: end; }
+.catalog-detail { max-width: 860px; margin-inline: auto; }
+.catalog-cautions {
+  padding: 14px 16px;
+  gap: 6px;
+  background: color-mix(in srgb, var(--mz-attention) 7%, var(--mz-surface));
+  border-radius: var(--mz-radius);
+}
+.catalog-cautions h3, .catalog-cautions h3 svg { color: var(--mz-attention); }
+.mz-section-title small { color: var(--mz-muted); font-size: 14px; font-weight: 400; }
+.catalog-evidence {
+  min-width: 0;
+  border: 1px solid var(--mz-control-line);
+  border-radius: var(--mz-radius);
+  overflow: hidden;
+}
+.catalog-evidence header, .evidence-location {
   display: flex;
   align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin: 12px 0;
+  gap: 6px 12px;
+  background: var(--mz-row-hover);
+  padding: 12px 16px 0;
 }
-article {
-  padding: 24px 0;
-  border-top: 1px solid var(--el-border-color-lighter);
+.catalog-evidence h4 {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 500;
+  color: var(--mz-heading);
 }
-.main {
-  flex: 1;
-  min-width: min(180px, 100%);
-  overflow-wrap: anywhere;
-}
-h2,
-h3,
-strong {
-  color: #134737;
-  margin: 0;
-}
-h2 {
-  font-size: 21px;
-  margin-right: auto;
-}
-h3 {
-  margin-top: 18px;
-  font-size: 16px;
-}
-p {
-  white-space: pre-wrap;
-  line-height: 1.7;
-  font-size: 14px;
-  color: #48635c;
-  overflow-wrap: anywhere;
-  margin: 6px 0;
-}
-.el-card,
-.el-textarea {
-  margin: 12px 0;
+.catalog-evidence h4 svg { color: var(--mz-primary); flex: none; margin-top: 3px; }
+.evidence-location { flex-wrap: wrap; color: var(--mz-muted); padding-block: 6px 12px; }
+.evidence-location span + span { padding-left: 12px; border-left: 1px solid var(--mz-control-line); }
+.catalog-evidence blockquote { border-inline-start: 3px solid var(--mz-primary); padding: 14px 16px; line-height: 1.8; white-space: pre-wrap; }
+.edit-heading { margin: 24px 0 16px; }
+.result { display: flex; align-items: center; gap: 12px; padding-block: 16px; border-bottom: 1px solid var(--mz-row-line); }
+.result .main { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.result p { white-space: pre-wrap; line-height: 1.7; margin-top: 6px; color: var(--mz-text); }
+@media (max-width: 760px) {
+  .mz-control-group, .mz-control-group .el-select, .mz-control-group .el-input { width: 100%; }
 }
 </style>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { Alert02Icon, BookOpen01Icon, DashboardSpeed01Icon, FileViewIcon, InformationCircleIcon, Layers01Icon, LinkSquare01Icon, TransactionHistoryIcon } from '@hugeicons/core-free-icons'
 import { computed, ref, watch } from 'vue'
 import { ElAlert, ElButton, ElCollapse, ElCollapseItem, ElEmpty, ElInputNumber, ElMessage, ElPagination, ElRadioButton, ElRadioGroup, ElTabPane, ElTabs, ElTag, ElTimeline, ElTimelineItem } from 'element-plus'
 import RichTextView from '@/shared/components/rich-text/RichTextView.vue'
@@ -73,7 +75,7 @@ function chunkLabel(kind?:string) {
       <ElTabPane label="质量报告" name="quality">
         <template v-if="report">
           <div class="quality-heading">
-            <h3>质量概览</h3>
+            <h3 class="mz-section-title"><HugeiconsIcon :icon="DashboardSpeed01Icon" :size="18" aria-hidden="true" />质量概览</h3>
             <span>报告 {{report.schemaVersion ? 'V'+report.schemaVersion : ''}} · {{report.capabilities?.parser||'解析器未提供'}}</span>
           </div>
           <ElAlert :type="verdict.type" :title="verdict.title" :description="verdict.description" show-icon :closable="false" class="quality-verdict"/>
@@ -84,7 +86,7 @@ function chunkLabel(kind?:string) {
           </div>
           <section class="detail-section risk-section" aria-label="风险提示">
             <div class="section-title">
-              <h3>风险提示</h3>
+              <h3 class="mz-section-title"><HugeiconsIcon :icon="Alert02Icon" :size="18" aria-hidden="true" />风险提示</h3>
               <ElTag v-if="warnings.length" type="warning" effect="plain">{{warnings.length}} 项待核验</ElTag>
               <ElTag v-else type="success" effect="plain">未报告警告</ElTag>
             </div>
@@ -97,7 +99,7 @@ function chunkLabel(kind?:string) {
             <p v-else class="muted">未报告警告不代表专业复核通过，仍需核对原件。</p>
           </section>
           <section v-if="coverage.pages.length || coverage.expected" class="detail-section coverage-section" aria-label="原件页覆盖">
-            <div class="section-title"><h3>PDF 原件页覆盖</h3><span class="muted">点选页码可直接查看原件</span></div>
+            <div class="section-title"><h3 class="mz-section-title"><HugeiconsIcon :icon="FileViewIcon" :size="18" aria-hidden="true" />PDF 原件页覆盖</h3><span class="muted">点选页码可直接查看原件</span></div>
             <dl class="coverage-summary">
               <div><dt>报告记录</dt><dd>{{coverage.expected??'—'}} <small>页</small></dd></div>
               <div><dt>提取到正文</dt><dd>{{coverage.nonempty}} <small>页</small></dd></div>
@@ -113,7 +115,7 @@ function chunkLabel(kind?:string) {
             <p class="muted">页提取、空白状态和 Markdown 定位分别来自报告，不能据此认定原件全部内容完整。</p>
           </section>
           <section class="detail-section report-extras">
-            <div class="section-title"><h3>处理信息</h3></div>
+            <div class="section-title"><h3 class="mz-section-title"><HugeiconsIcon :icon="InformationCircleIcon" :size="18" aria-hidden="true" />处理信息</h3></div>
             <dl class="technical-meta">
               <div><dt>解析器</dt><dd>{{report.capabilities?.parser||'—'}}</dd></div>
               <div><dt>媒体类型</dt><dd>{{report.capabilities?.mimeType||'—'}}</dd></div>
@@ -147,7 +149,7 @@ function chunkLabel(kind?:string) {
           <dl class="digest-list"><div v-for="h in hashes" :key="h.label"><dt>{{h.label}}</dt><dd><code>{{h.value}}</code><ElButton link type="primary" @click="copy(h.value)">复制</ElButton></dd></div></dl>
         </template>
         <section class="detail-section history-section">
-          <div class="section-title"><h3>处理记录</h3><span class="muted">{{job.history?.length||0}} 次</span></div>
+          <div class="section-title"><h3 class="mz-section-title"><HugeiconsIcon :icon="TransactionHistoryIcon" :size="18" aria-hidden="true" />处理记录</h3><span class="muted">{{job.history?.length||0}} 次</span></div>
           <ElTimeline v-if="job.history?.length">
             <ElTimelineItem v-for="h in job.history" :key="h.attempt" :type="h.state==='FAILED'?'danger':h.state==='SUCCEEDED'?'success':'primary'" :hollow="true">
               <strong>第 {{h.attempt}} 次处理</strong><span class="attempt-stage">{{stageLabel(h.stage)}} · {{stageLabel(h.state)}}</span>
@@ -162,7 +164,7 @@ function chunkLabel(kind?:string) {
       </ElTabPane>
       <ElTabPane v-if="job.markdown" lazy label="清洗正文" name="markdown">
         <div class="reading-heading">
-          <div><h3>清洗后的正文</h3><p>处理后内容 · {{job.markdown.length.toLocaleString('zh-CN')}} 字符</p></div>
+          <div><h3 class="mz-section-title"><HugeiconsIcon :icon="BookOpen01Icon" :size="18" aria-hidden="true" />清洗后的正文</h3><p>处理后内容 · {{job.markdown.length.toLocaleString('zh-CN')}} 字符</p></div>
           <ElButton @click="emit('preview')">对照原件</ElButton>
         </div>
         <ElAlert type="info" :closable="false" title="清洗正文用于核对分块，不等同于原始版式或物理页码。"/>
@@ -177,7 +179,7 @@ function chunkLabel(kind?:string) {
       </ElTabPane>
       <ElTabPane v-if="job.chunks?.length" lazy label="分块与定位" name="chunks">
         <div class="reading-heading">
-          <div><h3>分块与原文定位</h3><p>{{job.chunks.length}} 个分块 · 当前第 {{chunkPage}} 个</p></div>
+          <div><h3 class="mz-section-title"><HugeiconsIcon :icon="Layers01Icon" :size="18" aria-hidden="true" />分块与原文定位</h3><p>{{job.chunks.length}} 个分块 · 当前第 {{chunkPage}} 个</p></div>
           <ElButton @click="emit('preview')">对照原件</ElButton>
         </div>
         <div class="chunk-toolbar">
@@ -190,7 +192,7 @@ function chunkLabel(kind?:string) {
             <ElButton link type="primary" @click="copy(chunk.body)">复制分块</ElButton>
           </div>
           <pre class="chunk-body">{{chunk.body}}</pre>
-          <div class="section-title evidence-title"><h3>原文定位</h3><span class="muted">{{ranges?.length??0}} 处范围</span></div>
+          <div class="section-title evidence-title"><h3 class="mz-section-title"><HugeiconsIcon :icon="LinkSquare01Icon" :size="18" aria-hidden="true" />原文定位</h3><span class="muted">{{ranges?.length??0}} 处范围</span></div>
           <ElAlert v-if="ranges===null" type="warning" title="原文定位数据暂无法解析" :closable="false"/>
           <ElEmpty v-else-if="!ranges.length" :image-size="64" description="当前分块暂无原文定位"/>
           <div v-else class="range-list">
