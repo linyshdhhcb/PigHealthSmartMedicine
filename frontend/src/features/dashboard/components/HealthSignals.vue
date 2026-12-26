@@ -19,6 +19,17 @@ const notes = ref<Record<string,string>>({})
 const entries = computed(() => [...(board.value?.entries ?? [])].sort((a,b) =>
   Number(b.id === props.target) - Number(a.id === props.target)))
 
+const recentDays = computed(() => {
+  const totals = new Map<string, {pens:number; houses:number}>()
+  for (const item of entries.value) {
+    const total = totals.get(item.day) ?? {pens:0, houses:0}
+    if (item.pen) total.pens++
+    else total.houses++
+    totals.set(item.day, total)
+  }
+  return [...totals].sort(([a],[b])=>b.localeCompare(a)).slice(0,7)
+    .map(([day,total])=>({day,...total}))
+})
 async function load() {
   const data = await session.api<Board>(path)
   board.value = data
@@ -73,6 +84,9 @@ watch(() => props.target, id => { if (id) void run() }, { immediate: true })
         <label>同舍异常栏数 <ElInputNumber v-model="cross" :min="2" :max="10000" :precision="0" placeholder="停用" :disabled="busy"/></label>
         <ElButton :loading="busy" @click="configure">保存规则</ElButton>
       </div>
+      <h3>触发趋势</h3>
+      <p>仅列最近 7 个有预警的当地日期，含后续标记为误报的记录。死亡数与同期存栏资料不足，死亡率无法计算。</p>
+      <p v-for="day in recentDays" :key="day.day">{{day.day}} · 同栏聚集 {{day.pens}} 次 · 同舍跨栏 {{day.houses}} 次</p>
       <h3>核实记录</h3>
       <p v-if="target && !entries.some(e=>e.id===target)">未找到该预警，请刷新待办。</p>
       <p v-if="!entries.length">暂无预警记录</p>

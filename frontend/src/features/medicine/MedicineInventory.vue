@@ -188,6 +188,11 @@ onMounted(()=>run(refresh))
   <ElAlert v-if="problem&&!dialog&&!thresholdDialog&&!expiryDialog&&!sourceVisible" type="error" :title="problem" :closable="false"/>
   <ElAlert v-if="pending&&!busy" title="上次提交结果未确认；请先核对服务端记录或使用原编号重试，勿重复登记。" type="warning" :closable="false"><ElButton :disabled="busy||!overview" @click="run(send)">原编号重试</ElButton><ElButton :disabled="busy" @click="abandon">已核对并放弃重试</ElButton></ElAlert>
   <ElAlert v-if="overviewProblem" type="warning" :title="overviewProblem" :closable="false"/>
+  <ElAlert v-if="overview && overview.summary.expiringLotCount>0" type="warning" :closable="false">
+    <template #title>未来 30 日内有 {{overview.summary.expiringLotCount}} 批库存到期
+      <ElButton link type="primary" @click="chooseRisk('EXPIRING')">核对临期批号</ElButton>
+    </template>
+  </ElAlert>
   <div v-if="overview" class="inventory-metrics" aria-label="当前库存预警概览">
    <div class="inventory-metric"><span>库存批次</span><strong>{{overview.summary.lotCount}}<small> 批</small></strong><p>正余额 {{overview.summary.inStockLotCount}} · 零余额 {{overview.summary.emptyLotCount}}</p></div>
    <div class="inventory-metric"><span>可用缺货</span><strong :class="{danger:overview.summary.outOfStockGroupCount}">{{overview.summary.outOfStockGroupCount}}<small> 组</small></strong><ElButton link type="primary" @click="chooseRisk('OUT_OF_STOCK')">查看缺货 →</ElButton></div>
