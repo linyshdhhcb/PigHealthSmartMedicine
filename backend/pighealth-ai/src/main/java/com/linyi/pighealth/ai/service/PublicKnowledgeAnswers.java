@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
@@ -44,6 +45,15 @@ public class PublicKnowledgeAnswers {
           + "dosage|dose|prescrib|diagnos|mg/kg|ml/kg");
     private static final List<String> TOPICS = List.of(
             "腹泻", "咳嗽", "跛行", "咬尾", "热应激", "肺炎", "休药期", "说明书", "标签", "处方药");
+
+    private static final Pattern FOLLOW_UP = Pattern.compile(
+            "它|这种|前者|后者|刚才|上面|上一个|刚说|两者|二者|第一[种个]|第二[种个]|继续|还有呢|再说|"
+          + "注意|观察|记录|表现|症状|何时|什么时候|风险|就医|兽医|原因|预防|保存|贮藏|核对|区别|比较|对比|^那|^还有");
+    private static final Pattern COMPARE = Pattern.compile("两者|二者|区别|比较|对比|不同");
+    record Round(PortalAnswer answer, PortalSources sources) {
+        Round(PortalAnswer answer) { this(answer, PortalSources.EMPTY); }
+    }
+    record Live(Runnable check, Consumer<String> delta) {}
 
     private final Access access;
     private final PublicCatalog catalog;
@@ -74,33 +84,59 @@ public class PublicKnowledgeAnswers {
 
     public PortalAnswer ask(PortalQuestion input) {
         var user = tx.execute(status -> access.current());
+        return reply(user, input == null ? null : input.question(), List.of(), null).answer();
+    }
+
+    Round reply(Access.User user, String text, List<PortalSources> recent, Live live) {
         limit(user.id());
-        String question = field(input == null ? null : input.question(), 500);
+        String question = field(text, 500);
         String query = normalize(question);
         require(query.codePoints().anyMatch(Character::isLetterOrDigit), 422, "DOMAIN_VALIDATION");
         if (UNSAFE.matcher(query).find()) {
-            return new PortalAnswer("公开资料不能替代兽医诊断或处方。涉及具体病情、用药或剂量，请联系执业兽医。",
-                    List.of(), SAFETY);
+            return new Round(new PortalAnswer("公开资料不能替代兽医诊断或处方。涉及具体病情、用药或剂量，请联系执业兽医。",
+                    List.of(), SAFETY));
         }
         if (PRIVATE.matcher(query).find()) {
-            return new PortalAnswer("这里仅查询公开的疾病和兽药资料。猪场业务请前往有权限的工作台查看。",
-                    List.of(), NO_MATCH);
+            return new Round(new PortalAnswer("这里仅查询公开的疾病和兽药资料。猪场业务请前往有权限的工作台查看。",
+                    List.of(), NO_MATCH));
         }
 
-        var cards = retrieve(query, catalog.entries());
-        var passages = retrieval.search(query);
-        var evidence = PortalEvidence.collect(cards, passages);
-        if (evidence.sources().isEmpty()) {
-            return new PortalAnswer("公开资料中没有找到相关依据。请补充疾病名称、观察到的现象或兽药通用名。",
-                    List.of(), NO_MATCH);
+        var sources = resolve(query, recent);
+        if (sources.cards().isEmpty() && sources.passages().isEmpty()) {
+            return new Round(new PortalAnswer("公开资料中没有找到相关依据。请补充疾病名称、观察到的现象或兽药通用名。",
+                    List.of(), NO_MATCH));
         }
-        var result = generate(user, query, passages, evidence);
-        recheck(user, passages);
-        return result;
+        var result = generate(user, query, sources.passages(), sources.evidence(), live);
+        recheck(user, sources.passages());
+        return new Round(result, sources);
+    }
+
+    // History comes from this account's selected conversation, newest first. Only fresh public
+    // cards and excerpts can carry a previous subject across turns; never feed the transcript back.
+    private PortalSources resolve(String query, List<PortalSources> recent) {
+        var cards = retrieve(query, catalog.entries());
+        if (recent.isEmpty() || !FOLLOW_UP.matcher(query).find())
+            return new PortalSources(cards, retrieval.search(query));
+        var previous = recent.getFirst();
+        boolean compare = COMPARE.matcher(query).find();
+        if (!cards.isEmpty()) {
+            var direct = new PortalSources(cards, retrieval.search(query));
+            return compare || query.contains("它和") ? direct.with(previous) : direct;
+        }
+        if (compare && recent.size() > 1) return previous.with(recent.get(1));
+        if (query.contains("上一个") && recent.size() > 1) return recent.get(1);
+        int index = query.contains("前者") || query.contains("第一种") ? 0
+                : query.contains("后者") || query.contains("第二种") ? 1 : -1;
+        if (index >= 0 && previous.cards().size() > index)
+            return new PortalSources(List.of(previous.cards().get(index)), List.of());
+        var passages = retrieval.search(query);
+        if (!passages.isEmpty() && !query.contains("它") && !query.startsWith("那"))
+            return new PortalSources(List.of(), passages);
+        return previous;
     }
 
     private PortalAnswer generate(Access.User user, String query, List<PublicPassage> passages,
-                                  PortalEvidence evidence) {
+                                  PortalEvidence evidence, Live live) {
         var profile = models.publicChatProfile();
         if (profile.isEmpty() || !inFlight.tryAcquire()) return evidence.readingGuide();
         try {
@@ -113,10 +149,31 @@ public class PublicKnowledgeAnswers {
             }
             var input = AnswerEvidence.preparePublic(json, evidence.intent(query),
                     evidence.sources().stream().map(PortalEvidence.Source::text).toList(), limit);
-            boolean comparing = query.contains("比较") || query.contains("区别") || query.contains("对比");
+            boolean comparing = COMPARE.matcher(query).find();
             if (input == null || (comparing && input.count() < evidence.sources().size()))
                 return evidence.readingGuide();
             recheck(user, passages);
+            if (live != null) {
+                live.check().run();
+                var lines = new PortalLineStream(evidence, input.count(), delta -> {
+                    recheck(user, passages);
+                    live.check().run();
+                    require(profile.equals(models.publicChatProfile()), 409, "EVIDENCE_CHANGED");
+                    live.delta().accept(delta);
+                });
+                String complete;
+                try {
+                    complete = models.streamPublicChat(id, input.prompt(), lines);
+                } catch (ApiError error) {
+                    // Session, owner, version and evidence failures from a callback must terminate the stream.
+                    if (!error.getMessage().startsWith("MODEL_")
+                            && !List.of("PROFILE_DISABLED", "PROBE_REQUIRED", "ENDPOINT_UNAVAILABLE")
+                                    .contains(error.getMessage())) throw error;
+                    return evidence.readingGuide();
+                }
+                if (!profile.equals(models.publicChatProfile())) return evidence.readingGuide();
+                return lines.finish(complete);
+            }
             String answer;
             try {
                 answer = models.chat(id, null, false, input.prompt());
