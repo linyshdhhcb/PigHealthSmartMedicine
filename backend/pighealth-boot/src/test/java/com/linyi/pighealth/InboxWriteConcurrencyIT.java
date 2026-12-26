@@ -147,6 +147,77 @@ class InboxWriteConcurrencyIT {
     }
 
     @Test
+    void deniedReassignmentDoesNotQueueForAnExclusiveFarmLock() {
+        var key = UUID.randomUUID();
+        var path = field.path() + "/work-items/" + workerJob + "/reassign";
+        tx.executeWithoutResult(outer -> {
+            db.queryForObject("select id from farm where id=? for share", UUID.class, farm);
+            tx.executeWithoutResult(inner -> {
+                db.execute("set local lock_timeout='2s'");
+                submit(field.vet(), "POST", path, key, 403);
+                // The expected permission exception marks the joined transaction for rollback.
+                inner.setRollbackOnly();
+            });
+        });
+        assertThat(db.queryForObject("""
+                select count(*) from audit_event e join membership m on m.account_id=e.actor and m.farm_id=e.farm_id
+                where e.farm_id=? and m.id=?::uuid and e.outcome='DENIED' and e.reason='ACTION_FORBIDDEN'
+                """, Integer.class, farm, field.vetId())).isOne();
+        assertThat(db.queryForObject("select count(*) from command_receipt where key=?", Integer.class, key)).isZero();
+        assertThat(db.queryForObject("select row_version from work_item where id=?", Long.class, workerJob)).isOne();
+        db.update("update membership set status='SUSPENDED' where id=?::uuid", field.vetId());
+        submit(field.vet(), "POST", path, key, 404);
+        submit(field.owner(), "POST", "/farms/" + UUID.randomUUID() + "/work-items/" + workerJob
+                + "/reassign", key, 404);
+    }
+
+    @Test
+    void reassignKeepsOneReceiptAndNotificationAndRechecksTheFarmOnReplay() throws Exception {
+        db.update("""
+                insert into role_grant(farm_id,membership_id,role,pen_id,granted_by)
+                select farm_id,id,'WORKER',?::uuid,account_id from membership where id=?::uuid
+                """, field.pen(), field.vetId());
+        var path = field.path() + "/work-items/" + workerJob + "/reassign";
+        var body = Map.of("memberId", field.vetId(), "reason", "rotation");
+        client.token = field.owner();
+        client.key = UUID.randomUUID().toString();
+        assertThat(client.post(path, body).asText()).isEqualTo(workerJob.toString());
+        // A replay must recheck visibility, but it must not require a writer lock.
+        tx.executeWithoutResult(outer -> {
+            db.queryForObject("select id from farm where id=? for share", UUID.class, farm);
+            db.queryForObject("select id from work_item where id=? for share", UUID.class, workerJob);
+            db.queryForObject("select pg_advisory_xact_lock(?)", Object.class,
+                    UUID.fromString(client.key).getLeastSignificantBits());
+            tx.executeWithoutResult(inner -> {
+                db.execute("set local lock_timeout='2s'");
+                try {
+                    assertThat(client.post(path, body).asText()).isEqualTo(workerJob.toString());
+                } catch (Exception e) {
+                    throw new AssertionError("Reassignment replay queued behind a reader", e);
+                }
+            });
+        });
+        assertThat(client.send("POST", path, Map.of("memberId", field.vetId(), "reason", "other"), 409)
+                .path("code").asText()).isEqualTo("KEY_REUSED");
+        client.token = field.vet();
+        client.send("POST", path, body, 403);
+        client.token = field.owner();
+        db.update("update farm set status='FROZEN' where id=?", farm);
+        client.send("POST", path, body, 404);
+        assertThat(db.queryForObject("""
+                select count(*) from work_item w join notification n on n.work_id=w.id
+                join membership m on m.farm_id=w.farm_id and m.account_id=w.assignee
+                where w.id=? and w.row_version=2 and w.round_no=2 and m.id=?::uuid
+                  and n.recipient=w.assignee and n.round_no=w.round_no and n.event='REASSIGNED'
+                """, Integer.class, workerJob, field.vetId())).isOne();
+        assertThat(db.queryForObject("select count(*) from command_receipt where key=?::uuid and subject=?",
+                Integer.class, client.key, workerJob)).isOne();
+        assertThat(db.queryForObject("""
+                select count(*) from audit_event where action=? and subject=? and outcome='SUCCESS'
+                """, Integer.class, "POST /api/v1" + path, workerJob)).isOne();
+    }
+
+    @Test
     void wrongRecipientAndScopeCannotWriteAndManagerCancellationRemainsExclusive() {
         var note = notice(workerJob);
         for (var actor : new String[]{field.owner(), field.vet()}) {

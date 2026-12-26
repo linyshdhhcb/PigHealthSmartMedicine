@@ -33,5 +33,5 @@ public interface InboxServiceMapper {
             @Param("manager") boolean manager, @Param("id") UUID id);
     List<Map<String,Object>> lockVisibleDuty(@Param("actor") UUID actor, @Param("farm") UUID farm,
             @Param("space") String space, @Param("manager") boolean manager,
-            @Param("reassign") boolean reassign, @Param("id") UUID id);
+            @Param("reassign") boolean reassign, @Param("id") UUID id, @Param("replay") boolean replay);
 }

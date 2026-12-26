@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.*;
+import java.util.function.Supplier;
 
 @Service
 @Transactional
@@ -39,9 +40,9 @@ public class InboxService {
         return new FarmInbox(scope, list(viewer, false, null, new Query("PENDING", null, null, 8)));
     }
 
-    private Viewer viewer(UUID farm, String space, boolean exclusiveFarm) {
+    private Viewer viewer(UUID farm, String space) {
         if (farm != null) {
-            var scope = access.farm(farm, exclusiveFarm);
+            var scope = access.farm(farm, false);
             return new Viewer(scope.user(), farm, "FARM", scope.manager());
         }
         if ("platform".equals(space)) return new Viewer(access.platform(), null, "PLATFORM", false);
@@ -58,12 +59,12 @@ public class InboxService {
     }
 
     public Object counts(UUID farm, String space) {
-        Viewer v = viewer(farm, space, false);
+        Viewer v = viewer(farm, space);
         return mapper.counts(v.user().id(), v.farm(), v.space(), v.manager());
     }
 
     public Object list(UUID farm, String space, boolean messages, UUID id, Query query) {
-        return list(viewer(farm, space, false), messages, id, query);
+        return list(viewer(farm, space), messages, id, query);
     }
 
     private Object list(Viewer v, boolean messages, UUID id, Query query) {
@@ -83,7 +84,7 @@ public class InboxService {
     public void read(UUID farm, String space, UUID id) {
         // UPDATE locks the recipient's notification. A shared farm lock still excludes
         // reassignment and grant changes. PUT keeps the exclusive device-session lock.
-        var v = viewer(farm, space, false);
+        var v = viewer(farm, space);
         require(mapper.markRead(v.user().id(), v.farm(), v.space(), v.manager(), id) == 1, 404, "NOT_FOUND");
     }
 
@@ -148,49 +149,49 @@ public class InboxService {
 
     public UUID change(UUID farm, UUID id, String action, Duty body) {
         // Completion only closes the assigned DUTY. Lock the work row before
-        // reading its version. All manager transitions still exclude farm readers.
+        // reading its version. A committed reassignment replay cannot mutate work.
         boolean complete = action.equals("complete");
-        Viewer v = viewer(farm, null, !complete);
-        if (!complete) require(v.manager(), 403, "ACTION_FORBIDDEN");
-        var rows = mapper.lockVisibleDuty(v.user().id(), v.farm(), v.space(), v.manager(),
-                action.equals("reassign"), id);
+        boolean reassign = action.equals("reassign");
+        var command = reassign ? access.farmCommand(farm, true) : null;
+        var scope = reassign ? command.scope() : access.farm(farm, !complete);
+        if (!complete) scope.manage();
+        var user = scope.user();
+        var rows = mapper.lockVisibleDuty(user.id(), farm, "FARM", scope.manager(), reassign, id,
+                reassign && command.replay());
         require(!rows.isEmpty(), 404, "NOT_FOUND");
         var row = rows.getFirst();
         if (complete)
-            require(v.user().id().equals(row.get("assignee")), 403, "ACTION_FORBIDDEN");
-        return access.command(
-                v.user(),
-                farm,
-                body,
-                field(body.reason(), 240),
-                () -> {
-                    require(
-                            (long) row.get("row_version") == access.version(),
-                            412,
-                            "VERSION_MISMATCH");
-                    require("OPEN".equals(row.get("status")), 409, "WORK_CLOSED");
-                    if (action.equals("reassign")) {
-                        UUID who =
-                                eligible(
-                                        farm,
-                                        body.memberId(),
-                                        (String) row.get("role"),
-                                        (UUID) row.get("pen_id"));
-                        require(!who.equals(row.get("assignee")), 409, "SAME_MEMBER");
-                        if ("CASE".equals(row.get("kind"))) {
-                            handover(
-                                    farm,
-                                    id,
-                                    (UUID) row.get("source_id"),
-                                    who,
-                                    v.user().id(),
-                                    body.reason());
-                        }
-                        mapper.reassignDuty(who, id);
-                    } else {
-                        mapper.closeDuty(complete ? "DONE" : "CANCELLED", body.reason(), id);
-                    }
-                    return id;
-                });
+            require(user.id().equals(row.get("assignee")), 403, "ACTION_FORBIDDEN");
+        String reason = field(body.reason(), 240);
+        Supplier<UUID> apply = () -> {
+            require(
+                    (long) row.get("row_version") == access.version(),
+                    412,
+                    "VERSION_MISMATCH");
+            require("OPEN".equals(row.get("status")), 409, "WORK_CLOSED");
+            if (reassign) {
+                UUID who =
+                        eligible(
+                                farm,
+                                body.memberId(),
+                                (String) row.get("role"),
+                                (UUID) row.get("pen_id"));
+                require(!who.equals(row.get("assignee")), 409, "SAME_MEMBER");
+                if ("CASE".equals(row.get("kind"))) {
+                    handover(
+                            farm,
+                            id,
+                            (UUID) row.get("source_id"),
+                            who,
+                            user.id(),
+                            body.reason());
+                }
+                mapper.reassignDuty(who, id);
+            } else {
+                mapper.closeDuty(complete ? "DONE" : "CANCELLED", body.reason(), id);
+            }
+            return id;
+        };
+        return reassign ? command.execute(body, reason, apply) : access.command(user, farm, body, reason, apply);
     }
 }

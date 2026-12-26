@@ -238,6 +238,9 @@
       <otherwise>and w.kind='DUTY'</otherwise>
     </choose>
     <if test="!manager">and <include refid="assignedInScope"/></if>
-    for update of w
+    <choose>
+      <when test="replay">for share of w</when>
+      <otherwise>for update of w</otherwise>
+    </choose>
   </select>
 </mapper>
