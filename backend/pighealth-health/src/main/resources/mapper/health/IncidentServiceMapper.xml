@@ -12,9 +12,11 @@
     <result column="mediaType" property="mediaType"/>
   </resultMap>
 
-  <select id="findVisibleIncident" resultType="map">
-    with actor as (select #{actor}::uuid uid), permitted as (
-    select i.*,w.id as work_id,w.due_at,w.row_version,w.assignee,w.queue,w.current_status,
+  <!-- Evaluate the visibility flags once per candidate. Keep the payload out
+       of the materialized set and constrain single-record lookups up front. -->
+  <sql id="visibleIncidents">
+    with actor as (select #{actor}::uuid uid), permitted as materialized (
+    select i.id,i.farm_id,w.id as work_id,w.due_at,w.row_version,w.assignee,w.queue,w.current_status,
     i.reporter=uid as mine,
     exists(select from triage_actor t where t.id=i.id and t.account_id=uid) as clinician,
     exists(select from work_state r where r.kind='INFO' and r.source_id=i.id and r.assignee=uid and r.current_status='OPEN') as responder,
@@ -23,65 +25,41 @@
     (w.queue='VET' and exists(select from on_call v where v.pen_id=i.pen_id and v.account_id=c.account_id)))))) as has_area
     from actor,incident i join work_state w on w.farm_id=i.farm_id and w.source_id=i.id and w.kind='INCIDENT'
     where i.farm_id=#{farm}
+    <if test="detail">and i.id=#{id}</if>
     )
-    select x.id,x.record_id as "recordId",x.work_id as "workId",x.row_version as "rowVersion",
-    x.occurred_at as "occurredAt",x.received_at as "receivedAt",x.due_at as "dueAt",x.priority,
-    x.affected_count as "affectedCount",x.count_unknown as "countUnknown",x.attachment_pending as "attachmentPending",
-    x.pen_id as "penId",x.snapshot-&gt;&gt;'house_name' as house,x.snapshot-&gt;&gt;'pen_name' as pen,
-    x.snapshot-&gt;&gt;'batch_code' as batch,x.snapshot-&gt;&gt;'head_count' as stock,
-    case when #{manager} then x.snapshot-&gt;&gt;'stock_event_id' end as "stockEventId",
-    (x.mine and x.status='WAITING' and x.record_id is null and x.priority='NORMAL'
-     and x.first_accepted_at is null and x.current_status in ('OPEN','UNASSIGNED')) as "canWithdraw",
+    select x.id,i.record_id as "recordId",x.work_id as "workId",x.row_version as "rowVersion",
+    i.occurred_at as "occurredAt",i.received_at as "receivedAt",x.due_at as "dueAt",i.priority,
+    i.affected_count as "affectedCount",i.count_unknown as "countUnknown",i.attachment_pending as "attachmentPending",
+    i.pen_id as "penId",i.snapshot-&gt;&gt;'house_name' as house,i.snapshot-&gt;&gt;'pen_name' as pen,
+    i.snapshot-&gt;&gt;'batch_code' as batch,i.snapshot-&gt;&gt;'head_count' as stock,
+    case when #{manager} then i.snapshot-&gt;&gt;'stock_event_id' end as "stockEventId",
+    (x.mine and i.status='WAITING' and i.record_id is null and i.priority='NORMAL'
+     and i.first_accepted_at is null and x.current_status in ('OPEN','UNASSIGNED')) as "canWithdraw",
     x.mine, x.clinician as "canTriage",x.responder as "canRespond",
-    x.first_accepted_at as "firstAcceptedAt",x.closed_at as "closedAt",
-    (select progress from triage_source where id=x.duplicate_of_id) as "originalStatus",
+    i.first_accepted_at as "firstAcceptedAt",i.closed_at as "closedAt",
+    (select progress from triage_source where id=i.duplicate_of_id) as "originalStatus",
     (select k.case_no from case_incident l join clinical_case k on k.id=l.case_id where l.incident_id=x.id and l.ended_at is null) as "caseNo",
     (select p.phase from case_incident l join case_phase p on p.id=l.case_id where l.incident_id=x.id and l.ended_at is null) as "caseProgress",
     (select p.public_summary from case_incident l join case_phase p on p.id=l.case_id where l.incident_id=x.id and l.ended_at is null) as "caseSummary",
     exists(select from case_incident l join clinical_case k on k.id=l.case_id join case_note n on n.round_id=k.current_round_id where l.incident_id=x.id and l.ended_at is null and n.kind='CONFIRMATION') as "confirmed",
-    case when x.mine or x.clinician then x.feedback end feedback,
+    case when x.mine or x.clinician then i.feedback end feedback,
     x.mine or x.has_area or x.responder as "canRead",a.login_norm as reporter,b.login_norm as vet,
-    case when x.current_status='UNASSIGNED' then 'UNASSIGNED' else x.status end status,
-    case when x.mine or x.has_area or x.responder then x.description end description,
-    case when x.mine or x.has_area or x.responder then x.discrepancy end discrepancy
-    from permitted x join account a on a.id=x.reporter left join account b on b.id=x.assignee
-    where (#{manager} or x.has_area or x.responder)  and x.id=#{id}
+    case when x.current_status='UNASSIGNED' then 'UNASSIGNED' else i.status end status,
+    case when x.mine or x.has_area or x.responder then i.description end description,
+    case when x.mine or x.has_area or x.responder then i.discrepancy end discrepancy
+    from permitted x join incident i on i.id=x.id and i.farm_id=x.farm_id
+    join account a on a.id=i.reporter left join account b on b.id=x.assignee
+    where (#{manager} or x.has_area or x.responder)
+  </sql>
+  <select id="findVisibleIncident" resultType="map">
+    <bind name="detail" value="true"/>
+    <include refid="visibleIncidents"/>
   </select>
 
   <select id="findIncidents" resultType="map">
-    with actor as (select #{actor}::uuid uid), permitted as (
-    select i.*,w.id as work_id,w.due_at,w.row_version,w.assignee,w.queue,w.current_status,
-    i.reporter=uid as mine,
-    exists(select from triage_actor t where t.id=i.id and t.account_id=uid) as clinician,
-    exists(select from work_state r where r.kind='INFO' and r.source_id=i.id and r.assignee=uid and r.current_status='OPEN') as responder,
-    exists(select from duty_candidate c where c.farm_id=i.farm_id and c.account_id=#{actor} and c.pen_id=i.pen_id
-    and (i.reporter=c.account_id or (c.role='VET' and (w.assignee=c.account_id or
-    (w.queue='VET' and exists(select from on_call v where v.pen_id=i.pen_id and v.account_id=c.account_id)))))) as has_area
-    from actor,incident i join work_state w on w.farm_id=i.farm_id and w.source_id=i.id and w.kind='INCIDENT'
-    where i.farm_id=#{farm}
-    )
-    select x.id,x.record_id as "recordId",x.work_id as "workId",x.row_version as "rowVersion",
-    x.occurred_at as "occurredAt",x.received_at as "receivedAt",x.due_at as "dueAt",x.priority,
-    x.affected_count as "affectedCount",x.count_unknown as "countUnknown",x.attachment_pending as "attachmentPending",
-    x.pen_id as "penId",x.snapshot-&gt;&gt;'house_name' as house,x.snapshot-&gt;&gt;'pen_name' as pen,
-    x.snapshot-&gt;&gt;'batch_code' as batch,x.snapshot-&gt;&gt;'head_count' as stock,
-    case when #{manager} then x.snapshot-&gt;&gt;'stock_event_id' end as "stockEventId",
-    (x.mine and x.status='WAITING' and x.record_id is null and x.priority='NORMAL'
-     and x.first_accepted_at is null and x.current_status in ('OPEN','UNASSIGNED')) as "canWithdraw",
-    x.mine, x.clinician as "canTriage",x.responder as "canRespond",
-    x.first_accepted_at as "firstAcceptedAt",x.closed_at as "closedAt",
-    (select progress from triage_source where id=x.duplicate_of_id) as "originalStatus",
-    (select k.case_no from case_incident l join clinical_case k on k.id=l.case_id where l.incident_id=x.id and l.ended_at is null) as "caseNo",
-    (select p.phase from case_incident l join case_phase p on p.id=l.case_id where l.incident_id=x.id and l.ended_at is null) as "caseProgress",
-    (select p.public_summary from case_incident l join case_phase p on p.id=l.case_id where l.incident_id=x.id and l.ended_at is null) as "caseSummary",
-    exists(select from case_incident l join clinical_case k on k.id=l.case_id join case_note n on n.round_id=k.current_round_id where l.incident_id=x.id and l.ended_at is null and n.kind='CONFIRMATION') as "confirmed",
-    case when x.mine or x.clinician then x.feedback end feedback,
-    x.mine or x.has_area or x.responder as "canRead",a.login_norm as reporter,b.login_norm as vet,
-    case when x.current_status='UNASSIGNED' then 'UNASSIGNED' else x.status end status,
-    case when x.mine or x.has_area or x.responder then x.description end description,
-    case when x.mine or x.has_area or x.responder then x.discrepancy end discrepancy
-    from permitted x join account a on a.id=x.reporter left join account b on b.id=x.assignee
-    where (#{manager} or x.has_area or x.responder)  order by x.priority='HIGH' desc,x.received_at desc,x.id
+    <bind name="detail" value="false"/>
+    <include refid="visibleIncidents"/>
+    order by i.priority='HIGH' desc,i.received_at desc,i.id
   </select>
 
   <select id="findEvents" resultType="map">

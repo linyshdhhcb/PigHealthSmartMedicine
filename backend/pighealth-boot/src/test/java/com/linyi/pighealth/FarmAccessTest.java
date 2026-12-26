@@ -3599,6 +3599,15 @@ class FarmAccessTest {
             var expectedAcceptance = perfDashboardMapper.acceptanceSummary(q);
             assertThat(perfIncidentMapper.constrainReadPlanning()).isEqualTo("4/4");
             assertThat(perfIncidentMapper.findIncidents(actor, farm, manager)).isEqualTo(expectedRows);
+            for (var row : expectedRows) {
+                var id = (UUID) row.get("id");
+                assertThat(perfIncidentMapper.findVisibleIncident(actor, farm, manager, id))
+                        .containsExactly(row);
+                assertThat(perfIncidentMapper.findVisibleIncident(UUID.randomUUID(), farm, false, id))
+                        .isEmpty();
+                assertThat(perfIncidentMapper.findVisibleIncident(actor, UUID.randomUUID(), manager, id))
+                        .isEmpty();
+            }
             // Each bounded mapper call flushes the session-local MyBatis result cache, so
             // the comparison executes again with the alternative join order.
             assertThat(perfDashboardMapper.constrainReadPlanning()).isEqualTo("4/4");
