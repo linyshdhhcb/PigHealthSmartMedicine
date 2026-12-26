@@ -312,3 +312,4 @@ export function destination(kind: string, id: string) {
   }
   return Object.prototype.hasOwnProperty.call(target, kind) ? '/pages/' + target[kind] + '&id=' + id : ''
 }
+export const todoTemplateId = String(import.meta.env.VITE_WX_TODO_TEMPLATE_ID || '').trim()

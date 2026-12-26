@@ -47,3 +47,25 @@ test('unknown and stale deliveries cannot invoke retry; server retryable control
  view.retryDelivery(view.channels.value[0],view.channels.value[0].items[0]);await flush()
  assert.ok(calls.some(c=>c.path==='/me/reminders/deliveries/one/retry'&&c.method==='POST'))
 })
+
+test('WeChat consent is opt-in and stale callbacks cannot claim success in another farm',async t=>{
+ const {view,scope,calls,hooks}=await setup({session:{todoTemplateId:'fixture'}})
+ t.after(()=>delete globalThis.uni)
+ let req
+ uni.requestSubscribeMessage=r=>{req=r}
+ hooks.load({entry:'todo'})
+ assert.equal(req,undefined)
+ view.requestReminder()
+ assert.deepEqual(req.tmplIds,['fixture'])
+ req.success({fixture:'reject'})
+ assert.match(view.permissionHint.value,/未授权/)
+ view.requestReminder()
+ req.success({fixture:'accept'})
+ assert.match(view.permissionHint.value,/已授权/)
+ view.requestReminder()
+ scope.value='G'
+ await flush()
+ req.success({fixture:'accept'})
+ assert.equal(view.permissionHint.value,'')
+ assert.equal(calls.filter(c=>c.method==='POST').length,0)
+})

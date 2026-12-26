@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
 import { clinicalEvent } from '../../../../shared/clinical-notices'
-import { onShow, onHide } from '@dcloudio/uni-app'
+import { onLoad, onShow, onHide } from '@dcloudio/uni-app'
 import {
   me,
   farm,
   vet,
   worker,
+  todoTemplateId,
   canReport,
   scope,
   refresh,
@@ -26,6 +27,31 @@ const reminderProblem = ref('')
 const profileAvatarFailed = ref(false)
 watch(() => profile.value?.avatarData, () => { profileAvatarFailed.value=false })
 const channels = computed(() => reminderChannels(reminders.value))
+const templateId = todoTemplateId
+const requesting = ref(false)
+const permissionHint = ref('')
+watch(scope, () => { permissionHint.value = '' })
+function requestReminder() {
+  if (!templateId || !me.value || requesting.value || hidden.value) return
+  const current = scope.value
+  requesting.value = true
+  function finish(message:string) {
+    requesting.value = false
+    if (!hidden.value && current === scope.value) permissionHint.value = message
+  }
+  if (typeof uni.requestSubscribeMessage !== 'function') return finish('当前环境暂不支持微信订阅')
+  try {
+    uni.requestSubscribeMessage({
+      tmplIds:[templateId],
+      success(result) {
+        const state = Reflect.get(result, templateId)
+        finish(state === 'accept' ? '微信已授权本次提醒，实际送达以微信为准' : '本次未授权，仍可查看站内待办')
+      },
+      fail(){ finish('微信授权失败，请检查订阅消息设置') },
+    })
+  } catch { finish('暂时无法请求微信授权') }
+}
+onLoad(query => { if (query?.entry === 'todo') tab.value = 0 })
 async function refreshReminders() {
   reminderProblem.value = ''
   const context = scope.value
@@ -336,6 +362,10 @@ onShow(() => {
             <button size="mini" :disabled="busy" @tap="reminder()">{{ reminders ? '刷新' : '查看设置' }}</button>
           </view>
           <view class="muted">仅固定待办提示，不含业务详情。站内通知始终保留。</view>
+          <view v-if="templateId" class="reminder-channel">
+            <button size="mini" :disabled="busy || requesting" @tap="requestReminder">授权一次微信待办提醒</button>
+            <view v-if="permissionHint" class="muted">{{permissionHint}}</view>
+          </view>
           <view v-if="reminderProblem" class="warning">{{ reminderProblem }}</view>
           <view v-for="channel in channels" :key="channel.channel" class="reminder-channel">
             <view class="line">
