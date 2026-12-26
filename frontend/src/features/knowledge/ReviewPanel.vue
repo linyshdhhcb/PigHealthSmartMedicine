@@ -56,6 +56,7 @@ async function run(action: () => Promise<void>) {
   try {
     await action()
   } catch (e) {
+    if (!alive) return
     error.value = err(e)
     ElMessage.error(error.value)
   } finally {

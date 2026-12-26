@@ -420,11 +420,12 @@ watch([verifiedScope, () => s.restoreState, () => s.busy], ([scope, state, busy]
   if (!scope) { loadedScope = ''; return }
   if (state === 'ready' && !busy && scope !== loadedScope) {
     loadedScope = scope
-    setTimeout(() => {
-      if (scope !== verifiedScope.value || s.restoreState !== 'ready') return
-      refresh(true)
-      void s.loadProfile().catch(() => { /* Profile failures must not block workspace login. */ })
-    }, 0)
+    // Login, restore and space selection already installed a verified identity.
+    // Select its landing page before the next paint, never after the first menu click.
+    // The incoming scope has already cleared its badge. Counting must not lock navigation.
+    void s.run(() => load(true, true))
+    updateBadge()
+    void s.loadProfile().catch(() => { /* Profile failures must not block workspace login. */ })
   }
 })
 void s.restore()
