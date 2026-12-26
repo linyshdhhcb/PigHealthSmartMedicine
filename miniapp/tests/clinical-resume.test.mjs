@@ -4,9 +4,31 @@ import { setImmediate as flush } from 'node:timers/promises'
 import { compilePage } from './page-fixture.mjs'
 import { RequestError } from '../src/core/outbox.ts'
 
+const taskId = '11111111-1111-4111-8111-111111111111'
+test('处置直达不请求非法编号，权限拒绝或响应不匹配不显示任务', async t => {
+  for (const mode of ['invalid', 'denied', 'mismatch', 'hidden']) {
+    const pending = Promise.withResolvers()
+    const field = t.mock.fn(() => pending.promise)
+    const { page, hooks } = await compilePage('clinical', {
+      '../../core/outbox': { RequestError },
+      '../../core/field': {},
+      '../../core/session': { scope: { value: 'F' }, farm: { value: {} }, describe: String, field },
+    })
+    const state = page.setup({}, { expose() {} })
+    hooks.load({ mode: 'care', id: mode === 'invalid' ? '../other' : taskId })
+    if (mode === 'hidden') hooks.hide()
+    if (mode === 'denied') pending.reject(new RequestError(404, 'NOT_FOUND'))
+    else pending.resolve({ id: mode === 'mismatch' ? 'another' : taskId })
+    await flush()
+    assert.equal(field.mock.calls.length, mode === 'invalid' ? 0 : 1)
+    assert.equal(state.task.value, undefined)
+    hooks.unload()
+  }
+})
+
 async function execution(t) {
   const base = {
-    id: 'task',
+    id: taskId,
     caseNo: 'C1',
     status: 'STARTED',
     worker: true,
@@ -32,7 +54,7 @@ async function execution(t) {
       field: async (path) => {
         reads.push(path)
         if (path === '/care-tasks') return [base]
-        assert.equal(path, '/care-tasks/task')
+        assert.equal(path, '/care-tasks/' + taskId)
         if (mock.latest instanceof Error) throw mock.latest
         return { ...mock.latest }
       },
@@ -40,9 +62,10 @@ async function execution(t) {
   })
   const state = page.setup({}, { expose() {} })
   t.after(() => hooks.unload())
-  hooks.load({ mode: 'care', id: 'task' })
+  hooks.load({ mode: 'care', id: taskId })
   await flush()
-  assert.equal(state.task.value.id, 'task')
+  assert.equal(state.task.value.id, taskId)
+  assert.deepEqual(reads, ['/care-tasks/' + taskId])
   state.body.value = '现场记录'
   state.items.value = '已执行'
   return { state, hooks, mock, reads, picker, save }
@@ -57,10 +80,10 @@ test('相机返回后等待上传并核对任务，核对期间隐藏，原版�
   picker.resolve('image')
   await flush()
   assert.equal(state.locked.value, true)
-  assert.equal(reads.length, 2)
+  assert.equal(reads.length, 1)
   pending.resolve()
   await flush()
-  assert.equal(reads.length, 3)
+  assert.equal(reads.length, 2)
   assert.equal(state.locked.value, false)
   assert.equal(state.body.value, '现场记录')
   assert.deepEqual([...state.files.value], ['image'])
@@ -163,14 +186,14 @@ test('断网只能按原任务保存反馈，不发送、不显示病例编号�
   state.submit('PARTIAL', false)
   assert.equal(save.mock.callCount(), 1)
   const d = save.mock.calls[0].arguments[0]
-  assert.equal(d.path, '/care-tasks/task/executions')
+  assert.equal(d.path, '/care-tasks/' + taskId + '/executions')
   assert.equal(d.version, 7)
   assert.equal(d.payload.complete, false)
   assert.equal(d.payload.result, '现场记录')
   assert.deepEqual([...d.payload.attachmentIds], ['photo'])
   assert.equal(state.task.value, undefined)
   assert.equal(state.body.value, '')
-  assert.equal(reads.length, 2)
+  assert.equal(reads.length, 1)
 })
 test('主动保存受阻草稿不依赖列表刷新', async (t) => {
   const { state, save, reads } = await execution(t)
@@ -183,6 +206,6 @@ test('主动保存受阻草稿不依赖列表刷新', async (t) => {
   state.submit('BLOCK', false)
   await flush()
   assert.equal(state.savedLocally.value, true)
-  assert.equal(save.mock.calls[0].arguments[0].path, '/care-tasks/task/block')
-  assert.equal(reads.length, 2)
+  assert.equal(save.mock.calls[0].arguments[0].path, '/care-tasks/' + taskId + '/block')
+  assert.equal(reads.length, 1)
 })

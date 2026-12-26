@@ -359,16 +359,24 @@ const actions = computed(() => {
 onLoad((q) => {
   clinical.value = q?.mode === 'cases' && !!vet.value
   run(async () => {
-    await list()
-    if (!q?.id) return
+    if (!q?.id) return list()
     if (clinical.value) {
+      await list()
+      if (!active.value || !visible) return
       const c = cases.value.find((x) => x.id === q.id || x.consultationId === q.id)
       if (!c) throw Error('病例不可用或会诊已结束')
       await readCase(c.id)
     } else {
-      const t = tasks.value.find((x) => x.id === q.id)
-      if (!t) throw Error('任务已移交或无权查看')
-      task.value = await field<Task>('/care-tasks/' + t.id)
+      // The detail endpoint checks farm and task access. Fetch the list only on return.
+      const id = q.id
+      if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id))
+        throw Error('任务编号无效')
+      reset()
+      const start = ++generation
+      const current = await field<Task>('/care-tasks/' + id)
+      if (!visible || !active.value || start !== generation) return
+      if (current.id !== id) throw Error('任务已变化，请重新选择')
+      task.value = current
     }
   })
 })
