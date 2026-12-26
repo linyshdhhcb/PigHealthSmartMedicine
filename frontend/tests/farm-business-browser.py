@@ -64,7 +64,7 @@ def select_role(role):
         page.on('pageerror', lambda err: faults.append(type(err).__name__))
         page.route('**/*', restrict_requests)
         page.on('response', inspect_response)
-        page.goto(web)
+        page.goto(web.rstrip('/') + '/workspace')
         if not page.url.startswith(web + '/') or faults:
             raise RuntimeError('Unexpected origin or page error')
         page.locator('input').first.fill('demo_' + role)

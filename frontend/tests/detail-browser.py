@@ -70,7 +70,7 @@ def check(browser, width, dark, admin):
     page.route(re.compile(r'^(?!' + re.escape(origin) + '/)https?://'), lambda route: route.abort())
     page.route(origin + '/api/**', api)
     page.on('pageerror', lambda exc: errors.append(str(exc)))
-    page.goto(origin)
+    page.goto(origin.rstrip('/') + '/workspace')
     page.evaluate("dark => document.documentElement.classList.toggle('dark', dark)", dark)
     typography = ('fontFamily', 'fontSize', 'fontWeight')
     button_style = ('height', 'borderRadius', 'paddingInlineStart', 'backgroundColor', 'color')

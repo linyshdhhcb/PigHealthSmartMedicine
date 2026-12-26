@@ -71,7 +71,7 @@ with sync_playwright() as p:
   assert not errors and not downloads,(errors,downloads)
   browser.close()
   raise SystemExit(0)
- page.set_viewport_size({'width':1366,'height':768});page.goto(URL)
+ page.set_viewport_size({'width':1366,'height':768});page.goto(URL+'workspace')
  page.get_by_placeholder('账号').fill('demo_admin');page.get_by_placeholder('密码').fill(os.environ['PIGHEALTH_QA_ADMIN_PASSWORD']);page.get_by_role('button',name='登录',exact=True).click()
  page.get_by_role('menuitem',name='知识库',exact=True).click(timeout=30000)
  page.get_by_role('button',name='入库详情',exact=True).first.click(timeout=20000)

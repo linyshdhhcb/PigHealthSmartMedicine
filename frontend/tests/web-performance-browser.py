@@ -54,7 +54,7 @@ def sample(browser, *, check=False, worker=False):
     try:
         if worker:
             page.route('**/api/v1/me', lambda route: route.abort(), times=1)
-        page.goto(ORIGIN, wait_until='commit')
+        page.goto(ORIGIN.rstrip('/') + '/workspace', wait_until='commit')
         if worker:
             retry = page.get_by_role('button', name='重新验证', exact=True)
             retry.wait_for()

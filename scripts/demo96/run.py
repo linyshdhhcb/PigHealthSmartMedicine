@@ -68,7 +68,7 @@ class Demo:
                                   reduced_motion="reduce", service_workers="block")
         p.set_default_timeout(30000)
         p.route("**/*", lambda r: r.continue_() if r.request.url.startswith(self.origin + "/") else r.abort())
-        p.goto(self.origin, wait_until="domcontentloaded", timeout=60000)
+        p.goto(self.origin+"/workspace", wait_until="domcontentloaded", timeout=60000)
         check(p.url.startswith(self.origin+"/"), "Expected local browser")
         login = "demo_"+role
         p.get_by_placeholder("请输入账号").fill(login)

@@ -123,7 +123,7 @@ def login(role, credentials=None):
     page.on('requestfinished', done)
     page.on('requestfailed', done)
     page.on('response', observed)
-    page.goto(web)
+    page.goto(web.rstrip('/') + '/workspace')
     if credentials:
         account, password, token = credentials
         if token:

@@ -24,7 +24,7 @@ def visit(browser, role):
 
     authenticated = False
     page.on("response", inspect)
-    page.goto(URL)
+    page.goto(URL.rstrip('/') + '/workspace')
     page.locator("input").first.fill("demo_" + role)
     page.locator("input").nth(1).fill("123.123")
     page.get_by_role("button", name="登录", exact=True).click()

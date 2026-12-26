@@ -64,7 +64,7 @@ def check(browser, width, dark, reduced):
         })""")
 
     def open_page():
-        page.goto(origin)
+        page.goto(origin.rstrip('/') + '/workspace')
         page.evaluate("dark => document.documentElement.classList.toggle('dark', dark)", dark)
 
     def check_moves(*expected, optional=False):

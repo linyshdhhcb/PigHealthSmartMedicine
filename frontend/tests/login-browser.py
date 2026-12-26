@@ -96,7 +96,7 @@ def check(page):
     page.on('pageerror', lambda error: errors.append(type(error).__name__))
     page.set_default_timeout(15000)
     page.emulate_media(reduced_motion='no-preference')
-    page.goto(origin)
+    page.goto(origin.rstrip('/') + '/workspace')
     expect(page.locator('.sign-in')).to_be_visible()
     check_scene(page)
     button = lambda label: page.get_by_role('button', name=label, exact=True)
