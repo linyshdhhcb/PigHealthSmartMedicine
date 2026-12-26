@@ -2,11 +2,12 @@
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, onMounted, ref } from 'vue'
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { AiChipIcon, Analytics01Icon, Clock01Icon, Settings01Icon } from '@hugeicons/core-free-icons'
 import {
   ElAlert,
   ElButton,
   ElCard,
-  ElEmpty,
   ElForm,
   ElFormItem,
   ElInput,
@@ -14,6 +15,8 @@ import {
   ElMessage,
   ElOption,
   ElSelect,
+  ElTable,
+  ElTableColumn,
   ElTabs,
   ElTabPane,
   ElTag,
@@ -179,56 +182,62 @@ function logs(p: Profile) {
         :closable="false"
         title="尚未登记此类服务，请在服务端配置 PIGHEALTH_MODEL_ENDPOINTS 后重启。"
       />
-      <p v-if="admin && options.length">
-        测试连接会发送{{
-          kind === 'CHAT' ? '一条' : '两条'
-        }}固定样本，可能产生费用。测试失败将停用该版本。
-      </p>
-      <ElButton v-if="admin" :disabled="busy || !options.length" type="primary" @click="edit()"
-        >新增配置</ElButton
-      >
-      <ElEmpty v-if="!rows.length && !busy" description="暂无模型" />
-      <article v-for="p in rows" :key="p.id">
-        <div>
-          <strong>{{ p.title }} · V{{ p.revision }}</strong>
-          <ElTag :type="!admin || (p.enabled && p.configured) ? 'success' : 'info'">{{
-            !admin
-              ? '可用'
-              : !p.configured
-                ? '服务未就绪'
-                : p.enabled
-                  ? '已启用'
-                  : p.verifiedAt
-                    ? '已验证 · 停用'
-                    : '待测试'
-          }}</ElTag>
-          <p>
-            {{ scopes[p.permittedScope] }} {{ farms.find((f) => f.id === p.farmId)?.name }} ·
+      <div v-if="admin" class="model-toolbar">
+        <p v-if="options.length" class="mz-detail-note">
+          测试连接会发送{{ kind === 'CHAT' ? '一条' : '两条' }}固定样本，可能产生费用。测试失败将停用该版本。
+        </p>
+        <ElButton :disabled="busy || !options.length" type="primary" @click="edit()">新增配置</ElButton>
+      </div>
+      <ElTable :data="rows" :empty-text="busy ? '正在加载模型…' : '暂无模型'" aria-label="模型配置">
+        <ElTableColumn label="配置名称" min-width="156">
+          <template #default="{ row: p }">
+            <strong>{{ p.title }} · V{{ p.revision }}</strong>
+            <p v-if="admin">{{ p.code }}</p>
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="状态" min-width="110">
+          <template #default="{ row: p }">
+            <ElTag :type="!admin || (p.enabled && p.configured) ? 'success' : 'info'">{{
+              !admin ? '可用' : !p.configured ? '服务未就绪' : p.enabled ? '已启用'
+                : p.verifiedAt ? '已验证 · 停用' : '待测试'
+            }}</ElTag>
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="数据范围" min-width="116">
+          <template #default="{ row: p }">
+            {{ scopes[(p as Profile).permittedScope] }}
+            <p v-if="p.farmId">{{ farms.find((f) => f.id === p.farmId)?.name }}</p>
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="模型版本" min-width="138">
+          <template #default="{ row: p }">
+            <p v-if="admin">{{ p.modelName }}</p>
             {{ p.modelRevision }} {{ p.dimensions ? p.dimensions + ' 维' : '' }}
-          </p>
-          <p v-if="admin">
-            {{ p.code }} · {{ p.modelName }} · {{ p.maxInputChars }} 字符 ·
-            {{ p.timeoutSeconds }} 秒<br />{{ p.endpointRef }} · {{ p.endpointUrl }}
-          </p>
-        </div>
-        <div v-if="admin">
-          <ElButton link type="primary" :disabled="busy || !p.configured" @click="change(p, 'probe')"
-            >测试连接</ElButton
-          >
-          <ElButton
-            link
-            :type="p.enabled ? 'danger' : 'primary'"
-            :disabled="busy || (!p.enabled && (!p.verifiedAt || !p.configured))"
-            @click="change(p, p.enabled ? 'disable' : 'enable')"
-            >{{ p.enabled ? '停用' : '启用' }}</ElButton
-          >
-          <ElButton link type="primary" :disabled="busy" @click="edit(p)">复制配置</ElButton
-          ><ElButton link @click="logs(p)" :disabled="busy">调用记录</ElButton>
-        </div>
-      </article>
+          </template>
+        </ElTableColumn>
+        <ElTableColumn v-if="admin" label="服务端点" min-width="180">
+          <template #default="{ row: p }">{{ p.endpointRef }}<p>{{ p.endpointUrl }}</p></template>
+        </ElTableColumn>
+        <ElTableColumn v-if="admin" label="调用限制" min-width="132">
+          <template #default="{ row: p }">输入 {{ p.maxInputChars }} 字符<p>超时 {{ p.timeoutSeconds }} 秒</p></template>
+        </ElTableColumn>
+        <ElTableColumn v-if="admin" label="操作" width="174">
+          <template #default="{ row: p }">
+            <div class="model-actions">
+              <ElButton link type="primary" :disabled="busy || !p.configured" @click="change(p as Profile, 'probe')">测试连接</ElButton>
+              <ElButton link :type="p.enabled ? 'danger' : 'primary'"
+                :disabled="busy || (!p.enabled && (!p.verifiedAt || !p.configured))"
+                @click="change(p as Profile, p.enabled ? 'disable' : 'enable')">{{ p.enabled ? '停用' : '启用' }}</ElButton>
+              <ElButton link type="primary" :disabled="busy" @click="edit(p as Profile)">复制配置</ElButton>
+              <ElButton link @click="logs(p as Profile)" :disabled="busy">调用记录</ElButton>
+            </div>
+          </template>
+        </ElTableColumn>
+      </ElTable>
     </ElCard>
-    <MzDialog v-model="editing" :title="kinds[kind] + ' · 新版本'" width="min(540px,95vw)" top="5vh">
+    <MzDialog v-model="editing" :title="kinds[kind] + ' · 新版本'" :title-icon="Settings01Icon" width="min(540px,95vw)" top="5vh">
       <ElForm label-position="top" @submit.prevent="save">
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="AiChipIcon" :size="18" aria-hidden="true" />模型与服务</h3>
         <ElFormItem label="配置编码 · 同编码自动递增版本"
           ><ElInput v-model.trim="form.code" maxlength="32" placeholder="字母、数字、下划线或短横线"
         /></ElFormItem>
@@ -242,7 +251,7 @@ function logs(p: Profile) {
               :label="
                 o.ref + ' · ' + (!o.keyRequired ? '免密' : o.configured ? '密钥就绪' : '缺少密钥')
               " /></ElSelect
-          >{{ options.find((o) => o.ref === form.endpointRef)?.url }}</ElFormItem
+          ><p v-if="form.endpointRef">{{ options.find((o) => o.ref === form.endpointRef)?.url }}</p></ElFormItem
         >
         <ElFormItem label="模型标识"
           ><ElInput v-model.trim="form.modelName" maxlength="160"
@@ -250,6 +259,7 @@ function logs(p: Profile) {
         <ElFormItem label="模型版本"
           ><ElInput v-model.trim="form.modelRevision" maxlength="100"
         /></ElFormItem>
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="Settings01Icon" :size="18" aria-hidden="true" />使用范围与限制</h3>
         <ElFormItem label="允许处理的数据"
           ><ElSelect v-model="form.permittedScope"
             ><ElOption v-for="(label, key) in scopes" :key="key" :value="key" :label="label" /></ElSelect
@@ -270,60 +280,61 @@ function logs(p: Profile) {
         <ElButton type="primary" native-type="submit" :loading="busy">保存版本</ElButton>
       </ElForm></MzDialog
     >
-    <MzDrawer v-model="history" title="最近 50 次调用" size="min(460px,95vw)"
-      ><ElEmpty v-if="!calls.length" description="暂无调用" />
-      <ElCard v-else shadow="never">
-        <strong>按操作统计 · 最近 {{ calls.length }} 次</strong>
-        <p>本页可核算小计 {{ fees.amount == null ? '暂无' : '¥' + fees.amount }} · 已核算 {{ fees.priced }} 次 · 未核算 {{ fees.unknown }} 次</p>
-        <div v-for="item in summaries" :key="item.operation">
-          <p>{{ item.operation }} · {{ item.count }} 次 · 成功率 {{ item.successRate }}% · 失败 {{ item.failures }} 次</p>
-          <p>P95 耗时 {{ item.p95 }} ms · 输入 {{ item.inputChars }} 字符</p>
-        </div>
-        <small>耗时包含失败请求。字符数不能换算为实际账单。</small>
-      </ElCard>
-      <article v-for="(c, i) in calls" :key="i">
-        <div>
-          {{ time(c.createdAt) }} · {{ c.operation }}
-          <p v-if="diagnosis[c.outcome]">{{ diagnosis[c.outcome] }}</p>
-          <p>输入 {{ c.promptTokens ?? '未知' }} / 输出 {{ c.completionTokens ?? '未知' }} token · {{ c.costCny == null ? '费用无法核算' : '¥' + c.costCny }}</p>
-          <p>{{ c.outcome }} · {{ c.durationMs }} ms · {{ c.inputChars }} 字符</p>
-        </div>
-      </article></MzDrawer
-    >
+    <MzDrawer v-model="history" title="最近 50 次调用" :title-icon="AiChipIcon" size="min(780px,100%)">
+      <div class="mz-detail-stack">
+        <section v-if="calls.length" class="mz-detail-block">
+          <h3 class="mz-section-title">
+            <HugeiconsIcon :icon="Analytics01Icon" :size="18" aria-hidden="true" />按操作统计 · 最近 {{ calls.length }} 次
+          </h3>
+          <div class="mz-detail-note mz-action-group">
+            <strong>本页可核算小计 {{ fees.amount == null ? '暂无' : '¥' + fees.amount }}</strong>
+            <span>已核算 {{ fees.priced }} 次</span><span>未核算 {{ fees.unknown }} 次</span>
+          </div>
+          <ElTable :data="summaries" aria-label="调用统计">
+            <ElTableColumn prop="operation" label="操作" min-width="125" />
+            <ElTableColumn prop="count" label="次数" width="68" align="right" />
+            <ElTableColumn label="成功率" min-width="92" align="right">
+              <template #default="{ row }">{{ row.successRate }}%</template>
+            </ElTableColumn>
+            <ElTableColumn prop="failures" label="失败" width="68" align="right" />
+            <ElTableColumn label="P95 耗时" min-width="112" align="right">
+              <template #default="{ row }">{{ row.p95 }} ms</template>
+            </ElTableColumn>
+            <ElTableColumn prop="inputChars" label="输入字符数" min-width="110" align="right" />
+          </ElTable>
+          <p>耗时包含失败请求。字符数不能换算为实际账单。</p>
+        </section>
+        <section class="mz-detail-block">
+          <h3 class="mz-section-title"><HugeiconsIcon :icon="Clock01Icon" :size="18" aria-hidden="true" />调用明细</h3>
+          <ElTable :data="calls" empty-text="暂无调用" aria-label="调用明细">
+            <ElTableColumn label="操作与时间" min-width="154">
+              <template #default="{ row }">{{ row.operation }}<p>{{ time(row.createdAt) }}</p></template>
+            </ElTableColumn>
+            <ElTableColumn label="结果与耗时" min-width="178">
+              <template #default="{ row }">
+                {{ row.outcome }} · {{ row.durationMs }} ms
+                <p v-if="diagnosis[row.outcome]" class="diagnosis">{{ diagnosis[row.outcome] }}</p>
+              </template>
+            </ElTableColumn>
+            <ElTableColumn prop="inputChars" label="输入字符数" min-width="108" align="right" />
+            <ElTableColumn label="输入 / 输出 token" min-width="148" align="right">
+              <template #default="{ row }">{{ row.promptTokens ?? '未知' }} / {{ row.completionTokens ?? '未知' }}</template>
+            </ElTableColumn>
+            <ElTableColumn label="费用" min-width="130" align="right">
+              <template #default="{ row }">{{ row.costCny == null ? '费用无法核算' : '¥' + row.costCny }}</template>
+            </ElTableColumn>
+          </ElTable>
+        </section>
+      </div>
+    </MzDrawer>
   </section>
 </template>
 <style scoped>
-section {
-  display: grid;
-  gap: 16px;
-}
-/* Dense work pages use the shared compact heading instead of a banner. */
-h1,
-article {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  color: var(--mz-heading);
-}
-h1 {
-  font-size: 20px;
-}
-p {
-  font-size: 14px;
-  color: var(--mz-text);
-  overflow-wrap: anywhere;
-}
-article {
-  justify-content: space-between;
-  padding: 18px 0;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-  overflow-wrap: anywhere;
-}
-@media (max-width: 720px) {
-  /* Dense work pages use the shared compact heading instead of a banner. */
-  header p {
-    max-width: 50%;
-  }
-}
+.model-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin:12px 0 18px; }
+.model-actions { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:0 8px; }
+.model-actions .el-button + .el-button { margin:0; }
+.el-form .mz-section-title { margin-bottom:14px; }
+strong { color:var(--mz-heading); font-weight:500; overflow-wrap:anywhere; }
+p:not(.mz-detail-note) { color:var(--mz-muted); line-height:21px; overflow-wrap:anywhere; }
+p.diagnosis { color:var(--mz-attention); }
 </style>

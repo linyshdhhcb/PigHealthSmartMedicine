@@ -2,6 +2,11 @@
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { HugeiconsIcon } from '@hugeicons/vue'
+import {
+  AiChat02Icon, CheckListIcon, FileViewIcon,
+  NoteEditIcon, UserCircleIcon,
+} from '@hugeicons/core-free-icons'
 import {
   ElAlert,
   ElButton,
@@ -23,6 +28,7 @@ import {
   ElTag,
 } from 'element-plus'
 import BusinessSummary from '@/features/ai/components/BusinessSummary.vue'
+import CitationExcerpt from '@/features/ai/components/CitationExcerpt.vue'
 import { useSession } from '@/stores/session'
 import { err, time } from '@/shared/utils/format'
 type Thread = {
@@ -124,11 +130,6 @@ const canAdopt = computed(() =>
 const kinds = { CHAT: '对话', EMBEDDING: '嵌入', RERANK: '重排' }
 const off = { CHAT: '仅展示原文', EMBEDDING: '仅关键词', RERANK: '保留融合排序' }
 const choice = ref({ CHAT: 'none', EMBEDDING: 'none', RERANK: 'none' })
-const channels: Record<string, string> = {
-  BM25: '关键词命中',
-  VECTOR: '向量命中',
-  BOTH: '关键词与向量均命中',
-}
 const cursors = ref<number[]>([])
 const earlier = computed(() => (messages.value[0]?.sequence || 1) > 1)
 function pageQuery() {
@@ -171,13 +172,6 @@ function options(k: string) {
 function modelLabel(id: string) {
   const m = models.value.find((x) => x.id === id)
   return m ? m.title + ' V' + m.revision : id ? '历史模型' : '资料检索'
-}
-function locations(raw: string) {
-  return (JSON.parse(raw) as { pdfPage?: number; markdownStart: number; markdownEnd: number }[])
-    .map((r) =>
-      r.pdfPage ? '第 ' + r.pdfPage + ' 页' : '清洗正文 ' + r.markdownStart + '–' + r.markdownEnd,
-    )
-    .join('、')
 }
 let controller: AbortController | undefined,
   alive = true
@@ -566,10 +560,11 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
           description="可按资料名称、关键词或编号提问。回答用于查阅资料，专业判断请交由兽医。"
         />
         <article v-for="m in messages" :key="m.id" :class="{ mine: m.role === 'USER' }">
-          <small
-            >{{ m.role === 'USER' ? '我' : m.chatLabel || modelLabel(m.chatProfileId) }} ·
-            {{ time(m.createdAt) }}</small
-          >
+          <header class="author">
+            <HugeiconsIcon :icon="m.role === 'USER' ? UserCircleIcon : AiChat02Icon" :size="18" aria-hidden="true" />
+            <strong>{{ m.role === 'USER' ? '我' : m.chatLabel || modelLabel(m.chatProfileId) }}</strong>
+            <small>{{ time(m.createdAt) }}</small>
+          </header>
           <p v-if="m.hidden">引用已撤回或权限已变更，回答内容已隐藏。</p>
           <template v-else>
             <p v-if="pending(m)">
@@ -581,10 +576,10 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
               {{ hints[m.errorCode] || '生成失败，请核对可用资料或重新选择模型。' }}
             </p>
             <p v-else>{{ m.body }}</p>
-            <small class="selection" v-if="m.embeddingLabel || m.rerankLabel"
-              >所选嵌入 · {{ m.embeddingLabel || '仅关键词' }}　重排 ·
-              {{ m.rerankLabel || '未启用' }}</small
-            >
+            <div class="selection" v-if="m.embeddingLabel || m.rerankLabel">
+              <small>所选嵌入 · {{ m.embeddingLabel || '仅关键词' }}</small>
+              <small>重排 · {{ m.rerankLabel || '未启用' }}</small>
+            </div>
             <ElButton
               v-if="(m.status === 'FAILED' || m.status === 'REFUSED') && m.replyTo"
               link
@@ -594,28 +589,30 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
               >{{ m.status === 'REFUSED' ? '补充原问题' : '填入原问题并重选模型' }}</ElButton
             >
             <div v-for="w in JSON.parse(m.warnings || '[]')" :key="w">
-              <ElTag type="warning">{{ hints[w] || w }}</ElTag>
+              <ElAlert type="warning" :closable="false" :title="hints[w] || w" />
             </div>
-            <ElButton
-              v-for="key in m.citationKeys?.split(',').filter(Boolean)"
-              :key="key"
-              type="primary"
-              link
-              @click="source(m, key)"
-              >[{{ key }}] {{ key === 'D1' ? '业务快照' : '查看原文' }}</ElButton
-            >
-            <ElButton
-              v-if="
-                current.caseId &&
-                m.chatProfileId &&
-                m.status === 'COMPLETED' &&
-                m.citationKeys?.includes('D1')
-              "
-              link
-              type="primary"
-              @click="source(m, 'D1', true)"
-              >核对与采纳</ElButton
-            >
+            <div v-if="m.citationKeys" class="mz-action-group citations">
+              <ElButton
+                v-for="key in m.citationKeys?.split(',').filter(Boolean)"
+                :key="key"
+                type="primary"
+                link
+                @click="source(m, key)"
+                >[{{ key }}] {{ key === 'D1' ? '业务快照' : '查看原文' }}</ElButton
+              >
+              <ElButton
+                v-if="
+                  current.caseId &&
+                  m.chatProfileId &&
+                  m.status === 'COMPLETED' &&
+                  m.citationKeys?.includes('D1')
+                "
+                link
+                type="primary"
+                @click="source(m, 'D1', true)"
+                >核对与采纳</ElButton
+              >
+            </div>
             <div v-if="m.role === 'ASSISTANT' && m.status === 'COMPLETED'" class="mz-action-group">
               <ElButton v-for="(label, category) in feedbackLabels" :key="category"
                 :type="m.feedback === category ? 'primary' : 'default'" :aria-pressed="m.feedback === category"
@@ -659,7 +656,7 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
       </div>
     </template></ElCard
   >
-  <MzDialog v-model="creating" title="新建个人会话" width="min(95vw,460px)">
+  <MzDialog v-model="creating" title="新建个人会话" :title-icon="AiChat02Icon" width="min(95vw,460px)">
     <ElForm label-position="top" @submit.prevent="create">
       <ElFormItem label="会话名称"><ElInput v-model.trim="title" maxlength="120" /></ElFormItem>
       <ElFormItem label="问答类型"
@@ -704,18 +701,16 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
       :house="citation.house"
       :changed="citation.changed"
     />
-    <template v-else-if="citation"
-      ><h3>{{ citation.key }} · {{ citation.title }} V{{ citation.revision }}</h3>
+    <section v-else-if="citation" class="mz-detail-block">
+      <h3 class="mz-section-title"><HugeiconsIcon :icon="FileViewIcon" :size="18" aria-hidden="true" />{{ citation.key }} · {{ citation.title }} V{{ citation.revision }}</h3>
       <ElAlert v-if="citation.expired" type="warning" title="资料已过期，仅供回看，不能用于新病例草稿。" :closable="false" />
       <ElAlert v-if="citation.archived" type="warning" title="此为回答时的历史版本，请核对最新资料。" />
-      <p v-if="channels[citation.retrieval || '']">{{ channels[citation.retrieval || ''] }}</p>
-      <p>分块 {{ citation.ordinal + 1 }} · {{ locations(citation.ranges) }}</p>
-      <p>{{ citation.body }}</p></template
-    ></MzDrawer
-  >
-  <MzDrawer v-model="adopting" title="核对病例辅助草稿" size="min(96vw,720px)" destroy-on-close>
-    <template v-if="candidate && citation"
-      ><ElAlert v-if="error" type="error" :title="error" />
+      <CitationExcerpt :citation="citation" />
+    </section>
+  </MzDrawer>
+  <MzDrawer v-model="adopting" title="核对病例辅助草稿" :title-icon="CheckListIcon" size="min(96vw,720px)" destroy-on-close>
+    <div v-if="candidate && citation" class="mz-detail-stack">
+      <ElAlert v-if="error" type="error" :title="error" />
       <BusinessSummary
         :values="factValues"
         :as-of="citation.asOf"
@@ -734,58 +729,46 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
         type="warning"
         :closable="false"
       />
-      <ElCollapse v-if="references.length"
-        ><ElCollapseItem
-          v-for="doc in references"
-          :key="doc.key"
-          :title="doc.key + ' · ' + doc.title + ' V' + doc.revision"
-          ><p v-if="channels[doc.retrieval || '']">{{ channels[doc.retrieval || ''] }}</p>
-          <p>分块 {{ doc.ordinal + 1 }} · {{ locations(doc.ranges) }}</p>
-          <p>{{ doc.body }}</p></ElCollapseItem
-        ></ElCollapse
-      >
-      <h3>模型原文</h3>
-      <p>{{ candidate.body }}</p>
-      <h3>选择采纳依据</h3>
-      <ElCheckboxGroup v-model="selected" @change="confirmed = false"
-        ><ElCheckbox
-          v-for="k in candidate.citationKeys.split(',')"
-          :key="k"
-          :value="k"
-          :disabled="k === 'D1'"
-          >{{ k }}</ElCheckbox
-        ></ElCheckboxGroup
-      >
-      <h3>人工核对后的记录</h3>
-      <ElAlert
-        v-if="unselected"
-        type="warning"
-        title="正文中的引用未全部勾选，请核对"
-        :closable="false"
-      /><ElInput
-        v-model="edited"
-        @input="confirmed = false"
-        type="textarea"
-        :rows="5"
-        maxlength="2000"
-        show-word-limit
-      />
-      <ElCheckbox v-model="confirmed">已核对所选依据，仅写入草稿</ElCheckbox>
-      <ElButton
-        type="primary"
-        :loading="busy"
-        :disabled="!canAdopt"
-        @click="adopt"
-        >确认采纳</ElButton
-      >
-    </template></MzDrawer
-  >
+      <section v-if="references.length" class="mz-detail-block">
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="FileViewIcon" :size="18" aria-hidden="true" />引用资料</h3>
+        <ElCollapse>
+          <ElCollapseItem v-for="doc in references" :key="doc.key" :title="doc.key + ' · ' + doc.title + ' V' + doc.revision">
+            <CitationExcerpt :citation="doc" />
+          </ElCollapseItem>
+        </ElCollapse>
+      </section>
+      <section class="mz-detail-block">
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="AiChat02Icon" :size="18" aria-hidden="true" />模型原文</h3>
+        <p>{{ candidate.body }}</p>
+      </section>
+      <section class="mz-detail-block">
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="CheckListIcon" :size="18" aria-hidden="true" />选择采纳依据</h3>
+        <ElCheckboxGroup v-model="selected" @change="confirmed = false">
+          <ElCheckbox v-for="k in candidate.citationKeys.split(',')" :key="k" :value="k" :disabled="k === 'D1'">
+            {{ k }}
+          </ElCheckbox>
+        </ElCheckboxGroup>
+      </section>
+      <section class="mz-detail-block">
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="NoteEditIcon" :size="18" aria-hidden="true" />人工核对后的记录</h3>
+        <ElAlert v-if="unselected" type="warning" title="正文中的引用未全部勾选，请核对" :closable="false" />
+        <ElInput v-model="edited" @input="confirmed = false" type="textarea" :rows="5" maxlength="2000" show-word-limit />
+        <div class="mz-action-group">
+          <ElCheckbox v-model="confirmed">已核对所选依据，仅写入草稿</ElCheckbox>
+          <ElButton type="primary" :loading="busy" :disabled="!canAdopt" @click="adopt">确认采纳</ElButton>
+        </div>
+      </section>
+    </div>
+  </MzDrawer>
 </template>
 <style scoped>
-.selection {
-  display: block;
-  margin-bottom: 6px;
-}
+.author, .selection { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; overflow-wrap:anywhere; }
+.author { color:var(--mz-primary); }
+.author strong { font-size:14px; font-weight:500; color:var(--mz-heading); }
+.author small { margin-left:auto; }
+.citations { padding-block:6px; border-top:1px solid var(--mz-control-line); }
+.log .el-button.is-link:not(.is-disabled) { color:var(--mz-primary); }
+.log .el-button.is-link:not(.is-disabled):hover { color:var(--mz-primary-hover); }
 .line,
 h2 {
   display: flex;
@@ -795,8 +778,8 @@ h2 {
   margin: 10px 0;
 }
 h2 {
-  color: #134737;
-  font-size: 21px;
+  color: var(--mz-heading);
+  font-size: 20px;
   margin-right: auto;
 }
 .log {
@@ -805,27 +788,30 @@ h2 {
   padding: 12px 4px;
 }
 article {
-  border-radius: 14px;
-  background: #f4f7f6;
-  padding: 14px 18px;
-  margin: 10px 0;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:10px;
+  border-radius: var(--mz-radius);
+  background: var(--mz-row-hover);
+  padding: 16px 18px;
+  margin: 12px 0;
   max-width: 85%;
   width: fit-content;
 }
 .mine {
-  background: #e0f8ec;
+  background: var(--mz-row-selected);
   margin-left: auto;
 }
 p {
   white-space: pre-wrap;
   line-height: 1.7;
   overflow-wrap: anywhere;
-  color: #183f35;
-  margin: 6px 0;
+  font-size:14px;
+  color: var(--mz-text);
 }
 small,
 label {
-  color: #536d65;
+  color: var(--mz-muted);
   font-size: 13px;
 }
 .selectors {
@@ -835,6 +821,7 @@ label {
   margin: 12px 0;
 }
 @media (max-width: 620px) {
+  article { max-width:100%; padding:12px; }
   .selectors {
     grid-template-columns: 1fr;
   }

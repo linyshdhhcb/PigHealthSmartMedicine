@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { Analytics01Icon, ChartLineData01Icon, PieChartIcon, StopWatchIcon } from '@hugeicons/core-free-icons'
 import { ElAlert, ElButton, ElEmpty, ElOption, ElPagination, ElRadioButton, ElRadioGroup, ElSelect, ElSkeleton,
   ElTable,ElTableColumn,ElTag } from 'element-plus'
 import { init,use,type ECharts } from 'echarts/core'
@@ -95,7 +97,7 @@ onUnmounted(()=>{generation++;dispose()})
 <template>
   <section class="mz-list-surface analytics" aria-label="高级健康分析">
     <header class="analytics-header">
-      <div><h2>健康运营分析</h2><p>当前选定日期与场舍 · 按猪场当地日统计</p></div>
+      <div><h2 class="mz-section-title"><HugeiconsIcon :icon="Analytics01Icon" :size="18" aria-hidden="true" />健康运营分析</h2><p>当前选定日期与场舍 · 按猪场当地日统计</p></div>
       <div class="analytics-actions">
         <ElSelect v-model="pen" clearable filterable placeholder="全部栏位" aria-label="分析栏位"
            :disabled="busy" @change="load" class="pen-select">
@@ -116,7 +118,7 @@ onUnmounted(()=>{generation++;dispose()})
         <article><span>防疫计划完成率</span><strong>{{percent(summary.preventionDone,summary.preventionDue)}}</strong><p>{{summary.preventionDone}} / {{summary.preventionDue}} 到期计划头次</p></article>
       </div>
       <section class="analytics-section">
-        <div class="section-head"><div><h3>每日健康趋势</h3><p>{{explanation[mode]}}</p></div>
+        <div class="section-head"><div><h3 class="mz-section-title"><HugeiconsIcon :icon="ChartLineData01Icon" :size="18" aria-hidden="true" />每日健康趋势</h3><p>{{explanation[mode]}}</p></div>
           <ElRadioGroup v-model="mode" size="small">
             <ElRadioButton v-for="(name,key) in groupName" :key="key" :value="key">{{name}}</ElRadioButton>
           </ElRadioGroup>
@@ -130,7 +132,7 @@ onUnmounted(()=>{generation++;dispose()})
           layout="prev,pager,next" :pager-count="5" :total="data.daily.length"/>
       </section>
       <section class="analytics-section">
-        <h3>主要疾病分布</h3>
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="PieChartIcon" :size="18" aria-hidden="true" />主要疾病分布</h3>
         <p>所选期新开诊疗轮次 · 只统计责任兽医明确登记的主要疾病。未登记、撤回或专业确认依据变更，不计入确认数。</p>
         <div class="disease-metrics">
           <article><span>专业确认</span><strong>{{confirmed}}</strong><span>{{percent(confirmed,diseaseTotal)}} · 轮次</span></article>
@@ -173,7 +175,7 @@ onUnmounted(()=>{generation++;dispose()})
           layout="prev,pager,next" :pager-count="5" :total="diseaseRows.length"/>
       </section>
       <section class="analytics-section">
-        <h3>处置效率</h3>
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="StopWatchIcon" :size="18" aria-hidden="true" />处置效率</h3>
         <p>以报告期内收到的异常或开启的轮次为队列，完成数为截至查询状态。耗时仅纳入完成且时间合法的样本；没有样本时不生成耗时。</p>
         <div class="efficiency-grid">
           <article v-for="e in data.efficiency" :key="e.metric">
@@ -186,17 +188,19 @@ onUnmounted(()=>{generation++;dispose()})
           </article>
         </div>
       </section>
-      <ElAlert type="info" :closable="false" title="口径说明" show-icon>
-        病例场舍、栏位筛选依据已关联的历史或当前异常记录，同一轮次在当前筛选内只计一次；跨栏病例不应按栏位累加。
-        这些统计是已登记业务数据，不是实时健康监测或疾病发病率。日期包含首尾，当前日仅统计截至查询的数据。
-        导出使用当前日期、场舍、栏位重新汇总，包含完整疾病状态，不受本地状态筛选限制。
-      </ElAlert>
+      <dl class="mz-detail-note scope-notes">
+        <div><dt>病例去重</dt><dd>按关联的历史或当前异常记录筛选场舍、栏位。同一轮次只计一次，跨栏病例请勿按栏位累加。</dd></div>
+        <div><dt>统计范围</dt><dd>日期包含首尾，今天统计至查询时刻。数据来自业务登记，不能用于实时健康监测或推算发病率。</dd></div>
+        <div><dt>导出范围</dt><dd>按当前日期、场舍和栏位重新汇总，包含全部疾病登记状态，不受本地状态筛选影响。</dd></div>
+      </dl>
     </template>
   </section>
 </template>
 <style scoped>
 .analytics{padding:22px;min-width:0}.analytics h2{font-size:18px;line-height:24px;margin:0;color:var(--el-text-color-primary)}
-.analytics h3{font-size:16px;line-height:22px;margin:0;color:var(--el-text-color-primary)}.analytics p{font-size:13px;line-height:1.6;color:var(--el-text-color-secondary);margin:5px 0 0}
+.analytics p{font-size:14px;line-height:1.6;color:var(--mz-muted);margin:6px 0 0}
+.scope-notes{display:grid;gap:10px}.scope-notes div{display:grid;grid-template-columns:4em minmax(0,1fr);gap:14px}
+.scope-notes dt{font-weight:500;color:var(--mz-heading)}
 .analytics-header,.section-head,.analytics-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .analytics-actions{justify-content:flex-start}.pen-select,.disease-toolbar .el-select{width:220px;max-width:100%}
 .period{font-size:13px;color:var(--el-text-color-secondary);margin:16px 0 10px}

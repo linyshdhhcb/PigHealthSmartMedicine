@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ElAlert, ElAvatar, ElButton, ElCard, ElForm, ElFormItem, ElInput, ElMessage, ElTag, ElUpload, ElSkeleton, type UploadRawFile } from 'element-plus'
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { UserAccountIcon, MailLock01Icon } from '@hugeicons/core-free-icons'
+import { ElAlert, ElAvatar, ElButton, ElCard, ElDescriptions, ElDescriptionsItem, ElForm, ElFormItem, ElInput, ElMessage, ElTag, ElUpload, ElSkeleton, type UploadRawFile } from 'element-plus'
 import { useSession } from '@/stores/session'
 import { type UserProfile } from '@/types/session'
 import { err, time } from '@/shared/utils/format'
@@ -128,20 +130,23 @@ function verify() {
       <ElCard shadow="never" class="mz-list-surface profile-overview">
         <ElAvatar :size="96" :src="!avatarProblem ? current.avatarData || undefined : undefined" class="profile-large-avatar" @error="avatarProblem=true">{{ displayName.slice(0, 1).toUpperCase() }}</ElAvatar>
         <h2>{{ displayName }}</h2>
-        <p>账号：{{ current.login }}</p>
-        <ElTag :type="s.platform ? 'success' : 'info'">{{ s.platform ? '平台空间' : s.farm?.name || '个人空间' }}</ElTag>
+        <ElDescriptions class="mz-facts" border :column="1" label-width="82px">
+          <ElDescriptionsItem label="账号">{{ current.login }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="所在空间">{{ s.platform ? '平台空间' : s.farm?.name || '个人空间' }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="current.updatedAt" label="最近更新">{{ time(current.updatedAt) }}</ElDescriptionsItem>
+        </ElDescriptions>
         <div class="mz-action-group profile-upload">
           <ElUpload accept="image/png,image/jpeg" :before-upload="choose" :show-file-list="false" :disabled="busy">
             <ElButton type="primary" :disabled="busy">上传头像</ElButton>
           </ElUpload>
           <ElButton v-if="current.avatarData" :disabled="busy" @click="clearAvatar">恢复默认</ElButton>
         </div>
-        <ElAlert v-if="avatarProblem" title="头像加载失败，请刷新资料或重新上传" type="warning" :closable="false" /><p class="profile-muted">支持 PNG、JPEG，不超过 2 MB；自动裁剪为安全头像。</p>
-        <p v-if="current.updatedAt" class="profile-muted">最近更新 {{ time(current.updatedAt) }}</p>
+        <ElAlert v-if="avatarProblem" title="头像加载失败，请刷新资料或重新上传" type="warning" :closable="false" />
+        <p class="profile-muted">支持 PNG、JPEG，最大 2 MB。上传后自动裁剪。</p>
       </ElCard>
       <div class="profile-forms">
         <ElCard shadow="never" class="mz-list-surface">
-          <h2>基本资料</h2>
+          <h2 class="mz-section-title"><HugeiconsIcon :icon="UserAccountIcon" :size="18" aria-hidden="true" />基本资料</h2>
           <ElForm label-position="top" @submit.prevent="save" :disabled="busy">
             <div class="profile-fields">
               <ElFormItem label="登录账号"><ElInput :model-value="current.login" disabled /></ElFormItem>
@@ -159,7 +164,7 @@ function verify() {
           </ElForm>
         </ElCard>
         <ElCard shadow="never" class="mz-list-surface">
-          <h2>邮箱安全</h2>
+          <h2 class="mz-section-title"><HugeiconsIcon :icon="MailLock01Icon" :size="18" aria-hidden="true" />邮箱安全</h2>
           <ElAlert v-if="!current.emailVerificationEnabled" type="info" title="邮箱验证码功能未启用，联系邮箱仅作个人联系方式，不可用于身份认证或找回密码。" :closable="false" />
           <template v-else>
             <ElAlert v-if="current.emailVerifiedAt" type="success" :title="'当前邮箱已验证 · ' + time(current.emailVerifiedAt)" :closable="false" />
@@ -184,17 +189,18 @@ function verify() {
 <style scoped>
 .profile-layout { display:grid; grid-template-columns:minmax(220px, 300px) minmax(0, 1fr); gap:24px; align-items:start; min-width:0; }
 .profile-overview { text-align:center; }
-.profile-large-avatar { background:var(--mz-primary); color:white; font-size:34px; font-weight:500; margin-bottom:12px; }
-.profile-overview h2,.profile-forms h2 { margin:0 0 12px; font-size:18px; font-weight:500; color:var(--mz-heading); line-height:24px; overflow-wrap:anywhere; }
-.profile-overview p { margin:8px 0; overflow-wrap:anywhere; }
+.profile-large-avatar { background:var(--mz-control-primary); color:white; font-size:34px; font-weight:500; margin-bottom:12px; }
+.profile-overview h2 { margin:0 0 18px; font-size:18px; font-weight:500; color:var(--mz-heading); line-height:24px; overflow-wrap:anywhere; }
+.profile-overview .mz-facts { text-align:left; }
+.profile-forms .mz-section-title { margin-bottom:18px; }
 .profile-upload { justify-content:center; flex-wrap:wrap; margin:16px 0 8px; }
 .profile-forms { display:grid; gap:24px; min-width:0; }
 .profile-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:20px; }
 .profile-full { grid-column:1/-1; }
 .profile-full .el-tag { margin-top:8px; }
-.profile-muted { color:var(--mz-muted); font-size:12px; margin-top:12px; line-height:18px; }
+.profile-muted { color:var(--mz-muted); font-size:14px; margin-top:12px; line-height:21px; }
 .email-form { margin-top:16px; }
 .code-input { display:flex; gap:8px; align-items:center; width:100%; min-width:0; }
 .code-input .el-input { flex:1; min-width:0; }
-@media(max-width:760px){.profile-layout,.profile-fields{grid-template-columns:minmax(0,1fr);gap:16px}.profile-forms{gap:16px}.code-input .el-button{min-height:44px}}
+@media(max-width:760px){.profile-layout,.profile-fields{grid-template-columns:minmax(0,1fr)}.profile-layout,.profile-forms{gap:16px}.code-input .el-button{min-height:44px}}
 </style>

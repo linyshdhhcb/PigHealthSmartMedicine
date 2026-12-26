@@ -2,7 +2,9 @@
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { ref } from 'vue'
-import { ElButton, ElAlert, ElEmpty, ElTag } from 'element-plus'
+import { ElButton, ElAlert, ElDescriptions, ElDescriptionsItem, ElEmpty, ElTag } from 'element-plus'
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { FileDownloadIcon, UserShield01Icon } from '@hugeicons/core-free-icons'
 import { useSession } from '@/stores/session'
 import { err, time } from '@/shared/utils/format'
 const props = defineProps<{ filters?: { advanced?: object; [key: string]: unknown }; permissions?: boolean }>()
@@ -92,6 +94,7 @@ function submit() {
   <MzDrawer
     v-model="open"
     :title="permissions ? '管理者导出授权' : '报表导出'"
+    :title-icon="permissions ? UserShield01Icon : FileDownloadIcon"
     append-to-body
     size="min(510px,100%)"
     :before-close="
@@ -100,66 +103,68 @@ function submit() {
       }
     "
   >
-    <ElAlert v-if="error" type="error" :title="error" :closable="false" />
-    <template v-if="permissions">
-      <p>权限仅对当前管理者任期有效。撤权后已生成文件同步失效。</p>
-      <article v-for="g in grants" :key="g.grantId">
-        <strong>{{ g.farm }} · {{ g.code }}</strong>
-        <p>{{ g.login }}</p>
-        <ElButton
-          :disabled="busy"
-          :type="g.permissionId ? 'danger' : 'primary'"
-          plain
-          @click="permit(g)"
-          >{{ g.permissionId ? '撤销授权' : '授权导出' }}</ElButton
-        >
-      </article>
-      <ElEmpty v-if="!busy && !grants.length" description="暂无在任管理者" />
-    </template>
-    <template v-else>
-      <p>
-        {{
-          s.platform
-            ? '按已查询的筛选条件，仅导出 UTC 日期、操作结果与数量。'
-            : props.filters?.advanced ? '按已查询的日期、场舍与栏位重新统计，导出趋势、疾病登记分布与处置效率汇总（不含病例正文）。' : '按已查询的日期与场舍重新统计，仅导出每日汇总。'
-        }}文件自申请起 15 分钟有效。
-      </p>
-      <ElButton v-if="enabled" type="primary" :loading="busy" @click="submit">申请并生成</ElButton>
-      <ElAlert
-        v-else-if="!busy && !error"
-        type="info"
-        title="需要平台管理员单独授予导出权限"
-        :closable="false"
-      />
-      <article v-for="r in items" :key="r.id">
-        <ElTag>{{ r.state === 'READY' ? '可下载' : '待生成' }}</ElTag> {{ r.kind === 'ADVANCED' ? '高级健康分析' : r.kind === 'AUDIT' ? '审计汇总' : '每日趋势' }} {{ time(r.createdAt) }} ·
-        {{ r.id.slice(0, 8) }}
-        <p>失效时间 {{ time(r.expiresAt) }}</p>
-        <ElButton v-if="r.state === 'READY'" :disabled="busy" @click="perform(() => download(r))"
-          >下载 CSV</ElButton
-        >
-        <ElButton
-          v-else
-          :disabled="busy"
-          @click="perform(() => s.api(base + '/' + r.id + '/generate', 'POST', {}))"
-          >重新生成</ElButton
-        >
-      </article>
-    </template>
-    <ElButton :loading="busy" @click="perform()">刷新列表</ElButton>
+    <div class="mz-detail-stack">
+      <ElAlert v-if="error" type="error" :title="error" :closable="false" />
+      <p v-if="permissions" class="mz-detail-note">权限仅对当前管理者任期有效。撤权后已生成文件同步失效。</p>
+      <div v-else class="mz-detail-block">
+        <p class="mz-detail-note">
+          {{
+            s.platform
+              ? '按已查询的筛选条件，仅导出 UTC 日期、操作结果与数量。'
+              : props.filters?.advanced ? '按已查询的日期、场舍与栏位重新统计，导出趋势、疾病登记分布与处置效率汇总（不含病例正文）。' : '按已查询的日期与场舍重新统计，仅导出每日汇总。'
+          }}文件自申请起 15 分钟有效。
+        </p>
+        <div v-if="enabled"><ElButton type="primary" :loading="busy" @click="submit">申请并生成</ElButton></div>
+        <ElAlert v-else-if="!busy && !error" type="info" title="需要平台管理员单独授予导出权限" :closable="false" />
+      </div>
+      <section class="mz-detail-block">
+        <header class="mz-action-group">
+          <h3 class="mz-section-title">
+            <HugeiconsIcon :icon="permissions ? UserShield01Icon : FileDownloadIcon" :size="18" aria-hidden="true" />
+            {{ permissions ? '在任管理者' : '导出记录' }}
+          </h3>
+          <ElButton :loading="busy" @click="perform()">刷新列表</ElButton>
+        </header>
+        <div v-if="permissions" class="mz-record-stack">
+          <article v-for="g in grants" :key="g.grantId" class="mz-detail-block">
+            <header class="mz-action-group">
+              <strong>{{ g.farm }} · {{ g.code }}</strong>
+              <ElTag :type="g.permissionId ? 'success' : 'info'">{{ g.permissionId ? '已授权' : '未授权' }}</ElTag>
+            </header>
+            <div class="mz-action-group">
+              <span>管理者 · {{ g.login }}</span>
+              <ElButton :disabled="busy" :type="g.permissionId ? 'danger' : 'primary'" plain @click="permit(g)">
+                {{ g.permissionId ? '撤销授权' : '授权导出' }}
+              </ElButton>
+            </div>
+          </article>
+          <ElEmpty v-if="!busy && !error && !grants.length" description="暂无在任管理者" />
+        </div>
+        <div v-else class="mz-record-stack">
+          <article v-for="r in items" :key="r.id" class="mz-detail-block">
+            <header class="mz-action-group">
+              <strong>{{ r.kind === 'ADVANCED' ? '高级健康分析' : r.kind === 'AUDIT' ? '审计汇总' : '每日趋势' }}</strong>
+              <ElTag :type="r.state === 'READY' ? 'success' : 'info'">{{ r.state === 'READY' ? '可下载' : '待生成' }}</ElTag>
+            </header>
+            <ElDescriptions class="mz-facts" border :column="1" label-width="96px">
+              <ElDescriptionsItem label="文件编号">{{ r.id.slice(0, 8) }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="申请时间">{{ time(r.createdAt) }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="失效时间">{{ time(r.expiresAt) }}</ElDescriptionsItem>
+            </ElDescriptions>
+            <div>
+              <ElButton v-if="r.state === 'READY'" :disabled="busy" @click="perform(() => download(r))">下载 CSV</ElButton>
+              <ElButton v-else :disabled="busy" @click="perform(() => s.api(base + '/' + r.id + '/generate', 'POST', {}))">
+                重新生成
+              </ElButton>
+            </div>
+          </article>
+          <ElEmpty v-if="enabled && !busy && !error && !items.length" description="暂无导出记录" />
+        </div>
+      </section>
+    </div>
   </MzDrawer>
 </template>
 <style scoped>
-article {
-  border-top: 1px solid var(--el-border-color);
-  padding: 16px 0;
-  overflow-wrap: anywhere;
-}
-p {
-  color: var(--el-text-color-regular);
-  line-height: 1.7;
-}
-.el-button {
-  margin: 8px 12px 8px 0;
-}
+.mz-action-group { justify-content:space-between; }
+strong { color:var(--mz-heading); font-weight:500; }
 </style>

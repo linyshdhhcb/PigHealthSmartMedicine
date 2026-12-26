@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { ChartLineData01Icon } from '@hugeicons/core-free-icons'
 import {
   ElCard,
   ElAlert,
@@ -108,6 +110,7 @@ onUnmounted(() => {
 <template>
   <ElCard shadow="never">
     <div class="tools">
+      <h3 class="mz-section-title"><HugeiconsIcon :icon="ChartLineData01Icon" :size="18" aria-hidden="true" />按日统计</h3>
       <ElRadioGroup v-model="mode" size="small">
         <ElRadioButton v-for="(_, name) in groups" :key="name" :value="name">{{ name }}</ElRadioButton>
       </ElRadioGroup>
@@ -120,7 +123,7 @@ onUnmounted(() => {
       role="img"
       :aria-label="mode + '每日趋势，下方可查看明细'"
     ></div>
-    <p v-if="asOf">
+    <p v-if="asOf" class="mz-detail-note">
       截至 {{ time(asOf) }} · 按猪场当地日分组。复查按当前待复查病例的截止日统计。耗时仅计已接诊异常。
     </p>
     <ElTable :data="rows" size="small">
@@ -172,8 +175,5 @@ onUnmounted(() => {
   flex-wrap: wrap;
   margin-bottom: 18px;
 }
-p {
-  font-size: 13px;
-  color: var(--el-text-color-regular);
-}
+.mz-detail-note { margin-bottom:16px; }
 </style>
