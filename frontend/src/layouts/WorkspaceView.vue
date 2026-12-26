@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { Add01Icon, ComputerPhoneSyncIcon, DashboardSpeed01Icon, RefreshIcon, WechatIcon } from '@hugeicons/core-free-icons'
 import { centerReturn, type CenterFilter, encodeWorkspaceLink, linkedPages, readWorkspaceLink } from '@/shared/utils/workspace-link'
 import NameCorrection from '@/features/farm/NameCorrection.vue'
 import ChangeRequests from '@/features/notifications/ChangeRequests.vue'
@@ -710,14 +712,17 @@ function act(label: string, row?: Row) {
           <div class="heading mz-page-heading">
             <h1 :key="page"><img :src="'/icons/' + icons[page] + '.svg'" alt="" />{{ labels[page] }}</h1>
             <div class="mz-action-group">
-            <ElButton :loading="reading" :disabled="s.busy" @click="refresh()">刷新</ElButton>
-            <ElButton
-              v-if="create && (s.manager || s.platform)"
-              type="primary"
-              :disabled="s.busy"
-              @click="act(create)"
-              >{{ create }}</ElButton
-            >
+              <ElButton :loading="reading" :disabled="s.busy" @click="refresh()">
+                <HugeiconsIcon v-if="!reading" :icon="RefreshIcon" :size="16" aria-hidden="true" />刷新
+              </ElButton>
+              <ElButton
+                v-if="create && (s.manager || s.platform)"
+                type="primary"
+                :disabled="s.busy"
+                @click="act(create)"
+              >
+                <HugeiconsIcon :icon="Add01Icon" :size="16" aria-hidden="true" />{{ create }}
+              </ElButton>
             </div>
           </div>
           <NameCorrection v-if="s.manager && (page === 'houses' || page === 'pens')" :kind="page" :rows="records" @saved="refresh" />
@@ -725,23 +730,27 @@ function act(label: string, row?: Row) {
           <ReviewCoverage v-if="page === 'members' && s.manager" />
           <div v-if="page === 'sessions'">
             <ReminderSettings />
-            <p v-if="!bindings.length">暂未绑定微信，可在牧知小程序中验证账号并绑定。</p>
-            <p v-for="item in bindings" :key="item.id">
-              微信绑定于 {{ new Date(item.createdAt).toLocaleString() }}
-              <ElPopconfirm
-                title="解绑会退出关联的小程序设备，确定继续？"
-                width="260"
-                @confirm="unlink(item.id)"
-              >
-                <template #reference
-                  ><ElButton type="danger" link :disabled="s.busy">解绑微信</ElButton></template
+            <section class="mz-detail-block mz-detail-note">
+              <h2 class="mz-section-title"><HugeiconsIcon :icon="WechatIcon" :size="18" aria-hidden="true" />微信绑定</h2>
+              <p v-if="!bindings.length">暂未绑定微信，可在牧知小程序中验证账号并绑定。</p>
+              <p v-for="item in bindings" :key="item.id" class="mz-action-group">
+                微信绑定于 {{ new Date(item.createdAt).toLocaleString() }}
+                <ElPopconfirm
+                  title="解绑会退出关联的小程序设备，确定继续？"
+                  width="260"
+                  @confirm="unlink(item.id)"
                 >
-              </ElPopconfirm>
-            </p>
+                  <template #reference
+                    ><ElButton type="danger" link :disabled="s.busy">解绑微信</ElButton></template
+                  >
+                </ElPopconfirm>
+              </p>
+            </section>
+            <h2 class="mz-section-title session-devices"><HugeiconsIcon :icon="ComputerPhoneSyncIcon" :size="18" aria-hidden="true" />登录设备记录</h2>
           </div>
-          <template v-if="page === 'stock-events'">
+          <section v-if="page === 'stock-events'" class="mz-detail-note stock-overview">
             <div v-if="exitTotals.length" class="mz-action-group mb-3">
-              <strong>本场累计净出栏 {{ totalOut }} 头</strong>
+              <h2 class="mz-section-title"><HugeiconsIcon :icon="DashboardSpeed01Icon" :size="18" aria-hidden="true" />本场累计净出栏 {{ totalOut }} 头</h2>
               <ElTag v-for="item in exitTotals" :key="item.category" type="info">
                 {{ exitLabels[item.category] }} {{ item.heads }} 头
                 {{ totalOut ? '（' + (100 * item.heads / totalOut).toFixed(1) + '%）' : '' }}
@@ -751,7 +760,7 @@ function act(label: string, row?: Row) {
             <ElButton v-if="target" type="primary" link :disabled="s.busy" @click="navigate('stock-events')">
               当前仅显示定位流水 · 查看全部
             </ElButton>
-          </template>
+          </section>
           <ElAlert v-if="locatedRecord" type="info" :closable="false">
             <template #title>已定位业务记录：{{ locatedRecord.name || locatedRecord.login || locatedRecord.code || locatedRecord.id }}
               <ElButton link type="primary" @click="target = ''; rememberTarget()">清除定位</ElButton></template>
@@ -896,7 +905,9 @@ function act(label: string, row?: Row) {
     transition: transform var(--mz-shift, 0s) var(--mz-ease-out);
   }
 }
-.heading { margin-bottom: 16px; }
+.heading, .stock-overview { margin-bottom: 16px; }
+.heading .el-button svg { margin-right: 6px; }
+.session-devices { margin: 20px 0 12px; }
 @media (max-width: 760px) {
   .work-header { padding: 12px 16px; gap: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .work-brand { font-size: 18px; }

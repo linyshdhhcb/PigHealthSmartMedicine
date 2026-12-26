@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import { ref, computed, reactive, watch } from 'vue'
+import { HugeiconsIcon } from '@hugeicons/vue'
 import {
+  ArrowDownLeft01Icon, ArrowUpRight01Icon, Clock01Icon,
+  FileValidationIcon, PackageMovingIcon, UserShield01Icon,
+} from '@hugeicons/core-free-icons'
+import {
+  ElCollapse,
+  ElCollapseItem,
+  ElDescriptions,
+  ElDescriptionsItem,
   ElTable,
   ElTableColumn,
   ElCheckbox,
@@ -18,6 +27,7 @@ import {
 } from 'element-plus'
 import { useSession } from '@/stores/session'
 import type { RowChange } from '@/shared/utils/row-feedback'
+import { options as workStatus } from '@/shared/constants/work-status'
 import { type Row } from '@/types/session'
 import { affectedWork, type MemberImpact } from './member-impact'
 const props = defineProps<{ page: string; directory: Record<string, Row[]> }>()
@@ -329,7 +339,7 @@ function closed() {
   <MzDialog
     v-model="visible"
     :title="label"
-    width="min(92vw,540px)"
+    :width="['核查差异', '查看核查'].includes(label) ? 'min(92vw,760px)' : 'min(92vw,540px)'"
     :close-on-click-modal="false"
     :show-close="!s.busy"
     :close-on-press-escape="!s.busy"
@@ -345,7 +355,7 @@ function closed() {
             : '入场邀请码 · 48 小时内有效'
         "
       />
-      <p>仅展示一次。请核对目标身份，通过安全渠道交给本人。</p>
+      <p class="mz-detail-note">仅展示一次。请核对目标身份，通过安全渠道交给本人。</p>
       <ElInput
         readonly
         aria-label="一次性凭据"
@@ -402,7 +412,8 @@ function closed() {
         已有授权需在成员与分工中单独调整。
         <ElButton link type="primary" :disabled="s.busy" @click="locateMember">定位已有成员</ElButton>
       </ElAlert>
-      <template v-if="impacts.length">
+      <section v-if="impacts.length" class="mz-detail-block impact">
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="FileValidationIcon" :size="18" aria-hidden="true" />未结工作核对</h3>
         <ElAlert :type="affected.length?'warning':'info'" :title="'预计影响 '+affected.length+' 项未结工作'"
           description="随岗位、舍栏和授权期限调整实时预览。普通交接在消息中心办理，紧急撤权立即生效。" :closable="false"/>
         <ElTable v-if="affected.length" :data="affected" max-height="220">
@@ -412,7 +423,7 @@ function closed() {
           <ElTableColumn label="截止" min-width="150"><template #default="{row}">{{row.dueAt?new Date(row.dueAt).toLocaleString():'未设置'}}</template></ElTableColumn>
           <ElTableColumn label="同区域候选" min-width="140"><template #default="{row}">{{row.candidates||'需另行核对授权'}}</template></ElTableColumn>
         </ElTable>
-      </template>
+      </section>
       <ElAlert
         v-if="label.endsWith('管理权')"
         type="warning"
@@ -430,6 +441,7 @@ function closed() {
         title="保存后，该成员原有的会诊邀请将失效，即使重新授予相同范围也需重新邀请。已提交的意见会保留。"
       />
       <template v-if="granting">
+        <h3 class="mz-section-title grant-title"><HugeiconsIcon :icon="UserShield01Icon" :size="18" aria-hidden="true" />角色与责任区</h3>
         <ElAlert
           type="info"
           :closable="false"
@@ -461,41 +473,58 @@ function closed() {
           >添加授权</ElButton
         >
         </TransitionGroup>
-        <ElFormItem label="授权截止时间（可选）"
+        <ElFormItem class="grant-expiry" label="授权截止时间（可选）"
           ><ElDatePicker type="datetime" v-model="data.validTo"
         /></ElFormItem>
         <ElFormItem v-if="needsVerification" label="兽医任职核验">
           <ElCheckbox v-model="data.vetVerified"
             >已核实 {{ row?.login || data.targetIdentity || '受邀人' }} 在本场的兽医任职信息</ElCheckbox
           >
-          <p>请核对责任区与有效期。系统将记录核验人和核验时间。</p>
+          <p class="mz-detail-note">请核对责任区与有效期。系统将记录核验人和核验时间。</p>
         </ElFormItem>
       </template>
-      <template v-if="label === '核查差异' || label === '查看核查'">
-        <p class="reference">原流水 {{ row?.eventId }}</p>
-        <p>有效变动 {{ row?.effectiveCount }} 头，申请改为 {{ row?.proposedCount }} 头</p>
-        <p>申请原因 · {{ row?.reason }}</p>
+      <div v-if="label === '核查差异' || label === '查看核查'" class="mz-detail-stack">
+        <section class="mz-detail-block">
+          <h3 class="mz-section-title"><HugeiconsIcon :icon="FileValidationIcon" :size="18" aria-hidden="true" />更正申请</h3>
+          <ElDescriptions border :column="1" label-width="96px" class="mz-facts">
+            <ElDescriptionsItem label="原流水"><span class="reference">{{ row?.eventId }}</span></ElDescriptionsItem>
+            <ElDescriptionsItem label="有效变动">{{ row?.effectiveCount }} 头</ElDescriptionsItem>
+            <ElDescriptionsItem label="申请改为">{{ row?.proposedCount }} 头</ElDescriptionsItem>
+          </ElDescriptions>
+          <div class="mz-detail-note"><strong>申请原因</strong>{{ row?.reason }}</div>
+        </section>
         <ElAlert
           type="info"
           :closable="false"
           title="核查仅记录结论，不修改历史或现有存栏。如需调整，请另行登记实际变动。"
         />
-        <div class="snapshots">
-          <section v-for="part in snapshots" :key="part.label">
-            <h4>{{ part.label }}</h4>
-            <article v-for="p in part.items" :key="p.batch + p.pen + p.direction">
-              <strong>{{ p.direction > 0 ? '转入' : '转出' }} · {{ p.batch }} / {{ p.pen }}</strong>
-              <p>存栏 {{ p.count }} 头 · 版本 {{ p.version }}</p>
-              <details v-if="p.tasks.length">
-                <summary>关联记录 {{ p.tasks.length }} 项</summary>
-                <p v-for="t in p.tasks" :key="t.id">
-                  {{ taskKinds[t.kind] }} · {{ movementNames[t.status] || t.status }}<br /><small
-                    class="reference"
-                    >{{ t.id }}</small
-                  >
-                </p>
-              </details>
-            </article>
+        <div v-if="snapshots.length" class="snapshots">
+          <section v-for="part in snapshots" :key="part.label" class="mz-detail-block">
+            <h4 class="mz-section-title"><HugeiconsIcon :icon="Clock01Icon" :size="18" aria-hidden="true" />{{ part.label }}</h4>
+            <div class="mz-record-stack">
+              <article v-for="p in part.items" :key="p.batch + p.pen + p.direction">
+                <ElDescriptions border :column="1" label-width="72px" class="mz-facts">
+                  <ElDescriptionsItem :label="p.direction > 0 ? '转入' : '转出'">{{ p.batch }} / {{ p.pen }}</ElDescriptionsItem>
+                  <ElDescriptionsItem label="存栏">{{ p.count }} 头</ElDescriptionsItem>
+                  <ElDescriptionsItem label="版本">{{ p.version }}</ElDescriptionsItem>
+                </ElDescriptions>
+                <ElCollapse v-if="p.tasks.length">
+                  <ElCollapseItem :title="'关联记录 ' + p.tasks.length + ' 项'">
+                    <ElTable :data="p.tasks" aria-label="关联记录">
+                      <ElTableColumn label="事项及编号" min-width="155">
+                        <template #default="{ row: t }">
+                          {{ taskKinds[t.kind] }}
+                          <small class="reference">{{ t.id }}</small>
+                        </template>
+                      </ElTableColumn>
+                      <ElTableColumn label="状态" min-width="92">
+                        <template #default="{ row: t }">{{ movementNames[t.status] || workStatus[t.status] || t.status }}</template>
+                      </ElTableColumn>
+                    </ElTable>
+                  </ElCollapseItem>
+                </ElCollapse>
+              </article>
+            </div>
           </section>
         </div>
         <ElFormItem v-if="label === '核查差异'" label="核查结论">
@@ -505,12 +534,17 @@ function closed() {
               value="DISMISSED"
             /> </ElSelect
         ></ElFormItem>
-        <p v-else>核查意见 · {{ row?.resolution }}</p>
-      </template>
+        <div v-else class="mz-detail-note"><strong>核查意见</strong>{{ row?.resolution }}</div>
+      </div>
       <template v-if="label === '盘点更正'">
-        <p>{{ movementNames[row?.type ?? ''] }} · {{ row?.movement }}</p>
-        <p>当前有效变动 {{ row?.effectiveCount }} 头</p>
-        <p v-if="row?.earTags">原流水耳标 · {{ row.earTags }}</p>
+        <section class="mz-detail-block movement">
+          <h3 class="mz-section-title"><HugeiconsIcon :icon="PackageMovingIcon" :size="18" aria-hidden="true" />原流水信息</h3>
+          <ElDescriptions class="mz-facts" border :column="1" label-width="112px">
+            <ElDescriptionsItem label="变动类型">{{ movementNames[row?.type ?? ''] }} · {{ row?.movement }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="当前有效变动">{{ row?.effectiveCount }} 头</ElDescriptionsItem>
+            <ElDescriptionsItem v-if="row?.earTags" label="原流水耳标">{{ row.earTags }}</ElDescriptionsItem>
+          </ElDescriptions>
+        </section>
         <ElFormItem label="正确的变动总头数">
           <ElInputNumber
             v-model="data.count"
@@ -553,7 +587,7 @@ function closed() {
         <ElFormItem label="现场发生时间（本地时间，可留空）">
           <ElDatePicker v-model="data.occurredAt" type="datetime" placeholder="未知时可留空"/>
         </ElFormItem>
-        <p>现场时间仅供追溯，存栏从本次登记成功时生效。</p>
+        <p class="mz-detail-note">现场时间仅供追溯，存栏从本次登记成功时生效。</p>
         <ElFormItem v-if="data.type === '出栏'" label="出栏分类">
           <ElSelect v-model="data.exitCategory" clearable placeholder="未分类">
             <ElOption label="死亡" value="DEATH"/>
@@ -562,8 +596,11 @@ function closed() {
             <ElOption label="其他" value="OTHER"/>
           </ElSelect>
         </ElFormItem>
-        <template v-for="p in parts" :key="p"
-          ><p>{{ p === 'source' ? '来源' : '目标' }}</p>
+        <template v-for="p in parts" :key="p">
+          <h3 class="mz-section-title">
+            <HugeiconsIcon :icon="p === 'source' ? ArrowUpRight01Icon : ArrowDownLeft01Icon" :size="18" aria-hidden="true" />
+            {{ p === 'source' ? '来源' : '目标' }}
+          </h3>
           <div class="pair">
             <ElSelect v-model="data[p].batchId" aria-label="批次" placeholder="选择批次"
               ><ElOption
@@ -668,20 +705,14 @@ function closed() {
 <style scoped>
 .snapshots {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
-  gap: 12px;
-  max-height: 35vh;
-  overflow: auto;
-  margin: 12px 0;
-  overflow-wrap: anywhere;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px,100%), 1fr));
+  gap: 16px;
 }
-.snapshots summary {
-  color: var(--el-color-primary);
-  cursor: pointer;
-}
-.snapshots h4 {
-  margin: 4px 0 12px;
-}
+.movement, .impact { margin-bottom:18px; }
+.grant-title { margin:16px 0 12px; }
+.grant-expiry { margin-top:16px; }
+.mz-detail-note strong { display:block; font-weight:500; color:var(--mz-heading); margin-bottom:4px; }
+small.reference { display:block; color:var(--mz-muted); }
 
 .reference {
   overflow-wrap: anywhere;
@@ -698,7 +729,11 @@ function closed() {
   gap: 8px;
   margin: 12px 0;
 }
-p {
-  margin: 12px 0;
+.pair .el-select { min-width:0; }
+p.mz-detail-note { margin:12px 0; }
+@media (max-width: 520px) {
+  .pair { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
+  .pair .el-button { justify-self:end; min-height:44px; }
+  .pair .el-select { --el-component-size:44px; }
 }
 </style>

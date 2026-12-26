@@ -35,22 +35,34 @@ html.dark {
   --mz-attention: #efbd75;
   --mz-danger: #ff9ba3;
 }
-/* Keep semantic colors legible when the host has enabled Element Plus dark mode. */
+/* Preserve contrast for status text across work pages and teleported details. */
+:is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag:not(.el-tag--dark) {
+  --el-tag-text-color: var(--mz-primary-hover);
+}
+:is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--info:not(.el-tag--dark) {
+  --el-tag-text-color: var(--mz-text);
+}
+:is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--warning:not(.el-tag--dark) {
+  --el-tag-text-color: var(--mz-attention);
+}
+:is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--danger:not(.el-tag--dark) {
+  --el-tag-text-color: var(--mz-danger);
+}
 html.dark .work-header .work-invite {
   --el-button-text-color: var(--mz-primary);
   --el-button-bg-color: var(--mz-row-selected);
   --el-button-border-color: var(--mz-control-line);
   --el-button-hover-text-color: var(--mz-heading);
 }
-html.dark .mz-list-page .el-tag {
+html.dark :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag {
   --el-tag-bg-color: var(--mz-row-selected);
   --el-tag-border-color: var(--mz-control-line);
   --el-tag-text-color: var(--mz-text);
 }
-html.dark .mz-list-page .el-tag--primary,
-html.dark .mz-list-page .el-tag--success { --el-tag-text-color: var(--mz-primary); }
-html.dark .mz-list-page .el-tag--warning { --el-tag-text-color: var(--mz-attention); }
-html.dark .mz-list-page .el-tag--danger { --el-tag-text-color: var(--mz-danger); }
+html.dark :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--primary,
+html.dark :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--success { --el-tag-text-color: var(--mz-primary); }
+html.dark :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--warning { --el-tag-text-color: var(--mz-attention); }
+html.dark :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--danger { --el-tag-text-color: var(--mz-danger); }
 .mz-list-page {
   display: grid;
   gap: var(--mz-space);
@@ -150,9 +162,9 @@ html.dark .mz-list-page .el-tag--danger { --el-tag-text-color: var(--mz-danger);
 .mz-list-page .el-button:not(.is-link):not(.is-text) { border-radius: var(--mz-radius); }
 .mz-list-page .el-button.is-link.el-button--primary:not(.is-disabled) { color: var(--mz-primary); }
 .mz-list-page .el-button.is-link.el-button--primary:not(.is-disabled):hover { color: var(--mz-primary-hover); }
-.mz-list-page .el-table {
+.mz-list-page .el-table, :is(.mz-overlay-drawer, .mz-overlay-dialog) .el-table {
   --el-table-border-color: var(--mz-row-line);
-  --el-table-header-bg-color: var(--mz-surface);
+  --el-table-header-bg-color: var(--mz-row-hover);
   --el-table-header-text-color: var(--mz-heading);
   --el-table-row-hover-bg-color: var(--mz-row-hover);
   --el-table-current-row-bg-color: var(--mz-row-selected);

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { ElDialog, type DialogProps } from 'element-plus'
+import { Task01Icon } from '@hugeicons/core-free-icons'
 import OverlayHeader from './OverlayHeader.vue'
 
 defineOptions({ inheritAttrs: false })
 const visible = defineModel<boolean>({ required: true })
 withDefaults(defineProps<{
   title?: string
+  titleIcon?: typeof Task01Icon
   appendToBody?: boolean
   headerAriaLevel?: string
   modalClass?: DialogProps['modalClass']
@@ -21,7 +23,7 @@ watch(visible, value => { if (value) maximized.value = false })
     :append-to-body="appendToBody" :fullscreen="maximized"
     :class="['mz-overlay-dialog', { 'mz-overlay-maximized': maximized }]">
     <template #header="header">
-      <OverlayHeader :title="title" :title-id="header.titleId" :title-class="header.titleClass"
+      <OverlayHeader :title="title" :title-icon="titleIcon || Task01Icon" :title-id="header.titleId" :title-class="header.titleClass"
         :maximized="maximized" :aria-level="headerAriaLevel" @toggle="maximized = !maximized">
         <template v-if="$slots.header" #default><slot name="header" v-bind="header"/></template>
       </OverlayHeader>

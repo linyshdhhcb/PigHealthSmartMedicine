@@ -35,6 +35,8 @@ const app=createApp({setup(){
       if(path.endsWith('/steps')||path.endsWith('/work-transfers')||path.endsWith('/incidents'))return []
       throw Error('未授权对象')
     }
+    // This fixture mounts Workspace directly, bypassing SessionEntry's restore call.
+    void s.restore()
     return ()=>h(Workspace)
   }
   s.me={user:{spaceId:'farm',login:'supervisor',sessionId:'sample',contextVersion:1},spaces:[{id:'farm'}],bindings:[{role:'FARM_MANAGER'}]}

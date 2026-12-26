@@ -1,16 +1,26 @@
 <script setup lang="ts">
 import { ElButton, ElTooltip } from 'element-plus'
 import { HugeiconsIcon } from '@hugeicons/vue'
-import { MaximizeScreenIcon, MinimizeScreenIcon } from '@hugeicons/core-free-icons'
+import { FileViewIcon, MaximizeScreenIcon, MinimizeScreenIcon } from '@hugeicons/core-free-icons'
 
-defineProps<{ title?: string; titleId: string; titleClass: string; maximized: boolean; ariaLevel?: string }>()
+defineProps<{
+  title?: string
+  titleIcon?: typeof FileViewIcon
+  titleId: string
+  titleClass: string
+  maximized: boolean
+  ariaLevel?: string
+}>()
 defineEmits<{ toggle: [] }>()
 </script>
 
 <template>
   <div class="mz-overlay-heading">
     <div class="mz-overlay-title">
-      <slot><span :id="titleId" :class="titleClass" role="heading" :aria-level="ariaLevel || '2'">{{ title }}</span></slot>
+      <slot>
+        <HugeiconsIcon v-if="title" class="mz-overlay-mark" :icon="titleIcon || FileViewIcon" :size="22" aria-hidden="true" />
+        <span :id="titleId" :class="titleClass" role="heading" :aria-level="ariaLevel || '2'">{{ title }}</span>
+      </slot>
     </div>
     <ElTooltip :content="maximized ? '还原窗口' : '全屏'" placement="bottom" :show-after="300">
       <ElButton text class="mz-overlay-expand mz-press" :aria-label="maximized ? '还原窗口' : '全屏'"

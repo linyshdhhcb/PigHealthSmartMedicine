@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { ElDrawer, type DrawerProps } from 'element-plus'
+import type { FileViewIcon } from '@hugeicons/core-free-icons'
 import OverlayHeader from './OverlayHeader.vue'
 
 defineOptions({ inheritAttrs: false })
 const visible = defineModel<boolean>({ required: true })
 withDefaults(defineProps<{
   title?: string
+  titleIcon?: typeof FileViewIcon
   size?: string | number
   appendToBody?: boolean
   headerAriaLevel?: string
@@ -24,7 +26,7 @@ watch(visible, value => { if (value) maximized.value = false })
     :append-to-body="appendToBody" :size="maximized ? '100%' : size"
     :class="['mz-overlay-drawer', { 'mz-overlay-maximized': maximized }]">
     <template #header="header">
-      <OverlayHeader :title="title" :title-id="header.titleId" :title-class="header.titleClass"
+      <OverlayHeader :title="title" :title-icon="titleIcon" :title-id="header.titleId" :title-class="header.titleClass"
         :maximized="maximized" :aria-level="headerAriaLevel" @toggle="maximized = !maximized">
         <template v-if="$slots.header" #default><slot name="header" v-bind="header"/></template>
       </OverlayHeader>

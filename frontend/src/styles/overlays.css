@@ -1,7 +1,34 @@
 /* One shared, viewport-only maximize control; Element Plus keeps modal focus and closing. */
 .mz-overlay-heading { display:flex; align-items:center; gap:8px; flex:1; min-width:0; }
 .mz-overlay-title { flex:1; min-width:0; overflow-wrap:anywhere; }
-.mz-overlay-dialog, .mz-overlay-drawer { --mz-header-action:36px; }
+.mz-overlay-title:has(> .mz-overlay-mark) { display:flex; align-items:center; gap:10px; }
+.mz-overlay-title > [role="heading"] { font-size:18px; line-height:26px; font-weight:500; color:var(--mz-heading); }
+.mz-overlay-mark { flex:none; color:var(--mz-primary); }
+.mz-overlay-drawer.el-drawer {
+  --el-drawer-bg-color:var(--mz-surface);
+  --el-drawer-padding-primary:var(--mz-space);
+}
+.mz-overlay-drawer > .el-drawer__header {
+  padding-block:14px;
+  margin-bottom:0;
+  border-bottom:1px solid var(--mz-control-line);
+}
+.mz-overlay-dialog, .mz-overlay-drawer {
+  --mz-header-action:36px;
+  --el-border-radius-base:var(--mz-radius);
+  --el-fill-color-blank:var(--mz-surface);
+  --el-fill-color-light:var(--mz-row-hover);
+  --el-text-color-primary:var(--mz-heading);
+  --el-text-color-regular:var(--mz-text);
+  --el-text-color-secondary:var(--mz-muted);
+  --el-border-color-lighter:var(--mz-row-line);
+}
+:is(.mz-overlay-dialog, .mz-overlay-drawer) .el-button--primary:not(.is-link, .is-text, .is-plain) {
+  --el-button-bg-color:var(--mz-control-primary);
+  --el-button-border-color:var(--mz-control-primary);
+  --el-button-hover-bg-color:var(--mz-control-primary-hover);
+  --el-button-hover-border-color:var(--mz-control-primary-hover);
+}
 .mz-overlay-expand.el-button { flex:none; width:var(--mz-header-action); height:var(--mz-header-action); padding:0; margin:0; color:var(--el-text-color-regular); }
 .mz-overlay-expand.el-button:hover { color:var(--el-color-primary); }
 .mz-overlay-expand.el-button:focus-visible,
@@ -98,4 +125,7 @@ body:has(> #app > .session-recovery) :is(.mz-dialog-mask, .mz-drawer-mask, .el-p
 
 @media(max-width:600px) {
   .mz-overlay-dialog, .mz-overlay-drawer { --mz-header-action:44px; }
+  .mz-overlay-drawer.el-drawer { --mz-space:16px; }
+  .mz-overlay-title > [role="heading"] { font-size:16px; line-height:23px; }
+  .mz-overlay-drawer > .el-drawer__header { padding-block:8px; }
 }

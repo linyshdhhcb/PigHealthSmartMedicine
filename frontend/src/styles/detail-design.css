@@ -1,0 +1,84 @@
+/* Shared by both work pages and the overlays teleported outside them. */
+.mz-detail-stack,
+.mz-detail-block,
+.mz-record-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-width: 0;
+  gap: 20px;
+  color: var(--mz-text);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.mz-detail-block { gap: 12px; }
+.mz-record-stack { gap: 0; }
+.mz-record-stack > * + * {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--mz-control-line);
+}
+.mz-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+  color: var(--mz-heading);
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.mz-section-title > svg {
+  flex: none;
+  color: var(--mz-primary);
+}
+.mz-detail-note {
+  padding: 12px 16px;
+  border-radius: var(--mz-radius);
+  background: var(--mz-row-hover);
+  color: var(--mz-text);
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.mz-facts.el-descriptions {
+  --el-descriptions-item-bordered-label-background: var(--mz-row-hover);
+  --el-descriptions-table-border: 1px solid var(--mz-control-line);
+  --el-fill-color-blank: var(--mz-surface);
+  --el-text-color-primary: var(--mz-heading);
+  --el-text-color-regular: var(--mz-text);
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.mz-facts .el-descriptions__label.is-bordered-label { font-weight: 500; }
+.mz-facts .el-descriptions__content.is-bordered-content { white-space: pre-line; }
+.mz-fact-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  vertical-align: middle;
+}
+.mz-fact-label > svg { flex: none; color: var(--mz-primary); }
+.mz-detail-stack .el-tag, .mz-detail-block .el-tag {
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  min-height: 24px;
+}
+.mz-detail-stack .el-tag--small, .mz-detail-block .el-tag--small { min-height: 20px; }
+.mz-detail-stack .el-tag__content, .mz-detail-block .el-tag__content {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+@media (max-width: 760px) {
+  .mz-detail-stack { gap: 16px; }
+  .mz-detail-block { gap: 10px; }
+  .mz-detail-note { padding: 12px; }
+  :is(.mz-detail-stack, .mz-detail-block, .mz-record-stack) .el-button:not(.is-circle, .el-pagination *) {
+    min-height: 44px;
+  }
+}
