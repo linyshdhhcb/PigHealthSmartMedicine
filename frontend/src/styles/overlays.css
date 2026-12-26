@@ -36,13 +36,33 @@
 .mz-overlay-dialog.el-dialog {
   --el-dialog-padding-primary:var(--mz-card-padding, 16px);
   --el-dialog-border-radius:var(--mz-banner-radius, 16px);
+  --mz-dialog-header-inset:12px;
   display:flex; flex-direction:column; max-width:100%; max-height:calc(100dvh - var(--el-dialog-margin-top, 15vh) - 12px); }
 .mz-overlay-dialog > .el-dialog__header, .mz-overlay-drawer > .el-drawer__header { flex:none; }
-.mz-overlay-dialog > .el-dialog__header.show-close { padding-right:calc(var(--mz-header-action) + 4px); }
+/* Keep the title and both window controls on the same band, even on a long title. */
+.mz-overlay-dialog > .el-dialog__header {
+  position:relative;
+  margin:calc(-1 * var(--el-dialog-padding-primary)) calc(-1 * var(--el-dialog-padding-primary)) var(--el-dialog-padding-primary);
+  padding:var(--mz-dialog-header-inset) var(--el-dialog-padding-primary);
+  background:var(--mz-heading-wash);
+  border-radius:var(--el-dialog-border-radius) var(--el-dialog-border-radius) 0 0;
+  border-bottom:1px solid var(--mz-card-line);
+}
+.mz-overlay-dialog > .el-dialog__header.show-close {
+  padding-right:calc(var(--el-dialog-padding-primary) + var(--mz-header-action) + 4px);
+}
 .mz-overlay-dialog > .el-dialog__header .el-dialog__headerbtn {
-  top:var(--el-dialog-padding-primary);
+  top:calc((100% - var(--mz-header-action)) / 2);
   right:var(--el-dialog-padding-primary);
 }
+.mz-overlay-dialog.mz-overlay-maximized > .el-dialog__header { border-radius:0; }
+.mz-overlay-dialog .mz-overlay-heading { min-height:var(--mz-header-action); }
+:is(.mz-overlay-dialog, .mz-overlay-drawer) .el-form-item--label-top > .el-form-item__label {
+  color:var(--mz-heading);
+  font-weight:600;
+}
+.mz-overlay-dialog > .el-dialog__body > .el-form:last-child > .el-form-item:last-child { margin-bottom:0; }
+:is(.mz-overlay-dialog, .mz-overlay-drawer) .el-form > .el-alert + .el-form-item { margin-top:var(--mz-block-gap, 16px); }
 .mz-overlay-dialog > .el-dialog__header .el-dialog__headerbtn,
 .mz-overlay-drawer > .el-drawer__header .el-drawer__close-btn {
   display:inline-flex;
@@ -137,6 +157,7 @@ body:has(> #app > .session-recovery) :is(.mz-dialog-mask, .mz-drawer-mask, .el-p
 }
 
 @media(max-width:600px) {
+  .mz-overlay-dialog.el-dialog { --mz-dialog-header-inset:8px; }
   .mz-overlay-dialog, .mz-overlay-drawer { --mz-header-action:44px; }
   :is(.mz-overlay-dialog > .el-dialog__footer, .mz-overlay-drawer > .el-drawer__footer) > .el-button { min-height:44px; }
   .mz-overlay-title > [role="heading"] { font-size:16px; line-height:23px; }

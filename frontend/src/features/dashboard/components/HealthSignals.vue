@@ -148,9 +148,9 @@ watch(() => props.target, id => { if (id) void run() }, { immediate: true })
 </template>
 <style scoped>
 .limits { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px }
-label { display:grid; gap:6px }
+label { display:grid; gap:6px; color:var(--mz-heading); font-weight:600; }
 p, strong { overflow-wrap:anywhere; line-height:1.6 }
-.signals { display:grid; grid-template-columns:minmax(0, 1fr); gap:12px; color:var(--mz-text); }
+.signals { display:grid; grid-template-columns:minmax(0, 1fr); gap:12px; color:var(--mz-text); font-size:14px; line-height:1.6; }
 .signals h3 { margin-top:12px; }
 .mz-facts, .signals .el-alert { margin-block:12px; }
 @media (max-width:760px) {

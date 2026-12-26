@@ -53,6 +53,15 @@ html.dark {
   --mz-card-line: #3a504b;
 }
 /* Preserve contrast for status text across work pages and teleported details. */
+:is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-alert.is-light {
+  --el-alert-padding: 12px 16px;
+  --el-alert-description-font-size: 14px;
+  --el-color-info: var(--mz-text);
+  --el-color-info-light-9: var(--mz-row-hover);
+  --el-color-warning: var(--mz-attention);
+  --el-color-error: var(--mz-danger);
+  --el-color-success: var(--mz-primary-hover);
+}
 :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag:not(.el-tag--dark) {
   --el-tag-text-color: var(--mz-primary-hover);
 }
@@ -65,7 +74,7 @@ html.dark {
 :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--danger:not(.el-tag--dark) {
   --el-tag-text-color: var(--mz-danger);
 }
-html.dark :is(.mz-list-page, .mz-overlay-dialog, .mz-overlay-drawer) :is(.el-tabs, .el-button.is-link, .el-button.is-text) {
+html.dark :is(.mz-list-page, .mz-overlay-dialog, .mz-overlay-drawer) :is(.el-tabs, .el-button.is-link, .el-button.is-text, .el-radio, .el-checkbox) {
   --el-color-primary: var(--mz-primary);
   --el-color-primary-light-3: var(--mz-primary-hover);
 }
@@ -73,7 +82,9 @@ html.dark .work-header .work-invite {
   --el-button-text-color: var(--mz-primary);
   --el-button-bg-color: var(--mz-row-selected);
   --el-button-border-color: var(--mz-control-line);
-  --el-button-hover-text-color: var(--mz-heading);
+  --el-button-hover-bg-color: var(--mz-control-primary);
+  --el-button-hover-border-color: var(--mz-primary);
+  --el-button-hover-text-color: white;
 }
 html.dark :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag {
   --el-tag-bg-color: var(--mz-row-selected);
@@ -204,7 +215,7 @@ html.dark :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--da
 .mz-control-group { align-items: flex-end; }
 .mz-page-heading .el-button:not(.is-link, .is-text) { padding-inline: 15px; }
 .mz-page-heading .el-button svg { flex: none; margin-right: 6px; }
-.mz-control-group label, .mz-filter-label {
+.mz-control-group label, .mz-filter-label, .mz-filter-field > label {
   font-size: 14px;
   font-weight: 600;
   line-height: 20px;
@@ -283,7 +294,7 @@ html.dark :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--da
   }
   .mz-page-heading .el-button, .mz-list-page .el-segmented { min-height: 44px; }
   .mz-list-page .el-button:not(.is-link, .is-text, .is-circle, .el-input-group *, .el-pagination *) { min-height: 44px; }
-  .mz-page-heading:not(.smart-header) p { max-width: 72%; }
+  .mz-page-heading:not(.smart-header) p { max-width: 72%; text-wrap: balance; }
   html.dark .mz-page-heading:not(.smart-header) {
     background-image:
       linear-gradient(to left, var(--mz-scene-shade), var(--mz-heading-wash) 41%),
