@@ -1,6 +1,7 @@
 package com.linyi.pighealth.farm.mapper;
 
 import com.linyi.pighealth.farm.vo.HouseVO;
+import com.linyi.pighealth.farm.vo.StockLedger;
 
 import com.linyi.pighealth.farm.entity.BatchBalanceEntity;
 
@@ -17,7 +18,9 @@ public interface FarmServiceMapper {
     List<Map<String,Object>> findBatches(@Param("farm") UUID farm);
     List<UUID> findBatch(@Param("farm") UUID farm, @Param("batch") UUID batch);
     List<OffsetDateTime> findCursorTime(@Param("farm") UUID farm, @Param("batch") UUID batch, @Param("cursor") UUID cursor);
-    List<Map<String,Object>> findLedger(@Param("farm") UUID farm);
+    List<StockLedger.Entry> findLedger(@Param("farm") UUID farm, @Param("cursor") UUID cursor,
+            @Param("event") UUID event, @Param("limit") int limit);
+    List<StockLedger.ExitTotal> exitTotals(@Param("farm") UUID farm);
     List<UUID> findEnabledHouse(@Param("farm") UUID farm, @Param("id") UUID id);
     UUID insertBatch(@Param("farm") UUID farm, @Param("code") String code);
     UUID insertHouse(@Param("farm") UUID farm, @Param("code") String code, @Param("name") String name);
@@ -32,7 +35,8 @@ public interface FarmServiceMapper {
     UUID findParentHouse(@Param("id") UUID id);
     List<UUID> findRegisteredAnimals(@Param("farm") UUID farm, @Param("batch") UUID batch, @Param("pen") UUID pen);
     List<Integer> findCurrentCounts(@Param("farm") UUID farm, @Param("batch") UUID batch, @Param("pen") UUID pen, @Param("version") long version);
-    UUID insertStockEvent(@Param("farm") UUID farm, @Param("actor") UUID actor, @Param("type") String type, @Param("reason") String reason);
+    UUID insertStockEvent(@Param("farm") UUID farm, @Param("actor") UUID actor, @Param("type") String type,
+            @Param("reason") String reason, @Param("occurredAt") OffsetDateTime occurredAt, @Param("category") String category);
     int closeAssignment(@Param("event") UUID event, @Param("animal") UUID animal, @Param("farm") UUID farm, @Param("batch") UUID batch, @Param("pen") UUID pen);
     int openAssignment(@Param("animal") UUID animal, @Param("batch") UUID batch, @Param("pen") UUID pen, @Param("event") UUID event);
     int updateAnimalStatus(@Param("status") String status, @Param("animal") UUID animal, @Param("farm") UUID farm);

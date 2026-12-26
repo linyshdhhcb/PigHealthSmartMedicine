@@ -13,6 +13,7 @@ import static com.linyi.pighealth.system.exception.ApiError.*;
 import com.linyi.pighealth.system.security.Access.Scope;
 
 import com.linyi.pighealth.farm.mapper.FarmServiceMapper;
+import com.linyi.pighealth.farm.vo.StockLedger;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -96,7 +97,21 @@ public class FarmService {
 
     public Object ledger(UUID farm) {
         access.farm(farm, false).manage();
-        return mapper.findLedger(farm);
+        return mapper.findLedger(farm, null, null, 200).stream().limit(200).toList();
+    }
+
+    public StockLedger ledgerPage(UUID farm, UUID cursor, UUID event, int limit) {
+        access.farm(farm, false).manage();
+        require(limit > 0 && limit <= 100 && (cursor == null || event == null), 400, "INVALID_REQUEST");
+        var entries = mapper.findLedger(farm, cursor, event, limit + 1);
+        require(event == null || !entries.isEmpty(), 404, "NOT_FOUND");
+        var ids = entries.stream().map(StockLedger.Entry::id).distinct().toList();
+        UUID next = null;
+        if (ids.size() > limit) {
+            entries.removeIf(row -> row.id().equals(ids.getLast()));
+            next = ids.get(limit - 1);
+        }
+        return new StockLedger(entries, next, cursor == null ? mapper.exitTotals(farm) : List.of());
     }
 
     private void parent(UUID farm, UUID id) {
@@ -214,6 +229,11 @@ public class FarmService {
                 field(body.reason(), 240),
                 () -> {
                     Position from = body.source(), to = body.target();
+                    require(body.occurredAt() == null || !body.occurredAt().isAfter(OffsetDateTime.now()),
+                            422, "INVALID_TIME");
+                    require(body.exitCategory() == null || (from != null && to == null
+                            && Set.of("DEATH", "CULL", "SALE", "OTHER").contains(body.exitCategory())),
+                            422, "INVALID_EXIT_CATEGORY");
                     require(
                             body.count() > 0 && (from != null || to != null),
                             422,
@@ -258,7 +278,8 @@ public class FarmService {
                                                     ? "TRANSFER"
                                                     : "REGROUP";
                     UUID event =
-                            mapper.insertStockEvent(farm, scope.user().id(), type, body.reason());
+                            mapper.insertStockEvent(farm, scope.user().id(), type, body.reason(),
+                                    body.occurredAt(), body.exitCategory());
                     if (from != null) entry(farm, event, from, -body.count());
                     if (to != null) entry(farm, event, to, body.count());
                     for (UUID animal : animals) {

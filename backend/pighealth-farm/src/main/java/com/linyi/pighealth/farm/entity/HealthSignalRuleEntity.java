@@ -6,6 +6,12 @@ import java.util.UUID;
 
 @TableName(value = "health_signal_rule", autoResultMap = true)
 public class HealthSignalRuleEntity {
+    /** 最近扫描的猪场当地日期 */
+    @TableField("last_scanned_day")
+    private LocalDate lastScannedDay;
+    public LocalDate getLastScannedDay() { return lastScannedDay; }
+    public void setLastScannedDay(LocalDate day) { this.lastScannedDay = day; }
+
     /** 猪场编号 */
     @TableId(value = "farm_id", type = IdType.INPUT)
     private UUID farmId;

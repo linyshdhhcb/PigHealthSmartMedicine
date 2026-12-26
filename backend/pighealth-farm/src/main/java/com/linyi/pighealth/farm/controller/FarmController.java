@@ -8,6 +8,7 @@ import com.linyi.pighealth.farm.dto.StockReviewRequests;
 
 import com.linyi.pighealth.farm.service.FarmService;
 import com.linyi.pighealth.farm.service.StockReviews;
+import com.linyi.pighealth.farm.vo.StockLedger;
 
 import com.linyi.pighealth.farm.service.FarmService.*;
 
@@ -52,6 +53,13 @@ public class FarmController {
     @GetMapping("/stock-events")
     Object ledger(@PathVariable UUID farm) {
         return service.ledger(farm);
+    }
+
+    @GetMapping("/stock-events/page")
+    StockLedger ledgerPage(
+            @PathVariable UUID farm, @RequestParam(required = false) UUID cursor,
+            @RequestParam(required = false) UUID eventId, @RequestParam(defaultValue = "30") int limit) {
+        return service.ledgerPage(farm, cursor, eventId, limit);
     }
 
     @PostMapping("/{kind:houses|pens|batches}")

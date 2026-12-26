@@ -8,11 +8,24 @@
   <select id="entries" resultType="com.linyi.pighealth.farm.vo.HealthSignalBoard$Entry">
     select a.id,a.day,h.name as house,p.name as pen,a.observed,a.threshold,
       w.status,w.row_version as version,w.resolution,w.created_at as "createdAt",a.case_id as "caseId",k.case_no as "caseNo",
-      coalesce(k.owner_vet_id=#{actor} and covers_case(k.id,#{actor}),false) as mine
+      coalesce(k.owner_vet_id=#{actor} and covers_case(k.id,#{actor}),false) as mine,
+      live.n as "currentCount",coalesce(live.withdrawn,false) as withdrawn
     from health_signal a join work_item w on w.farm_id=a.farm_id and w.kind='HEALTH_SIGNAL' and w.source_id=a.id
     join house h on h.farm_id=a.farm_id and h.id=a.house_id
     left join pen p on p.farm_id=a.farm_id and p.id=a.pen_id
     left join clinical_case k on k.id=a.case_id and k.farm_id=a.farm_id
+    join farm f on f.id=a.farm_id
+    left join lateral (
+      select (case when a.pen_id is null
+        then count(distinct i.pen_id) filter(where i.status not in ('WITHDRAWN','DUPLICATE') and i.duplicate_of_id is null)
+        else count(*) filter(where i.status not in ('WITHDRAWN','DUPLICATE') and i.duplicate_of_id is null)
+        end)::int as n,
+        bool_or(i.status='WITHDRAWN' and i.received_at&lt;=w.created_at and i.closed_at&gt;=w.created_at) as withdrawn
+      from incident i where i.farm_id=a.farm_id and i.house_id=a.house_id and i.pen_id is not null
+        and (a.pen_id is null or a.pen_id=i.pen_id)
+        and i.received_at&gt;=(a.day::timestamp at time zone f.timezone)
+        and i.received_at&lt;((a.day+1)::timestamp at time zone f.timezone)
+    ) live on #{manager} or a.pen_id is not null
     where a.farm_id=#{farm} and (#{manager} or (w.assignee=#{actor} and k.owner_vet_id=#{actor}
       and covers_case(k.id,#{actor}) and exists(select from duty_candidate d where d.farm_id=a.farm_id
         and d.account_id=#{actor} and d.pen_id=w.pen_id and d.role='VET'))) order by w.status='OPEN' desc,w.created_at desc,a.id
@@ -25,7 +38,7 @@
       </when>
       <otherwise>
         update health_signal_rule set pen_limit=#{rule.penLimit},cross_limit=#{rule.crossLimit},
-          row_version=row_version+1 where farm_id=#{farm} and row_version=#{rule.expectedVersion}
+          last_scanned_day=null,row_version=row_version+1 where farm_id=#{farm} and row_version=#{rule.expectedVersion}
       </otherwise>
     </choose>
   </insert>
@@ -35,14 +48,18 @@
       from health_signal_rule r join farm f on f.id=r.farm_id and f.status='ACTIVE'
       where (r.pen_limit is not null or r.cross_limit is not null)
       <if test="farm != null">and r.farm_id=#{farm}</if>
-      order by r.farm_id for share of r,f
+      order by r.farm_id for share of f for update of r
+    ), checkpoint as (
+      update health_signal_rule target set last_scanned_day=r.day from rules r
+      where target.farm_id=r.farm_id and target.last_scanned_day is distinct from r.day
     ), counts as (
-      select r.farm_id,r.day,i.house_id,i.pen_id,r.pen_limit,r.cross_limit,r.row_version,count(*) as n
+      select r.farm_id,(i.received_at at time zone r.timezone)::date as day,
+        i.house_id,i.pen_id,r.pen_limit,r.cross_limit,r.row_version,count(*) as n
       from rules r join incident i on i.farm_id=r.farm_id
-      where i.received_at&gt;=(r.day::timestamp at time zone r.timezone)
+      where i.received_at&gt;=(coalesce(r.last_scanned_day,r.day)::timestamp at time zone r.timezone)
         and i.received_at&lt;=statement_timestamp() and i.duplicate_of_id is null
         and i.status not in ('DUPLICATE','WITHDRAWN') and i.pen_id is not null
-      group by r.farm_id,r.day,i.house_id,i.pen_id,r.pen_limit,r.cross_limit,r.row_version
+      group by 1,2,3,4,5,6,7
     ), candidates as (
       select farm_id,day,house_id,pen_id,n,pen_limit as threshold,row_version from counts where n&gt;=pen_limit
       union all

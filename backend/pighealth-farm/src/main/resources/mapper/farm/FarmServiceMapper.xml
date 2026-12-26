@@ -45,16 +45,33 @@
     where l.farm_id=#{farm} and l.batch_id=#{batch} and e.id=#{cursor}
   </select>
 
-  <select id="findLedger" resultType="map">
+  <select id="findLedger" resultType="com.linyi.pighealth.farm.vo.StockLedger$Entry">
+    with page as materialized (
+      select e.* from stock_event e where e.farm_id=#{farm}
+      <if test="cursor != null">
+        and (e.happened_at,e.id)&lt;(select z.happened_at,z.id from stock_event z
+          where z.farm_id=#{farm} and z.id=#{cursor})
+      </if>
+      <if test="event != null">and e.id=#{event}</if>
+      order by e.happened_at desc,e.id desc limit #{limit}
+    )
     select e.id,e.type,e.happened_at as "happenedAt",e.reason,h.code,p.name as pen,
     l.delta,l.resulting_count as balance,l.corrects_id as "correctsId",l.version as "rowVersion",
     case when l.corrects_id is null then l.effective_count else l.corrected_count end as "effectiveCount",
     (select string_agg(b.code||' / '||n.name, ' → ' order by x.delta) from stock_entry x join herd_batch b on b.id=x.batch_id join pen n on n.id=x.pen_id where x.event_id=e.id) as movement,
     (select string_agg(a.ear_tag,', ' order by a.ear_tag) from animal_assignment q join animal a on a.id=q.animal_id
-    where (l.delta&lt;0 and q.outbound_id=e.id) or (l.delta&gt;0 and q.inbound_id=e.id)) as "earTags"
-    from stock_movement l join stock_event e on e.id=l.id
+    where (l.delta&lt;0 and q.outbound_id=e.id) or (l.delta&gt;0 and q.inbound_id=e.id)) as "earTags",
+    e.occurred_at as "occurredAt",case when e.type='OUT' then coalesce(e.exit_category,'UNKNOWN') end as "exitCategory"
+    from stock_movement l join page e on e.id=l.id
     join herd_batch h on h.id=l.batch_id join pen p on p.id=l.pen_id
-    where l.farm_id=#{farm} order by e.happened_at desc,e.id,l.delta limit 200
+    where l.farm_id=#{farm} order by e.happened_at desc,e.id desc,l.delta
+  </select>
+
+  <select id="exitTotals" resultType="com.linyi.pighealth.farm.vo.StockLedger$ExitTotal">
+    select coalesce(e.exit_category,'UNKNOWN') as category,sum(m.effective_count)::bigint as heads
+    from stock_movement m join stock_event e on e.id=m.id and e.farm_id=m.farm_id
+    where m.farm_id=#{farm} and m.type='OUT' and m.delta&lt;0
+    group by 1 order by 1
   </select>
 
   <select id="findEnabledHouse" resultType="java.util.UUID">
@@ -147,7 +164,8 @@
   </select>
 
   <select id="insertStockEvent" resultType="java.util.UUID" affectData="true" flushCache="true">
-    insert into stock_event(farm_id,actor,type,reason,happened_at) values(#{farm},#{actor},#{type},#{reason},clock_timestamp()) returning id
+    insert into stock_event(farm_id,actor,type,reason,happened_at,occurred_at,exit_category)
+    values(#{farm},#{actor},#{type},#{reason},clock_timestamp(),#{occurredAt},#{category}) returning id
   </select>
 
   <update id="closeAssignment">

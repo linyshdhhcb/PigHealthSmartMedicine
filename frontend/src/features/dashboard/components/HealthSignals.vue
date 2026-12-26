@@ -6,6 +6,7 @@ import { useSession } from '@/stores/session'
 import { err, time } from '@/shared/utils/format'
 
 type Entry = {
+  currentCount?: number; withdrawn: boolean
   caseId?: string; caseNo?: string; mine?: boolean
   id: string; day: string; house: string; pen?: string; observed: number; threshold: number
   status: string; version: number; resolution?: string; createdAt: string
@@ -108,7 +109,10 @@ watch(() => props.target, id => { if (id) void run() }, { immediate: true })
       <ElCard v-for="item in entries" :key="item.id" shadow="never" class="mb-3">
         <ElTag v-if="item.id===target">当前待办</ElTag>
         <strong>{{item.house}} · {{item.pen || '跨栏异常'}}</strong>
-        <p>{{time(item.createdAt)}} · 触发时 {{item.observed}} {{item.pen?'条异常':'个异常栏位'}}，阈值 {{item.threshold}}</p>
+        <p>{{item.day}} · 触发时 {{item.observed}} {{item.pen?'条异常':'个异常栏位'}}，阈值 {{item.threshold}}</p>
+        <p>生成于 {{time(item.createdAt)}}<template v-if="item.currentCount != null"> · 该日当前有效 {{item.currentCount}} {{item.pen?'条异常':'个异常栏位'}}</template></p>
+        <ElAlert v-if="item.withdrawn" type="warning" :closable="false"
+          title="触发后有上报撤销，请重新核实。首次触发快照和办理记录仍保留。"/>
         <p v-if="item.caseNo">关联病例 {{item.caseNo}}
           <ElButton v-if="item.mine && item.caseId" link type="primary" @click="emit('open',item.caseId)">查看病例</ElButton>
         </p>

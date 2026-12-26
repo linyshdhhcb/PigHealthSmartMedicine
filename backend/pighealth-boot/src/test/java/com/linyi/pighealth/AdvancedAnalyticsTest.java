@@ -96,6 +96,104 @@ class AdvancedAnalyticsTest {
         assertThat(other.send("GET",second.path()+"/sensors",null,200).size()).isZero();
     }
 
+    @Test void stockLedgerPaginatesEventsAndSeparatesOccurrenceFromBooking() throws Exception {
+        assertThat(db.queryForObject("select current_database()", String.class)).startsWith("muzhi_qa_");
+        var c = client();
+        var f = c.fieldSetup();
+        String path = f.path() + "/stock-events", page = path + "/page";
+        c.token = f.worker();
+        c.send("GET", page, null, 403);
+        c.token = f.owner();
+        c.send("GET", page + "?limit=101", null, 400);
+        c.send("GET", page + "?eventId=" + UUID.randomUUID(), null, 404);
+        var source = Map.of("batchId", f.batch(), "penId", f.pen(), "version", 1);
+        var when = java.time.OffsetDateTime.now().minusDays(1).withNano(0);
+        var body = new java.util.HashMap<String, Object>();
+        body.put("source",source);
+        body.put("reason","Synthetic sale");
+        body.put("count",3);
+        body.put("exitCategory","SALE");
+        body.put("occurredAt",when.plusDays(2).toString());
+        c.send("POST",path,body,422);
+        body.put("occurredAt",when.toString());
+        body.put("exitCategory","invalid");
+        c.send("POST",path,body,422);
+        body.put("exitCategory","SALE");
+        c.key = UUID.randomUUID().toString();
+        String event = c.post(path,body).asText();
+        assertThat(c.post(path,body).asText()).isEqualTo(event);
+        body.put("exitCategory","CULL");
+        c.send("POST",path,body,409);
+        c.key = null;
+        c.version = 1;
+        c.post(path + "/" + event + "/corrections", Map.of("count", 2, "reason", "confirmed sale"));
+        String pen = c.post(f.path()+"/pens",Map.of("houseId",f.house(),"code","P2","name","other")).asText();
+        var moved = c.post(path,Map.of("source",Map.of("batchId",f.batch(),"penId",f.pen(),"version",3),
+                "target",Map.of("batchId",f.batch(),"penId",pen,"version",0),"count",1,"reason","test")).asText();
+        var first = c.send("GET",page+"?limit=1",null,200);
+        assertThat(first.path("items").size()).isEqualTo(2);
+        assertThat(first.at("/nextCursor").asText()).isEqualTo(moved);
+        assertThat(first.at("/exits/0/category").asText()).isEqualTo("SALE");
+        assertThat(first.at("/exits/0/heads").asInt()).isEqualTo(2);
+        var older = c.send("GET",page+"?cursor="+moved,null,200);
+        assertThat(older.path("items").size()).isEqualTo(3);
+        var selected = c.send("GET",page+"?eventId="+event,null,200).at("/items/0");
+        assertThat(selected.path("id").asText()).isEqualTo(event);
+        assertThat(selected.path("effectiveCount").asInt()).isEqualTo(2);
+        assertThat(java.time.OffsetDateTime.parse(selected.path("occurredAt").asText()).toInstant())
+                .isEqualTo(when.toInstant());
+        assertThat(java.time.OffsetDateTime.parse(selected.path("happenedAt").asText()).toInstant())
+                .isAfter(when.toInstant());
+        // Replay the last transfer in alternating directions to exceed the old 200-row boundary.
+        for (int round = 0; round < 100; round++) {
+            var home = Map.of("batchId",f.batch(),"penId",f.pen(),"version",4+round);
+            var away = Map.of("batchId",f.batch(),"penId",pen,"version",1+round);
+            c.post(path,Map.of("source",round%2==0 ? away : home,"target",round%2==0 ? home : away,
+                    "count",1,"reason","synthetic transfer"));
+        }
+        var hundred = c.send("GET",page+"?limit=100",null,200);
+        assertThat(hundred.path("items").size()).isEqualTo(200);
+        var prior = c.send("GET",page+"?limit=1&cursor="+hundred.path("nextCursor").asText(),null,200);
+        assertThat(prior.path("items").size()).isEqualTo(2);
+        assertThat(prior.at("/items/0/id").asText()).isEqualTo(moved);
+        assertThat(prior.at("/items/1/id").asText()).isEqualTo(moved);
+        assertThat(c.send("GET",page+"?eventId="+event,null,200).at("/items/0/id").asText()).isEqualTo(event);
+        var other = client();
+        var second = other.fieldSetup();
+        other.token = second.owner();
+        other.send("GET",second.path()+"/stock-events/page?eventId="+event,null,404);
+    }
+
+    @Test void signalScanCatchesPreviousFarmDayAndPreservesSnapshotAfterWithdrawal() throws Exception {
+        assertThat(db.queryForObject("select current_database()", String.class)).startsWith("muzhi_qa_");
+        var c = client();
+        var f = c.fieldSetup();
+        String path = f.path() + "/health-signals", root = f.path() + "/incidents";
+        c.token = f.owner();
+        c.version = 0;
+        c.post(path+"/rule",Map.of("penLimit",2,"expectedVersion",0));
+        c.token = f.worker();
+        String incident = "";
+        for (int i = 0; i < 2; i++) {
+            var body = f.report();
+            body.put("priority", "NORMAL");
+            incident = c.send("POST", root, body, 201).get("id").asText();
+        }
+        db.update("update incident set received_at=received_at-interval '24 hours', occurred_at=occurred_at-interval '24 hours' where farm_id=?::uuid", f.farm());
+        db.update("update health_signal_rule set last_scanned_day=last_scanned_day-1 where farm_id=?::uuid", f.farm());
+        signals.scan();
+        signals.scan();
+        c.version = 1;
+        c.post(root+"/"+incident+"/withdraw",Map.of("reason","synthetic report"));
+        c.token = f.owner();
+        var list = c.send("GET",path,null,200).path("entries");
+        assertThat(list.size()).isOne();
+        assertThat(list.at("/0/observed").asInt()).isEqualTo(2);
+        assertThat(list.at("/0/currentCount").asInt()).isOne();
+        assertThat(list.at("/0/withdrawn").asBoolean()).isTrue();
+        assertThat(list.at("/0/status").asText()).isEqualTo("OPEN");
+    }
+
     @Test void dailySignalsRespectScopeAndOnlyDispatchOnce() throws Exception {
         assertThat(db.queryForObject("select current_database()", String.class)).startsWith("muzhi_qa_");
         var c = client();

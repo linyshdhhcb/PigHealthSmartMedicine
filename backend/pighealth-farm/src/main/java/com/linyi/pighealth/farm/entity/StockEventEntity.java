@@ -22,7 +22,15 @@ public class StockEventEntity {
     @TableField("actor")
     private UUID actor;
 
-    /** 操作发生时间 */
+    /** 现场发生时间，不改变位置生效时间 */
+    @TableField("occurred_at")
+    private OffsetDateTime occurredAt;
+
+    /** 出栏分类，历史未知为空 */
+    @TableField("exit_category")
+    private String exitCategory;
+
+    /** 服务端记账生效时间 */
     @TableField("happened_at")
     private OffsetDateTime happenedAt;
 
@@ -56,6 +64,10 @@ public class StockEventEntity {
     public void setActor(UUID actor) { this.actor = actor; }
 
     public OffsetDateTime getHappenedAt() { return happenedAt; }
+    public OffsetDateTime getOccurredAt() { return occurredAt; }
+    public void setOccurredAt(OffsetDateTime occurredAt) { this.occurredAt = occurredAt; }
+    public String getExitCategory() { return exitCategory; }
+    public void setExitCategory(String exitCategory) { this.exitCategory = exitCategory; }
     public void setHappenedAt(OffsetDateTime happenedAt) { this.happenedAt = happenedAt; }
 
     public String getReason() { return reason; }
