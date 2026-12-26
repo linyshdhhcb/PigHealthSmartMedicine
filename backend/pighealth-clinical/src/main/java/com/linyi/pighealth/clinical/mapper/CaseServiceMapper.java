@@ -7,6 +7,10 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface CaseServiceMapper {
+    List<com.linyi.pighealth.clinical.vo.CaseHistory.Related> findRelated(
+            @Param("farm") UUID farm, @Param("actor") UUID actor, @Param("id") UUID id);
+    List<com.linyi.pighealth.clinical.vo.CaseHistory.Execution> findExecutionHistory(
+            @Param("farm") UUID farm, @Param("id") UUID id);
     List<Map<String,Object>> findCases(@Param("actor") UUID actor, @Param("farm") UUID farm);
     List<Map<String,Object>> findOwnerAccess(@Param("farm") UUID farm, @Param("id") UUID id, @Param("actor") UUID actor);
     List<Map<String,Object>> findConsultAccess(@Param("farm") UUID farm, @Param("id") UUID id, @Param("invitation") UUID invitation, @Param("actor") UUID actor);

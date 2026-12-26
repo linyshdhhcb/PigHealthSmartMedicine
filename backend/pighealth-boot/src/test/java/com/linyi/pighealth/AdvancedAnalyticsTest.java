@@ -13,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest(properties="jdocindex.directory=target/advanced-analytics-test-index")
+@org.springframework.transaction.annotation.Transactional
 @AutoConfigureMockMvc
 @EnabledIfEnvironmentVariable(named="PIGHEALTH_DB_TEST",matches="true")
 class AdvancedAnalyticsTest {
@@ -129,7 +130,9 @@ class AdvancedAnalyticsTest {
         String eNote=c.post(fifth+"/notes",Map.of("kind","CONFIRMATION","body","Synthetic first confirmation")).asText();
         var eState=c.send("GET",fifth+"/disease-assessments",null,200);
         c.post(fifth+"/disease-assessments",classify(eState,0,"CONFIRMED",catalog,eNote));
+        assertThat(c.send("GET",second,null,200).at("/related/0/id").asText()).isEqualTo(e.path("id").asText());
         c.version++;c.post(fifth+"/notes",Map.of("kind","CONFIRMATION","body","Synthetic replaced confirmation"));
+        assertThat(c.send("GET",second,null,200).path("related").size()).isZero();
         c.token=f.owner();
         c.send("GET",first+"/disease-assessments",null,404);
         c.send("POST",first+"/disease-assessments",suspected,404);

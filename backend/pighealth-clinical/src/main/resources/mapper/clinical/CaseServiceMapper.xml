@@ -43,6 +43,27 @@
     from case_follow_up u join case_round r on r.id=u.round_id where u.case_id=#{id} order by u.reviewed_at desc
   </select>
 
+  <select id="findRelated" resultType="com.linyi.pighealth.clinical.vo.CaseHistory$Related">
+    with confirmed as (
+      select k.id,k.case_no,k.updated_at,d.catalog_revision_id
+      from accessible_case k
+      join lateral (select a.* from case_disease_assessment a
+        where a.farm_id=k.farm_id and a.case_id=k.id and a.round_id=k.current_round_id
+        order by a.revision desc limit 1) d on d.classification='CONFIRMED'
+      join current_confirmation n on n.id=d.confirmation_note_id
+      where k.farm_id=#{farm} and k.owner_vet_id=#{actor}
+    )
+    select other.id,other.case_no as "caseNo" from confirmed src join confirmed other
+      on other.catalog_revision_id=src.catalog_revision_id and other.id!=src.id
+    where src.id=#{id} order by other.updated_at desc,other.id limit 5
+  </select>
+
+  <select id="findExecutionHistory" resultType="com.linyi.pighealth.clinical.vo.CaseHistory$Execution">
+    select t.id as "taskId",t.revision,t.ordinal,e.action,e.occurred_at as "occurredAt"
+    from care_task_scope t join execution_record e on e.task_id=t.id and e.farm_id=#{farm}
+    where t.case_id=#{id} order by e.occurred_at,e.id
+  </select>
+
   <select id="findTasks" resultType="map">
     select t.id,t.revision,t.ordinal,t.due_at as "dueAt",t.status,t.login_norm as worker,t.current_status as "workStatus",
     t.plan_status as "planStatus",
@@ -85,7 +106,7 @@
   </select>
 
   <select id="findConsultations" resultType="map">
-    select q.id,q.purpose,a.login_norm vet,q.expires_at as "expiresAt",q.revoked_at as "revokedAt",
+    select q.id,q.purpose,a.login_norm vet,q.created_at as "createdAt",q.expires_at as "expiresAt",q.revoked_at as "revokedAt",
     exists(select from active_consultation v where v.id=q.id) active
     from consultation q join account a on a.id=q.invited_vet_id where q.case_id=#{id} and (#{owner} or q.invited_vet_id=#{actor}) order by q.created_at desc
   </select>

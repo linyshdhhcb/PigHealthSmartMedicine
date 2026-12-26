@@ -1928,7 +1928,9 @@ class FarmAccessTest {
                 send("GET", citationPath, null, 404);
                 token = f.worker();
                 var matches = post(search, request);
-                assertThat(matches.get("warnings").size()).isZero();
+                assertThat(matches.get("warnings").size())
+                        .as("retrieval warning code: %s", matches.at("/warnings/0").asText())
+                        .isZero();
                 assertThat(matches.at("/hits/0/body").asText()).contains("token1");
                 token = editor;
                 epoch = 1;

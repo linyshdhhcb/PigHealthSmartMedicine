@@ -19,6 +19,8 @@ import {
   ElMessage,
   ElDivider,
   ElSkeleton,
+  ElTimeline,
+  ElTimelineItem,
 } from 'element-plus'
 import { consultationGuard } from '../../../../shared/consultation'
 import { useSession } from '@/stores/session'
@@ -60,6 +62,8 @@ type Plan = {
   signedAt: string
 }
 type Detail = Summary & {
+  related?: {id:string; caseNo:string}[]
+  executionHistory?: {taskId:string; revision:number; ordinal:number; action:string; occurredAt:string}[]
   animals?: { id: string; earTag: string; incidentId: string }[]
   files: { id: string; incidentId: string }[]
   positions?: CasePosition[]
@@ -117,6 +121,7 @@ type Detail = Summary & {
     createdAt: string
   }[]
   consultations: {
+    createdAt: string
     id: string
     purpose: string
     active: boolean
@@ -191,7 +196,36 @@ function resetFilter() {
   draftFilter.value = ''
   filter.value = ''
 }
-async function selectCase(row: Summary) {
+const showHistory = ref(false)
+const actionNames: Record<string,string> = {
+  ASSIGN:'派发', START:'开始', PARTIAL:'部分执行', COMPLETE:'已完成', BLOCK:'受阻',
+  TERMINATE:'终止', LATE:'历史补录',
+}
+const events = computed(() => {
+  const d = detail.value
+  const items: { at: string; text: string; task?: string }[] = []
+  if (!d) return items
+  function add(at:string, text:string, task?:string) {
+    if (at && Number.isFinite(Date.parse(at))) items.push({at,text,task})
+  }
+  for (const r of d.sources) add(r.occurredAt, (r.recordId?'巡检上报':'临时上报')+' · '+r.house+' / '+r.pen)
+  for (const r of d.rounds) {
+    add(r.openedAt,'第 '+r.roundNo+' 轮 · '+(r.roundNo===1?'立案':'重开'))
+    add(r.closedAt,'第 '+r.roundNo+' 轮 · 已结案')
+  }
+  for (const r of d.consultations) {
+    add(r.createdAt,'邀请会诊 · '+r.vet)
+    add(r.revokedAt,'撤销会诊 · '+r.vet)
+  }
+  for (const r of d.notes) add(r.createdAt,(labels[r.kind] || '病例记录')+' · '+r.author)
+  for (const r of d.plans) add(r.signedAt,'签发方案 V'+r.revision)
+  for (const r of d.executionHistory || []) add(r.occurredAt,
+    '方案 V'+r.revision+' · 任务 '+r.ordinal+' · '+(actionNames[r.action] || '执行记录'),r.taskId)
+  for (const r of d.reviews) add(r.reviewedAt,'第 '+r.roundNo+' 轮复查 · '+(r.decision==='READY'?'可结案':'继续跟进'))
+  return items.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))
+})
+async function selectCase(row: Pick<Summary,'id'>) {
+  showHistory.value = false
   await load(row.id)
   if (detail.value?.id !== row.id) return
   mobileDetail.value = true
@@ -538,6 +572,22 @@ async function submit() {
             </div>
             <ElButton link type="primary" @click="returnToList">返回列表</ElButton>
           </div>
+          <div class="line">
+            <ElButton :aria-expanded="showHistory" @click="showHistory=!showHistory">
+              {{ showHistory ? '收起时间线' : '病例时间线' }} · {{events.length}}
+            </ElButton>
+            <template v-if="detail.owner && detail.related?.length">
+              <span>同一疾病版本的已确认病例</span>
+              <ElButton v-for="item in detail.related" :key="item.id" link type="primary"
+                @click="resetFilter();selectCase(item)">{{item.caseNo}}</ElButton>
+            </template>
+          </div>
+          <ElTimeline v-if="showHistory" class="mt-4">
+            <ElTimelineItem v-for="(event,i) in events" :key="i" :timestamp="time(event.at)" placement="top">
+              {{event.text}}
+              <ElButton v-if="event.task" link type="primary" @click="emit('open','care',event.task)">查看执行记录</ElButton>
+            </ElTimelineItem>
+          </ElTimeline>
           <div class="item" v-for="v in detail.sources" :key="v.id">
             <strong>{{ v.house }} / {{ v.pen }} · {{ v.batch }}</strong>
             <p>

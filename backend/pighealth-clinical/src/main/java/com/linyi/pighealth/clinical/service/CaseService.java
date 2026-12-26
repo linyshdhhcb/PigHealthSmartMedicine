@@ -57,10 +57,13 @@ public class CaseService {
         row.put(
                 "reviews",
                 mapper.findReviews(id));
-        if (owner)
+        if (owner) {
+            row.put("related", mapper.findRelated(farm, actor, id));
+            row.put("executionHistory", mapper.findExecutionHistory(farm, id));
             row.put(
                     "tasks",
                     mapper.findTasks(id));
+        }
         row.put(
                 "sources",
                 mapper.findSources(id));
