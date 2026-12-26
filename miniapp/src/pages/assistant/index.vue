@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { RequestError } from '../../core/outbox'
 import { richHtml } from '../../core/richText'
 import { computed, ref } from 'vue'
 import { onLoad, onHide, onShow, onUnload } from '@dcloudio/uni-app'
@@ -54,6 +55,7 @@ const visible = ref(true),
 const tabs = ['问答', '疾病', '兽药'],
   tab = ref(0),
   error = ref(''),
+  receipt = ref<'unknown' | 'accepted' | ''>(''),
   busy = ref(false),
   search = ref(''),
   question = ref(''),
@@ -153,6 +155,7 @@ function keys(m: Message) {
 function warnings(m: Message) {
   return (JSON.parse(m.warnings || '[]') as string[]).map((x) => hints[x] || x).join(' · ')
 }
+let previousSequence = 0
 let timer: ReturnType<typeof setTimeout> | undefined,
   epoch = 0
 async function run(action: (current: () => boolean) => Promise<void>) {
@@ -164,7 +167,13 @@ async function run(action: (current: () => boolean) => Promise<void>) {
     await action(() => generation === epoch && active.value)
   } catch (e) {
     if (generation === epoch) {
-      error.value = describe(e)
+      const denied = e instanceof RequestError && e.status >= 400 && e.status < 500
+      if (denied) receipt.value = ''
+      error.value = receipt.value === 'accepted'
+        ? '问题已提交，暂时无法读取回答。请重新加载本次会话。'
+        : receipt.value === 'unknown'
+          ? '未收到提交回执，请先核对本次会话，避免重复提问。'
+          : describe(e)
       messages.value = []
       reference.value = undefined
     }
@@ -192,12 +201,23 @@ function schedule() {
       }
     }), 1800)
 }
+function retry() {
+  if (!receipt.value || !thread.value) return run(() => load(tab.value))
+  return run(history)
+}
 async function history() {
   const t = thread.value
   if (!t) return
   const generation = epoch
   const data = await field<Message[]>('/conversations/' + t.id + pageQuery())
-  if (epoch === generation) messages.value = data
+  if (epoch !== generation || !active.value || t.id !== thread.value?.id) return
+  messages.value = data
+  if (receipt.value === 'unknown' && data.some(m =>
+    m.sequence > previousSequence && m.role === 'USER' && !m.hidden && m.body === question.value.trim(),
+  )) {
+    question.value = ''
+  }
+  receipt.value = ''
 }
 function page(older: boolean) {
   if (pending.value || busy.value || !thread.value) return
@@ -216,6 +236,7 @@ async function open(t: Thread) {
 }
 async function load(i: number) {
   clearTimeout(timer)
+  receipt.value = ''
   tab.value = i
   thread.value = undefined
   entry.value = undefined
@@ -282,10 +303,13 @@ function reuse(message: Message) {
 function ask() {
   run(async (current) => {
     const t = thread.value
-    if (!t || pending.value || !question.value.trim()) return
+    if (!t || pending.value || receipt.value || !question.value.trim()) return
     const [chatProfileId, embeddingProfileId, rerankProfileId] = options.value.map(
       (o, i) => o[choice.value[i]]?.id || null,
     )
+    previousSequence = cursors.value.length ? Infinity : (messages.value[messages.value.length - 1]?.sequence ?? 0)
+    receipt.value = 'unknown'
+    cursors.value = []
     await field('/conversations/' + t.id + '/answers', 'POST', {
       question: question.value.trim(),
       chatProfileId,
@@ -293,8 +317,8 @@ function ask() {
       rerankProfileId,
     })
     if (!current()) return
+    receipt.value = 'accepted'
     question.value = ''
-    cursors.value = []
     await history()
   })
 }
@@ -328,7 +352,8 @@ function choose(i: number, e: { detail: { value: number | string } }) {
 }
 let interruptedThread = ''
 function hide() {
-  interruptedThread = pending.value ? thread.value?.id || '' : ''
+  interruptedThread = pending.value || receipt.value ? thread.value?.id || '' : ''
+  receipt.value = ''
   epoch++
   visible.value = false
   clearTimeout(timer)
@@ -377,7 +402,7 @@ onShow(() => {
         </button></view
       >
       <view v-if="error" class="warning"
-        >{{ error }}<button @tap="run(() => load(tab))">重新加载</button></view
+        >{{ error }}<button @tap="retry" :disabled="busy">重新加载</button></view
       >
       <view v-if="busy" class="muted">加载中…</view>
       <view v-if="reference" class="card">
@@ -484,10 +509,11 @@ onShow(() => {
           <view class="muted">{{ sendingNotice }}</view>
           <textarea
             v-model="question"
+            :disabled="busy || !!receipt"
             :maxlength="1000"
             placeholder="请描述需要核对的问题，避免填写个人信息"
           />
-          <button type="primary" :disabled="busy || !question.trim()" @tap="ask">提问</button>
+          <button type="primary" :disabled="busy || !!receipt || !question.trim()" @tap="ask">提问</button>
         </view>
       </template>
       <template v-else>

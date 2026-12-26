@@ -2,7 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate as flush } from 'node:timers/promises'
 import { compilePage } from './page-fixture.mjs'
-const { page, hooks, mock } = await compilePage('assistant')
+import { RequestError } from '../src/core/outbox.ts'
+const { page, hooks, mock } = await compilePage('assistant', {
+  '../../core/outbox': { RequestError },
+})
 test('到期引用保留历史正文和专属提示，普通归档及旧版引用沿用原状态', async (t) => {
   const state = page.setup({}, { expose() {} })
   t.after(() => hooks.unload())
@@ -177,4 +180,57 @@ for (const visible of [true, false]) test('在途回来先重查授权，仅恢�
   assert.equal(state.thread.value?.id,visible?'old':undefined)
   assert.equal(calls.includes('/conversations/old/messages?limit=40'),visible)
   assert.equal(state.messages.value.length,visible?1:0)
+})
+
+for (const accepted of [true, false]) {
+  test('提问回执及会话记录分开核验，重试只读取当前会话，已接收=' + accepted, async (t) => {
+    const state = page.setup({}, { expose() {} })
+    t.after(() => hooks.unload())
+    const calls = []
+    state.thread.value = { id: 'current' }
+    state.question.value = '交接情况'
+    mock.request = async (path, method = 'GET') => {
+      calls.push([path, method])
+      if (accepted && method === 'POST') return
+      throw Error('timeout')
+    }
+    state.ask()
+    await flush()
+    assert.match(state.error.value, accepted ? /问题已提交/ : /未收到提交回执/)
+    assert.equal(state.question.value, accepted ? '' : '交接情况')
+    state.ask()
+    await flush()
+    assert.equal(calls.length, accepted ? 2 : 1)
+    mock.request = async (path, method = 'GET') => {
+      calls.push([path, method])
+      return [{ sequence: 1, role: 'USER', body: '交接情况' }]
+    }
+    await state.retry()
+    assert.deepEqual(calls.at(-1), ['/conversations/current/messages?limit=40', 'GET'])
+    assert.equal(calls.filter(([, method]) => method === 'POST').length, 1)
+    assert.equal(state.messages.value.length, 1)
+    assert.equal(state.question.value, '')
+    assert.equal(state.receipt.value, '')
+  })
+}
+test('未收到提交回执时同名旧问题不清空新输入，失权则清空消息和引用', async (t) => {
+  const state = page.setup({}, { expose() {} })
+  t.after(() => hooks.unload())
+  state.thread.value = { id: 'current' }
+  state.question.value = '同一问题'
+  const old = [{ role: 'USER', sequence: 3, body: '同一问题' }]
+  state.messages.value = old
+  mock.request = async () => { throw Error('timeout') }
+  state.ask()
+  await flush()
+  mock.request = async () => old
+  await state.retry()
+  assert.equal(state.question.value, '同一问题')
+  mock.request = async () => { throw new RequestError(403, 'SCOPE_CHANGED') }
+  state.ask()
+  await flush()
+  assert.equal(state.receipt.value, '')
+  assert.equal(state.messages.value.length, 0)
+  assert.equal(state.reference.value, undefined)
+  assert.doesNotMatch(state.error.value, /回执/)
 })
