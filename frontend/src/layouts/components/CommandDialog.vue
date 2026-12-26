@@ -103,6 +103,7 @@ const kinds: Record<string, string> = {
   CASE: '病例',
   RX: '处方',
   STOCK_REVIEW: '历史更正核查',
+  HEALTH_SIGNAL: '健康预警',
   PREVENTION: '防疫计划',
 }
 const queues: Record<string, string> = { MANAGER: '场长', VET: '兽医队列' }

@@ -61,6 +61,43 @@ class AdvancedAnalyticsTest {
         m.put("reason","Synthetic QA only");return m;
     }
     long sum(JsonNode points,String field) { long n=0;for(var row:points)n+=row.path(field).asLong();return n; }
+    @Autowired com.linyi.pighealth.farm.service.HealthSignalService signals;
+
+    @Test void dailySignalsRespectScopeAndOnlyDispatchOnce() throws Exception {
+        assertThat(db.queryForObject("select current_database()", String.class)).startsWith("muzhi_qa_");
+        var c = client();
+        var f = c.fieldSetup();
+        open(c, f);
+        open(c, f);
+        String path = f.path() + "/health-signals";
+        var rule = Map.of("penLimit", 2, "crossLimit", 2, "expectedVersion", 0);
+        c.version = 0;
+        c.token = f.worker();
+        c.send("GET", path, null, 403);
+        c.send("POST", path + "/rule", rule, 403);
+        c.token = f.owner();
+        assertThat(c.send("GET", path, null, 200).path("entries").size()).isZero();
+        c.post(path + "/rule", rule);
+        c.send("POST", path + "/rule", rule, 412);
+        signals.scan();
+        var entries = c.send("GET", path, null, 200).path("entries");
+        assertThat(entries.size()).isOne();
+        var first = entries.get(0);
+        assertThat(first.path("observed").asInt()).isGreaterThanOrEqualTo(2);
+        String resolve = path + "/" + first.path("id").asText() + "/resolve";
+        var decision = Map.of("result", "VERIFIED", "reason", "synthetic");
+        c.version = first.path("version").asInt();
+        c.token = f.vet();
+        c.send("POST", resolve, decision, 403);
+        c.token = f.owner();
+        c.post(resolve, decision);
+        c.send("POST", resolve, decision, 412);
+        signals.scan();
+        entries = c.send("GET", path, null, 200).path("entries");
+        assertThat(entries.size()).isOne();
+        assertThat(entries.at("/0/status").asText()).isEqualTo("DONE");
+    }
+
     @Test void actualMultiDimensionDiseaseAndExport() throws Exception {
         assertThat(db.queryForObject("select current_database()",String.class)).startsWith("muzhi_qa_");
         var c=client();

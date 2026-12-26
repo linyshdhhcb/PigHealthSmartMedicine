@@ -558,7 +558,7 @@ function act(label: string, row?: Row) {
         <ElAlert v-if="s.platform && page === 'dashboard'" class="workspace-entry-alert" type="info" :closable="false"
           title="3D 智慧猪场和智慧养殖大屏是场内管理者功能，平台管理角色不代表猪场管理权限。" />
         <ProfilePanel v-if="page === 'profile'" :key="s.me.user.sessionId" @back="backProfile" />
-        <DashboardPanel v-else-if="page === 'dashboard'" :key="s.base + revision" @open="navigate" />
+        <DashboardPanel v-else-if="page === 'dashboard'" :signal-id="target" :key="s.base + revision" @open="navigate" />
         <SmartFarmPanel v-else-if="page === 'smart-farm' && s.farm && s.manager" :key="s.base + revision" @open="navigate" />
         <AssistantPanel
           :target="target"

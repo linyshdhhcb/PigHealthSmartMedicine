@@ -1,0 +1,100 @@
+<script setup lang="ts">
+import { ref, watch, computed } from 'vue'
+import { ElButton, ElInputNumber, ElInput, ElAlert, ElCard, ElTag, ElMessage } from 'element-plus'
+import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
+import { useSession } from '@/stores/session'
+import { err, time } from '@/shared/utils/format'
+
+type Entry = {
+  id: string; day: string; house: string; pen?: string; observed: number; threshold: number
+  status: string; version: number; resolution?: string; createdAt: string
+}
+type Board = { settings: { penLimit?: number; crossLimit?: number; version: number }; entries: Entry[] }
+const props = defineProps<{ target?: string }>()
+const session = useSession()
+const path = session.base + '/health-signals'
+const visible = ref(false), busy = ref(false), error = ref('')
+const board = ref<Board>(), pen = ref<number>(), cross = ref<number>()
+const notes = ref<Record<string,string>>({})
+const entries = computed(() => [...(board.value?.entries ?? [])].sort((a,b) =>
+  Number(b.id === props.target) - Number(a.id === props.target)))
+
+async function load() {
+  const data = await session.api<Board>(path)
+  board.value = data
+  pen.value = data.settings.penLimit ?? undefined
+  cross.value = data.settings.crossLimit ?? undefined
+}
+async function run(action?: () => Promise<void>) {
+  if (busy.value) return
+  visible.value = busy.value = true
+  error.value = ''
+  try {
+    if (action) await action()
+    await load()
+  } catch (e) {
+    error.value = err(e)
+    board.value = undefined
+  } finally {
+    busy.value = false
+  }
+}
+function configure() {
+  const version = board.value!.settings.version
+  run(async () => {
+    await session.api(path + '/rule','POST',{
+      penLimit: pen.value ?? null, crossLimit: cross.value ?? null, expectedVersion: version,
+    }, version)
+    ElMessage.success('已保存并核对当日记录')
+  })
+}
+function resolve(item: Entry, result: 'VERIFIED'|'DISMISSED') {
+  const reason = notes.value[item.id]?.trim()
+  if (!reason) return
+  run(async () => {
+    await session.api(path+'/'+item.id+'/resolve','POST',{result,reason},item.version)
+    delete notes.value[item.id]
+    ElMessage.success('预警已处理')
+  })
+}
+watch(() => props.target, id => { if (id) void run() }, { immediate: true })
+</script>
+<template>
+  <ElButton @click="run()">健康预警</ElButton>
+  <MzDrawer v-model="visible" title="健康预警 · 全场" size="min(640px,100vw)" :show-close="!busy" :close-on-click-modal="!busy">
+    <p>按猪场当地自然日统计，排除已标记重复的异常。每个位置每天首次达标时通知管理者。记录仅供核实。</p>
+    <ElAlert v-if="error" :title="error" type="error" :closable="false"/>
+    <ElButton :loading="busy" @click="run()">刷新预警</ElButton>
+    <template v-if="board">
+      <h3>预警规则</h3>
+      <p>每项可填 2 至 10000，清空并保存即可停用。停用不关闭已有待办。</p>
+      <div class="limits">
+        <label>同栏异常条数 <ElInputNumber v-model="pen" :min="2" :max="10000" :precision="0" placeholder="停用" :disabled="busy"/></label>
+        <label>同舍异常栏数 <ElInputNumber v-model="cross" :min="2" :max="10000" :precision="0" placeholder="停用" :disabled="busy"/></label>
+        <ElButton :loading="busy" @click="configure">保存规则</ElButton>
+      </div>
+      <h3>核实记录</h3>
+      <p v-if="target && !entries.some(e=>e.id===target)">未找到该预警，请刷新待办。</p>
+      <p v-if="!entries.length">暂无预警记录</p>
+      <ElCard v-for="item in entries" :key="item.id" shadow="never" class="mb-3">
+        <ElTag v-if="item.id===target">当前待办</ElTag>
+        <strong>{{item.house}} · {{item.pen || '跨栏异常'}}</strong>
+        <p>{{time(item.createdAt)}} · 触发时 {{item.observed}} {{item.pen?'条异常':'个异常栏位'}}，阈值 {{item.threshold}}</p>
+        <template v-if="item.status==='OPEN'">
+          <ElInput v-model="notes[item.id]" type="textarea" maxlength="200" placeholder="填写核实依据或误报原因" :disabled="busy"/>
+          <div class="mz-action-group mt-3">
+            <ElButton :disabled="busy || !notes[item.id]?.trim()" type="primary" @click="resolve(item,'VERIFIED')">确认已核实</ElButton>
+            <ElButton :disabled="busy || !notes[item.id]?.trim()" @click="resolve(item,'DISMISSED')">标记误报</ElButton>
+          </div>
+        </template>
+        <p v-else>{{item.resolution || '已关闭'}}</p>
+      </ElCard>
+    </template>
+  </MzDrawer>
+</template>
+<style scoped>
+.limits { display:flex; flex-wrap:wrap; align-items:center; gap:12px }
+label { display:grid; gap:6px }
+p, strong { overflow-wrap:anywhere; line-height:1.6 }
+h3 { margin:20px 0 12px }
+</style>

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.farm.mapper.HealthSignalMapper">
+  <select id="settings" resultType="com.linyi.pighealth.farm.vo.HealthSignalBoard$Settings">
+    select pen_limit as "penLimit",cross_limit as "crossLimit",row_version as version
+    from health_signal_rule where farm_id=#{farm}
+  </select>
+  <select id="entries" resultType="com.linyi.pighealth.farm.vo.HealthSignalBoard$Entry">
+    select a.id,a.day,h.name as house,p.name as pen,a.observed,a.threshold,
+      w.status,w.row_version as version,w.resolution,w.created_at as "createdAt"
+    from health_signal a join work_item w on w.farm_id=a.farm_id and w.kind='HEALTH_SIGNAL' and w.source_id=a.id
+    join house h on h.farm_id=a.farm_id and h.id=a.house_id
+    left join pen p on p.farm_id=a.farm_id and p.id=a.pen_id
+    where a.farm_id=#{farm} order by w.status='OPEN' desc,w.created_at desc,a.id
+  </select>
+  <insert id="configure">
+    <choose>
+      <when test="rule.expectedVersion == 0">
+        insert into health_signal_rule(farm_id,pen_limit,cross_limit)
+        values(#{farm},#{rule.penLimit},#{rule.crossLimit}) on conflict do nothing
+      </when>
+      <otherwise>
+        update health_signal_rule set pen_limit=#{rule.penLimit},cross_limit=#{rule.crossLimit},
+          row_version=row_version+1 where farm_id=#{farm} and row_version=#{rule.expectedVersion}
+      </otherwise>
+    </choose>
+  </insert>
+  <insert id="scan">
+    with rules as materialized (
+      select r.*, f.timezone, (statement_timestamp() at time zone f.timezone)::date as day
+      from health_signal_rule r join farm f on f.id=r.farm_id and f.status='ACTIVE'
+      where (r.pen_limit is not null or r.cross_limit is not null)
+      <if test="farm != null">and r.farm_id=#{farm}</if>
+      order by r.farm_id for share of r,f
+    ), counts as (
+      select r.farm_id,r.day,i.house_id,i.pen_id,r.pen_limit,r.cross_limit,r.row_version,count(*) as n
+      from rules r join incident i on i.farm_id=r.farm_id
+      where i.received_at&gt;=(r.day::timestamp at time zone r.timezone)
+        and i.received_at&lt;=statement_timestamp() and i.duplicate_of_id is null
+        and i.status!='DUPLICATE' and i.pen_id is not null
+      group by r.farm_id,r.day,i.house_id,i.pen_id,r.pen_limit,r.cross_limit,r.row_version
+    ), candidates as (
+      select farm_id,day,house_id,pen_id,n,pen_limit as threshold,row_version from counts where n&gt;=pen_limit
+      union all
+      select farm_id,day,house_id,null,count(*),cross_limit,row_version from counts
+      group by farm_id,day,house_id,cross_limit,row_version having count(*)&gt;=cross_limit
+    ), emitted as (
+      insert into health_signal(farm_id,day,house_id,pen_id,observed,threshold,rule_version)
+      select * from candidates order by farm_id,day,house_id,pen_id on conflict do nothing
+      returning *
+    )
+    insert into work_item(space,farm_id,kind,source_id,title,queue,due_at)
+    select 'FARM',farm_id,'HEALTH_SIGNAL',id,
+      case when pen_id is null then '同舍跨栏异常 · 待核实' else '同栏异常聚集 · 待核实' end,
+      'MANAGER',statement_timestamp()+interval '1 day' from emitted
+  </insert>
+  <update id="resolve">
+    update work_item set status='DONE',resolution=#{resolution},row_version=row_version+1,closed_at=now()
+    where kind='HEALTH_SIGNAL' and farm_id=#{farm} and source_id=#{id}
+      and status='OPEN' and row_version=#{version}
+  </update>
+</mapper>

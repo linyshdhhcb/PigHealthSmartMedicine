@@ -628,6 +628,7 @@ async function submit() {
             'EXECUTION',
             'PREVENTION',
             'STOCK_REVIEW',
+            'HEALTH_SIGNAL',
             'RX_EXECUTION',
             'RX_REVIEW',
           ].includes(detail.kind)
@@ -649,6 +650,8 @@ async function submit() {
           @click="emit('field', 'reviews', detail.sourceId)"
           >查看专业复核</ElButton
         >
+        <ElButton v-else-if="detail.kind === 'HEALTH_SIGNAL'" type="primary"
+          @click="emit('field', 'dashboard', detail.sourceId)">核对健康预警</ElButton>
         <ElButton
           v-else-if="detail.kind === 'STOCK_REVIEW'"
           type="primary"

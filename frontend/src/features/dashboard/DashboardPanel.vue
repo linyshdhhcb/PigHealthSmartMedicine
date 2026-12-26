@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import FailurePanel from '@/features/dashboard/components/FailurePanel.vue'
+import HealthSignals from '@/features/dashboard/components/HealthSignals.vue'
 import ReportExport from '@/features/reporting/ReportExport.vue'
 import { defineAsyncComponent, computed, onMounted, ref } from 'vue'
 import {
@@ -52,6 +53,7 @@ type Detail = {
 }
 type List = { total: number; items: Detail[]; asOf: string }
 type Metric = { day?: string; name: string; value: string; hint: string; icon: string; key: string }
+defineProps<{ signalId?: string }>()
 const emit = defineEmits<{ open: [page: string, id?: string] }>()
 const s = useSession(),
   base = s.base,
@@ -328,6 +330,7 @@ onMounted(load)
       <ElButton v-else-if="s.manager" :disabled="busy" @click="trends = !trends">{{
         trends ? '收起分析' : '高级数据分析'
       }}</ElButton>
+      <HealthSignals v-if="!platform && s.manager" :target="signalId"/>
       <ElButton type="primary" :loading="busy" @click="load">刷新概览</ElButton>
     </div>
     <ElAlert v-if="error" :title="error" type="error" />
