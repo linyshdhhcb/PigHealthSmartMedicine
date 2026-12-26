@@ -1,5 +1,11 @@
 # V2 开发交接
 
+## Web 业务切页与弹层交互（2026-12-27）
+
+- [业务页](../../frontend/src/styles/motion.css)切换时立即移除旧内容，待新页面就绪后标题轻移、内容淡入，同页刷新不重播。[共享弹窗与抽屉](../../frontend/src/styles/overlays.css)分别用 180 和 220 毫秒打开，140 毫秒关闭。键盘操作或系统启用减少动态效果时跳过这些过渡。
+- 会话重验期间隐藏弹层。同一身份与工作区恢复后保留表单和焦点，角色或工作区变化时清除旧确认框。
+- Web 99 项测试和生产构建通过，仍有大分包提示。Chrome 在 1366 和 390 像素下通过[业务切页与会话恢复](../../frontend/tests/motion-browser.py)、[弹层动效](../../frontend/tests/overlay-motion-browser.py)及[全屏和嵌套弹层](../../frontend/tests/overlay-browser.py)回归。使用合成接口和本地测试页，未验证真实后端、知识库 PDF 或手机实机。
+
 ## Web 登录、导航与工作台动效（2026-12-27）
 
 - [动效样式](../../frontend/src/styles/motion.css)和[工作台](../../frontend/src/features/dashboard/DashboardPanel.vue)使用 80–220 毫秒的按压、切换与重排反馈。刷新只提示变化的指标。键盘操作和系统减少动态效果时，新动效即时完成。跨屏导航直接定位，权限错误立即移除旧指标和分析面板。

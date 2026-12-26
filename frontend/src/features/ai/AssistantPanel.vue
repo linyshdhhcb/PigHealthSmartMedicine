@@ -516,7 +516,7 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
 <template>
   <ElCard shadow="never">
     <div class="line">
-      <h2><img src="/icons/assistant.svg" alt="" width="40" height="40" />智能问答</h2>
+      <h2 class="mz-reveal"><img src="/icons/assistant.svg" alt="" width="40" height="40" />智能问答</h2>
       <ElSelect
         :model-value="active"
         :disabled="busy"

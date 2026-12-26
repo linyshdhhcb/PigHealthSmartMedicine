@@ -25,6 +25,7 @@ def check(browser, width, dark, reduced):
         '/me/profile': {'accountId': 'user', 'rowVersion': 1, 'displayName': '测试用户'},
         '/farms/farm/inbox-counts': {'pending': 0, 'unread': 0},
         '/farms/farm/directory': {'houses': [], 'pens': []},
+        '/farms/farm/reports/inspections': {'asOf': '2026-12-26T00:00:00Z', 'total': 0, 'items': []},
         '/farms/farm/dashboard': {
             'asOf': '2026-12-26T00:00:00Z', 'from': '2026-12-01', 'to': '2026-12-26',
             'timezone': 'Asia/Shanghai', 'houses': [], 'tasks': {'items': []},
@@ -51,7 +52,10 @@ def check(browser, width, dark, reduced):
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.add_init_script("""window.moves = []
         document.addEventListener('transitionrun', e => {
+            if (e.propertyName === 'opacity' && e.target.matches('.work-records, .profile-page'))
+                moves.push('content')
             if (e.propertyName !== 'transform') return
+            if (e.target.matches('.work-content .mz-page-heading h1')) moves.push('heading')
             if (e.target.matches('.sign-in h2 span')) moves.push('title')
             if (e.target.matches('.board .shortcut-move')) moves.push('shortcuts')
             if (e.target.closest('.shortcut-order')) moves.push('order')
@@ -130,10 +134,14 @@ def check(browser, width, dark, reduced):
 
     item('场舍').click()
     expect(page.locator('.mz-page-heading h1')).to_have_text('场舍')
-    check_moves('nav', optional=True)  # The previous item may be outside the scrolled menu.
+    # The previous item is outside the scrolled menu on narrow screens.
+    check_moves('heading', 'content', *(['nav'] if width == 1366 else []))
     item('栏位').click()
     expect(page.locator('.mz-page-heading h1')).to_have_text('栏位')
-    check_moves('nav')
+    check_moves('nav', 'heading', 'content')
+    button('刷新').click()
+    expect(button('刷新')).to_be_enabled()
+    check_moves()
     item('场舍').press('Enter')
     expect(page.locator('.mz-page-heading h1')).to_have_text('场舍')
     expect(item('场舍')).to_be_focused()
@@ -144,6 +152,53 @@ def check(browser, width, dark, reduced):
         return box.left >= nav.left - 1 && box.right <= nav.right + 1
     }""")
     check_moves()
+
+    # A lazy page replaces the old view immediately. Refreshing it does not replay entry.
+    button('进入个人中心').click()
+    expect(page.locator('.profile-page h1')).to_have_text('个人中心')
+    expect(page.locator('.work-records')).to_have_count(0)
+    check_moves('heading', 'content')
+    button('刷新资料').click()
+    expect(button('刷新资料')).to_be_enabled()
+    check_moves()
+    button('返回工作区').press('Enter')
+    expect(page.locator('.work-directory h1')).to_have_text('场舍')
+    check_moves()
+
+    # Body-level overlays must disappear with the workspace while /me is unavailable.
+    button('新建场舍').click()
+    field = page.get_by_placeholder('英文、数字、下划线或短横线')
+    field.fill('SAMPLE')
+    recheck = "window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))"
+    page.route(origin + '/api/v1/me', lambda route: route.abort())
+    page.evaluate(recheck)
+    expect(button('重新验证')).to_be_visible()
+    expect(field).to_be_hidden()
+    expect(page.locator('.live')).to_be_hidden()
+    page.keyboard.press('Escape')
+    page.unroute(origin + '/api/v1/me')
+    button('重新验证').click()
+    expect(field).to_be_focused()
+    expect(field).to_have_value('SAMPLE')
+    page.keyboard.press('Escape')
+    expect(field).to_be_hidden()
+    # An independently mounted confirmation must not survive a changed role.
+    fixtures['/me/profile']['avatarData'] = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4//8/AwAI/AL+KDvKygAAAABJRU5ErkJggg=='
+    button('进入个人中心').click()
+    button('恢复默认').click()
+    expect(page.get_by_text('恢复为默认头像？')).to_be_visible()
+    fixtures['/me']['user']['contextVersion'] += 1
+    roles.pop()
+    page.evaluate(recheck)
+    expect(page.locator('.board')).to_be_visible()
+    expect(item('成员与分工')).to_have_count(0)
+    expect(page.get_by_text('恢复为默认头像？')).to_have_count(0)
+    button('按时完成率 50.0%').click()
+    expect(page.get_by_text('暂无匹配记录')).to_be_visible()
+    roles.clear()
+    page.evaluate(recheck)
+    expect(button('登录')).to_be_visible()
+    expect(page.locator('.live, .mz-overlay-drawer, .mz-overlay-dialog')).to_have_count(0)
     assert not errors, errors
     page.close()
     print(f'Passed width={width} dark={dark} reduced={reduced}', flush=True)

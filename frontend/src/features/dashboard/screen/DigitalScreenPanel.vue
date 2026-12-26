@@ -73,7 +73,7 @@ const kpis=computed(()=>snapshot.value?[
         <img src="/icons/farm.svg" alt="" width="42" height="42"/>
         <div><strong>牧知 <span>MuZhi</span></strong><small>{{snapshot?.farm.name||s.farm?.name||'当前猪场'}}</small></div>
       </div>
-      <div class="ds-title"><h1>智慧养殖运行管理中心</h1><span>MUZHI · SMART FARM OPERATIONS</span></div>
+      <div class="ds-title"><h1 class="mz-reveal">智慧养殖运行管理中心</h1><span>MUZHI · SMART FARM OPERATIONS</span></div>
       <div class="ds-header-actions">
         <ElSelect v-model="days" aria-label="统计周期" class="ds-period" :teleported="false">
           <ElOption :value="7" label="近 7 日"/><ElOption :value="14" label="近 14 日"/><ElOption :value="30" label="近 30 日"/>

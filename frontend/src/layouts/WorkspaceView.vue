@@ -24,6 +24,7 @@ import {
 import { lazyPanel } from './lazyPanel'
 import CommandDialog from '@/layouts/components/CommandDialog.vue'
 import ReminderSettings from '@/features/notifications/ReminderSettings.vue'
+import { dismissMessageBoxes } from '@/shared/components/overlay/message-box'
 import { useSession } from '@/stores/session'
 import type { Row } from '@/types/session'
 const BatchLocations = lazyPanel(() => import('@/features/farm/BatchLocations.vue'))
@@ -57,6 +58,8 @@ const verifiedScope = computed(() => s.me ? JSON.stringify([
   s.me.spaces, s.me.bindings,
 ]) : '')
 const { counts, updateBadge } = useInboxBadge(s, verifiedScope)
+watch(verifiedScope, dismissMessageBoxes)
+onUnmounted(dismissMessageBoxes)
 const revision = ref(0)
 const target = ref('')
 const returnFilter = ref<CenterFilter>()
@@ -678,9 +681,9 @@ function act(label: string, row?: Row) {
           @invite="act('处理邀请')"
           @changed="updateBadge"
         />
-        <ElCard v-else shadow="never" class="mz-list-page mz-list-surface">
+        <ElCard v-else shadow="never" class="work-directory mz-list-page mz-list-surface">
           <div class="heading mz-page-heading">
-            <h1><img :src="'/icons/' + icons[page] + '.svg'" alt="" />{{ labels[page] }}</h1>
+            <h1 :key="page"><img :src="'/icons/' + icons[page] + '.svg'" alt="" />{{ labels[page] }}</h1>
             <div class="mz-action-group">
             <ElButton :loading="s.busy" @click="refresh()">刷新</ElButton>
             <ElButton
@@ -728,7 +731,7 @@ function act(label: string, row?: Row) {
             <template #title>已定位业务记录：{{ locatedRecord.name || locatedRecord.login || locatedRecord.code || locatedRecord.id }}
               <ElButton link type="primary" @click="target = ''; rememberTarget()">清除定位</ElButton></template>
           </ElAlert>
-          <ElTable :data="records" :key="page" :row-class-name="sourceRowClass">
+          <ElTable class="work-records" :data="records" :key="page" :row-class-name="sourceRowClass">
             <ElTableColumn
               v-for="col in fields[page]"
               :key="col"

@@ -20,8 +20,16 @@
     transition-duration: 80ms;
   }
 
-  /* Only new labels or values enter. The previous content is removed immediately. */
-  :root:not([data-mz-keyboard]) .mz-reveal {
+  /* Wait for the real lazy panel. Never retain the outgoing view or move its
+     tables, canvases or popovers. The shared directory only replaces its table. */
+  :root:not([data-mz-keyboard]) .work-content > :is(.mz-list-page, .el-card, .board):not(.work-directory),
+  :root:not([data-mz-keyboard]) .work-directory .work-records {
+    transition: opacity var(--mz-shift) var(--mz-ease-out);
+    @starting-style { opacity: .62; }
+  }
+
+  /* The title moves just enough to locate the new page. */
+  :root:not([data-mz-keyboard]) :is(.mz-reveal, .work-content .mz-page-heading h1, .board > header h1) {
     transition:
       transform var(--mz-shift) var(--mz-ease-out),
       opacity var(--mz-shift) var(--mz-ease-out),

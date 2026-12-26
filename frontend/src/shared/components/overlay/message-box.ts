@@ -1,16 +1,33 @@
 import { h, render } from 'vue'
 import MessageDialog from './MessageDialog.vue'
-import type { MessageOptions } from './message-options'
+import { messageDismissal, type MessageOptions } from './message-options'
+
+// Programmatic dialogs have their own Vue roots. They must not outlive the
+// workspace that requested confirmation, even partway through an exit.
+const openBoxes = new Set<() => void>()
+export function dismissMessageBoxes() {
+  for (const dismiss of openBoxes) dismiss()
+}
 
 function open(message: string, title: string, options: MessageOptions, prompt: boolean): Promise<string> {
   return new Promise((resolve, reject) => {
     const host = document.createElement('div')
+    function dispose() {
+      openBoxes.delete(dismiss)
+      render(null, host)
+      host.remove()
+    }
+    function dismiss() {
+      reject(messageDismissal(false, options))
+      dispose()
+    }
+    openBoxes.add(dismiss)
     document.body.append(host)
     render(h(MessageDialog, {
       message, title, options, prompt,
       onConfirm: (value: string) => resolve(value),
       onCancel: (reason: 'cancel' | 'close') => reject(reason),
-      onClosed: () => { render(null, host); host.remove() },
+      onClosed: dispose,
     }), host)
   })
 }
