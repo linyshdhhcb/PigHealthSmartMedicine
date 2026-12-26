@@ -151,7 +151,9 @@ function inspect(row: Item, notification = false) {
     else
       await uni.showModal({
         title: live.title,
-        content: live.resolution || '请在 Web 消息中心查看详情和处理。',
+        content: live.kind === 'HEALTH_SIGNAL'
+          ? '请在 Web 工作台的「健康预警」核对触发位置和处理状态。'
+          : live.resolution || '请在 Web 消息中心查看详情和处理。',
         showCancel: false,
       })
   })

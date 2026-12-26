@@ -25,6 +25,8 @@ type Summary = {
   rowVersion: number
 }
 type Case = Summary & {
+  reviews?: {id:string; roundNo:number; reviewedAt:string; decision:string;
+    findings:string; remaining:string; nextSteps:string}[]
   owner: boolean
   roundNo: number
   phase: string
@@ -46,6 +48,7 @@ type Case = Summary & {
   }[]
   consultations: { purpose: string; active: boolean }[]
   plans?: {
+    followUpDueAt?: string
     additionalTasks?: { ordinal: number; content: string }[]
     revision: number
     status: string
@@ -165,6 +168,15 @@ const guard = consultationGuard(
     error.value = '病例或会诊授权已失效或无法核实，请刷新病例列表'
   },
 )
+const followUps = computed(() => {
+  const c = record.value
+  if (!c?.owner) return []
+  return [...(c.reviews ?? [])].sort((a,b)=>Date.parse(b.reviewedAt)-Date.parse(a.reviewedAt))
+})
+const reviewOnly = ref(false)
+const caseRows = computed(() => reviewOnly.value
+  ? cases.value.filter(row => row.owner && row.phase === 'REVIEW')
+  : cases.value)
 function clearCase() {
   generation++
   guard.stop()
@@ -492,10 +504,19 @@ async function resumePage() {
             · {{ n.author }} · {{ new Date(n.createdAt).toLocaleString() }}</view
           ><view v-if="n.needsReview" class="warning">来源已变更，待复核</view><rich-text v-if="n.kind === 'OPINION' || n.kind === 'QUESTION'" :nodes="richHtml(n.body)" /><view v-else>{{ n.body }}</view></view
         >
+        <view v-if="record.owner && record.phase === 'REVIEW'" class="warning">待复查 · 请在 Web 核实执行反馈并记录复查决定。</view>
+        <view v-for="r in followUps" :key="r.id" class="card">
+          <view>第 {{r.roundNo}} 轮复查 · {{r.decision==='READY'?'可结案':'继续跟进'}}</view>
+          <view class="muted">{{new Date(r.reviewedAt).toLocaleString()}}</view>
+          <view>复查结果 · {{r.findings}}</view>
+          <view>遗留事项 · {{r.remaining}}</view>
+          <view>后续安排 · {{r.nextSteps}}</view>
+        </view>
         <view v-for="p in record.plans" :key="p.revision"
           ><view v-if="p.status === 'ACTIVE'"
             >生效方案 V{{ p.revision }} · 任务 1 · {{ p.content
-            }}<view v-for="step in p.additionalTasks" :key="step.ordinal"
+            }}<view v-if="record.owner && p.followUpDueAt">计划复查 · {{new Date(p.followUpDueAt).toLocaleString()}}</view>
+            <view v-for="step in p.additionalTasks" :key="step.ordinal"
               >任务 {{ step.ordinal }} · {{ step.content }}</view
             ></view
           ></view
@@ -538,7 +559,9 @@ async function resumePage() {
         </button>
       </view>
       <template v-else-if="clinical">
-        <view v-for="c in cases" :key="c.id" class="card" @tap="open(c.id)"
+        <view class="line"><text class="grow">仅看本人待复查</text><switch :checked="reviewOnly" @change="reviewOnly = !reviewOnly"/></view>
+        <view v-if="reviewOnly && !busy && !error && !caseRows.length" class="muted">暂无待复查病例</view>
+        <view v-for="c in caseRows" :key="c.id" class="card" @tap="open(c.id)"
           >{{ c.caseNo }} · {{ c.owner ? '负责病例' : '受邀会诊'
           }}<view class="muted"
             >第 {{ c.roundNo }} 轮 · {{ c.vet }} {{ c.phase === 'CLOSED' ? '已结案' : '' }}</view

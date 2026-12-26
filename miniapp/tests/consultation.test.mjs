@@ -36,6 +36,13 @@ async function guest(t, check, details = summary, listing = summary) {
   await flush()
   return { state, hooks, save }
 }
+test('复查筛选只选本人待复查，受邀身份不展示历史复查面板',async t=>{
+  const {state}=await guest(t,()=>grant,{...summary,reviews:[{id:'private'}]})
+  assert.deepEqual(state.followUps.value,[])
+  state.cases.value=[summary,{id:'own',phase:'REVIEW',owner:true},{id:'other',phase:'REVIEW',owner:false}]
+  state.reviewOnly.value=true
+  assert.deepEqual(state.caseRows.value.map(c=>c.id),['own'])
+})
 test('主诊交接后清理照片、病例与未提交内容', async (t) => {
   const assigned = { ...summary, owner: true, consultationId: null }
   let calls = 0
