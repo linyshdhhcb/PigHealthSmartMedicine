@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { ElCard, ElForm, ElFormItem, ElInput, ElButton, ElAlert, ElMessage } from 'element-plus'
 import { useSession } from '@/stores/session'
+const emit = defineEmits<{ signingIn: [] }>()
 const s = useSession()
 const reset = ref(false),
   name = ref(''),
@@ -22,7 +23,10 @@ function submit() {
       })
       toggle()
       ElMessage.success('密码已设置，请登录')
-    } else await s.login(name.value, password.value)
+    } else {
+      emit('signingIn')
+      await s.login(name.value, password.value)
+    }
   })
 }
 </script>

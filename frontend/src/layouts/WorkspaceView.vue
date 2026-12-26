@@ -4,10 +4,8 @@ import NameCorrection from '@/features/farm/NameCorrection.vue'
 import ChangeRequests from '@/features/notifications/ChangeRequests.vue'
 import { useInboxBadge } from '@/features/notifications/useInboxBadge'
 import ReviewCoverage from '@/features/medicine/components/ReviewCoverage.vue'
-import { defineAsyncComponent, h, type Component, computed, nextTick, ref, watch, onUnmounted } from 'vue'
+import { computed, nextTick, ref, watch, onUnmounted } from 'vue'
 import {
-  ElConfigProvider,
-  ElSkeleton,
   ElSelect,
   ElOption,
   ElButton,
@@ -23,24 +21,11 @@ import {
   ElBadge,
   ElAvatar,
 } from 'element-plus'
-import zhCn from 'element-plus/es/locale/lang/zh-cn'
-import LoginPanel from '@/features/auth/LoginPanel.vue'
+import { lazyPanel } from './lazyPanel'
 import CommandDialog from '@/layouts/components/CommandDialog.vue'
 import ReminderSettings from '@/features/notifications/ReminderSettings.vue'
 import { useSession } from '@/stores/session'
 import type { Row } from '@/types/session'
-function lazyPanel<T extends Component>(loader: () => Promise<{ default: T }>) {
-  return defineAsyncComponent<T>({
-    loader,
-    loadingComponent: () => h(ElSkeleton, { rows: 5, animated: true }),
-    errorComponent: () =>
-      h(ElAlert, { type: 'error', title: '页面加载失败，请检查网络后刷新页面', closable: false }),
-    onError(_error, retry, fail, attempts) {
-      if (attempts === 1) setTimeout(retry, 600)
-      else fail()
-    },
-  })
-}
 const BatchLocations = lazyPanel(() => import('@/features/farm/BatchLocations.vue'))
 const historyBatch = ref<Row>()
 const ProfilePanel = lazyPanel(() => import('@/features/profile/ProfilePanel.vue'))
@@ -456,7 +441,6 @@ watch([verifiedScope, () => s.restoreState, () => s.busy], ([scope, state, busy]
     returnFilter.value = undefined
   }
   if (!scope) {
-    if (loadedScope.value && location.hash.startsWith('#work/')) history.replaceState(history.state,'',location.pathname+location.search)
     loadedScope.value = ''
     return
   }
@@ -469,8 +453,7 @@ watch([verifiedScope, () => s.restoreState, () => s.busy], ([scope, state, busy]
     void s.run(() => load(!linked, true))
     void s.loadProfile().catch(() => { /* Profile failures must not block workspace login. */ })
   }
-})
-void s.restore()
+}, { immediate: true })
 function change(space: string) {
   s.run(async () => {
     clear()
@@ -535,22 +518,6 @@ function act(label: string, row?: Row) {
 }
 </script>
 <template>
-  <ElConfigProvider :locale="zhCn">
-    <main v-if="s.restoreState !== 'ready'" class="session-recovery" aria-live="polite">
-      <ElCard shadow="never" class="session-recovery-card">
-        <template v-if="s.restoreState === 'pending'">
-          <p>正在恢复登录状态…</p>
-          <ElSkeleton :rows="2" animated />
-        </template>
-        <template v-else>
-          <ElAlert type="warning" title="暂时无法验证登录状态，请检查网络或后端服务。" :closable="false" />
-          <ElButton type="primary" @click="s.restore()">重新验证</ElButton>
-          <ElButton @click="s.run(() => s.logout())" :loading="s.busy">退出此浏览器</ElButton>
-          <ElAlert v-if="s.error" :title="s.error" type="error" :closable="false" />
-        </template>
-      </ElCard>
-    </main>
-    <LoginPanel v-if="!s.me" v-show="s.restoreState === 'ready'" />
     <DigitalScreenPanel v-if="s.me && loadedScope === verifiedScope && s.restoreState === 'ready' && page === 'digital-screen' && s.farm && s.manager" :key="verifiedScope" @open="navigate" />
     <main v-else-if="s.me && loadedScope === verifiedScope" v-show="s.restoreState === 'ready'" :key="verifiedScope" class="live">
       <header class="work-header">
@@ -814,7 +781,6 @@ function act(label: string, row?: Row) {
       <CommandDialog ref="dialog" :key="verifiedScope" :page="page" :directory="directory"
         @saved="refresh()" @locate-member="navigate('members', $event)" />
     </main>
-  </ElConfigProvider>
 </template>
 <style scoped>
 .workspace-entry-alert :deep(.el-alert__title) { color:var(--mz-heading); font-weight:600; }
@@ -822,11 +788,6 @@ function act(label: string, row?: Row) {
 .workspace-entry-guide :deep(.el-button) { max-width:100%; white-space:normal; height:auto; min-height:28px; padding-block:5px; }
 :deep(.smart-farm-source-row) { --el-table-tr-bg-color: var(--mz-row-selected); }
 :deep(.smart-farm-source-row > td.el-table__cell) { background: var(--mz-row-selected) !important; }
-.session-recovery { min-height: 100dvh; display: grid; place-items: center; padding: 16px; background: var(--el-bg-color-page); }
-.session-recovery-card { width: min(400px, 100%); }
-.session-recovery-card p { margin-bottom: 16px; }
-.session-recovery-card .el-alert { margin-bottom: 16px; }
-
 .live {
   min-height: 100dvh;
   background: var(--mz-page);
