@@ -2,6 +2,7 @@
 import { centerReturn, type CenterFilter, encodeWorkspaceLink, linkedPages, readWorkspaceLink } from '@/shared/utils/workspace-link'
 import NameCorrection from '@/features/farm/NameCorrection.vue'
 import ChangeRequests from '@/features/notifications/ChangeRequests.vue'
+import { useInboxBadge } from '@/features/notifications/useInboxBadge'
 import ReviewCoverage from '@/features/medicine/components/ReviewCoverage.vue'
 import { defineAsyncComponent, h, type Component, computed, nextTick, ref, watch, onUnmounted } from 'vue'
 import {
@@ -66,7 +67,11 @@ const profileReturn = ref('sessions')
 const profileName = computed(() => s.profile?.displayName || s.me?.user.login || '')
 const profileAvatar = computed(() => s.profile?.avatarData || undefined)
 const workNavigation = ref<InstanceType<typeof ElMenu>>()
-const counts = ref({ pending: 0, unread: 0 })
+const verifiedScope = computed(() => s.me ? JSON.stringify([
+  s.me.user.id, s.me.user.sessionId, s.me.user.contextVersion, s.me.user.spaceId, s.me.user.admin,
+  s.me.spaces, s.me.bindings,
+]) : '')
+const { counts, updateBadge } = useInboxBadge(s, verifiedScope)
 const revision = ref(0)
 const target = ref('')
 const returnFilter = ref<CenterFilter>()
@@ -75,24 +80,6 @@ const fieldPage = computed(
   () => page.value === 'triage' || page.value === 'inspection' || page.value === 'incidents',
 )
 const center = computed(() => page.value === 'center' || page.value === 'audit-events')
-let counterGeneration = 0
-async function recount() {
-  if (!s.me) return
-  const generation = ++counterGeneration
-  const base = s.farm || s.platform ? s.base : '/me'
-  const next = await s.api<typeof counts.value>(base + '/inbox-counts')
-  if (generation === counterGeneration) counts.value = next
-}
-function updateBadge() {
-  const scope = s.me?.user.contextVersion
-  recount().catch(() => {
-    if (s.me && scope === s.me.user.contextVersion && !s.busy) refresh()
-  })
-}
-const timer = window.setInterval(() => {
-  if (!document.hidden && !s.busy && s.me) updateBadge()
-}, 30000)
-onUnmounted(() => window.clearInterval(timer))
 const directory = ref<Record<string, Row[]>>({})
 const bindings = ref<{ id: string; createdAt: string }[]>([])
 function unlink(id: string) {
@@ -380,26 +367,20 @@ const canAct = computed(
     page.value === 'handovers' ||
     ((s.manager || s.platform) && !['audit-events', 'balances'].includes(page.value)),
 )
-function clear(preserveBadge = false) {
+function clear() {
   exitTotals.value = []
   ledgerCursor.value = ''
   historyBatch.value = undefined
-  if (!preserveBadge) {
-    counterGeneration++
-    counts.value = { pending: 0, unread: 0 }
-  }
   records.value = []
   bindings.value = []
   directory.value = {}
 }
 async function load(first = false, preserveBadge = false) {
-  clear(preserveBadge)
+  clear()
+  if (!preserveBadge) updateBadge()
   if (first) target.value = ''
   if (first || (!['center', 'profile'].includes(page.value) && !menu.value.includes(page.value))) page.value = menu.value[0]!
-  if (page.value === 'profile') {
-    if (!preserveBadge) await recount()
-    return
-  }
+  if (page.value === 'profile') return
   if (
     page.value === 'dashboard' ||
     page.value === 'smart-farm' ||
@@ -417,10 +398,8 @@ async function load(first = false, preserveBadge = false) {
     // Change the key before the first await. Vue batches this with the page
     // change, so an already-loaded child mounts exactly once.
     revision.value++
-    if (!preserveBadge) await recount()
     return
   }
-  if (!preserveBadge) await recount()
   // Personal device and handover pages do not use the farm directory.
   if (s.farm && !['sessions', 'handovers'].includes(page.value))
     directory.value = await s.api('/farms/' + s.farm.id + '/directory')
@@ -467,30 +446,27 @@ function restoreTarget() {
   if (location.hash.startsWith('#work/')) history.replaceState(history.state,'',location.pathname+location.search)
   return false
 }
-const verifiedScope = computed(() => s.me ? JSON.stringify([
-  s.me.user.sessionId, s.me.user.contextVersion, s.me.user.spaceId, s.me.user.admin,
-  s.me.spaces, s.me.bindings,
-]) : '')
-let loadedScope = ''
+// Space selection installs the identity before the command finishes. Do not
+// mount the previous page against the new space before choosing its landing page.
+const loadedScope = ref('')
 watch([verifiedScope, () => s.restoreState, () => s.busy], ([scope, state, busy]) => {
-  if (scope !== loadedScope) {
+  if (scope !== loadedScope.value) {
     clear()
     inboxFilter.value = undefined
     returnFilter.value = undefined
   }
   if (!scope) {
-    if (loadedScope && location.hash.startsWith('#work/')) history.replaceState(history.state,'',location.pathname+location.search)
-    loadedScope = ''
+    if (loadedScope.value && location.hash.startsWith('#work/')) history.replaceState(history.state,'',location.pathname+location.search)
+    loadedScope.value = ''
     return
   }
-  if (state === 'ready' && !busy && scope !== loadedScope) {
-    loadedScope = scope
+  if (state === 'ready' && !busy && scope !== loadedScope.value) {
+    loadedScope.value = scope
     // Login, restore and space selection already installed a verified identity.
     // Select its landing page before the next paint, never after the first menu click.
     // The incoming scope has already cleared its badge. Counting must not lock navigation.
     const linked = restoreTarget()
     void s.run(() => load(!linked, true))
-    updateBadge()
     void s.loadProfile().catch(() => { /* Profile failures must not block workspace login. */ })
   }
 })
@@ -505,7 +481,7 @@ function openProfile() {
   if (s.busy || page.value === 'profile') return
   profileReturn.value = page.value
   page.value = 'profile'
-  clear(true)
+  clear()
 }
 function backProfile() {
   navigate(menu.value.includes(profileReturn.value) || profileReturn.value === 'center' ? profileReturn.value : menu.value[0]!)
@@ -575,8 +551,8 @@ function act(label: string, row?: Row) {
       </ElCard>
     </main>
     <LoginPanel v-if="!s.me" v-show="s.restoreState === 'ready'" />
-    <DigitalScreenPanel v-if="s.me && s.restoreState === 'ready' && page === 'digital-screen' && s.farm && s.manager" :key="verifiedScope" @open="navigate" />
-    <main v-else-if="s.me" v-show="s.restoreState === 'ready'" :key="verifiedScope" class="live">
+    <DigitalScreenPanel v-if="s.me && loadedScope === verifiedScope && s.restoreState === 'ready' && page === 'digital-screen' && s.farm && s.manager" :key="verifiedScope" @open="navigate" />
+    <main v-else-if="s.me && loadedScope === verifiedScope" v-show="s.restoreState === 'ready'" :key="verifiedScope" class="live">
       <header class="work-header">
         <strong class="work-brand"><img src="/brand/pig.webp" alt="" width="38" />牧知 <small>MuZhi</small></strong>
         <ElSelect
@@ -656,7 +632,7 @@ function act(label: string, row?: Row) {
           v-else-if="page === 'reviews'"
           :key="s.base + revision"
           :target="target"
-          @changed="recount"
+          @changed="updateBadge"
         /><ModelPanel
           v-else-if="page === 'models' && (s.manager || s.platform)"
           :key="s.base + revision"
