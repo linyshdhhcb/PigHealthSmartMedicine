@@ -40,7 +40,7 @@ try { ./scripts/dev.ps1 } finally {
 }
 ```
 
-脚本首次运行会在 `deploy/.env` 生成随机的本地数据库与对象存储密码，启动依赖、构建后端并在前台运行。该文件不纳入 Git，保留数据卷时请保留密码。访问 [健康检查](http://127.0.0.1:18080/api/health) 可查看 HTTP 服务状态。
+脚本首次运行会在 `deploy/.env` 生成随机的本地数据库与对象存储密码，启动依赖、构建后端并在前台运行。该文件不纳入 Git，保留数据卷时请保留密码。启动脚本也从该文件读取可选的 PIGHEALTH_WECHAT_APP_ID 和 PIGHEALTH_WECHAT_SECRET，现有环境变量优先。微信登录两项必须同时配置或同时留空。脚本使用 `qa-verify` 构建目录隔离 IDE 增量编译产物，复制到 `target/dev-runtime.jar` 运行。已通过 `mvn -f backend/pom.xml -Pqa-verify clean verify` 构建时可用 `./scripts/dev.ps1 -SkipBuild` 复用该包。访问 [健康检查](http://127.0.0.1:18080/api/health) 可查看 HTTP 服务状态。
 
 另开一个终端运行 Web 开发服务器。开发代理会把 `/api` 转发至本机 18080 端口。
 
