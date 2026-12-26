@@ -53,9 +53,8 @@ public interface CaseServiceMapper {
     List<Map<String,Object>> findConfirmation(@Param("round") UUID round);
     Integer nextRevision(@Param("id") UUID id);
     int supersedeDraft(@Param("id") UUID id);
-    UUID insertPlan(@Param("farm") UUID farm, @Param("id") UUID id, @Param("round") UUID round, @Param("revision") int revision, @Param("incident") UUID incident, @Param("locationVersion") Long locationVersion, @Param("confirmation") UUID confirmation, @Param("content") String content, @Param("feedback") String feedback, @Param("worker") UUID worker, @Param("due") OffsetDateTime due, @Param("followUp") OffsetDateTime followUp, @Param("reason") String reason, @Param("targetPen") UUID targetPen, @Param("snapshot") String snapshot);
-    int insertFirstStep(@Param("plan") UUID plan);
-    int insertAdditionalStep(@Param("farm") UUID farm, @Param("plan") UUID plan, @Param("ordinal") int ordinal, @Param("content") String content, @Param("feedback") String feedback, @Param("executor") UUID executor, @Param("due") OffsetDateTime due);
+    UUID insertPlan(@Param("farm") UUID farm, @Param("id") UUID id, @Param("round") UUID round, @Param("revision") int revision, @Param("incident") UUID incident, @Param("locationVersion") Long locationVersion, @Param("confirmation") UUID confirmation, @Param("followUp") OffsetDateTime followUp, @Param("reason") String reason, @Param("targetPen") UUID targetPen, @Param("snapshot") String snapshot);
+    int insertStep(@Param("farm") UUID farm, @Param("plan") UUID plan, @Param("ordinal") int ordinal, @Param("content") String content, @Param("feedback") String feedback, @Param("executor") UUID executor, @Param("due") OffsetDateTime due);
     List<Map<String,Object>> lockCarePlan(@Param("farm") UUID farm, @Param("plan") UUID plan, @Param("actor") UUID actor);
     int discardDraft(@Param("plan") UUID plan);
     Boolean checkPlan(@Param("plan") UUID plan, @Param("actor") UUID actor);

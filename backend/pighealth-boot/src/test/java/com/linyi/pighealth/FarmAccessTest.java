@@ -3991,7 +3991,11 @@ class FarmAccessTest {
                                 "memberId",
                                 replacement)));
         var next = f.path() + "/plans/" + post(path + "/plans", multi).asText();
-        assertThat(send("GET", path, null, 200).at("/plans/0/additionalTasks/0/content").asText())
+        var currentPlan = send("GET", path, null, 200).at("/plans/0");
+        assertThat(currentPlan.path("content").asText()).isEqualTo("observe");
+        assertThat(currentPlan.path("feedbackRequired").asText()).isEqualTo("record");
+        assertThat(currentPlan.path("additionalTasks").size()).isOne();
+        assertThat(currentPlan.at("/additionalTasks/0/content").asText())
                 .isEqualTo("other");
         int nextCaseVersion = version + 1;
         version = 1;

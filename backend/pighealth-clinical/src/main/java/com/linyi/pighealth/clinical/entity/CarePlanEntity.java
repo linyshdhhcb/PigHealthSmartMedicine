@@ -43,22 +43,6 @@ public class CarePlanEntity {
     @TableField("confirmation_id")
     private UUID confirmationId;
 
-    /** 处置方案正文 */
-    @TableField("content")
-    private String content;
-
-    /** 是否要求执行反馈 */
-    @TableField("feedback_required")
-    private String feedbackRequired;
-
-    /** 执行人账号ID */
-    @TableField("worker_id")
-    private UUID workerId;
-
-    /** 办理截止时间 */
-    @TableField("due_at")
-    private OffsetDateTime dueAt;
-
     /** 复查截止时间 */
     @TableField("follow_up_due_at")
     private OffsetDateTime followUpDueAt;
@@ -118,18 +102,6 @@ public class CarePlanEntity {
 
     public UUID getConfirmationId() { return confirmationId; }
     public void setConfirmationId(UUID confirmationId) { this.confirmationId = confirmationId; }
-
-    public String getContent() { return content; }
-    public void setContent(String content) { this.content = content; }
-
-    public String getFeedbackRequired() { return feedbackRequired; }
-    public void setFeedbackRequired(String feedbackRequired) { this.feedbackRequired = feedbackRequired; }
-
-    public UUID getWorkerId() { return workerId; }
-    public void setWorkerId(UUID workerId) { this.workerId = workerId; }
-
-    public OffsetDateTime getDueAt() { return dueAt; }
-    public void setDueAt(OffsetDateTime dueAt) { this.dueAt = dueAt; }
 
     public OffsetDateTime getFollowUpDueAt() { return followUpDueAt; }
     public void setFollowUpDueAt(OffsetDateTime followUpDueAt) { this.followUpDueAt = followUpDueAt; }

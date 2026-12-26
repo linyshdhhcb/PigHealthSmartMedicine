@@ -112,12 +112,14 @@
   </select>
 
   <select id="findPlans" resultType="map">
-    select p.id,p.revision,p.status,p.content,p.row_version as "rowVersion",p.change_reason as reason,p.feedback_required as "feedbackRequired",
-    p.due_at as "dueAt",p.follow_up_due_at as "followUpDueAt",p.incident_id as "incidentId",p.signed_at as "signedAt",
+    select p.id,p.revision,p.status,s.content,p.row_version as "rowVersion",p.change_reason as reason,s.feedback_required as "feedbackRequired",
+    s.due_at as "dueAt",p.follow_up_due_at as "followUpDueAt",p.incident_id as "incidentId",p.signed_at as "signedAt",
     coalesce(p.target_pen_id,i.pen_id) as "targetPenId",p.location_version as "locationVersion",
     coalesce(p.target_snapshot,i.snapshot)-&gt;&gt;'house_name' as "targetHouse",
     coalesce(p.target_snapshot,i.snapshot)-&gt;&gt;'pen_name' as "targetPen",
-    p.confirmation_id as "confirmationId",a.login_norm worker from care_plan p join incident i on i.id=p.incident_id left join account a on a.id=p.worker_id
+    p.confirmation_id as "confirmationId",a.login_norm worker from care_plan p join incident i on i.id=p.incident_id
+    join plan_step s on s.farm_id=p.farm_id and s.plan_id=p.id and s.ordinal=1
+    left join account a on a.id=s.worker_id
     where p.case_id=#{id} and (#{owner} or p.signed_at is not null) order by p.revision desc
   </select>
 
@@ -266,15 +268,11 @@
   </update>
 
   <select id="insertPlan" resultType="java.util.UUID" affectData="true" flushCache="true">
-    insert into care_plan(farm_id,case_id,round_id,revision,incident_id,location_version,confirmation_id,content,feedback_required,worker_id,due_at,follow_up_due_at,change_reason,target_pen_id,target_snapshot)
-    values(#{farm},#{id},#{round},#{revision},#{incident},#{locationVersion},#{confirmation},#{content},#{feedback},#{worker},#{due},#{followUp},#{reason},#{targetPen},#{snapshot}::jsonb) returning id
+    insert into care_plan(farm_id,case_id,round_id,revision,incident_id,location_version,confirmation_id,follow_up_due_at,change_reason,target_pen_id,target_snapshot)
+    values(#{farm},#{id},#{round},#{revision},#{incident},#{locationVersion},#{confirmation},#{followUp},#{reason},#{targetPen},#{snapshot}::jsonb) returning id
   </select>
 
-  <insert id="insertFirstStep">
-    insert into plan_step select farm_id,id,1,content,feedback_required,worker_id,due_at from care_plan where id=#{plan}
-  </insert>
-
-  <insert id="insertAdditionalStep">
+  <insert id="insertStep">
     insert into plan_step(farm_id,plan_id,ordinal,content,feedback_required,worker_id,due_at) values(#{farm},#{plan},#{ordinal},#{content},#{feedback},#{executor},#{due})
   </insert>
 
@@ -292,7 +290,7 @@
     join incident i on i.id=l.incident_id join health_position h on h.farm_id=p.farm_id and h.batch_id=i.batch_id and h.pen_id=coalesce(p.target_pen_id,i.pen_id)
     where p.id=#{plan} and exists(select from duty_candidate v where v.farm_id=p.farm_id and v.role='VET' and v.account_id=#{actor} and v.pen_id=h.pen_id) and p.location_version=h.location_version
     and p.confirmation_id=(select id from current_confirmation where round_id=p.round_id)
-    and exists(select from plan_step s where s.plan_id=p.id)
+    and exists(select from plan_step s where s.plan_id=p.id and s.ordinal=1)
     and not exists(select from plan_step s left join care_task_scope t on t.plan_id=s.plan_id and t.ordinal=s.ordinal
     where s.plan_id=p.id and (t.id is null or t.status not in ('DONE','CANCELLED')) and
     (s.due_at&lt;=clock_timestamp() or (coalesce(t.assignee,s.worker_id) is not null and not exists(

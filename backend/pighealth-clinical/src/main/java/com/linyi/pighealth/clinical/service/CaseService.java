@@ -278,12 +278,13 @@ public class CaseService {
                 mapper.nextRevision(id);
         mapper.supersedeDraft(id);
         UUID plan =
-                mapper.insertPlan(farm, id, round, revision, in.incidentId(), in.locationVersion(), (UUID) confirmation, field(in.body(), 2000), field(in.feedbackRequired(), 500), (UUID) worker, in.dueAt(), in.followUpDueAt(), revision > 1 ? field(in.reason(), 240) : null, (UUID) source.get("pen_id"), (String) source.get("snapshot"));
-        mapper.insertFirstStep(plan);
+                mapper.insertPlan(farm, id, round, revision, in.incidentId(), in.locationVersion(), (UUID) confirmation, in.followUpDueAt(), revision > 1 ? field(in.reason(), 240) : null, (UUID) source.get("pen_id"), (String) source.get("snapshot"));
+        mapper.insertStep(farm, plan, 1, field(in.body(), 2000),
+                field(in.feedbackRequired(), 500), (UUID) worker, in.dueAt());
         int ordinal = 1;
         for (var step : additional) {
             Object executor = workers.get(ordinal - 1);
-            mapper.insertAdditionalStep(farm, plan, ++ordinal, field(step.body(), 2000), field(step.feedbackRequired(), 500), (UUID) executor, step.dueAt());
+            mapper.insertStep(farm, plan, ++ordinal, field(step.body(), 2000), field(step.feedbackRequired(), 500), (UUID) executor, step.dueAt());
         }
         return plan;
     }
