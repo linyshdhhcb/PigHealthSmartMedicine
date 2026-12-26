@@ -2,6 +2,7 @@
 import argparse
 import datetime as dt
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -71,9 +72,26 @@ def check(database, hours):
     return 'OK'
 
 
+def probe():
+    connection = http.client.HTTPConnection('127.0.0.1', 18080, timeout=3)
+    try:
+        connection.request('GET', '/api/health')
+        reply = connection.getresponse()
+        if reply.status != 200:
+            return 'HTTP_ERROR'
+        data = reply.read(1025)
+        if len(data) <= 1024 and json.loads(data) == {'status': 'UP', 'service': 'pighealth'}:
+            return 'OK'
+        return 'UNEXPECTED_RESPONSE'
+    except (OSError, ValueError, http.client.HTTPException):
+        return 'PROBE_FAILED'
+    finally:
+        connection.close()
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('command', choices=['create', 'check'])
+    parser.add_argument('command', choices=['create', 'check', 'monitor'])
     parser.add_argument('--database', required=True)
     parser.add_argument('--hours', type=int, default=24)
     args = parser.parse_args()
@@ -85,9 +103,15 @@ def main():
         status = check(args.database, args.hours)
     except (ValueError, OSError, subprocess.SubprocessError):
         status = 'CHECK_FAILED'
+    if args.command == 'monitor':
+        health = probe()
+        print(json.dumps({'component': 'local_http', 'status': health,
+                          'at': dt.datetime.now(dt.timezone.utc).isoformat()}))
+    else:
+        health = 'OK'
     print(json.dumps({'component': 'qa_database_backup', 'status': status,
                       'at': dt.datetime.now(dt.timezone.utc).isoformat()}))
-    return 0 if status == 'OK' else 1
+    return 0 if status == health == 'OK' else 1
 
 
 if __name__ == '__main__':

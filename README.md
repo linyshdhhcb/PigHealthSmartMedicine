@@ -7,12 +7,13 @@
 ```powershell
 python scripts/qa_backup.py create --database muzhi_qa_series_2612
 python scripts/qa_backup.py check --database muzhi_qa_series_2612 --hours 26
+python scripts/qa_backup.py monitor --database muzhi_qa_series_2612 --hours 26
 python -B scripts/test_qa_backup.py
 ```
 
 命令仅输出 UTC 时间、组件名与状态。非零退出时检查缺失、过期、摘要不符或备份工具错误。快照位于当前账号 LOCALAPPDATA 下的 Muzhi/qa-backups 或用户主目录同名子路径，含隔离库数据，请限制本机访问并按需清理。创建时使用 pg_restore --list 核对目录，检查时核对最新快照摘要和时效。摘要不提供防篡改保证。
 
-实际恢复和 MinIO 对象回读使用 [隔离恢复演练](scripts/restore-drill.py)，它重新获取联测库快照。上面的数据库快照不含对象内容。服务存活可通过本机 GET /api/health 核对，数据库、文件服务和模型可用性需独立验证。
+monitor 同时检查 127.0.0.1 的 18080 端口和备份，任一异常返回非零退出码，可由本机调度器每五分钟检查。只输出组件、状态和 UTC 时间，不跟随重定向。未自动安装调度任务。实际恢复和 MinIO 对象回读使用 [隔离恢复演练](scripts/restore-drill.py)，它重新获取联测库快照。上面的数据库快照不含对象内容。服务存活可通过本机 GET /api/health 核对，数据库、文件服务和模型可用性需独立验证。
 
 生猪健康管理智慧医药系统。当前分支为独立工程基线，旧版保留在 `master`。
 

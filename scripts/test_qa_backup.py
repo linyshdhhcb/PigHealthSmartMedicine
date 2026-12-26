@@ -6,6 +6,21 @@ import qa_backup as backups
 
 
 class BackupTests(TestCase):
+    @mock.patch('qa_backup.http.client.HTTPConnection')
+    def test_health_rejects_redirects_and_unknown_services(self, connect):
+        client = connect.return_value
+        response = client.getresponse.return_value
+        response.status = 200
+        response.read.return_value = b'{"service":"pighealth","status":"UP"}'
+        self.assertEqual(backups.probe(), 'OK')
+        response.read.return_value = b'{"status":"UP","service":"other"}'
+        self.assertEqual(backups.probe(), 'UNEXPECTED_RESPONSE')
+        response.status = 302
+        self.assertEqual(backups.probe(), 'HTTP_ERROR')
+        client.request.side_effect = TimeoutError()
+        self.assertEqual(backups.probe(), 'PROBE_FAILED')
+        self.assertEqual(client.close.call_count, 4)
+
     def test_only_local_qa(self):
         for name in ['pighealth', '../other', 'muzhi_qa_x/y', 'muzhi_qa_']:
             with self.assertRaises(ValueError):
