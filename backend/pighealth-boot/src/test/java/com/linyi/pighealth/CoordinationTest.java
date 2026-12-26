@@ -153,6 +153,50 @@ class CoordinationTest {
     }
 
     @Test
+    void liveTransfersRejectDuplicatesButExpiredOrOutdatedOffersCanBeReplaced() throws Exception {
+        var c = client();
+        var f = c.fieldSetup();
+        db.update("""
+                insert into role_grant(farm_id,membership_id,role,pen_id,granted_by)
+                select farm_id,id,'WORKER',?::uuid,account_id from membership where id=?::uuid
+                """, f.pen(), f.vetId());
+        String item = c.post(f.path() + "/work-items", Map.of("penId", f.pen(), "memberId", f.workerId(),
+                "role", "WORKER", "priority", "NORMAL", "title", "shift",
+                "dueAt", java.time.OffsetDateTime.now().plusHours(2).toString())).asText();
+        String offer = f.path() + "/work-items/" + item + "/offer";
+        String responses = f.path() + "/work-transfers/";
+        var body = Map.of("memberId", f.vetId(), "reason", "shift");
+        String first = c.post(offer, body).asText();
+        assertThat(c.send("POST", offer, body, 409).path("code").asText()).isEqualTo("TRANSFER_UNAVAILABLE");
+        c.version = 2;
+        c.send("POST", offer, body, 412);
+        c.version = 1;
+        db.update("update work_transfer set expires_at=clock_timestamp() where id=?::uuid", first);
+        c.token = f.vet();
+        c.send("POST", responses + first + "/accept", Map.of(), 409);
+        c.token = f.owner();
+        String second = c.post(offer, body).asText();
+        db.update("update work_item set row_version=row_version+1 where id=?::uuid", item);
+        c.version = 2;
+        String latest = c.post(offer, body).asText();
+        assertThat(db.queryForList("select id::text from work_transfer where work_id=?::uuid and status='EXPIRED'",
+                String.class, item)).containsExactlyInAnyOrder(first, second);
+        String cancel = responses + latest + "/cancel";
+        c.token = f.vet();
+        c.send("POST", cancel, Map.of(), 403);
+        c.token = f.owner();
+        c.key = UUID.randomUUID().toString();
+        assertThat(c.post(cancel, Map.of()).asText()).isEqualTo(latest);
+        assertThat(c.post(cancel, Map.of()).asText()).isEqualTo(latest);
+        c.key = null;
+        c.token = f.vet();
+        assertThat(c.send("POST", responses + latest + "/accept", Map.of(), 409).path("code").asText())
+                .isEqualTo("TRANSFER_UNAVAILABLE");
+        assertThat(db.queryForObject("select count(*) from work_transfer where work_id=?::uuid and status='OPEN'",
+                Integer.class, item)).isZero();
+    }
+
+    @Test
     void followUpAndNudgeDoNotChangeWorkOrDuplicateMessages() throws Exception {
         var c=client();
         var f=c.fieldSetup();

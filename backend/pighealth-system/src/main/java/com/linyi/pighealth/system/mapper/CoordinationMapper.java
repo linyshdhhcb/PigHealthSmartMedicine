@@ -32,11 +32,16 @@ public interface CoordinationMapper {
 
     int notifyWork(@Param("farm") UUID farm, @Param("id") UUID id, @Param("follow") boolean follow);
 
+    boolean hasPendingTransfer(@Param("farm") UUID farm, @Param("work") Work work);
+
     int expireTransfers(@Param("farm") UUID farm);
 
     UUID propose(@Param("farm") UUID farm, @Param("id") UUID id, @Param("actor") UUID actor, @Param("member") UUID member, @Param("reason") String reason);
 
     List<Transfer> transfers(@Param("farm") UUID farm, @Param("actor") UUID actor, @Param("manager") boolean manager);
+
+    boolean awaitingResponse(@Param("farm") UUID farm, @Param("id") UUID id,
+                             @Param("actor") UUID actor, @Param("status") String status);
 
     UUID respond(@Param("farm") UUID farm, @Param("id") UUID id, @Param("actor") UUID actor, @Param("status") String status);
 

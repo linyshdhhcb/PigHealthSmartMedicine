@@ -99,6 +99,8 @@ public class CoordinationService {
             require(work.version() == access.version(), 412, "VERSION_MISMATCH");
             require("OPEN".equals(work.status()), 409, "WORK_CLOSED");
             if (action.equals("offer")) {
+                // The farm and work locks protect this snapshot. Stale offers still go through expiry.
+                require(!db.hasPendingTransfer(farm, work), 409, "TRANSFER_UNAVAILABLE");
                 db.expireTransfers(farm);
                 var proposal = db.propose(farm, id, user.id(), body.memberId(), body.reason().trim());
                 require(proposal != null, 409, "TRANSFER_UNAVAILABLE");
@@ -120,6 +122,9 @@ public class CoordinationService {
                 case "decline" -> "DECLINED";
                 default -> "CANCELLED";
             };
+            // Reject settled or unrelated requests before loading the work and coverage views.
+            // The conditional update remains authoritative for expiry, ownership and permissions.
+            require(db.awaitingResponse(farm, id, user.id(), status), 409, "TRANSFER_UNAVAILABLE");
             var work = db.respond(farm, id, user.id(), status);
             require(work != null, 409, "TRANSFER_UNAVAILABLE");
             if (action.equals("accept")) {

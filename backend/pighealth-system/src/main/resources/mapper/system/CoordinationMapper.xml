@@ -117,6 +117,12 @@
     on conflict do nothing
   </insert>
 
+  <select id="hasPendingTransfer" resultType="boolean" flushCache="true">
+    select exists(select from work_transfer
+      where work_id=#{work.id} and farm_id=#{farm} and status='OPEN'
+        and previous_owner=#{work.assignee} and work_version=#{work.version} and expires_at>clock_timestamp())
+  </select>
+
   <update id="expireTransfers">
     update work_transfer t set status='EXPIRED',closed_at=clock_timestamp() where t.farm_id=#{farm} and t.status='OPEN'
     and (t.expires_at&lt;=clock_timestamp() or not exists(select from work_state w
@@ -141,6 +147,12 @@
     and w.row_version=t.work_version and w.current_status='OPEN' and t.expires_at>now()
     and exists(select from duty_candidate c where c.farm_id=t.farm_id and c.pen_id=w.pen_id and c.account_id=#{actor} and c.role=w.role)
     and (w.kind='DUTY' or covers_case(w.source_id,#{actor})))) order by t.created_at desc
+  </select>
+
+  <select id="awaitingResponse" resultType="boolean" flushCache="true">
+    select exists(select from work_transfer
+      where id=#{id} and farm_id=#{farm} and status='OPEN' and expires_at>clock_timestamp()
+        and (#{status}='CANCELLED' or recipient=#{actor}))
   </select>
 
   <select id="respond" resultType="java.util.UUID" affectData="true" flushCache="true">
