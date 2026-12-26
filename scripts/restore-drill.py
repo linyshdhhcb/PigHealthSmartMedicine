@@ -27,8 +27,9 @@ def docker(*args, data=None, env=None):
 
 
 def query(container, db, sql):
-    return docker("exec", container, "psql", "-XAt", "-v", "ON_ERROR_STOP=1",
-                  "-U", "pighealth", "-d", db, "-c", sql).decode().splitlines()
+    # The aggregate query can exceed the Windows process command-line limit.
+    return docker("exec", "-i", container, "psql", "-XAt", "-v", "ON_ERROR_STOP=1",
+                  "-U", "pighealth", "-d", db, data=sql.encode("utf-8")).decode().splitlines()
 
 
 @contextmanager
