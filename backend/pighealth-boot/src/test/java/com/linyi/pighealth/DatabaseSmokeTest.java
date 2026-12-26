@@ -31,6 +31,22 @@ class DatabaseSmokeTest {
     }
 
     @Test
+    void auditProjectsOnlyAllowedKeysAndKeepsOpinionContext(@Autowired JdbcTemplate jdbc) {
+        assertThat(jdbc.queryForObject("""
+                with sample as (
+                    select '{"kind":"OPINION","consultation_id":"c","reason":"private",
+                             "password_hash":"private","content":"private","worker_id":"w"}'::jsonb d
+                )
+                select audit_entity_fields('case_note', d) = '{"kind":"OPINION","consultation_id":"c"}'::jsonb
+                   and audit_entity_fields('account', d) = '{"kind":"OPINION"}'::jsonb
+                   and audit_entity_fields('plan_step', d) = '{"kind":"OPINION","worker_id":"w"}'::jsonb
+                   and audit_entity_fields('stock_entry', '{}'::jsonb)
+                       = '{"event_id":null,"resulting_count":null}'::jsonb
+                from sample
+                """, Boolean.class)).isTrue();
+    }
+
+    @Test
     void allPackagedMigrationsApplied(@Autowired Flyway flyway) {
         flyway.validate();
         var migrations = flyway.info();
