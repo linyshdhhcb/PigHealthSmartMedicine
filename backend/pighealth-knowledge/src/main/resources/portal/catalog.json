@@ -1,0 +1,359 @@
+[
+  {
+    "kind": "DISEASE",
+    "slug": "piglet-diarrhea",
+    "title": "仔猪腹泻",
+    "category": "消化健康",
+    "aliases": [
+      "仔猪拉稀",
+      "小猪拉肚子",
+      "仔猪下痢"
+    ],
+    "summary": "仔猪腹泻可能有多种原因。记录开始时间、仔猪日龄、同窝有几头拉稀，以及粪便是水样还是糊状，有助于兽医了解变化。",
+    "cautions": "新生仔猪反复腹泻、不肯吃奶或明显虚弱时，应尽快联系兽医。仅凭粪便颜色无法确定病因。",
+    "source": "中国动物疫病预防控制中心《春季生猪常见疫病防控技术指南》",
+    "sourceUrl": "https://xmsyj.moa.gov.cn/zcjd/202103/t20210304_6362923.htm"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "enzootic-pneumonia",
+    "title": "猪支原体肺炎",
+    "category": "呼吸健康",
+    "aliases": [
+      "猪喘气病",
+      "猪气喘病",
+      "地方流行性肺炎"
+    ],
+    "summary": "这种呼吸道疾病也叫猪喘气病。常见表现有咳嗽和气喘，有些猪的生长速度也会放缓。",
+    "cautions": "记录咳嗽持续了多久、同栏有几头出现变化。遇到明显呼吸困难时，立即联系兽医。",
+    "source": "中国动物疫病预防控制中心《春季生猪常见疫病防控技术指南》",
+    "sourceUrl": "https://xmsyj.moa.gov.cn/zcjd/202103/t20210304_6362923.htm"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "prrs",
+    "title": "猪繁殖与呼吸综合征",
+    "category": "繁殖健康",
+    "aliases": [
+      "蓝耳病",
+      "猪蓝耳病",
+      "PRRS"
+    ],
+    "summary": "蓝耳病是猪繁殖与呼吸综合征的俗称。母猪可能出现早产、流产等繁殖异常，仔猪则可能出现呼吸异常。",
+    "cautions": "向兽医说明母猪和仔猪各自的异常及发生时间。这些表现也见于其他疾病，需要专业判断。",
+    "source": "中国动物疫病预防控制中心《春季生猪常见疫病防控技术指南》",
+    "sourceUrl": "https://xmsyj.moa.gov.cn/zcjd/202103/t20210304_6362923.htm"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "heat-stress",
+    "title": "猪热应激",
+    "category": "环境与行为",
+    "aliases": [
+      "热应激",
+      "高温应激",
+      "猪怕热"
+    ],
+    "summary": "炎热时，猪可能呼吸加快、吃得比平时少，也可能变得不爱活动。记录舍内温度和表现出现的时段，有助于判断是否与高温有关。",
+    "cautions": "持续急喘、精神明显变差时请立即联系兽医。不要把高温天气下的所有异常都归因于热应激。",
+    "source": "湖南省农业农村厅《中小规模猪场应对持续高温的防控措施》",
+    "sourceUrl": "https://agri.hunan.gov.cn/agri/ztzl/hnqlkzdfs2024/kxyd/202407/t20240730_33417305.html"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "porcine-epidemic-diarrhea",
+    "title": "猪流行性腹泻",
+    "category": "消化健康",
+    "aliases": [
+      "PED",
+      "流行性腹泻"
+    ],
+    "summary": "这类肠道疾病可引起水样腹泻、呕吐和脱水，新生仔猪尤其需要关注。不同日龄的猪都可能受影响。",
+    "cautions": "若同窝多头仔猪短时间内出现水样腹泻，应立即向兽医说明情况。其他肠道疾病也有相似表现。",
+    "source": "中国动物疫病预防控制中心《春季生猪常见疫病防控技术指南》",
+    "sourceUrl": "https://xmsyj.moa.gov.cn/zcjd/202103/t20210304_6362923.htm"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "gilt-parvovirus",
+    "title": "猪细小病毒病",
+    "category": "繁殖健康",
+    "aliases": [
+      "猪细小病毒感染",
+      "猪细小病毒",
+      "PPV"
+    ],
+    "summary": "母猪自身可能看不出明显异常，繁殖记录中却出现死胎、胎儿发育异常等变化。初产母猪尤其值得关注。",
+    "cautions": "请保留胎次、配种与分娩日期以及每窝的产仔记录。繁殖异常的原因很多，应由兽医综合评估。",
+    "source": "中国动物疫病预防控制中心《春季生猪常见疫病防控技术指南》",
+    "sourceUrl": "https://xmsyj.moa.gov.cn/zcjd/202103/t20210304_6362923.htm"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "lameness",
+    "title": "猪跛行",
+    "category": "肢蹄健康",
+    "aliases": [
+      "跛行",
+      "猪瘸腿",
+      "走路不稳",
+      "不敢着地"
+    ],
+    "summary": "跛行指猪行走时步态异常。观察时可以记录猪的日龄、所在栏位、哪条腿落地异常，以及能否自己起身行走。",
+    "cautions": "若猪不能独立行走或有明显开放性伤口，尽快联系兽医，避免强行驱赶。",
+    "source": "英国环境、食品与农村事务部《猪福利实践守则》",
+    "sourceUrl": "https://www.gov.uk/government/publications/pigs-on-farm-welfare/caring-for-pigs"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "tail-biting",
+    "title": "猪咬尾",
+    "category": "环境与行为",
+    "aliases": [
+      "咬尾",
+      "咬尾症",
+      "互咬尾巴"
+    ],
+    "summary": "同栏猪反复啃咬同伴尾部时，需要同时关注伤情和猪群行为。采食空间、饮水竞争及群体健康都可能与咬尾有关。",
+    "cautions": "记录首次发现的栏位、时间和受伤头数。出现出血或反复咬伤时，请及时联系兽医评估。",
+    "source": "英国环境、食品与农村事务部《猪福利实践守则》",
+    "sourceUrl": "https://www.gov.uk/government/publications/pigs-on-farm-welfare/caring-for-pigs"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "cough",
+    "title": "猪咳嗽",
+    "category": "呼吸健康",
+    "aliases": [
+      "咳嗽",
+      "猪咳嗽打喷嚏",
+      "喘气",
+      "打喷嚏"
+    ],
+    "summary": "巡栏听到咳嗽时，可先记下出现的频率、涉及的头数和栏位，再观察呼吸姿势、鼻眼分泌物以及采食和饮水变化。",
+    "cautions": "咳嗽是一个症状，单凭声音无法确定疾病名称。若伴有呼吸费力或多头同时发病，请尽快联系兽医。",
+    "source": "农业农村部《秋冬季生猪疫病防控技术要点》",
+    "sourceUrl": "https://xmsyj.moa.gov.cn/zcjd/202401/t20240109_6445184.htm"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "piglet-colibacillosis",
+    "title": "仔猪黄痢与白痢",
+    "category": "消化健康",
+    "aliases": [
+      "仔猪大肠杆菌病",
+      "黄痢",
+      "白痢"
+    ],
+    "summary": "两者都属于仔猪大肠杆菌病。黄痢多见于出生后不久，白痢常见于稍大一些的仔猪，粪便可能呈灰白色糊状。",
+    "cautions": "日龄和粪便外观仅供兽医参考。新生仔猪若迅速衰弱或停止吃奶，请立即寻求兽医帮助。",
+    "source": "中国动物疫病预防控制中心《春季生猪常见疫病防控技术指南》",
+    "sourceUrl": "https://xmsyj.moa.gov.cn/zcjd/202103/t20210304_6362923.htm"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "transmissible-gastroenteritis",
+    "title": "猪传染性胃肠炎",
+    "category": "消化健康",
+    "aliases": [
+      "传染性胃肠炎",
+      "TGE"
+    ],
+    "summary": "这类胃肠道疾病可引起呕吐、严重腹泻和脱水。幼龄仔猪受到的影响往往更重。",
+    "cautions": "与猪流行性腹泻的外在表现相似。记录最早出现异常的时间、各日龄受影响的头数，尽快报告兽医。",
+    "source": "中国动物疫病预防控制中心《春季生猪常见疫病防控技术指南》",
+    "sourceUrl": "https://xmsyj.moa.gov.cn/zcjd/202103/t20210304_6362923.htm"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "circovirus-disease",
+    "title": "猪圆环病毒病",
+    "category": "全身健康",
+    "aliases": [
+      "猪圆环病毒",
+      "圆环病毒病",
+      "猪圆环病毒相关疾病"
+    ],
+    "summary": "猪圆环病毒相关疾病的表现并不单一，可能涉及断奶仔猪的全身健康、皮肤或呼吸系统。多种疾病也可能同时出现。",
+    "cautions": "向兽医提供断奶时间、生长和采食记录，说明近期是否伴有皮肤或呼吸变化。单一表现不足以确诊。",
+    "source": "中国动物疫病预防控制中心《春季生猪常见疫病防控技术指南》",
+    "sourceUrl": "https://xmsyj.moa.gov.cn/zcjd/202103/t20210304_6362923.htm"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "amoxicillin",
+    "title": "阿莫西林",
+    "category": "抗菌药",
+    "aliases": [
+      "羟氨苄青霉素",
+      "Amoxicillin"
+    ],
+    "summary": "阿莫西林属于青霉素类抗菌药。查询兽药时，先看包装上的通用名称，再看成分栏中是否还有其他有效成分。",
+    "cautions": "商品名相似的产品可能成分不同。请让兽医核对具体兽用制剂和适用动物，勿自行替换。",
+    "source": "台山市农业农村局《兽药药物常识大全汇总》",
+    "sourceUrl": "https://www.cnts.gov.cn/zfgzbm/snyncj/nyjz/content/post_3328267.html"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "ivermectin",
+    "title": "伊维菌素",
+    "category": "抗寄生虫药",
+    "aliases": [
+      "伊维菌素预混剂",
+      "伊维菌素注射液",
+      "Ivermectin"
+    ],
+    "summary": "农业农村部将伊维菌素片、注射液、溶液和预混剂列入兽用处方药目录。这几种产品的通用名称中都含有伊维菌素。",
+    "cautions": "核对完整药名和剂型。处方药目录不代表每种制剂都适用于猪，请由兽医核实。",
+    "source": "农业农村部公告第790号《兽用处方药品种目录（第四批）》",
+    "sourceUrl": "https://xmsyj.moa.gov.cn/gzdt/202406/t20240605_6456677.htm"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "withdrawal-period",
+    "title": "兽药休药期",
+    "category": "用药安全",
+    "aliases": [
+      "休药期",
+      "停药期",
+      "休药时间",
+      "药物残留"
+    ],
+    "summary": "休药期是从动物最后一次用药到允许相关动物产品上市之间必须等待的时间。这段间隔有助于让药物残留降至规定限量以下。",
+    "cautions": "不同药品的休药期可能不同。请核对具体产品说明书和最后用药记录，信息不全时先向兽医确认。",
+    "source": "上海市农业农村委员会《什么是农药安全间隔期？兽药休药期？》",
+    "sourceUrl": "https://nyncw.sh.gov.cn/ncpaqbwbd/20260112/b949845646c340589db3ae01e033a5cd.html"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "florfenicol",
+    "title": "氟苯尼考",
+    "category": "抗菌药",
+    "aliases": [
+      "Florfenicol",
+      "氟苯尼考制剂"
+    ],
+    "summary": "氟苯尼考是一种抗菌药。记录药品时，完整写出包装上的通用名称和剂型，方便把处方、领用记录与实物对应起来。",
+    "cautions": "不要凭相似的药名或包装选药。是否需要使用抗菌药、使用哪一种，都应由兽医判断。",
+    "source": "台山市农业农村局《兽药药物常识大全汇总》",
+    "sourceUrl": "https://www.cnts.gov.cn/zfgzbm/snyncj/nyjz/content/post_3328267.html"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "ceftiofur",
+    "title": "头孢噻呋",
+    "category": "抗菌药",
+    "aliases": [
+      "Ceftiofur",
+      "头孢噻呋制剂"
+    ],
+    "summary": "头孢噻呋属于头孢菌素类抗菌药。“头孢”只是药物类别的简称，同类中还有其他成分。",
+    "cautions": "核对处方时请看完整通用名称。只记录“头孢”无法准确识别具体兽药，药名有出入时请联系开方兽医。",
+    "source": "台山市农业农村局《兽药药物常识大全汇总》",
+    "sourceUrl": "https://www.cnts.gov.cn/zfgzbm/snyncj/nyjz/content/post_3328267.html"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "albendazole-ivermectin",
+    "title": "阿苯达唑伊维菌素预混剂",
+    "category": "抗寄生虫药",
+    "aliases": [
+      "阿苯达唑伊维菌素",
+      "复方抗寄生虫药"
+    ],
+    "summary": "这是一种复方抗寄生虫药，名称中同时列出了阿苯达唑和伊维菌素。该预混剂列在农业农村部公布的兽用处方药目录中。",
+    "cautions": "请逐字核对两个成分名称和剂型。单方和复方制剂不能凭名称中的相同字样自行替换。",
+    "source": "农业农村部公告第790号《兽用处方药品种目录（第四批）》",
+    "sourceUrl": "https://xmsyj.moa.gov.cn/gzdt/202406/t20240605_6456677.htm"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "tylosin",
+    "title": "泰乐菌素",
+    "category": "抗菌药",
+    "aliases": [
+      "Tylosin",
+      "泰乐菌素制剂"
+    ],
+    "summary": "泰乐菌素属于大环内酯类抗菌药。检索产品时，可以先按通用名称查找，再用包装上的规格和批准文号核对。",
+    "cautions": "药物分类只能帮助识别成分。请将实际包装和已有用药记录交给兽医核实，勿自行合用其他药品。",
+    "source": "台山市农业农村局《兽药药物常识大全汇总》",
+    "sourceUrl": "https://www.cnts.gov.cn/zfgzbm/snyncj/nyjz/content/post_3328267.html"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "veterinary-prescription",
+    "title": "兽用处方药",
+    "category": "用药安全",
+    "aliases": [
+      "处方药",
+      "兽医处方",
+      "兽医处方笺"
+    ],
+    "summary": "个人购买和使用兽用处方药，需要凭执业兽医开具的处方笺。可在标签或说明书右上角查找“兽用处方药”标识。",
+    "cautions": "网上问答不能代替兽医处方。实际产品与处方记载不符时，请联系开方兽医核对。",
+    "source": "农业部《兽用处方药和非处方药管理办法》",
+    "sourceUrl": "https://amr.sz.gov.cn/gkmlpt/content/8/8771/mpost_8771617.html"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "drug-label",
+    "title": "兽药标签与说明书",
+    "category": "标签识读",
+    "aliases": [
+      "兽药标签",
+      "兽药说明书",
+      "兽药通用名",
+      "批准文号"
+    ],
+    "summary": "先看兽用标识和通用名称，再核对主要成分、含量规格、批准文号及生产批号。说明书还列有注意事项、贮藏条件和有效期等信息。",
+    "cautions": "小包装能印下的信息有限。若瓶身内容不全，请查找原外盒和说明书，无法辨认时先请兽医核实。",
+    "source": "农业部《兽药标签和说明书管理办法》",
+    "sourceUrl": "https://fgs.moa.gov.cn/flfg/201006/t20100606_6315611.htm"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "storage-and-expiry",
+    "title": "兽药有效期与贮藏",
+    "category": "标签识读",
+    "aliases": [
+      "保质期",
+      "有效期",
+      "贮藏",
+      "兽药储存",
+      "生产批号"
+    ],
+    "summary": "包装上的生产批号用来识别产品批次，有效期说明药品的使用期限，贮藏栏则说明保存条件。核对库存时要分别查看这几项。",
+    "cautions": "标签模糊、期限不明或实际保存条件与说明书不符时，先暂停使用并请专业人员核实。",
+    "source": "农业部《兽药标签和说明书管理办法》",
+    "sourceUrl": "https://fgs.moa.gov.cn/flfg/201006/t20100606_6315611.htm"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "oxytetracycline",
+    "title": "土霉素",
+    "category": "抗菌药",
+    "aliases": [
+      "Oxytetracycline",
+      "土霉素制剂"
+    ],
+    "summary": "土霉素属于四环素类抗菌药。土霉素、金霉素等名称相近，属于同一大类，但对应不同成分。",
+    "cautions": "请按实物逐项核对药名和成分。不能把另一种同类药品的说明书当作当前产品的依据。",
+    "source": "台山市农业农村局《兽药药物常识大全汇总》",
+    "sourceUrl": "https://www.cnts.gov.cn/zfgzbm/snyncj/nyjz/content/post_3328267.html"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "veterinary-nonprescription",
+    "title": "兽用非处方药",
+    "category": "用药安全",
+    "aliases": [
+      "非处方药",
+      "兽用非处方药标识"
+    ],
+    "summary": "兽用非处方药可以不凭兽医处方笺购买，使用时仍要遵循批准的说明书。兽用非处方药在包装和说明书上有相应标识。",
+    "cautions": "没有处方要求也要核对适用动物和注意事项。遇到病因不明、症状加重等情况，请及时联系兽医。",
+    "source": "农业部《兽用处方药和非处方药管理办法》",
+    "sourceUrl": "https://amr.sz.gov.cn/gkmlpt/content/8/8771/mpost_8771617.html"
+  }
+]
