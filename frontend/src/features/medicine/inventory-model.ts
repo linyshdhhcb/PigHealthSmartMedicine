@@ -2,7 +2,7 @@ import type { StockOption } from '../../../../shared/medicine-stock'
 export type StockStatus='OUT_OF_STOCK'|'LOW'|'OK'|'UNCONFIGURED'
 export type ExpiryStatus='EXPIRED'|'EXPIRING'|'VALID'|'UNKNOWN'
 export type AlertType='EXPIRED'|'EXPIRING'|'UNKNOWN_EXPIRY'|'LOW_STOCK'|'OUT_OF_STOCK'
-export type InventoryLot={id:string;medicineEntryId?:string;medicineRevisionId:string;title:string;code:string;revision:number;catalogStatus:string;valid:boolean;lotNo:string;unit:string;expiresOn:string|null;balance:number|string;rowVersion:number;expiryStatus?:ExpiryStatus;usable?:boolean}
+export type InventoryLot={recallReason?:string|null;id:string;medicineEntryId?:string;medicineRevisionId:string;title:string;code:string;revision:number;catalogStatus:string;valid:boolean;lotNo:string;unit:string;expiresOn:string|null;balance:number|string;rowVersion:number;expiryStatus?:ExpiryStatus;usable?:boolean}
 export type InventoryGroup={medicineEntryId:string;title:string;code:string;unit:string;balance:number|string;usableBalance:number|string;minimumBalance:number|string|null;thresholdVersion:number;stockStatus:StockStatus;lotCount:number;expiredLotCount:number;expiringLotCount:number;unknownExpiryLotCount:number}
 export type InventoryAlert={type:AlertType;medicineEntryId:string;title:string;unit:string;lotId:string|null;lotNo:string|null;expiresOn:string|null;balance:number|string;minimumBalance:number|string|null}
 export type InventoryTrendDay={day:string;unit:string;received:number|string;issued:number|string;prescriptionIssued:number|string;reversed:number|string;adjustment:number|string;netChange:number|string}

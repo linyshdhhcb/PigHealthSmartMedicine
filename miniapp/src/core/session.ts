@@ -52,6 +52,8 @@ const messages: Record<string, string> = {
   VET_VERIFICATION_REQUIRED: '请联系本场管理者核验兽医任职后重新邀请',
   INVALID_LOTS: '请核对药品版本、批号长度及重复项',
   STOCK_REQUIRED: '原记录缺少实际库存用量，请先核对回执并联系管理者处理，不能直接重发旧草稿',
+  LOT_RECALLED: '批号已召回，请联系管理者核对',
+  SUPPLY_CONFLICT: '采购关联或可退数量已变化，请重新核对入库流水',
   STOCK_INSUFFICIENT: '库存不足，请核对已发生用量和可用批次',
   STOCK_EXPIRED: '所选库存批次已过期，请联系管理者',
   STOCK_EXPIRY_UNKNOWN: '所选库存批次有效期未登记，请联系管理者核对',

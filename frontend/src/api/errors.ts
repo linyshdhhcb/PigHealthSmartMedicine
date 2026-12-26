@@ -14,6 +14,8 @@ export const messages: Record<string, string> = {
   EMAIL_UNAVAILABLE: '此邮箱已被验证绑定，请使用其他邮箱',
   ARTICLE_STATE: '文章状态已变化，请刷新；已发布文章须先撤回再编辑或归档',
   STOCK_REQUIRED: '需为每项处方药品登记真实库存批次和实际用量',
+  LOT_RECALLED: '批号已召回，请联系管理者核对',
+  SUPPLY_CONFLICT: '采购关联或可退数量已变化，请重新核对入库流水',
   STOCK_INSUFFICIENT: '实际用量超过当前可用库存，请刷新库存并核对实际数量',
   STOCK_EXPIRED: '所选批次已过期或效期未登记，不能完成本次库存扣减',
   STOCK_VERSION_MISMATCH: '库存版本已变化，请重新核对可用批次与实际用量',
