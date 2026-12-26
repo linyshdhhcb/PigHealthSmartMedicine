@@ -108,6 +108,8 @@ export const messages: Record<string, string> = {
   WORK_CLOSED: '任务已结束，请刷新',
   SAME_MEMBER: '请选择其他负责人',
   INVALID_REQUEST: '请核对筛选条件或输入格式',
+  SENSOR_CONFLICT: '编码已登记或位置不可用，请刷新场区后核对',
+  SAMPLE_EXISTS: '该设备在同一采集时刻已有记录，请核对原始数据',
   HANDOVER_UNAVAILABLE: '请核对管理者状态，紧急接任仅用于原管理者已停用的冻结场',
   INVALID_LOGIN: '账号需为 3–64 位英文、数字或 . _ @ + -',
   INVALID_PASSWORD: '密码至少 12 个字符，最多 72 字节',

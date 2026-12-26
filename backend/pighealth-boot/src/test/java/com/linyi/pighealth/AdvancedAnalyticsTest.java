@@ -64,6 +64,38 @@ class AdvancedAnalyticsTest {
     long sum(JsonNode points,String field) { long n=0;for(var row:points)n+=row.path(field).asLong();return n; }
     @Autowired com.linyi.pighealth.farm.service.HealthSignalService signals;
 
+    @Test void sensorSamplesAreScopedAndOrderedByCollectionTime() throws Exception {
+        assertThat(db.queryForObject("select current_database()", String.class)).startsWith("muzhi_qa_");
+        var c = client();
+        var f = c.fieldSetup();
+        var url = f.path() + "/sensors";
+        var config = Map.of("penId", f.pen(), "code", "H-01", "metric", "HUMIDITY", "maxAge", 60);
+        c.token = f.worker();
+        c.send("POST", url, config, 403);
+        c.send("GET", url, null, 403);
+        c.token = f.owner();
+        var id = c.post(url, config).asText();
+        var samples = url + "/" + id + "/samples";
+        assertThat(c.send("GET",url,null,200).at("/0/state").asText()).isEqualTo("UNKNOWN");
+        var now = OffsetDateTime.now().minusMinutes(1);
+        c.send("POST",samples,Map.of("sampledAt",now.toString(),"quality","VALID","reading",101),422);
+        c.post(samples,Map.of("sampledAt",now.minusHours(3).toString(),"quality","VALID","reading",45));
+        assertThat(c.send("GET",url,null,200).at("/0/state").asText()).isEqualTo("STALE");
+        var latest = Map.of("sampledAt",now.toString(),"quality","SUSPECT","reading",51);
+        c.post(samples,latest);
+        c.send("POST",samples,latest,409);
+        c.post(samples,Map.of("sampledAt",now.minusMinutes(2).toString(),"quality","VALID","reading",47));
+        var row = c.send("GET",url,null,200).get(0);
+        assertThat(row.path("state").asText()).isEqualTo("SUSPECT");
+        assertThat(row.path("reading").asInt()).isEqualTo(51);
+        var other = client();
+        var second = other.fieldSetup();
+        other.token = second.owner();
+        other.send("POST",second.path()+"/sensors/"+id+"/samples",latest,404);
+        other.send("POST",second.path()+"/sensors",config,409);
+        assertThat(other.send("GET",second.path()+"/sensors",null,200).size()).isZero();
+    }
+
     @Test void dailySignalsRespectScopeAndOnlyDispatchOnce() throws Exception {
         assertThat(db.queryForObject("select current_database()", String.class)).startsWith("muzhi_qa_");
         var c = client();

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.farm.mapper.SensorMapper">
+  <sql id="mapped">
+    farm_sensor d join pen p on p.id=d.pen_id and p.farm_id=d.farm_id
+    join house h on h.id=p.house_id and h.farm_id=d.farm_id
+  </sql>
+  <select id="list" resultType="com.linyi.pighealth.farm.vo.SensorView">
+    select d.id,d.code,d.pen_id as "penId",h.name as house,p.name as pen,d.metric,
+      d.max_age as "maxAge",s.sampled_at as "sampledAt",s.reading,s.quality,
+      case when not p.enabled or not h.enabled then 'DISABLED'
+        when s.id is null then 'UNKNOWN'
+        when s.sampled_at+make_interval(mins=>d.max_age)&lt;=statement_timestamp() then 'STALE'
+        when s.quality='SUSPECT' then 'SUSPECT' else 'RECENT' end as state
+    from <include refid="mapped"/>
+    left join lateral (select * from sensor_sample x where x.sensor_id=d.id and x.farm_id=d.farm_id
+      order by x.sampled_at desc limit 1) s on true
+    where d.farm_id=#{farm} order by d.code
+  </select>
+  <select id="register" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into farm_sensor(farm_id,pen_id,code,metric,max_age)
+    select p.farm_id,p.id,#{input.code},#{input.metric},#{input.maxAge}
+      from pen p join house h on h.id=p.house_id and h.farm_id=p.farm_id
+      where p.id=#{input.penId} and p.farm_id=#{farm} and p.enabled and h.enabled
+    on conflict do nothing returning id
+  </select>
+  <select id="metric" resultType="string">
+    select d.metric from <include refid="mapped"/>
+    where d.farm_id=#{farm} and d.id=#{id} and p.enabled and h.enabled for share of p,h
+  </select>
+  <select id="recordSample" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into sensor_sample(farm_id,sensor_id,actor,sampled_at,reading,quality)
+    values(#{farm},#{id},#{actor},#{input.sampledAt},#{input.reading},#{input.quality})
+    on conflict do nothing returning id
+  </select>
+</mapper>

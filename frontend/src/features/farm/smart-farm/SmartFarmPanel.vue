@@ -4,6 +4,7 @@ import { ElAlert, ElButton, ElCard, ElEmpty, ElInput, ElOption, ElRadioButton, E
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { CubeIcon, GridViewIcon, Refresh01Icon, Search01Icon } from '@hugeicons/core-free-icons'
 import { useSession } from '@/stores/session'
+import SensorPanel from './SensorPanel.vue'
 import { err, time } from '@/shared/utils/format'
 import { findSelected, maxScenePens, penStatusLabel, penStockLabel, penTone, priorityLabel, selectionIn, stateLabel, toneMeta, validateSnapshot,
   type FarmHouse, type FarmSelection, type SmartFarmSnapshot } from './model'
@@ -109,6 +110,7 @@ const legend=Object.entries(toneMeta)
         <p>{{snapshot?.farm.name||s.farm?.name||'当前猪场'}} · 基于场舍、栏位、存栏及异常上报的业务视图</p>
       </div>
       <div class="smart-header-actions">
+        <SensorPanel v-if="snapshot" :key="scope" :houses="snapshot.houses" :as-of="snapshot.asOf" @locate="choose"/>
         <div class="update-time"><span>业务快照</span><strong>{{formattedTime}}</strong><small v-if="refreshing">同步中</small><small v-else-if="snapshot">每 30 秒更新</small></div>
         <ElButton type="primary" :loading="refreshing" :disabled="!scope" @click="refresh"><HugeiconsIcon :icon="Refresh01Icon" :size="17"/>刷新数据</ElButton>
       </div>
