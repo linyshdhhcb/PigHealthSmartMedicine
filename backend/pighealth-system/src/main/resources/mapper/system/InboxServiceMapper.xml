@@ -142,7 +142,12 @@
   <select id="findVisible" resultType="map">
     select <include refid="itemId"/> as id, <include refid="createdAt"/> as "createdAt",
       <if test="messages">n.read_at as "readAt",n.event,</if>
-      w.id as "workId",w.kind,w.title,w.source_id as "sourceId",w.due_at as "dueAt",
+      w.id as "workId",w.kind,
+      case when w.kind='CASE' and w.title='病例重新评估' then
+        coalesce((select w.title||' · '||k.case_no from clinical_case k
+          where k.id=w.source_id and k.farm_id=w.farm_id),w.title)
+      else w.title end as title,
+      w.source_id as "sourceId",w.due_at as "dueAt",
       w.row_version as "rowVersion",w.priority,w.round_no as round,w.current_status as status,
       w.closed_at as "closedAt",w.resolution,w.role,w.pen_id as "penId",p.name as pen,
       a.login_norm as login,w.current_status in ('OPEN','UNASSIGNED') and w.due_at&lt;=now() as overdue

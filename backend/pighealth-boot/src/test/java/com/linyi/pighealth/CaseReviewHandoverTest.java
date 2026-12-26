@@ -109,6 +109,17 @@ class CaseReviewHandoverTest {
         c.version++;
         c.post(path + "/reopen", Map.of("reason", "new evidence"));
         c.token = f.owner();
+        String title = "病例重新评估 · " + details.get("caseNo").asText();
+        assertThat(db.queryForObject("select title from work_item where id=?", String.class, row.get("id")))
+                .isEqualTo(title);
+        assertThat(c.send("GET", item, null, 200).get("title").asText()).isEqualTo(title);
+        // Reproduce the legacy title on this test's own work item. Reads must never rewrite it.
+        assertThat(db.update("update work_item set title='病例重新评估' where id=?", row.get("id"))).isOne();
+        var inbox = c.send("GET", f.path() + "/work-items?status=PENDING&limit=15", null, 200);
+        assertThat(inbox.get("items").findValuesAsText("title")).contains(title);
+        assertThat(c.send("GET", item, null, 200).get("title").asText()).isEqualTo(title);
+        assertThat(db.queryForObject("select title from work_item where id=?", String.class, row.get("id")))
+                .isEqualTo("病例重新评估");
         c.version = workVersion(row.get("id"));
         c.send("GET", f.path() + "/notifications/" + receipt, null, 404);
         c.post(item + "/follow-up", reason);

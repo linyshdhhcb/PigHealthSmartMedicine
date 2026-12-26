@@ -67,8 +67,9 @@
   </update>
 
   <update id="reopenAssessment">
-    update work_item set status='OPEN',closed_at=null,title='病例重新评估',due_at=now()+interval '24 hours',
-    round_no=round_no+1,row_version=row_version+1 where kind='CASE' and source_id=#{id}
+    update work_item w set status='OPEN',closed_at=null,title='病例重新评估 · '||k.case_no,
+    due_at=now()+interval '24 hours',round_no=w.round_no+1,row_version=w.row_version+1
+    from clinical_case k where w.kind='CASE' and w.source_id=k.id and w.farm_id=k.farm_id and k.id=#{id}
   </update>
 
   <insert id="notifyReporters">
