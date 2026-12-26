@@ -13,7 +13,7 @@ export type Draft = Owner & {
   position?: { batchId: string; penId: string; version: number }
   version?: number
   payload: Record<string, unknown>
-  kind: 'health' | 'command' | 'receipt'
+  kind: 'health' | 'command' | 'receipt' | 'working'
   saved: number
   state: 'draft' | 'sending' | 'uncertain' | 'conflict' | 'reused' | 'photoExpired'
 }
@@ -51,7 +51,7 @@ export function requireIdentifier(result: unknown, directCommand = false) {
 }
 // Commands competing for the same version share a target, even when they return an event ID.
 function exclusiveTarget(r: Draft) {
-  if (r.kind === 'receipt') return /^\/(incidents|inspection-tasks|care-tasks)\/([^/]+)\//.exec(r.path)
+  if (r.kind === 'receipt') return /^\/(incidents|inspection-tasks|care-tasks|work-items)\/([^/]+)\//.exec(r.path)
   return /^\/(prescriptions|prevention-targets|care-tasks)\/([^/]+)\//.exec(r.path)
 }
 async function verifyResult(r: Draft, result: unknown, send: Send, directCommand = false) {
@@ -112,6 +112,10 @@ function allowed(r: Draft) {
   )
     return false
   if (!/^[a-zA-Z0-9-]+$/.test(r.key)) return false
+  // Incomplete field forms never have a server receipt or a sendable command.
+  if (r.kind === 'working')
+    return r.state === 'draft' && !r.retryKey && !r.lateKey &&
+      (r.path === '/incidents' || /^\/(inspection-tasks\/[a-f0-9-]{36}\/submit|incidents\/[a-f0-9-]{36}\/supplements)$/.test(r.path))
   if (
     r.lateKey !== undefined &&
     (!r.path.endsWith('/late-feedback') || !/^[a-f0-9-]{36}$/.test(r.lateKey) || r.lateKey === r.key)
@@ -122,7 +126,7 @@ function allowed(r: Draft) {
       r.state === 'uncertain' &&
       Number.isSafeInteger(r.version) &&
       !!r.version &&
-      /^\/(incidents\/[a-f0-9-]{36}\/(claim|withdraw|open-case|request-info)|(inspection-tasks|care-tasks)\/[a-f0-9-]{36}\/start)$/.test(
+      /^\/(incidents\/[a-f0-9-]{36}\/(claim|withdraw|open-case|request-info)|(inspection-tasks|care-tasks)\/[a-f0-9-]{36}\/start|work-items\/[a-f0-9-]{36}\/complete)$/.test(
         r.path,
       )
     )
@@ -314,6 +318,7 @@ export function outbox(store: Store, now = Date.now) {
     const addressKey = address(owner) + id
     const r = list(owner).find((x) => x.key === id)
     if (!r || !active()) throw new RequestError(403, 'SCOPE_CHANGED')
+    if (r.kind === 'working') throw new RequestError(422, 'INVALID_DRAFT')
     if (locks.has(addressKey)) throw new RequestError(409, 'IN_PROGRESS')
     if (r.state === 'reused') throw new RequestError(409, 'KEY_REUSED')
     if (r.state === 'photoExpired') throw new RequestError(410, 'UPLOAD_EXPIRED')

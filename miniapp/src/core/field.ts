@@ -29,8 +29,25 @@ export type Row = {
   vet: string
   priority: string
   dueAt: string
+  slotStart?: string
+  occurredAt?: string
+  receivedAt?: string
+  countUnknown?: boolean
+  affectedCount?: number
+  stock?: number | string
+  discrepancy?: string
+  attachmentPending?: boolean
+  reporter?: string
+  firstAcceptedAt?: string
+  closedAt?: string
+  originalStatus?: string
+  caseNo?: string
+  caseProgress?: string
+  confirmed?: boolean
+  caseSummary?: string
+  feedback?: string
   supplements?: { description: string; author: string }[]
-  events?: { note: string; action: string }[]
+  events?: { note: string; action: string; happenedAt: string; feedback?: string }[]
 }
 export function owner(expected = scope.value) {
   if (!me.value || !farm.value || expected !== scope.value) throw new RequestError(403, 'SCOPE_CHANGED')
@@ -61,6 +78,14 @@ async function validate(
 ): Promise<{ readOnly: boolean; lateVersion?: number; consultationId?: string; stockReview?: boolean }> {
   await refresh()
   if (!current()) throw new RequestError(403, 'SCOPE_CHANGED')
+  if (d.kind === 'working') {
+    if (!review) throw new RequestError(422, 'INVALID_DRAFT')
+    if (d.path === '/incidents' && !d.position) {
+      if (!canReport.value || d.version !== undefined) throw new RequestError(403, 'ACTION_FORBIDDEN')
+      return { readOnly: false }
+    }
+    d = { ...d, kind: d.path.endsWith('/supplements') ? 'command' : 'health' }
+  }
   if (d.kind === 'health' && !(d.path === '/incidents' ? canReport.value : worker.value))
     throw new RequestError(403, 'ACTION_FORBIDDEN')
   if (d.kind === 'command' && d.version === undefined) throw new RequestError(400, 'INVALID_DRAFT')
@@ -210,6 +235,7 @@ export function draftList() {
     ...(retryKey ? { retryKey } : {}),
     ...(lateKey ? { lateKey } : {}),
     ...(kind === 'receipt' ? { decision: path.split('/')[3] } : {}),
+    ...(kind === 'working' ? { unfinished: true } : {}),
     category: path.split('/')[1],
   }))
 }

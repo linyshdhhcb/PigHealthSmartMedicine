@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { consultationGuard } from '../../../../shared/consultation'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import {
   photo,
@@ -31,6 +31,7 @@ import {
 } from '../../core/field'
 type Summary = ReturnType<typeof draftList>[number]
 const categories: Record<string, string> = {
+  complete: '办结日常事务',
   withdraw: '撤销上报',
   claim: '接诊',
   'open-case': '新建病例',
@@ -97,7 +98,10 @@ const previewLines = computed(() => {
         ' · 批号 ' + (label?.lotNo || String(use.stockLotId).slice(0, 8)) + ' · ' + use.quantity + ' ' + use.unit)
     }
   if (typeof p.legacyUntrackedReason === 'string') lines.push('旧处方未追踪库存原因 · ' + p.legacyUntrackedReason)
-  if (Array.isArray(p.incidents)) p.incidents.forEach(append)
+  if (Array.isArray(p.incidents)) p.incidents.forEach((item, i) => {
+    lines.push('异常 ' + (i + 1) + (item.priority === 'HIGH' ? ' · 紧急' : ''))
+    append(item)
+  })
   return lines
 })
 let viewGeneration = 0
@@ -151,6 +155,9 @@ function prepareLate() {
 }
 const modes = ['异常', '巡检', '批次', '草稿']
 const state: Record<string, string> = {
+  NORMAL: '正常', ABNORMAL: '异常', ACTIVE: '执行中', PAUSED: '已暂停', READY: '待结案',
+  CLAIM: '接诊', TRANSFER: '转交', REQUEST_INFO: '退回补充', INFO_REASSIGN: '改派补充',
+  OPEN_CASE: '转病例', LINK: '关联原件', CLOSE: '关闭', REQUEST_REVIEW: '请求复核', REOPEN: '重开',
   WAITING: '待接诊',
   IN_TRIAGE: '接诊中',
   NEEDS_INFO: '待补充',
@@ -189,13 +196,79 @@ const form = ref(''),
   notes = ref(''),
   observed = ref(''),
   when = ref(''),
-  desc = ref(''),
-  number = ref(''),
-  unknown = ref(false),
-  high = ref(false),
-  files = ref<string[]>([]),
-  pending = ref(false),
-  difference = ref('')
+  reportIndex = ref(0)
+function emptyIssue() {
+  return { time: new Date().toISOString(), desc: '', number: '', unknown: false, high: false,
+    files: [] as string[], pending: false, difference: '' }
+}
+const issues = ref([emptyIssue()])
+const currentIssue = computed(() => issues.value[reportIndex.value])
+const desc = computed({ get: () => currentIssue.value.desc, set: (v: string) => { currentIssue.value.desc = v } })
+const number = computed({ get: () => currentIssue.value.number, set: (v: string) => { currentIssue.value.number = v } })
+const editSlot = ref<{ key: string; saved: number }>()
+type RecordRow = {
+  taskId: string; answers: string; checklist: string; observedAt: string; observedCount: number
+  outcome: string; stock: number; notes?: string; corrections?: string; incidents?: string
+}
+function historyView(record: RecordRow) {
+  const choices: string[] = JSON.parse(record.answers)
+  return {
+    ...record,
+    checks: (JSON.parse(record.checklist) as string[]).map((name,i) => ({name, answer: choices[i]})),
+    links: JSON.parse(record.incidents || '[]') as {id: string; priority: string; status: string}[],
+    edits: JSON.parse(record.corrections || '[]') as {at: string; changes: string; reason: string}[],
+  }
+}
+const history = ref<ReturnType<typeof historyView>>()
+const nextStep: Record<string, string> = {
+  WAITING: '等待兽医接诊', UNASSIGNED: '等待管理者分派兽医', NEEDS_INFO: '请由获派人员按要求补充材料',
+  IN_TRIAGE: '等待责任兽医分流', IN_CASE: '由主诊兽医跟进病例', CLOSED: '如有异议，原上报人可在 Web 申请复核',
+  REVIEW: '等待责任兽医复核', DUPLICATE: '跟进原上报进度', WITHDRAWN: '已撤销，误撤请重新上报',
+}
+function local(value: string) {
+  const dt = new Date(value)
+  return new Date(dt.getTime() - dt.getTimezoneOffset()*60000).toISOString().slice(0,16)
+}
+const observation = computed(() => when.value ? local(when.value) : '')
+const discovery = computed(() => form.value === '填写巡检' ? local(currentIssue.value.time) : observation.value)
+function setClock(key: 'observation' | 'discovery', part: 'date' | 'time', value: string) {
+  const previous = key === 'observation' ? observation.value : discovery.value
+  const dt = new Date((part === 'date' ? value + previous.slice(10) : previous.slice(0,11) + value) + ':00')
+  if (!Number.isFinite(+dt)) { error.value = '请核对时间'; return }
+  if (Math.floor(+dt/60000) === Math.floor(Date.now()/60000)) dt.setTime(Date.now())
+  if (key === 'observation' || form.value === '临时上报') when.value = dt.toISOString()
+  else currentIssue.value.time = dt.toISOString()
+}
+function addIssue() {
+  if (busy.value || issues.value.length >= 10 || form.value !== '填写巡检') return
+  issues.value.push(emptyIssue())
+  reportIndex.value = issues.value.length-1
+}
+function removeIssue() {
+  const version = viewGeneration
+  run(async () => {
+    const i = reportIndex.value
+    if (issues.value.length < 2 ||
+        !(await uni.showModal({title: '移除异常 ' + (i+1), content: '移除此条内容和附件，保留其他异常。'})).confirm ||
+        version !== viewGeneration || !active.value) return
+    reportIndex.value = Math.max(0,i-1)
+    issues.value.splice(i,1)
+  })
+}
+function resetIssues() {
+  reportIndex.value = 0
+  issues.value = [emptyIssue()]
+}
+function snapshot() {
+  return JSON.stringify([index.value,answers.value,notes.value,observed.value,when.value,issues.value])
+}
+const baseline = ref('')
+const dirty = computed(() => !!form.value && active.value && snapshot() !== baseline.value)
+watch(dirty, changed => {
+  if (typeof uni === 'undefined') return
+  if (changed) uni.enableAlertBeforeUnload?.({message:'填写内容尚未保存，确定放弃并离开吗？'})
+  else uni.disableAlertBeforeUnload?.()
+})
 const pos = computed(() => places.value[index.value])
 const report = computed(() => form.value === '临时上报' || answers.value.includes('ABNORMAL'))
 const supplement = computed(
@@ -228,8 +301,7 @@ function run(action: () => Promise<void>) {
 }
 async function list(i: number) {
   mode.value = i
-  detail.value = undefined
-  form.value = ''
+  clearEntry()
   rows.value = []
   drafts.value = draftList()
   if (i === 2) places.value = await positions()
@@ -258,17 +330,30 @@ async function edit(title: string, row?: Row) {
     : -1
   checks.value = title === '填写巡检' ? JSON.parse(row!.checklist) : []
   answers.value = checks.value.map(() => '')
-  notes.value = observed.value = desc.value = number.value = difference.value = ''
-  files.value = []
-  unknown.value = high.value = pending.value = false
+  notes.value = observed.value = ''
+  editSlot.value = undefined
+  resetIssues()
   when.value = new Date().toISOString()
   form.value = title
+  baseline.value = snapshot()
+}
+async function loadDetail(row: Row) {
+  resetIssues()
+  history.value = undefined
+  if (mode.value === 1 && row.status === 'DONE') {
+    const records = await field<RecordRow[]>('/inspection-records')
+    const record = records.find(item => item.taskId === row.id)
+    if (!record) throw Error('巡检记录不可用或已失去查看权限')
+    history.value = historyView(record)
+  }
+  detail.value = mode.value === 0 ? await field<Row>('/incidents/' + row.id) : row
+}
+function linkedIncident(id: string) {
+  if (!busy.value && active.value && /^[a-f0-9-]{36}$/.test(id))
+    uni.navigateTo({url: '/pages/work/index?mode=incident&id=' + id})
 }
 function open(row: Row) {
-  run(async () => {
-    desc.value = ''
-    detail.value = mode.value === 0 ? await field<Row>('/incidents/' + row.id) : row
-  })
+  run(() => loadDetail(row))
 }
 let deciding = false
 function act(action: string, title: string) {
@@ -325,79 +410,114 @@ function act(action: string, title: string) {
   })
 }
 function picture() {
+  const issue = currentIssue.value
   run(async () => {
-    if (files.value.length < 6) files.value.push(await upload())
+    if (issue.files.length < 6) issue.files.push(await upload())
   })
 }
-function make(): Draft {
-  const key = uuid(),
-    r = detail.value,
-    p = pos.value
-  const add = form.value === '补充材料',
-    inspect = form.value === '填写巡检'
-  if (!add && !p) throw Error('请选择在栏批次')
-  if (
-    inspect &&
-    (answers.value.includes('') ||
-      !Number.isInteger(+observed.value) ||
-      +observed.value < 1 ||
-      +observed.value > p.count)
-  )
-    throw Error('请核对观察头数并逐项确认')
-  const attachment = {
-    description: desc.value.trim(),
-    attachmentIds: files.value,
-    attachmentPending: pending.value,
+function asTime(value: string) {
+  if (!Number.isFinite(Date.parse(value)) || Date.parse(value) > Date.now()) throw Error('请填写实际时间，不能晚于当前时间')
+  return value
+}
+function make(working = false): Draft {
+  const r = detail.value, p = pos.value, who = owner(context)
+  const previous = editSlot.value
+  if (previous && !box.list(who).some(d => d.key === previous.key && d.saved === previous.saved &&
+      d.state === 'draft' && !d.lateKey && !d.retryKey)) throw Error('原草稿已变化，请重新核对')
+  const key = previous?.key ?? uuid()
+  const add = form.value === '补充材料', inspect = form.value === '填写巡检'
+  if (!add && !p && (inspect || !working)) throw Error('请选择在栏批次')
+  if (!working && inspect && (answers.value.includes('') || !Number.isInteger(+observed.value) ||
+      +observed.value < 1)) throw Error('请核对观察头数并逐项确认')
+  if (!working && inspect && r?.slotStart && Date.parse(when.value) < Math.floor(Date.parse(r.slotStart)/1000)*1000)
+    throw Error('观察时间不能早于巡检时段开始时间')
+  function attachment(issue: ReturnType<typeof emptyIssue>) {
+    if (!working && !issue.desc.trim()) throw Error('请填写现场描述')
+    return { description: working ? issue.desc : issue.desc.trim(), attachmentIds: [...issue.files], attachmentPending: issue.pending }
   }
-  if ((report.value || add) && !attachment.description) throw Error('请填写现场描述')
-  if (
-    report.value &&
-    !unknown.value &&
-    (!Number.isInteger(+number.value) ||
-      +number.value < 1 ||
-      (+number.value > p.count && !difference.value.trim()))
-  )
-    throw Error('请核对异常头数，超出存栏须说明原因')
-  const incident = {
-    ...attachment,
-    batchId: p?.batchId,
-    houseId: p?.houseId,
-    penId: p?.penId,
-    occurredAt: when.value,
-    countUnknown: unknown.value,
-    affectedCount: unknown.value ? null : +number.value,
-    priority: high.value ? 'HIGH' : 'NORMAL',
-    discrepancy: difference.value,
+  function incident(issue: ReturnType<typeof emptyIssue>, i: number) {
+    try {
+      if (!working && !issue.unknown && (!Number.isInteger(+issue.number) || +issue.number < 1))
+        throw Error('请核对异常头数')
+      const time = inspect ? issue.time : when.value
+      return {
+        ...attachment(issue), batchId: p?.batchId, houseId: p?.houseId, penId: p?.penId,
+        occurredAt: working ? time : asTime(time), countUnknown: issue.unknown,
+        affectedCount: issue.unknown ? null : working ? issue.number : +issue.number,
+        priority: issue.high ? 'HIGH' : 'NORMAL', discrepancy: issue.difference,
+      }
+    } catch(e) {
+      reportIndex.value = i
+      throw Error((inspect ? '异常 ' + (i+1) + ' · ' : '') + describe(e))
+    }
   }
-  const payload = add
-    ? attachment
-    : inspect
-      ? {
-          clientEventId: key,
-          observedAt: when.value,
-          observedCount: +observed.value,
-          notes: notes.value,
-          answers: answers.value,
-          outcome: report.value ? 'ABNORMAL' : 'NORMAL',
-          incidents: report.value ? [incident] : [],
-        }
-      : { ...incident, clientEventId: key }
+  const payload = add ? attachment(currentIssue.value) : inspect ? {
+    clientEventId: key, observedAt: working ? when.value : asTime(when.value),
+    observedCount: working ? observed.value : +observed.value,
+    notes: notes.value, answers: [...answers.value],
+    outcome: report.value ? 'ABNORMAL' : 'NORMAL',
+    incidents: report.value || working ? issues.value.map(incident) : [],
+  } : { ...incident(issues.value[0],0), clientEventId: key }
   return {
-    ...owner(context),
-    key,
-    saved: Date.now(),
-    state: 'draft',
-    kind: add ? 'command' : 'health',
-    title: form.value + ' · ' + (add ? r!.pen : p.label),
+    ...who, key, saved: Date.now(), state: 'draft',
+    kind: working ? 'working' : add ? 'command' : 'health',
+    title: form.value + ' · ' + (add ? r!.pen : p?.label || '尚未选栏'),
     version: r?.rowVersion,
-    position: add ? undefined : { batchId: p.batchId, penId: p.penId, version: p.version },
-    path: add
-      ? '/incidents/' + r!.id + '/supplements'
-      : inspect
-        ? '/inspection-tasks/' + r!.id + '/submit'
-        : '/incidents',
+    position: add || !p ? undefined : { batchId: p.batchId, penId: p.penId, version: p.version },
+    path: add ? '/incidents/' + r!.id + '/supplements' : inspect ? '/inspection-tasks/' + r!.id + '/submit' : '/incidents',
     payload,
   }
+}
+function editable(d: Draft) {
+  return d.state === 'draft' && !d.retryKey && !d.lateKey &&
+    (d.kind === 'working' || d.kind === 'health' || d.path.endsWith('/supplements'))
+}
+function continueEditing(d: Summary) {
+  const generation = viewGeneration
+  run(async () => {
+    const check = await previewDraft(d)
+    if (!editable(check) || check.readOnly || !active.value || generation !== viewGeneration) return
+    const [, kind, id] = check.path.split('/')
+    const inspection = kind === 'inspection-tasks'
+    const row = !id ? undefined : inspection
+      ? (await field<Row[]>('/inspection-tasks')).find(r => r.id === id)
+      : await field<Row>('/incidents/' + id)
+    if (id && (!row || row.rowVersion !== check.version ||
+        (inspection && (row.login !== me.value?.user.login || row.status !== 'STARTED'))))
+      throw Error('任务已变化，请重新核对')
+    const fresh = check.path.endsWith('/supplements') ? [] : await positions()
+    if (!active.value || generation !== viewGeneration) return
+    const match = check.position ? fresh.findIndex(p => p.batchId === check.position!.batchId &&
+      p.penId === check.position!.penId && p.version === check.position!.version) : -1
+    if (check.position && match < 0) throw Error('舍栏或批次已变化，请重新核对')
+    const payload = check.payload
+    const raw = inspection && Array.isArray(payload.incidents) ? payload.incidents : [payload]
+    const next = raw.map(item => ({
+      time: String(item.occurredAt || new Date().toISOString()),
+      desc: String(item.description ?? ''), number: String(item.affectedCount ?? ''),
+      unknown: !!item.countUnknown, high: item.priority === 'HIGH',
+      files: Array.isArray(item.attachmentIds) ? [...item.attachmentIds] as string[] : [],
+      pending: !!item.attachmentPending, difference: String(item.discrepancy ?? ''),
+    }))
+    checks.value = inspection ? JSON.parse(row!.checklist) : []
+    answers.value = inspection && Array.isArray(payload.answers) ? [...payload.answers] : []
+    if (answers.value.length !== checks.value.length) throw Error('检查项已变化，请重新核对')
+    detail.value = row
+    places.value = fresh
+    index.value = match
+    notes.value = String(payload.notes ?? '')
+    observed.value = String(payload.observedCount ?? '')
+    when.value = String(payload.observedAt || payload.occurredAt || new Date().toISOString())
+    reportIndex.value = 0
+    issues.value = next.length ? next : [emptyIssue()]
+    editSlot.value = { key: check.key, saved: check.saved }
+    mode.value = inspection ? 1 : 0
+    form.value = inspection ? '填写巡检' : id ? '补充材料' : '临时上报'
+    baseline.value = snapshot()
+  })
+}
+function saveable() {
+  try { return make() } catch { return make(true) }
 }
 async function send(d: Summary | Draft) {
   await transmit(d)
@@ -405,7 +525,7 @@ async function send(d: Summary | Draft) {
 }
 function save(now: boolean) {
   run(async () => {
-    const d = make()
+    const d = now ? make() : saveable()
     box.save(d)
     await list(3)
     if (now) await send(d)
@@ -431,7 +551,17 @@ function choose(e: { detail: { value: string | number } }) {
   index.value = Number(e.detail.value)
 }
 function back() {
-  run(() => list(mode.value))
+  run(async () => {
+    const generation = viewGeneration
+    if (dirty.value) {
+      const decision = await uni.showModal({
+        title: '尚有未保存的内容', content: '返回列表将放弃本次修改。可先留在表单保存到本机。',
+        confirmText: '放弃修改', cancelText: '继续填写',
+      })
+      if (!decision.confirm || generation !== viewGeneration || !active.value) return
+    }
+    await list(editSlot.value ? 3 : mode.value)
+  })
 }
 let resume = false
 onLoad((q) =>
@@ -442,7 +572,7 @@ onLoad((q) =>
       if (q?.id) {
         const r = rows.value.find((x) => x.id === q.id)
         if (!r) throw Error('记录已移交或无权查看')
-        detail.value = mode.value === 0 ? await field<Row>('/incidents/' + r.id) : r
+        await loadDetail(r)
       }
     }
   }),
@@ -469,7 +599,7 @@ function storeOffline() {
   if (!visible || !locked.value || !active.value || busy.value || !form.value || !canStoreOffline.value)
     return
   try {
-    box.save(make())
+    box.save(saveable())
     canStoreOffline.value = false
     clearEntry()
     mode.value = 3
@@ -487,10 +617,12 @@ function clearEntry() {
   detail.value = undefined
   rows.value = []
   places.value = []
-  form.value = notes.value = observed.value = desc.value = number.value = difference.value = ''
+  form.value = notes.value = observed.value = when.value = ''
+  resetIssues()
+  history.value = undefined
+  editSlot.value = undefined
   checks.value = []
   answers.value = []
-  files.value = []
   index.value = -1
 }
 async function resumePage() {
@@ -532,7 +664,8 @@ async function resumePage() {
             latest.penId !== old.penId)
         )
           throw new RequestError(403, 'ACTION_FORBIDDEN')
-        detail.value = latest
+        if (mode.value === 1 && latest.status === 'DONE') await loadDetail(latest)
+        else detail.value = latest
         if (form.value === '补充材料' && !supplement.value)
           throw new RequestError(403, 'ACTION_FORBIDDEN')
       }
@@ -591,7 +724,7 @@ async function resumePage() {
       <view v-if="error" class="warning">{{ error }}</view>
       <view v-if="form" class="card">
         <view class="heading">{{ form }}</view>
-        <view class="muted">{{ new Date(when).toLocaleString() }}</view>
+        <view v-if="form !== '补充材料'" class="muted">按手机当地时间填写，统计按猪场时区归日。存栏以事发时记录为准。</view>
         <picker
           v-if="form === '临时上报'"
           :value="index < 0 ? 0 : index"
@@ -602,6 +735,11 @@ async function resumePage() {
         >
         <view v-else>{{ detail?.house }} · {{ detail?.pen }} · {{ detail?.batch }}</view>
         <template v-if="form === '填写巡检'">
+          <view>实际观察时间</view>
+          <view class="line">
+            <picker class="grow" mode="date" :value="observation.slice(0,10)" @change="setClock('observation','date',$event.detail.value)">{{observation.slice(0,10)}}</picker>
+            <picker class="grow" mode="time" :value="observation.slice(11)" @change="setClock('observation','time',$event.detail.value)">{{observation.slice(11)}}</picker>
+          </view>
           <input v-model="observed" type="number" placeholder="观察头数" />
           <view v-for="(item, i) in checks" :key="i" class="line"
             ><text class="grow">{{ item }}</text>
@@ -623,29 +761,47 @@ async function resumePage() {
           <textarea v-model="notes" placeholder="巡检备注" :maxlength="1000" />
         </template>
         <template v-if="report">
-          <view class="line"
-            ><text class="grow">头数暂不清楚</text
-            ><switch :checked="unknown" @change="unknown = !unknown"
-          /></view>
-          <input v-if="!unknown" v-model="number" type="number" placeholder="异常头数" />
-          <input
-            v-if="!unknown && pos && +number > pos.count"
-            v-model="difference"
-            placeholder="超出存栏的原因"
-          />
-          <view class="line"
-            ><text class="grow">紧急上报</text><switch :checked="high" @change="high = !high"
-          /></view>
+          <template v-if="form === '填写巡检'">
+            <view class="heading">异常明细 · {{ issues.length }}/10</view>
+            <view class="issue-tabs">
+              <button v-for="(issue,i) in issues" :key="i" size="mini" :disabled="busy"
+                :type="reportIndex === i ? 'primary' : 'default'" @tap="reportIndex = i">
+                {{ i + 1 }} {{ issue.high ? '紧急' : issue.desc.trim() ? '已填' : '待填' }}
+              </button>
+            </view>
+            <view class="line">
+              <button class="grow" size="mini" :disabled="busy || issues.length >= 10" @tap="addIssue">添加异常</button>
+              <button v-if="issues.length > 1" size="mini" :disabled="busy" @tap="removeIssue">移除当前条</button>
+            </view>
+          </template>
+          <view>{{ form === '填写巡检' ? '异常 ' + (reportIndex+1) + ' · ' : '' }}实际发现时间</view>
+          <view class="line">
+            <picker class="grow" mode="date" :value="discovery.slice(0,10)" @change="setClock('discovery','date',$event.detail.value)">{{discovery.slice(0,10)}}</picker>
+            <picker class="grow" mode="time" :value="discovery.slice(11)" @change="setClock('discovery','time',$event.detail.value)">{{discovery.slice(11)}}</picker>
+          </view>
+          <view class="line"><text class="grow">头数暂不清楚</text>
+            <switch :checked="currentIssue.unknown" @change="currentIssue.unknown = !currentIssue.unknown" />
+          </view>
+          <template v-if="!currentIssue.unknown">
+            <input v-model="number" type="number" placeholder="异常头数" />
+            <input v-model="currentIssue.difference" :maxlength="240" placeholder="若超过事发存栏，请说明原因" />
+          </template>
+          <view class="line"><text class="grow">紧急上报</text>
+            <switch :checked="currentIssue.high" @change="currentIssue.high = !currentIssue.high" />
+          </view>
         </template>
         <template v-if="report || form === '补充材料'">
           <textarea v-model="desc" :maxlength="2000" placeholder="现场情况与观察到的异常" />
-          <button :disabled="busy || files.length >= 6" @tap="picture">
-            上传现场照片（{{ files.length }}/6）
+          <button :disabled="busy || currentIssue.files.length >= 6" @tap="picture">
+            上传现场照片（{{ currentIssue.files.length }}/6）
           </button>
-          <view class="line"
-            ><text class="grow">附件稍后补充</text
-            ><switch :checked="pending" @change="pending = !pending"
-          /></view>
+          <view v-for="(file,i) in currentIssue.files" :key="file" class="line">
+            <text class="grow">照片 {{ i+1 }} 已上传</text>
+            <button size="mini" :disabled="busy" @tap="currentIssue.files.splice(i,1)">移除</button>
+          </view>
+          <view class="line"><text class="grow">附件稍后补充</text>
+            <switch :checked="currentIssue.pending" @change="currentIssue.pending = !currentIssue.pending" />
+          </view>
         </template>
         <button type="primary" :disabled="busy" @tap="save(true)">提交</button>
         <button :disabled="busy" @tap="save(false)">保存到本机，24 小时内提交</button>
@@ -654,12 +810,47 @@ async function resumePage() {
         <view class="heading">{{ detail.name || detail.batch }} · {{ state[detail.status] }}</view>
         <view>{{ detail.house }} · {{ detail.pen }}</view
         ><view selectable>{{ detail.id }}</view>
-        <view>{{ detail.description }}</view>
+        <template v-if="mode === 0">
+          <view :class="detail.priority === 'HIGH' ? 'warning' : 'muted'">
+            {{ detail.priority === 'HIGH' ? '紧急上报' : '普通上报' }} · 上报人 {{ detail.reporter || '未提供' }}
+          </view>
+          <view v-if="detail.occurredAt">发现时间 · {{ new Date(detail.occurredAt).toLocaleString() }}</view>
+          <view v-if="detail.receivedAt">收到时间 · {{ new Date(detail.receivedAt).toLocaleString() }}</view>
+          <view>受影响 · {{ detail.countUnknown ? '待核实' : detail.affectedCount ? detail.affectedCount + ' 头' : '未提供' }} · 事发存栏 {{ detail.stock != null ? detail.stock + ' 头' : '未提供' }}</view>
+          <view v-if="detail.discrepancy">数量说明 · {{ detail.discrepancy }}</view>
+          <view>{{ detail.description }}</view>
+          <view v-if="detail.attachmentPending" class="warning">现场附件待补</view>
+          <view v-if="detail.vet">处理兽医 · {{ detail.vet }}</view>
+          <view v-if="detail.firstAcceptedAt">首次接诊 · {{ new Date(detail.firstAcceptedAt).toLocaleString() }}</view>
+          <view v-if="detail.originalStatus">原件进度 · {{ state[detail.originalStatus] }}</view>
+          <view v-if="detail.caseNo">病例 {{ detail.caseNo }} · {{ detail.caseProgress === 'CLOSED' ? '已结案' : state[detail.caseProgress || ''] || '评估中' }} · {{ detail.confirmed ? '已专业确认' : '待专业确认' }}</view>
+          <view v-if="detail.feedback">兽医反馈 · {{ detail.feedback }}</view>
+          <view v-if="detail.caseSummary">结案摘要 · {{ detail.caseSummary }}</view>
+          <view v-if="detail.caseProgress !== 'CLOSED' && (detail.status !== 'CLOSED' || detail.mine)" class="muted">{{nextStep[detail.status]}}</view>
+        </template>
+        <template v-if="history">
+          <view class="heading">巡检结果 · {{ state[history.outcome] }}</view>
+          <view>{{new Date(history.observedAt).toLocaleString()}}</view>
+          <view>观察 {{ history.observedCount }} 头 · 当时存栏 {{ history.stock }} 头</view>
+          <view v-for="(item,j) in history.checks" :key="j">{{ item.name }} · {{ state[item.answer] }}</view>
+          <view v-if="history.notes">备注 · {{ history.notes }}</view>
+          <view v-for="(change,j) in history.edits" :key="j" class="card">
+            <view class="muted">追加更正 · {{ new Date(change.at).toLocaleString() }}</view>
+            <view>原因 · {{ change.reason }}</view><view>{{change.changes}}</view>
+          </view>
+          <button v-for="link in history.links" :key="link.id" :disabled="busy" @tap="linkedIncident(link.id)">
+            关联异常 {{ link.id.slice(0,8).toUpperCase() }} · {{ link.priority === 'HIGH' ? '紧急 · ' : '' }}{{state[link.status]}}
+          </button>
+          <view class="muted">如需更正，请在 Web 端巡检记录中办理。</view>
+        </template>
         <button v-for="(f, i) in detail.files" :key="f.id" @tap="showPhoto(f.id)">
           现场照片 {{ i + 1 }}
         </button>
         <view v-for="(s, i) in detail.supplements" :key="i">{{ s.author }} · {{ s.description }}</view>
-        <view v-for="(e, i) in detail.events" :key="i">{{ e.action === 'WITHDRAW' ? '撤销原因：' : '' }}{{ e.note }}</view>
+        <view v-for="(e, i) in detail.events" :key="i">
+          <view class="muted">{{ new Date(e.happenedAt).toLocaleString() }} · {{ state[e.action] || '处理记录' }}</view>
+          <view>{{ e.action === 'WITHDRAW' ? '撤销原因：' : '' }}{{ e.note }} {{e.feedback}}</view>
+        </view>
         <template v-if="mode === 1 && detail.login === me?.user.login">
           <button v-if="detail.status === 'PENDING'" @tap="act('start', '开始巡检')">开始巡检</button>
           <button v-if="detail.status === 'STARTED'" @tap="run(() => edit('填写巡检', detail))">
@@ -724,7 +915,7 @@ async function resumePage() {
                     ? '历史补录'
                     : categories[d.category] || '现场记录'
               }}
-              · {{ state[d.state] }}</view
+              · {{ d.unfinished ? '未填写完成' : state[d.state] }}</view
             >
             <view class="muted">{{ new Date(d.saved).toLocaleString() }}</view>
             <view class="muted" selectable>{{ d.retryKey || d.lateKey || d.key }}</view>
@@ -745,11 +936,12 @@ async function resumePage() {
               <button v-else-if="preview.lateVersion !== undefined" :disabled="busy" @tap="prepareLate">
                 转为历史补录草稿
               </button>
+              <button v-if="editable(preview)" :disabled="busy" @tap="continueEditing(d)">继续填写</button>
               <button @tap="clearPreview">收起内容</button>
             </template>
             <button v-else :disabled="busy" @tap="inspectDraft(d)">核验并查看</button>
             <button
-              v-if="d.state !== 'reused' && d.state !== 'photoExpired'"
+              v-if="!d.unfinished && d.state !== 'reused' && d.state !== 'photoExpired'"
               :disabled="busy"
               type="primary"
               @tap="run(() => send(d))"
@@ -780,3 +972,8 @@ async function resumePage() {
     </template>
   </view>
 </template>
+
+<style scoped>
+.issue-tabs { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 16rpx }
+.issue-tabs button { margin: 0 }
+</style>

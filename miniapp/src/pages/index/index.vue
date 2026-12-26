@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
+import { onlineDecision } from '../../core/field'
 import { clinicalEvent } from '../../../../shared/clinical-notices'
 import { onLoad, onShow, onHide } from '@dcloudio/uni-app'
 import {
@@ -119,6 +120,9 @@ const tabs = [
 const enabled = computed(() => farm.value && (vet.value || worker.value))
 type Item = {
   kind: string
+  workId: string
+  login?: string
+  rowVersion: number
   sourceId: string
   status: string
   resolution?: string
@@ -137,6 +141,19 @@ function noticeTitle(item: Item) {
   const withdrawn = item.resolution === 'WITHDRAWN' || item.event === 'TRIAGE_WITHDRAW'
   return [item.title, number, withdrawn ? '上报已撤销' : event].filter(Boolean).join(' · ')
 }
+const filters = [
+  { label:'待处理', key:'PENDING' }, { label:'已超时', key:'OVERDUE' },
+  { label:'已完成', key:'DONE' }, { label:'已取消', key:'CANCELLED' }, { label:'全部状态', key:'' },
+]
+const progress: Record<string,string> = {
+  OPEN:'待处理', UNASSIGNED:'待分派', DONE:'已完成', CANCELLED:'已取消',
+  EXPIRED:'已失效', ACCEPTED:'已接受', DECLINED:'已拒绝', REVOKED:'已撤回', REJECTED:'已拒绝',
+}
+const selectedFilter = ref(0), taskCursor = ref(''), duty = ref<Item>(), dutyResult = ref('')
+const invitations = ref<Item[]>([]), inviteCursor = ref('')
+const canFinish = computed(() => !!duty.value && duty.value.kind === 'DUTY' &&
+  duty.value.status === 'OPEN' && !!duty.value.login && duty.value.login === me.value?.user.login && enabled.value)
+let generation = 0
 const tasks = ref<Item[]>([]),
   notes = ref<Item[]>([]),
   cursor = ref(''),
@@ -146,7 +163,12 @@ watch(
   () => {
     reminders.value = undefined
     reminderProblem.value = ''
+    generation++
     tasks.value = []
+    selectedFilter.value = 0
+    duty.value = undefined
+    taskCursor.value = dutyResult.value = inviteCursor.value = ''
+    invitations.value = []
     notes.value = []
     cursor.value = ''
     tab.value = 0
@@ -168,16 +190,76 @@ async function run(action: () => Promise<void>) {
     busy.value = false
   }
 }
+async function invitationPage(next = '') {
+  const current = generation
+  const page = await api<{items:Item[]; nextCursor?:string}>('/me/work-items?limit=15' +
+    (next ? '&cursor=' + encodeURIComponent(next) : ''))
+  if (current !== generation || hidden.value || farm.value || !page.items) return
+  const own = page.items.filter(row => row.kind === 'INVITATION' && row.login === me.value?.user.login)
+  invitations.value = next ? invitations.value.concat(own) : own
+  inviteCursor.value = page.nextCursor || ''
+}
+async function workPage(next = '') {
+  const current = generation
+  const status = filters[selectedFilter.value].key
+  const args = (status ? 'status=' + status + '&' : '') + 'limit=8' +
+    (next ? '&cursor=' + encodeURIComponent(next) : '')
+  const page = await field<{items:Item[]; nextCursor?:string}>('/work-items?' + args)
+  if (current !== generation || hidden.value) return
+  const previous = next ? tasks.value : []
+  tasks.value = previous.concat(page.items.filter(t => !previous.some(old => old.id === t.id)))
+  taskCursor.value = page.nextCursor || ''
+  loaded.value = true
+}
+function filterWork(value: string | number) {
+  if (!filters[Number(value)]) return
+  run(async () => {
+    selectedFilter.value = Number(value)
+    tasks.value = []
+    loaded.value = false
+    taskCursor.value = ''
+    await workPage()
+  })
+}
+function closeDuty() {
+  duty.value = undefined
+  dutyResult.value = ''
+}
+function completeDuty() {
+  const task = duty.value, reason = dutyResult.value.trim(), current = generation, identity = scope.value
+  if (!task || !canFinish.value || !reason || reason.length > 240) return
+  run(async () => {
+    const ok = await uni.showModal({title:'确认办结日常事务', content:task.title + ' · ' + reason})
+    if (!ok.confirm || generation !== current || hidden.value || !canFinish.value || task !== duty.value) return
+    try {
+      await onlineDecision(identity, '/work-items/' + task.workId + '/complete', task.rowVersion, reason)
+    } catch (e) {
+      if (current !== generation) return
+      if (e instanceof Error && e.message === 'DECISION_UNCERTAIN') {
+        closeDuty()
+        error.value = '尚未收到确认。请到工作页草稿中核对办结回执，切勿重复提交。'
+        return
+      }
+      if (e instanceof Error && 'status' in e && [403,404,409,412].includes(Number(e.status))) {
+        closeDuty()
+        tasks.value = []
+        taskCursor.value = ''
+        error.value = '事务或权限已变化，请刷新后核对。'
+        return
+      }
+      throw e
+    }
+    if (current !== generation) return
+    closeDuty()
+    uni.showToast({title:'日常事务已办结'})
+    await load()
+  })
+}
 async function load() {
   if (!me.value) return
   loaded.value = false
-  if (enabled.value && tab.value === 0) {
-    // Match DashboardServiceImpl.tasks without loading unrelated farm metrics.
-    tasks.value = (await field<{ items: Item[] }>('/work-items?status=PENDING&limit=8')).items
-    loaded.value = true
-    return
-  }
-  const inbox = enabled.value
+  if (enabled.value && tab.value === 0) return workPage()
+  const inbox = !farm.value ? invitationPage() : enabled.value
     ? notifications().then(() => { loaded.value = true })
     : Promise.resolve()
   // Keep the busy guard until sibling requests settle, even on an inbox failure.
@@ -192,12 +274,21 @@ async function notifications(next = '') {
   cursor.value = page.nextCursor
 }
 function inspect(row: Item, notification = false) {
-  run(async () => {
+  return run(async () => {
+    const current = generation
     const path = notification ? '/notifications/' : '/work-items/'
     const live = await field<Item>(path + row.id)
+    if (current !== generation || hidden.value || live.id !== row.id) return
     if (notification && !live.readAt) {
       await field(path + row.id + '/read', 'PUT')
       row.readAt = new Date().toISOString()
+    }
+    if (current !== generation || hidden.value) return
+    if (live.kind === 'DUTY') {
+      if (!/^[a-f0-9-]{36}$/.test(live.workId) || !Number.isSafeInteger(live.rowVersion)) throw Error('事务编号异常，请刷新')
+      duty.value = live
+      dutyResult.value = ''
+      return
     }
     const url = destination(live.kind, live.sourceId)
     if (url) await uni.navigateTo({ url })
@@ -257,6 +348,7 @@ function accept(decline: boolean) {
     })
     invite.value = ''
     await refresh()
+    await load()
     uni.showToast({ title: decline ? '已拒绝' : '已接受' })
   })
 }
@@ -285,6 +377,8 @@ function work(mode = '') {
   if (!busy.value) uni.navigateTo({ url: '/pages/work/index?mode=' + mode })
 }
 function go(i: number) {
+  if (busy.value) return
+  closeDuty()
   if (i === 1) return work()
   if (i === 2 && !busy.value) return uni.navigateTo({ url: '/pages/assistant/index' })
   run(async () => {
@@ -300,6 +394,8 @@ function reload() {
   })
 }
 onHide(() => {
+  generation++
+  closeDuty()
   invalidateConsent()
   password.value = ''
   invite.value = ''
@@ -353,6 +449,12 @@ onShow(() => {
         <view v-if="!me.spaces.length" class="muted"
           >暂无可用猪场。请接受邀请，平台业务请在 Web 办理。</view
         >
+        <view v-if="invitations.length" class="heading">我的入场邀请</view>
+        <view v-for="row in invitations" :key="row.id" class="reminder-delivery">
+          <view>{{ row.title }} · {{ progress[row.resolution || ''] || progress[row.status] || '请核对' }}</view>
+          <view v-if="row.dueAt && row.status === 'OPEN'" class="muted">有效至 {{ new Date(row.dueAt).toLocaleString() }}</view>
+        </view>
+        <button v-if="inviteCursor" :disabled="busy" @tap="run(() => invitationPage(inviteCursor))">更多邀请</button>
         <input v-model="invite" password placeholder="粘贴邀请凭证" />
         <view class="line"
           ><button type="primary" :disabled="busy || !invite.trim()" @tap="accept(false)">接受邀请</button
@@ -364,20 +466,38 @@ onShow(() => {
         <view class="grow"><view class="heading">健康科普</view><view class="muted">阅读已发布的疾病防控、饲养管理和兽医科普文章</view></view>
         <button size="mini" type="primary" :disabled="busy" @tap="articles">阅读文章</button>
       </view>
-      <template v-if="enabled && tab === 0">
+      <view v-if="duty && enabled" class="card">
+        <view class="heading">日常事务 · {{progress[duty.status]}}</view>
+        <view>{{duty.title}}</view>
+        <view class="muted">{{duty.pen}} · {{duty.login || '待分派'}}</view>
+        <view v-if="duty.dueAt" :class="duty.overdue ? 'warning' : 'muted'">截止 {{new Date(duty.dueAt).toLocaleString()}}</view>
+        <view v-if="duty.resolution">处理结果 · {{duty.resolution}}</view>
+        <template v-if="canFinish">
+          <textarea v-model="dutyResult" :maxlength="240" placeholder="请填写实际处理结果（必填）"/>
+          <button type="primary" :disabled="busy || !dutyResult.trim()" @tap="completeDuty">办结事务</button>
+        </template>
+        <button :disabled="busy" @tap="closeDuty">返回列表</button>
+      </view>
+      <template v-else-if="enabled && tab === 0">
         <image class="hero" mode="aspectFill" src="/static/muzhi/inspection.jpg" />
         <button v-if="canReport" type="primary" @tap="work('report')">临时异常上报</button>
-        <view class="heading">我的待办</view>
+        <view class="line">
+          <view class="heading grow">我的待办</view>
+          <picker :range="filters" range-key="label" :value="selectedFilter" :disabled="busy" @change="filterWork($event.detail.value)">
+            {{filters[selectedFilter].label}} · 筛选
+          </picker>
+        </view>
         <view v-if="loaded && !tasks.length" class="card muted">暂无待办</view>
         <view v-for="t in tasks" @tap="inspect(t)" :key="t.id" class="card"
-          ><view>{{ t.title }}</view
+          ><view>{{ t.title }} · {{progress[t.status] || '待核对'}}</view
           ><view :class="t.overdue ? 'warning' : 'muted'"
             >{{ t.pen }} {{ t.overdue ? '已超时' : '' }}
             {{ t.dueAt ? new Date(t.dueAt).toLocaleString() : '' }}</view
           ></view
         >
+        <button v-if="taskCursor" :loading="busy" :disabled="busy" @tap="run(() => workPage(taskCursor))">更多待办</button>
       </template>
-      <template v-if="!enabled || tab === 3">
+      <template v-if="!duty && (!enabled || tab === 3)">
         <view class="card line" @tap="openProfile">
           <image v-if="profile?.avatarData && !profileAvatarFailed" class="account-avatar" :src="profile.avatarData" mode="aspectFill" @error="profileAvatarFailed=true" />
           <view v-else class="account-avatar account-avatar-default">{{ (profile?.displayName || me.user.login).slice(0,1).toUpperCase() }}</view>
