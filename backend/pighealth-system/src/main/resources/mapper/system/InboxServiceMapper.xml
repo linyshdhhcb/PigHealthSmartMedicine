@@ -78,6 +78,9 @@
   <!-- Every badge, deep link, cursor, mutation and reminder uses the same visibility predicates. -->
   <sql id="visible">
     from work_state w left join account a on w.assignee=a.id left join pen p on p.id=w.pen_id
+    <include refid="visibility"/>
+  </sql>
+  <sql id="visibility">
     <if test="messages">join notification n on n.work_id=w.id and n.recipient=#{actor} and n.round_no=w.round_no</if>
     where w.space=#{space} and w.farm_id is not distinct from #{farm}::uuid
     <if test="!manager and space != 'PLATFORM'">
@@ -106,12 +109,35 @@
     select exists(select 1 <include refid="visible"/>
       and n.id=#{notification} and n.read_at is null and w.current_status in ('OPEN','UNASSIGNED'))
   </select>
+  <sql id="countVisible">
+    <choose>
+      <when test="useCandidates">from badge_work w</when>
+      <otherwise>from work_state w</otherwise>
+    </choose>
+    <include refid="visibility"/>
+  </sql>
   <select id="counts" resultType="map">
+    <!-- Only farm members without management access need current_status in both
+         visibility checks. Compute it once for open assignments, shared vet work
+         and unread notifications. Closed work can still have unread events. -->
+    <bind name="useCandidates" value="farm != null and !manager"/>
+    <if test="useCandidates">
+      with badge_work as materialized (
+        select w.id,w.space,w.farm_id,w.assignee,w.pen_id,w.queue,w.role,w.kind,w.source_id,w.round_no,w.current_status
+        from work_state w join (
+          select id from work_item where space=#{space} and farm_id=#{farm} and status='OPEN'
+            and (assignee=#{actor} or queue='VET')
+          union
+          select work_id from notification where recipient=#{actor} and read_at is null
+        ) candidate on candidate.id=w.id
+        where w.space=#{space} and w.farm_id=#{farm}
+      )
+    </if>
     <bind name="messages" value="false"/>
-    select (select count(*) <include refid="visible"/>
+    select (select count(*) <include refid="countVisible"/>
       and w.current_status in ('OPEN','UNASSIGNED')) as pending,
     <bind name="messages" value="true"/>
-      (select count(*) <include refid="visible"/> and n.read_at is null) as unread
+      (select count(*) <include refid="countVisible"/> and n.read_at is null) as unread
   </select>
   <select id="findVisible" resultType="map">
     select <include refid="itemId"/> as id, <include refid="createdAt"/> as "createdAt",
