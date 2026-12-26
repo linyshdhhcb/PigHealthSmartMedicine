@@ -2,7 +2,7 @@
 
 ## 数据库 V96
 
-[并发与页面性能报告](docs/engineering/v96-performance.md)记录了两版对照及压测复跑方法。后端为新建的应用池连接设置 `jit=off` 和 `join_collapse_limit=4`，不修改 PostgreSQL 全局配置。若需比较大型统计查询，可在隔离实例把 `spring.datasource.hikari.connection-init-sql` 设为 `SET jit = DEFAULT; SET join_collapse_limit = DEFAULT`，重启该实例后复测。已自定义连接初始化语句的部署应先检查实际生效值。
+[同场 64 人持续读写](docs/engineering/v96-perf64.md)和[并发与页面性能报告](docs/engineering/v96-performance.md)记录了优化对照及隔离环境复跑方法。后端为新建的应用池连接设置 `jit=off` 和 `join_collapse_limit=4`，不修改 PostgreSQL 全局配置。若需比较大型统计查询，可在隔离实例把 `spring.datasource.hikari.connection-init-sql` 设为 `SET jit = DEFAULT; SET join_collapse_limit = DEFAULT`，重启该实例后复测。已自定义连接初始化语句的部署应先检查实际生效值。
 
 V93–V96 新增猪场启停申请与普通交接、现场时间和出栏分类、跨日预警、资料续审与排序对照、档案纠错。现有部署升级前先备份，原数据库结构与增量说明见[数据库设计](docs/database/database-design.md)。
 
