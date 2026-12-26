@@ -9,6 +9,7 @@ import static com.linyi.pighealth.system.exception.ApiError.*;
 
 import com.linyi.pighealth.system.mapper.InboxServiceMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
@@ -27,11 +28,20 @@ public class InboxService {
 
     public record Viewer(Access.User user, UUID farm, String space, boolean manager) {}
 
+    public record FarmInbox(Access.Scope scope, Object tasks) {}
 
+    // Keep the caller's dashboard transaction and its locks. No client-supplied
+    // scope or permissions enter the pending-list projection.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public FarmInbox dashboard(UUID farm) {
+        var scope = access.farm(farm, false);
+        var viewer = new Viewer(scope.user(), farm, "FARM", scope.manager());
+        return new FarmInbox(scope, list(viewer, false, null, new Query("PENDING", null, null, 8)));
+    }
 
-    private Viewer viewer(UUID farm, String space, boolean write) {
+    private Viewer viewer(UUID farm, String space, boolean exclusiveFarm) {
         if (farm != null) {
-            var scope = access.farm(farm, write);
+            var scope = access.farm(farm, exclusiveFarm);
             return new Viewer(scope.user(), farm, "FARM", scope.manager());
         }
         if ("platform".equals(space)) return new Viewer(access.platform(), null, "PLATFORM", false);
@@ -53,7 +63,10 @@ public class InboxService {
     }
 
     public Object list(UUID farm, String space, boolean messages, UUID id, Query query) {
-        var v = viewer(farm, space, false);
+        return list(viewer(farm, space, false), messages, id, query);
+    }
+
+    private Object list(Viewer v, boolean messages, UUID id, Query query) {
         if (id != null) {
             var rows = mapper.findVisible(v.user().id(), v.farm(), v.space(), v.manager(), messages, id, null, 1);
             require(!rows.isEmpty(), 404, "NOT_FOUND");
@@ -68,7 +81,9 @@ public class InboxService {
     }
 
     public void read(UUID farm, String space, UUID id) {
-        var v = viewer(farm, space, true);
+        // UPDATE locks the recipient's notification. A shared farm lock still excludes
+        // reassignment and grant changes. PUT keeps the exclusive device-session lock.
+        var v = viewer(farm, space, false);
         require(mapper.markRead(v.user().id(), v.farm(), v.space(), v.manager(), id) == 1, 404, "NOT_FOUND");
     }
 
@@ -132,13 +147,16 @@ public class InboxService {
     }
 
     public UUID change(UUID farm, UUID id, String action, Duty body) {
-        Viewer v = viewer(farm, null, true);
-        if (!action.equals("complete")) require(v.manager(), 403, "ACTION_FORBIDDEN");
+        // Completion only closes the assigned DUTY. Lock the work row before
+        // reading its version. All manager transitions still exclude farm readers.
+        boolean complete = action.equals("complete");
+        Viewer v = viewer(farm, null, !complete);
+        if (!complete) require(v.manager(), 403, "ACTION_FORBIDDEN");
         var rows = mapper.lockVisibleDuty(v.user().id(), v.farm(), v.space(), v.manager(),
                 action.equals("reassign"), id);
         require(!rows.isEmpty(), 404, "NOT_FOUND");
         var row = rows.getFirst();
-        if (action.equals("complete"))
+        if (complete)
             require(v.user().id().equals(row.get("assignee")), 403, "ACTION_FORBIDDEN");
         return access.command(
                 v.user(),
@@ -170,7 +188,7 @@ public class InboxService {
                         }
                         mapper.reassignDuty(who, id);
                     } else {
-                        mapper.closeDuty(action.equals("complete") ? "DONE" : "CANCELLED", body.reason(), id);
+                        mapper.closeDuty(complete ? "DONE" : "CANCELLED", body.reason(), id);
                     }
                     return id;
                 });
