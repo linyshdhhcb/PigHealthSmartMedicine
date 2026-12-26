@@ -23,12 +23,20 @@
     select id from knowledge_base where id=#{base} and farm_id is not distinct from #{farm}::uuid
   </select>
 
+  <update id="classify">
+    update document_revision r set topic=#{topic},valid_until=#{until},row_version=row_version+1
+    from knowledge_source s where r.source_id=s.id and r.id=#{id} and r.row_version=#{version}
+      and s.farm_id is not distinct from #{farm}::uuid
+      and (r.valid_until is null or #{until}::date &lt;= r.valid_until)
+  </update>
   <select id="findRevisions" resultType="map">
     select (select da.report->>'conclusion' from document_artifact da
             where da.revision_id=r.id and da.job_id=j.id) as "qualityConclusion",
     (r.status='IN_REVIEW' and exists(select 1 from review_assignment ra
       where ra.revision_id=r.id and ra.revoked_at is null and ra.expires_at&lt;=now())) as "reviewOverdue",
-    coalesce(live.revision_id=r.id,false) as "liveRevision",
+    r.topic,r.valid_until as "validUntil",
+    coalesce(r.valid_until &lt; (statement_timestamp() at time zone 'Asia/Shanghai')::date,false) as expired,
+    coalesce(live.revision_id=r.id and (r.valid_until is null or r.valid_until &gt;= (statement_timestamp() at time zone 'Asia/Shanghai')::date),false) as "liveRevision",
     j.id as "jobId",j.revision_id as "revisionId",j.stage,j.state,j.attempt,j.error_code as "errorCode",
     j.row_version as "rowVersion",j.state='FAILED' and j.error_code in ('STORAGE_OFFLINE','WORKER_LOST','TIMEOUT','PROCESS_FAILED','FARM_FROZEN') and not exists(select from index_job later where later.revision_id=j.revision_id and later.attempt&gt;j.attempt) as retryable,
     j.created_at as "createdAt",j.finished_at as "finishedAt",s.source_key as "sourceKey",r.revision,r.title,

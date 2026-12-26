@@ -387,6 +387,15 @@ class FarmAccessTest {
         indexWorker.tick();
         String status = "/platform/index-jobs/" + jobId;
         var failed = send("GET", status, null, 200);
+        var row = send("GET", path, null, 200).get(0);
+        String metadata = "/platform/knowledge-revisions/"+row.path("revisionId").asText()+"/metadata";
+        version = row.path("revisionVersion").asInt();
+        var topic = Map.of("topic","Synthetic","validUntil","2001-01-01");
+        send("POST",metadata,topic,200);
+        send("POST",metadata,topic,412);
+        assertThat(send("GET",path,null,200).at("/0/expired").asBoolean()).isTrue();
+        version++;
+        send("POST",metadata,Map.of("topic","Synthetic","validUntil","2099-01-01"),412);
         assertThat(failed.get("errorCode").asText()).isEqualTo("WORKER_LOST");
         var entry =
                 send("GET", "/platform/failures?kind=DOCUMENT&id=" + jobId, null, 200)

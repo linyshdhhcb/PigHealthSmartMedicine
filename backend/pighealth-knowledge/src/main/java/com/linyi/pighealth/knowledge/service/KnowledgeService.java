@@ -11,6 +11,8 @@ import java.util.*;
 
 /** Public business service contract; persistence and transactions belong to the implementation. */
 public interface KnowledgeService {
+    UUID metadata(UUID farm, UUID id, com.linyi.pighealth.knowledge.dto.KnowledgeRequests.Metadata input);
+
     Access.User manager(UUID farm, boolean write);
 
     Object upload(UUID farm, MultipartFile file) throws java.io.IOException;

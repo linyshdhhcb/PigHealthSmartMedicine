@@ -7,6 +7,7 @@ import java.util.*;
 public final class KnowledgeRequests {
     private KnowledgeRequests() {}
 
+    public record Metadata(String topic, java.time.LocalDate validUntil) {}
     public record Base(String code, String title, String audience) {}
 
     public record Revision(UUID fileId, String sourceKey, String title) {}

@@ -51,6 +51,12 @@ public class KnowledgeController {
         return service.create(farm, body);
     }
 
+    @PostMapping("/knowledge-revisions/{id}/metadata")
+    public UUID metadata(@PathVariable(required=false) UUID farm, @PathVariable UUID id,
+            @RequestBody KnowledgeRequests.Metadata input) {
+        return service.metadata(farm, id, input);
+    }
+
     @GetMapping("/knowledge-bases/{id}/revisions")
     public Object list(@PathVariable(required = false) UUID farm, @PathVariable UUID id) {
         return service.revisions(farm, id);

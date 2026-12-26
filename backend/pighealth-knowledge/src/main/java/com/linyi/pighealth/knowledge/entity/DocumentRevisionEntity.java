@@ -62,6 +62,16 @@ public class DocumentRevisionEntity {
     @TableField("row_version")
     private Long rowVersion;
 
+    /** 资料主题 */
+    @TableField("topic")
+    private String topic;
+    public String getTopic() { return topic; }
+    public void setTopic(String value) { this.topic = value; }
+    /** 有效期末日 */
+    @TableField("valid_until")
+    private java.time.LocalDate validUntil;
+    public java.time.LocalDate getValidUntil() { return validUntil; }
+    public void setValidUntil(java.time.LocalDate value) { this.validUntil = value; }
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
 

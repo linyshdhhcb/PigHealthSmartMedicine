@@ -4,6 +4,7 @@ import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { defineAsyncComponent, computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ElAlert,
+  ElDatePicker,
   ElButton,
   ElCard,
   ElEmpty,
@@ -74,6 +75,32 @@ const coverage = computed(() => {
   const count = new Set(rows.value.filter(r => r.liveRevision).map(r => r.sourceId)).size
   return count + '/' + total + '（' + (100 * count / total).toFixed(1) + '%）'
 })
+const editing = ref<Job>()
+const topic = ref(''), until = ref(''), topicFilter = ref('')
+const topics = computed(() => {
+  const groups = new Map<string, {all:Set<string>; live:Set<string>}>()
+  for (const r of rows.value) {
+    const key = r.topic || '未分类'
+    const g = groups.get(key) ?? {all:new Set<string>(), live:new Set<string>()}
+    g.all.add(r.sourceId)
+    if (r.liveRevision) g.live.add(r.sourceId)
+    groups.set(key,g)
+  }
+  return Array.from(groups, ([key,g])=>({key,label:key+' · '+g.live.size+'/'+g.all.size}))
+})
+watch(selected,()=>{topicFilter.value=''; editing.value=undefined})
+async function saveMetadata() {
+  const row = editing.value
+  if (!row || busy.value || !topic.value.trim()) return
+  busy.value = true
+  try {
+    await s.api(base+'/knowledge-revisions/'+row.revisionId+'/metadata','POST',
+      {topic:topic.value.trim(),validUntil:until.value || null},row.revisionVersion)
+    editing.value = undefined
+    await refresh(false)
+  } catch(e) { ElMessage.error(err(e)); await refresh(false); editing.value=undefined }
+  finally {busy.value=false}
+}
 const formatCoverage = computed(() => {
   const groups = new Map<string,{sources:Set<string>; published:Set<string>}>()
   for (const row of rows.value) {
@@ -102,11 +129,13 @@ const queues = computed(() => [
   { label: '已发布', key: 'published', test: (r: Job) => r.status === 'PUBLISHED' },
   { label: '失败或退回', key: 'failed', test: (r: Job) => r.state === 'FAILED' || r.status === 'RETURNED' },
   { label: '质检未通过', key: 'quality', test: (r: Job) => r.qualityConclusion === 'FAILED' },
+  { label: '资料已到期', key: 'expired', test: (r: Job) => !!r.expired },
   { label: '复核超期', key: 'overdue', test: (r: Job) => r.reviewOverdue === true },
   { label: '原件摘要重复', key: 'duplicate', test: (r: Job) => duplicates.value.has(r.digest) },
 ].map(q => ({ ...q, count: rows.value.filter(q.test).length })))
 const matches = computed(() =>
   rows.value.filter((r) =>
+    (!topicFilter.value || (r.topic || '未分类')===topicFilter.value) &&
     (!queue.value || queues.value.find(q => q.key === queue.value)?.test(r)) &&
     (r.title + r.sourceKey + r.submitter).toLowerCase().includes(search.value.toLowerCase()),
   ),
@@ -326,6 +355,9 @@ watch(drawer, (open) => {
           clearable
           style="width: 225px"
         />
+        <ElSelect v-model="topicFilter" clearable filterable placeholder="主题 · 已发布 / 全部来源" style="width:230px">
+          <ElOption v-for="t in topics" :key="t.key" :label="t.label" :value="t.key"/>
+        </ElSelect>
         <ElSelect v-model="queue" clearable aria-label="文档队列" placeholder="全部文档" style="width:200px">
           <ElOption v-for="q in queues" :key="q.key" :value="q.key" :label="q.label+' · '+q.count"/>
         </ElSelect>
@@ -355,12 +387,24 @@ watch(drawer, (open) => {
         <ElTag v-if="r.reviewOverdue" type="danger">复核超期</ElTag>
         <ElTag v-if="r.qualityConclusion === 'FAILED'" type="warning">质检未通过</ElTag>
         <div class="line">
+          <ElTag :type="r.expired?'danger':'info'">{{r.topic || '未分类'}} · {{r.expired?'已到期':r.validUntil || '未设有效期'}}</ElTag>
+          <ElButton link @click="editing=r;topic=r.topic||'';until=r.validUntil||''">主题与有效期</ElButton>
           <ElButton link type="primary" @click="inspect(r)">入库详情</ElButton
           ><ElButton link @click="open(false, r)">上传新版</ElButton>
         </div>
       </article></ElCard
     >
   </div>
+  <MzDialog :model-value="!!editing" @close="editing=undefined" title="版本主题与有效期" width="min(450px,95vw)">
+    <ElForm label-position="top">
+      <ElFormItem label="主题" required><ElInput v-model="topic" maxlength="60"/></ElFormItem>
+      <ElFormItem label="有效期末日（北京时间）">
+        <ElDatePicker v-model="until" type="date" value-format="YYYY-MM-DD" :clearable="!editing?.validUntil"/>
+      </ElFormItem>
+      <p>到期后退出检索。已有期限只能缩短，延期请提交新版复核。</p>
+    </ElForm>
+    <template #footer><ElButton type="primary" :loading="busy" :disabled="!topic.trim() || !!editing?.validUntil && (!until || until>editing.validUntil)" @click="saveMetadata">保存</ElButton></template>
+  </MzDialog>
   <MzDialog
     v-model="visible"
     :title="creating ? '新建知识库' : '登记文档'"

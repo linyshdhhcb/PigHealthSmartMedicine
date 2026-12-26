@@ -69,3 +69,7 @@ V47 起，平台管理员或本场管理者可从入库详情的「复核与发�
 ## 已许可语料批量登记
 
 可从已下载资料清单分级登记真实原件。运行 `python scripts/import-knowledge.py --dry-run` 先确认资料 SHA-256、许可与路径，再执行 `python scripts/import-knowledge.py --login demo_admin --in-flight 6`（Python 3 / requests，仅本机 18080，需授权平台管理员凭据）。脚本对每条来源和摘要使用稳定幂等键，重复运行安全，选用合规候选原件，未核实许可及 ND 不进入处理流程。非商业资料单独入库；批量登记不是专业通过，不发送外部模型，不发布。入库详情中仍需检查解析风险并由独立兽医复核。见 [资料目录](../pig-health-knowledge/README.md)。
+
+### V86 版本分类与期限
+
+平台或本场知识管理员 POST 当前空间 /knowledge-revisions/{id}/metadata，携带 If-Match（revisionVersion）与幂等键。topic 必填，最长 60 字，validUntil 可空，按北京时间自然日含末日。只允许初次设置或缩短期限，延期需重新提交版本。过期、授权范围与原复核门槛同时在 published_knowledge 视图控制。资料管理保留原件和历史，版本列表增加 topic、validUntil 和 expired，覆盖统计排除已过期的线上版本。并发冲突或试图延长返回 412。

@@ -12,6 +12,8 @@ public interface KnowledgeServiceMapper {
     List<Map<String,Object>> findBases(@Param("farm") UUID farm);
     UUID insertBase(@Param("farm") UUID farm, @Param("code") String code, @Param("title") String title, @Param("audience") String audience, @Param("actor") UUID actor);
     List<Map<String,Object>> findBase(@Param("base") UUID base, @Param("farm") UUID farm);
+    int classify(@Param("farm") UUID farm, @Param("id") UUID id, @Param("version") long version,
+            @Param("topic") String topic, @Param("until") java.time.LocalDate until);
     List<Map<String,Object>> findRevisions(@Param("farm") UUID farm, @Param("base") UUID base);
     List<Map<String,Object>> findReceipt(@Param("farm") UUID farm, @Param("job") UUID job);
     List<Map<String,Object>> lockBase(@Param("base") UUID base, @Param("farm") UUID farm);

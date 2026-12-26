@@ -118,6 +118,17 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         return mapper.findRevisions(farm, base);
     }
 
+    @Override
+    public UUID metadata(UUID farm, UUID id, com.linyi.pighealth.knowledge.dto.KnowledgeRequests.Metadata input) {
+        var actor = manager(farm, true);
+        long version = access.version();
+        String topic = field(input.topic(), 60);
+        return access.command(actor, farm, List.of(id, version, topic, Objects.toString(input.validUntil(),"")), null, () -> {
+            require(mapper.classify(farm,id,version,topic,input.validUntil()) == 1,412,"VERSION_MISMATCH");
+            return id;
+        });
+    }
+
     private Object receipt(UUID farm, UUID job) {
         var row = oneRows(mapper.findReceipt(farm, job));
         row.put(

@@ -8,6 +8,7 @@ export interface IngestionAttempt {
 }
 export interface DocumentChunk { ordinal: number; body: string; kind: string; ranges: string; tokens: number }
 export type IngestionJob = Release & IngestionAttempt & {
+  topic?: string; validUntil?: string; expired?: boolean
   qualityConclusion?: string; reviewOverdue?: boolean; liveRevision?: boolean
   profile: string; jobId: string; revisionId: string; title: string; sourceKey: string
   revision: number; fileId: string; digest: string; submitter: string; createdAt: string
