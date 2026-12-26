@@ -25,6 +25,7 @@ type Task = {
   reason: string
   reviewRequired: string
   reviewNote: string
+  history?: { revision: number; assignedAt?: string }[]
   handovers?: { planVersion: number; previousVet: string; nextVet: string; changedAt: string }[]
   medicated: boolean
   prescriptionId?: string
@@ -48,6 +49,9 @@ const labels: Record<string, string> = {
   HOLD: '待调整',
   CLOSED: '已复查',
   CANCELLED: '已取消',
+  VET_INACTIVE: '责任兽医授权失效，等待管理者交接',
+  VET_HANDOVER: '已交接，需核对剩余任务',
+  DRAFT_CANCELLED: '计划草稿已取消',
   MISSED: '已错过时间窗',
   MOVED: '存栏变化',
   REASSIGN: '派发权限变化',
@@ -109,6 +113,9 @@ function save(now: boolean) {
     if (n !== remaining.value && !reason.value.trim()) throw Error('请说明未完成原因')
     const when = new Date(day.value + 'T' + clock.value + ':00')
     if (Math.floor(when.getTime() / 60000) === Math.floor(Date.now() / 60000)) when.setTime(Date.now())
+    const assigned = t.history?.find(h => h.revision === t.revision)?.assignedAt
+    if (assigned && when.getTime() < Date.parse(assigned))
+      throw Error('实际发生时间不能早于本次派发时间')
     if (!(
       when.getTime() >= Date.parse(t.windowStart) &&
       when.getTime() < Date.parse(t.windowEnd) &&
