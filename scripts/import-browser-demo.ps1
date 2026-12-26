@@ -19,7 +19,7 @@ $source = Join-Path $deploy 'demo-handbook.md'
 $digest = 'ef874a29fd899c4927ab8405501de2a096814be7b75de2537cc9565809ed7549'
 if ((Get-FileHash $source).Hash -ne $digest) { throw 'Unexpected handbook content.' }
 $baseline = docker exec $pg psql -X -U pighealth -d $Database -Atc 'select max(version::int) from flyway_schema_history where success and not exists(select from account) and not exists(select from farm)'
-if ($LASTEXITCODE -or $baseline -ne '92') { throw 'Expected an empty V92 database.' }
+if ($LASTEXITCODE -or $baseline -notin @('92','96')) { throw 'Expected an empty V92 or V96 database.' }
 
 # Restore only this original. Never replace an existing object with different bytes.
 $restore = @'

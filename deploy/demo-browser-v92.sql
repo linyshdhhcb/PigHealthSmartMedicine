@@ -1,4 +1,4 @@
--- Synthetic local Web walkthrough. Run after demo-seed.sql in a fresh V92 demo DB.
+-- Synthetic local Web walkthrough. Run after demo-seed.sql in a fresh V92 or V96 demo DB.
 \set ON_ERROR_STOP on
 BEGIN;
 SET LOCAL search_path = pg_catalog, public;
@@ -7,11 +7,11 @@ DO $$
 BEGIN
  IF current_setting('muzhi.local_demo') <> 'local-only' OR current_user <> 'pighealth'
  OR inet_server_addr() IS NOT NULL OR current_database() !~ '^muzhi_qa_demo_[a-z0-9_]+$'
- OR (SELECT max(version::int) FROM flyway_schema_history WHERE success) IS DISTINCT FROM 92
+ OR coalesce((SELECT max(version::int) FROM flyway_schema_history WHERE success),0) NOT IN (92,96)
  OR EXISTS (SELECT FROM public.work_item) OR EXISTS (SELECT FROM public.incident_event)
  OR EXISTS (SELECT FROM public.clinical_case) OR EXISTS (SELECT FROM public.health_article)
  OR EXISTS (SELECT FROM public.herd_batch) OR (SELECT count(*) FROM account) <> 4 THEN
- RAISE EXCEPTION 'Requires a fresh isolated V92 demo database';
+ RAISE EXCEPTION 'Requires a fresh isolated V92 or V96 demo database';
  END IF;
 END $$;
 

@@ -14,7 +14,7 @@ $env:DB_URL = "jdbc:postgresql://127.0.0.1:15432/$db"
 ./scripts/dev.ps1
 ```
 
-等待后端成功启动并完成 Flyway V92，按 Ctrl+C 停止该实例。保留同一个终端的 DB_URL，再执行以下命令。脚本已含账号初始化，不要另跑 seed-demo。
+等待后端成功启动并完成 Flyway V96（旧 V92 空库也支持），按 Ctrl+C 停止该实例。保留同一个终端的 DB_URL，再执行以下命令。脚本已含账号初始化，不要另跑 seed-demo。
 
 ```powershell
 ./scripts/import-browser-demo.ps1 -Database $db
