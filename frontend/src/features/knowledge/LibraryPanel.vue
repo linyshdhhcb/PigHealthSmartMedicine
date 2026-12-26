@@ -22,6 +22,7 @@ import {
 } from 'element-plus'
 import Experiments from '@/features/knowledge/components/Experiments.vue'
 import { status, type IngestionJob as Job } from './components/ingestion-detail'
+import ReviewBatch from './components/ReviewBatch.vue'
 import { useSession } from '@/stores/session'
 import { attachmentName, downloadAttachment, extensionOf, type AttachmentSource } from '@/shared/components/attachment-preview/attachment'
 import { ApiFailure } from '@/api/errors'
@@ -66,8 +67,27 @@ async function loadFormats() {
   finally { if(alive)formatsLoading.value=false }
 }
 const library = computed(() => libraries.value.find((b) => b.id === selected.value))
+const queue = ref('')
+const duplicates = computed(() => {
+  const seen = new Set<string>(), repeated = new Set<string>()
+  for (const row of rows.value) {
+    if (!row.digest) continue
+    if (seen.has(row.digest)) repeated.add(row.digest)
+    seen.add(row.digest)
+  }
+  return repeated
+})
+const queues = computed(() => [
+  { label: '待复核', key: 'pending', test: (r: Job) => r.status === 'PENDING_REVIEW' },
+  { label: '复核中', key: 'review', test: (r: Job) => r.status === 'IN_REVIEW' },
+  { label: '待发布', key: 'approved', test: (r: Job) => r.status === 'APPROVED' },
+  { label: '已发布', key: 'published', test: (r: Job) => r.status === 'PUBLISHED' },
+  { label: '失败或退回', key: 'failed', test: (r: Job) => r.state === 'FAILED' || r.status === 'RETURNED' },
+  { label: '原件摘要重复', key: 'duplicate', test: (r: Job) => duplicates.value.has(r.digest) },
+].map(q => ({ ...q, count: rows.value.filter(q.test).length })))
 const matches = computed(() =>
   rows.value.filter((r) =>
+    (!queue.value || queues.value.find(q => q.key === queue.value)?.test(r)) &&
     (r.title + r.sourceKey + r.submitter).toLowerCase().includes(search.value.toLowerCase()),
   ),
 )
@@ -83,6 +103,7 @@ async function refresh(reset = true) {
   const generation = ++sequence
   if (reset) {
     rows.value = []
+    queue.value = ''
     search.value = ''
   }
   error.value = ''
@@ -285,6 +306,9 @@ watch(drawer, (open) => {
           clearable
           style="width: 225px"
         />
+        <ElSelect v-model="queue" clearable aria-label="文档队列" placeholder="全部文档" style="width:200px">
+          <ElOption v-for="q in queues" :key="q.key" :value="q.key" :label="q.label+' · '+q.count"/>
+        </ElSelect>
         <ElButton @click="refresh(false)">刷新</ElButton>
         <ElButton type="primary" :disabled="!selected" @click="open(false)">登记文档</ElButton>
       </div>
@@ -292,6 +316,8 @@ watch(drawer, (open) => {
         {{ library.code }} · {{ library.audience === 'VET' ? '仅兽医' : '全部授权角色' }} ·
         {{ library.sourceCount }} 个来源
       </p>
+      <p v-if="library">{{ queues.slice(0,4).map(q=>q.label+' '+q.count).join(' · ') }}</p>
+      <ReviewBatch v-if="library" :key="selected" :rows="rows" @changed="refresh(false)"/>
       <ElEmpty
         v-if="!matches.length"
         :description="!selected ? '请先创建知识库' : '暂无符合条件的文档'"
