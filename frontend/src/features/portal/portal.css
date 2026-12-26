@@ -117,7 +117,17 @@
 .portal-passage-title,.portal-passage { overflow-wrap:anywhere; margin:0 0 12px; line-height:1.8; }
 .portal-passage { white-space:pre-wrap; max-height:55vh; overflow:auto; }
 .ask-turn .el-tag { height:auto; max-width:100%; white-space:normal; line-height:1.6; margin-top:10px; }
-.ask-references .el-button { max-width:100%; height:auto; white-space:normal; text-align:left; line-height:1.6; margin-left:0; }
+.ask-turn .ask-citation {
+  display:inline-flex; align-items:center; justify-content:center; vertical-align:middle;
+  width:24px; height:24px; padding:0; margin:0 2px; border-radius:6px; color:var(--portal-green);
+}
+.ask-turn .ask-citation:hover,.ask-turn .ask-citation:focus-visible { background:#d2eddf; color:#075d45; }
+.ask-turn .ask-citation:focus-visible { outline:2px solid currentColor; outline-offset:1px; }
+.ask-references a,.ask-references .el-button {
+  display:inline-flex; align-items:center; max-width:100%; height:auto; white-space:normal;
+  text-align:left; line-height:1.6; margin-left:0; color:var(--portal-green); font-weight:600;
+}
+.ask-references a { gap:6px; }
 .ask-references .el-button span { min-width:0; }
 .ask-pending { margin-block:15px; color:var(--portal-green); font-size:14px; }
 .ask-heading { text-align:center; }
@@ -224,6 +234,7 @@
   .portal-footer .portal-wrap { flex-direction:column; align-items:flex-start; }
 }
 @media(max-width:375px) {
+  .ask-turn p,.ask-stream p { padding:12px; }
   .portal-top .el-menu-item svg { display:none; }
   .portal-identity .el-button { padding-inline:2px; }
   .portal-entry p { max-width:170px; }

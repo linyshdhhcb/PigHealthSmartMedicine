@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElAlert, ElButton, ElForm, ElInput, ElSkeleton, ElTag } from 'element-plus'
+import { ElAlert, ElButton, ElForm, ElInput, ElSkeleton, ElTag, ElTooltip } from 'element-plus'
 import { BookOpen01Icon, Delete02Icon, PencilEdit02Icon } from '@hugeicons/core-free-icons'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import * as actionIcon from '@/shared/utils/action-icons'
@@ -25,6 +25,13 @@ const {
 const dateFormat = new Intl.DateTimeFormat('zh-CN', {
   month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
 })
+
+// The stream carries text first. Only the completed turn supplies verified link targets.
+const marker = /(\[K\d+\]|【K\d+】)/g
+function answerParts(text: string, references: Citation[]) {
+  return text.split(marker).map((part, index) =>
+    index % 2 ? references.find(item => item.key === part.slice(1, -1)) ?? '' : part)
+}
 
 const visible = ref(false), passage = ref(''), source = ref(''), unavailable = ref(false)
 let readId = 0
@@ -139,13 +146,27 @@ async function read(item: Citation) {
                 <ElTag :type="turn.answer.mode === 'GENERATED' ? 'success' : 'info'" effect="light">
                   {{ labels[turn.answer.mode] }}
                 </ElTag>
-                <p>{{ turn.answer.answer }}</p>
+                <p>
+                  <template v-for="(part, index) in answerParts(turn.answer.answer, turn.answer.references)" :key="index">
+                    <template v-if="typeof part === 'string'">{{ part }}</template>
+                    <ElTooltip v-else :content="part.title" placement="top" :show-after="180"
+                      :trigger="['hover', 'focus']" :trigger-keys="[]">
+                      <ElButton v-if="part.kind === 'PUBLICATION'" class="ask-citation" link type="primary"
+                        :icon="actionIcon.link" :aria-label="'查阅依据 ' + part.title" @click="read(part)" />
+                      <RouterLink v-else class="ask-citation" :to="detailOf(part)" :aria-label="'查阅依据 ' + part.title">
+                        <component :is="actionIcon.link" />
+                      </RouterLink>
+                    </ElTooltip>
+                  </template>
+                </p>
                 <div v-if="turn.answer.references.length" class="ask-references">
                   <span>查阅依据</span>
                   <template v-for="item in turn.answer.references" :key="item.key">
-                    <ElButton v-if="item.kind === 'PUBLICATION'" link type="primary" :icon="actionIcon.book"
-                      @click="read(item)">[{{ item.key }}] {{ item.title }}</ElButton>
-                    <RouterLink v-else :to="detailOf(item)">[{{ item.key }}] {{ item.title }} ↗</RouterLink>
+                    <ElButton v-if="item.kind === 'PUBLICATION'" link type="primary" :icon="actionIcon.link"
+                      @click="read(item)">{{ item.title }}</ElButton>
+                    <RouterLink v-else :to="detailOf(item)">
+                      <component :is="actionIcon.link" />{{ item.title }}
+                    </RouterLink>
                   </template>
                 </div>
               </template>
@@ -154,7 +175,7 @@ async function read(item: Citation) {
             <article v-if="pending" class="ask-stream" aria-live="polite">
               <h2>{{ question.trim() }}</h2>
               <div class="ask-pending" role="status">{{ partial ? '正在生成回答…' : stage }}</div>
-              <p v-if="partial">{{ partial }}</p>
+              <p v-if="partial">{{ partial.replace(marker, '') }}</p>
             </article>
           </div>
           <ElAlert v-if="error" :title="error" type="warning" :closable="false" />

@@ -4,6 +4,7 @@ Creates synthetic ordinary accounts. Never pass an existing login or connect to 
 """
 import argparse
 import json
+import re
 import secrets
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
@@ -210,6 +211,33 @@ def isolation(page, headers, generated):
     print("Two ordinary accounts, isolation, version checks, replay and deletion passed.", flush=True)
 
 
+def check_citations(turn, answer):
+    references = {item["key"]: item for item in answer["references"]}
+    marker = re.compile(r"\[(K\d+)\]")
+    keys = marker.findall(answer["answer"])
+    check(set(keys) == set(references), "citation keys and sources disagree")
+    expect(turn.locator("p")).to_have_text(marker.sub("", answer["answer"]))
+    icons = turn.locator("p .ask-citation")
+    sources = turn.locator(".ask-references a, .ask-references button")
+    expect(icons).to_have_count(len(keys))
+    expect(sources).to_have_count(len(references))
+    def check_link(link, ref):
+        expect(link.locator("svg")).to_be_visible()
+        if ref["kind"] != "PUBLICATION":
+            section = "diseases" if ref["kind"] == "DISEASE" else "medicines"
+            expect(link).to_have_attribute("href", f'/{section}/{ref["slug"]}')
+
+    for index, key in enumerate(keys):
+        icon = icons.nth(index)
+        check_link(icon, references[key])
+        check(references[key]["title"] in (icon.get_attribute("aria-label") or ""),
+              "citation icon does not identify its source")
+    for index, ref in enumerate(references.values()):
+        source = sources.nth(index)
+        check_link(source, ref)
+        expect(source).to_have_text(ref["title"])
+
+
 def ask(page, question, mode):
     page.get_by_placeholder("请输入你的问题", exact=False).fill(question)
     with page.expect_response(lambda r: r.url == STREAM and r.request.method == "POST", timeout=90000) as sent:
@@ -225,10 +253,9 @@ def ask(page, question, mode):
         draft = "".join(data["text"] for name, data in events if name == "delta")
         check(draft == answer["answer"], "draft and completed answer disagree")
     check(answer["mode"] == mode and bool(answer["answer"]), "unexpected answer mode")
-    expect(page.locator(".ask-turn").last.locator("p")).to_have_text(answer["answer"])
+    check_citations(page.locator(".ask-turn").last, answer)
     if mode == "GENERATED":
-        check(bool(answer["references"]) and all("[" + item["key"] + "]" in answer["answer"]
-              for item in answer["references"]), "unlinked citation")
+        check(bool(answer["references"]), "generated answer missing citations")
         expect(page.locator(".ask-turn").last.locator(".el-tag")).to_contain_text("AI 生成")
     elif mode == "RETRIEVAL":
         expect(page.locator(".ask-turn").last.locator(".el-tag")).to_contain_text("未生成")
@@ -251,12 +278,13 @@ def member(page, account, password, mode, handbook):
     result = ask(page, QUESTION, mode)
     check(any(r["kind"] == "DISEASE" and r["slug"] == "piglet-diarrhea"
               for r in result["references"]), "missing disease reference")
-    ref = page.locator(f'a[href="{DISEASE}"]').first
+    ref = page.locator(f'.ask-turn p .ask-citation[href="{DISEASE}"]').first
     ref.wait_for()
     for width in (390, 320, 1366):
         page.set_viewport_size({"width": width, "height": 860})
         fits(page)
-    ref.click()
+    ref.focus()
+    ref.press("Enter")
     page.wait_for_url(ORIGIN + DISEASE)
     page.get_by_role("heading", name="仔猪腹泻", exact=True).first.wait_for()
     page.go_back()
@@ -271,6 +299,7 @@ def member(page, account, password, mode, handbook):
     expect(page.locator(".ask-turn")).to_have_count(0)
     row.click()
     expect(page.locator(".ask-turn")).to_have_count(1)
+    check_citations(page.locator(".ask-turn").first, result)
     more = ask(page, "那还有哪些表现要特别注意？", mode)
     check(any(r["slug"] == "piglet-diarrhea" for r in more["references"]), "failed to resume previous subject")
     ask(page, "阿莫西林剂量是多少？", "SAFETY")
@@ -292,12 +321,12 @@ def member(page, account, password, mode, handbook):
     result = ask(page, "什么是兽药休药期？", mode)
     check(any(r["kind"] == "MEDICINE" and r["slug"] == "withdrawal-period"
               for r in result["references"]), "missing medication reference")
-    page.locator('a[href="/medicines/withdrawal-period"]').first.wait_for()
+    page.locator('.ask-references a[href="/medicines/withdrawal-period"]').first.wait_for()
     if handbook:
         result = ask(page, "到槽数量应核对什么？", mode)
         check(any(ref["kind"] == "PUBLICATION" for ref in result["references"]), "missing public document")
         with page.expect_response(lambda r: "/me/knowledge-passages/" in r.url) as passage:
-            page.locator(".ask-turn").last.locator(".ask-references button").first.click()
+            page.locator(".ask-turn").last.locator("p button.ask-citation").first.click()
         check(passage.value.ok and "no-store" in passage.value.headers["cache-control"], "unexpected cache policy")
         expect(page.locator(".portal-passage")).to_contain_text("到槽数量")
         page.keyboard.press("Escape")
