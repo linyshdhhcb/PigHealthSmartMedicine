@@ -395,7 +395,7 @@ onMounted(() => run(() => load(props.target)))
     ></ElCard>
     <MzDrawer
       v-model="visible"
-      :title="draft ? '起草处方 · ' + draft.caseNo : detail?.caseNo + ' · V' + detail?.revision"
+      :title="draft ? '起草处方 · ' + draft.caseNo : detail ? detail.caseNo + ' · V' + detail.revision : '处方与用药'"
       size="min(640px,100vw)"
       :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy"
       destroy-on-close
