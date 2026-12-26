@@ -16,7 +16,7 @@ import { useSession } from '@/stores/session'
 import { err } from '@/shared/utils/format'
 import { type FieldRow, type Candidate } from '@/features/health/model'
 const props = defineProps<{ rows: FieldRow[]; candidates: Candidate[] }>()
-const emit = defineEmits<{ saved: [] }>()
+const emit = defineEmits<{ saved: [id?: string] }>()
 const s = useSession()
 const row = ref<FieldRow>(),
   action = ref(''),
@@ -90,7 +90,7 @@ async function submit() {
     )
     visible.value = false
     ElMessage.success('已完成' + title.value)
-    emit('saved')
+    emit('saved', row.value.id)
   } catch (e) {
     if (e instanceof ClaimConflict) {
       visible.value = false

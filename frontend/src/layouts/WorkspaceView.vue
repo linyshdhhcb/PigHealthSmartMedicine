@@ -17,6 +17,8 @@ import {
   ElTable,
   ElTableColumn,
   ElEmpty,
+  ElSkeleton,
+  ElMessage,
   ElTag,
   ElBadge,
   ElAvatar,
@@ -25,6 +27,7 @@ import { lazyPanel } from './lazyPanel'
 import CommandDialog from '@/layouts/components/CommandDialog.vue'
 import ReminderSettings from '@/features/notifications/ReminderSettings.vue'
 import { dismissMessageBoxes } from '@/shared/components/overlay/message-box'
+import { useRowFeedback, type RowChange } from '@/shared/utils/row-feedback'
 import { useSession } from '@/stores/session'
 import type { Row } from '@/types/session'
 const BatchLocations = lazyPanel(() => import('@/features/farm/BatchLocations.vue'))
@@ -77,6 +80,9 @@ function unlink(id: string) {
   })
 }
 const records = ref<Row[]>([])
+const feedback = useRowFeedback()
+const { reading, readFailed } = feedback
+const removing = ref('')
 type ExitTotal = { category: string; heads: number }
 const ledgerCursor = ref('')
 const exitTotals = ref<ExitTotal[]>([])
@@ -97,7 +103,9 @@ function moreLedger() {
   if (ledgerCursor.value && !s.busy) s.run(() => ledgerPage(ledgerCursor.value))
 }
 const locatedRecord = computed(() => ['houses','pens','batches','members'].includes(page.value) && target.value ? records.value.find(r=>r.id===target.value) : undefined)
-function sourceRowClass({row}:{row:Row}){return locatedRecord.value?.id===row.id?'smart-farm-source-row':''}
+function sourceRowClass({ row }: { row: Row }) {
+  return feedback.rowClass({ row }) || (locatedRecord.value && locatedRecord.value.id === row.id ? 'smart-farm-source-row' : '')
+}
 const dialog = ref<InstanceType<typeof CommandDialog>>()
 const labels: Record<string, string> = {
   dashboard: '工作台',
@@ -367,6 +375,7 @@ const canAct = computed(
     ((s.manager || s.platform) && !['audit-events', 'balances'].includes(page.value)),
 )
 function clear() {
+  feedback.clear()
   exitTotals.value = []
   ledgerCursor.value = ''
   historyBatch.value = undefined
@@ -399,6 +408,9 @@ async function load(first = false, preserveBadge = false) {
     revision.value++
     return
   }
+  await feedback.read(readRecords)
+}
+async function readRecords() {
   // Personal device and handover pages do not use the farm directory.
   if (s.farm && !['sessions', 'handovers'].includes(page.value))
     directory.value = await s.api('/farms/' + s.farm.id + '/directory')
@@ -414,11 +426,15 @@ async function load(first = false, preserveBadge = false) {
         page.value,
     ))
 }
-function refresh(first = false) {
+function refresh(id?: string, change: RowChange = 'updated') {
   s.run(async () => {
+    const scope = verifiedScope.value
     clear()
-    await s.refresh()
-    await load(first)
+    await feedback.read(s.refresh)
+    await load()
+    if (id && scope === verifiedScope.value && records.value.some(row => row.id === id)) {
+      feedback.mark(change, [id])
+    }
   })
 }
 // Only restore approved workspace targets after verifying the current session and farm.
@@ -524,8 +540,17 @@ function act(label: string, row?: Row) {
     s.run(async () => {
       if (label === '退出登录') await s.logout()
       else {
-        await s.api('/me/sessions/' + row!.id, 'DELETE')
+        removing.value = row!.id
+        const index = records.value.findIndex(item => item.id === removing.value)
+        const following = records.value.slice(index + 1, index + 7).map(item => item.id)
+        try {
+          await s.api('/me/sessions/' + row!.id, 'DELETE')
+          ElMessage.success('已移除设备')
+        } finally {
+          removing.value = ''
+        }
         await load()
+        feedback.mark('moved', following)
       }
     })
   } else dialog.value?.open(label, row)
@@ -685,7 +710,7 @@ function act(label: string, row?: Row) {
           <div class="heading mz-page-heading">
             <h1 :key="page"><img :src="'/icons/' + icons[page] + '.svg'" alt="" />{{ labels[page] }}</h1>
             <div class="mz-action-group">
-            <ElButton :loading="s.busy" @click="refresh()">刷新</ElButton>
+            <ElButton :loading="reading" :disabled="s.busy" @click="refresh()">刷新</ElButton>
             <ElButton
               v-if="create && (s.manager || s.platform)"
               type="primary"
@@ -695,7 +720,7 @@ function act(label: string, row?: Row) {
             >
             </div>
           </div>
-          <NameCorrection v-if="s.manager && (page === 'houses' || page === 'pens')" :kind="page" :rows="records" @saved="refresh()" />
+          <NameCorrection v-if="s.manager && (page === 'houses' || page === 'pens')" :kind="page" :rows="records" @saved="refresh" />
           <ChangeRequests v-if="page === 'members' || page === 'sessions' || page === 'farms'" :key="page+verifiedScope" :platform="page === 'farms'" @changed="refresh()" />
           <ReviewCoverage v-if="page === 'members' && s.manager" />
           <div v-if="page === 'sessions'">
@@ -731,7 +756,7 @@ function act(label: string, row?: Row) {
             <template #title>已定位业务记录：{{ locatedRecord.name || locatedRecord.login || locatedRecord.code || locatedRecord.id }}
               <ElButton link type="primary" @click="target = ''; rememberTarget()">清除定位</ElButton></template>
           </ElAlert>
-          <ElTable class="work-records" :data="records" :key="page" :row-class-name="sourceRowClass">
+          <ElTable class="work-records" :data="records" :key="page" :aria-busy="reading" :row-class-name="sourceRowClass">
             <ElTableColumn
               v-for="col in fields[page]"
               :key="col"
@@ -763,7 +788,7 @@ function act(label: string, row?: Row) {
             <ElTableColumn
               v-if="canAct"
               label="操作"
-              :width="page === 'stock-events' ? 98 : 190"
+              :width="['houses', 'pens', 'invitations', 'stock-events', 'stock-reviews'].includes(page) ? 98 : page === 'sessions' ? 116 : 190"
               fixed="right"
               ><template #default="{ row }">
                 <ElButton
@@ -771,17 +796,17 @@ function act(label: string, row?: Row) {
                   :key="label"
                   link
                   type="primary"
+                  :loading="label === '移除设备' && removing === row.id"
                   :disabled="s.busy"
                   @click="act(label, row as Row)"
                   >{{ label }}</ElButton
                 >
               </template></ElTableColumn
             >
-            <template #empty
-              ><ElEmpty
-                :image-size="76"
-                :description="s.busy ? '正在加载' : s.error ? '数据未加载，请刷新' : '暂无记录'"
-            /></template>
+            <template #empty>
+              <ElSkeleton v-if="reading" class="mz-table-skeleton" :count="3" :rows="3" role="status" aria-label="正在加载记录" />
+              <ElEmpty v-else :image-size="76" :description="readFailed ? '数据未加载，请刷新' : '暂无记录'" />
+            </template>
           </ElTable>
           <ElButton v-if="page === 'stock-events' && ledgerCursor" :loading="s.busy" @click="moreLedger">
             加载更早的流水
@@ -795,7 +820,7 @@ function act(label: string, row?: Row) {
         @close="historyBatch = undefined"
       />
       <CommandDialog ref="dialog" :key="verifiedScope" :page="page" :directory="directory"
-        @saved="refresh()" @locate-member="navigate('members', $event)" />
+        @saved="refresh" @locate-member="navigate('members', $event)" />
     </main>
 </template>
 <style scoped>

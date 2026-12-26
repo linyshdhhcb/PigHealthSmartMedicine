@@ -46,6 +46,7 @@ function optionLabel(lot:StockOption){return lot.lotNo+(props.correction?' · �
         <article v-for="line in lines" :key="line.medicineRevisionId" class="rx-stock-line">
           <div class="rx-line-heading"><h4>{{line.title}} · V{{line.revision}}</h4><ElTag :type="available(line).some(l=>l.usable)?'success':'warning'" effect="plain" size="small">{{available(line).filter(l=>l.usable).length}} 个可用批次</ElTag></div>
           <ElAlert v-if="!available(line).some(l=>l.usable)" type="warning" :closable="false" title="暂无可执行的库存批次。请按实际情况报告受阻，或联系管理者核对库存。"/>
+          <TransitionGroup name="mz-entry">
           <div v-for="row in entries(line.medicineRevisionId)" :key="row.key" class="rx-allocation">
             <div class="rx-allocation-controls">
               <ElFormItem label="实际库存批次" required>
@@ -65,7 +66,8 @@ function optionLabel(lot:StockOption){return lot.lotNo+(props.correction?' · �
             <p v-if="optionMap.get(row.stockLotId)" class="rx-stock-meta">{{correction?"更正后可用上限":"当前账面可用"}} {{formatStockAmount(optionMap.get(row.stockLotId)!.balance)}} {{optionMap.get(row.stockLotId)!.unit}} · {{expiry(optionMap.get(row.stockLotId))}}<span v-if="correction&&optionMap.get(row.stockLotId)?.ledgerBalance!==undefined"> · 当前账面 {{formatStockAmount(optionMap.get(row.stockLotId)!.ledgerBalance!)}} {{optionMap.get(row.stockLotId)!.unit}}</span></p>
             <p v-else-if="row.stockLotId" class="rx-stock-meta rx-warning">该批次已不在当前授权可选范围内，请重新选择。</p>
           </div>
-          <ElButton link type="primary" :disabled="disabled||loading||rows.length>=100||!available(line).some(l=>l.usable&&!rows.some(r=>r.stockLotId===l.id))" @click="add(line.medicineRevisionId)">＋ 添加另一实际批次</ElButton>
+          <ElButton key="add" link type="primary" :disabled="disabled||loading||rows.length>=100||!available(line).some(l=>l.usable&&!rows.some(r=>r.stockLotId===l.id))" @click="add(line.medicineRevisionId)">＋ 添加另一实际批次</ElButton>
+          </TransitionGroup>
           <ElButton v-if="!entries(line.medicineRevisionId).length" link type="primary" :disabled="disabled||loading" @click="add(line.medicineRevisionId)">添加用量</ElButton>
         </article>
         <p class="rx-stock-meta">实际用量支持最多三位小数；提交时服务端重新校验数量、单位、效期和库存版本，并与执行记录一并登记，扣减失败不完成处方。</p>

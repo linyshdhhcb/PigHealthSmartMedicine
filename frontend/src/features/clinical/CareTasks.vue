@@ -14,6 +14,7 @@ import {
   ElMessage,
   ElOption,
   ElSelect,
+  ElSkeleton,
   ElTable,
   ElTableColumn,
   ElTag,
@@ -22,6 +23,7 @@ import {
 } from 'element-plus'
 import { ExpiredUpload } from '@/api/errors'
 import { useSession } from '@/stores/session'
+import { useRowFeedback } from '@/shared/utils/row-feedback'
 import { err, time } from '@/shared/utils/format'
 type Task = {
   id: string
@@ -112,13 +114,16 @@ async function photo(id: string) {
     ElMessage.error(err(e))
   }
 }
-async function load(target = '') {
+const rowFeedback = useRowFeedback()
+async function load(target = '', updated = false) {
+  rowFeedback.clear()
   loading.value = true
   error.value = ''
   drawer.value = false
   release()
   try {
     rows.value = await s.api(s.base + '/care-tasks')
+    if (updated && rows.value.some(row => row.id === target)) rowFeedback.mark('updated', [target])
     if (target) {
       detail.value = await s.api(s.base + '/care-tasks/' + target)
       drawer.value = true
@@ -227,7 +232,7 @@ async function submit() {
     visible.value = false
     ElMessage.success('已保存')
     emit('changed')
-    await load(t.id)
+    await load(t.id, true)
   } catch (e) {
     failure.value = e instanceof ExpiredUpload ? e.message : err(e) + '，请刷新并核对任务版本'
   } finally {
@@ -267,7 +272,11 @@ async function submit() {
         <ElButton :loading="loading" @click="load()">刷新</ElButton>
       </div>
       <ElAlert v-if="error" type="error" :title="error" />
-      <ElTable :key="String(compact)" :data="shown" :empty-text="loading ? '正在加载' : error ? '请刷新重试' : '暂无符合条件的处置任务'">
+      <ElTable :key="String(compact)" :data="shown" row-key="id" :row-class-name="rowFeedback.rowClass" :aria-busy="loading">
+        <template #empty>
+          <ElSkeleton v-if="loading" class="mz-table-skeleton" :count="3" :rows="3" role="status" aria-label="正在加载处置任务" />
+          <template v-else>{{ error ? '请刷新重试' : '暂无符合条件的处置任务' }}</template>
+        </template>
         <ElTableColumn label="病例与对象" min-width="190"
           ><template #default="{ row }"
             ><strong>{{ row.caseNo }} · V{{ row.revision }} · 任务 {{ row.ordinal }}</strong>

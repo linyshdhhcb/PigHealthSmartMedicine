@@ -4,7 +4,7 @@ import { ElButton, ElOption, ElSelect } from 'element-plus'
 import type { Row } from '@/types/session'
 import CorrectionDialog from './CorrectionDialog.vue'
 const props=defineProps<{kind:'houses'|'pens'; rows:(Row & {house?:string})[]}>()
-defineEmits<{saved:[]}>()
+defineEmits<{saved:[id:string]}>()
 const dialog=ref<InstanceType<typeof CorrectionDialog>>()
 const selection=ref('')
 const selected=computed(()=>props.rows.find(r=>r.id===selection.value))
@@ -19,6 +19,6 @@ watch(()=>props.kind,()=>{selection.value=''})
     </ElSelect>
     <ElButton :disabled="!selected"
       @click="selected && dialog?.open(kind==='houses'?'HOUSE':'PEN',selected.id,selected.code)">更正名称与历史</ElButton>
-    <CorrectionDialog ref="dialog" @saved="$emit('saved')"/>
+    <CorrectionDialog ref="dialog" @saved="$emit('saved',selection)"/>
   </div>
 </template>

@@ -23,8 +23,10 @@ import {
   ElCheckbox,
   ElMessage,
   ElEmpty,
+  ElSkeleton,
 } from 'element-plus'
 import { useSession } from '@/stores/session'
+import { useRowFeedback, type RowChange } from '@/shared/utils/row-feedback'
 import RichTextView from '@/shared/components/rich-text/RichTextView.vue'
 import { err, time } from '@/shared/utils/format'
 type AllocationRow = { key:string; medicineRevisionId:string; stockLotId:string; quantity:string }
@@ -241,16 +243,19 @@ async function open(id: string) {
   }
   visible.value = true
 }
-async function load(target = '') {
+const feedback = useRowFeedback()
+const { reading, readFailed } = feedback
+async function load(target = '', change?: RowChange) {
   visible.value = false
-  rows.value = await s.api(path)
+  rows.value = await feedback.read(() => s.api<Rx[]>(path))
+  if (change && target && matchingRows.value.some(row => row.id === target)) feedback.mark(change, [target])
   if (target) await open(target)
 }
-async function created(id: string) {
+async function created(id: string, change: RowChange = 'updated') {
   visible.value = false
   emit('changed')
   ElMessage.success('已保存')
-  await load(id)
+  await load(id, change)
 }
 function save() {
   run(async () => {
@@ -272,7 +277,7 @@ function save() {
       { ...f, locationVersion: source.value.locationVersion },
       c.rowVersion,
     )
-    await created(id)
+    await created(id, 'added')
   })
 }
 function clearExecution(id:string){
@@ -348,7 +353,7 @@ onMounted(() => run(() => load(props.target)))
     <div class="line mz-page-heading">
       <h1><img src="/icons/prescription.svg" width="44" height="44" alt=""  />处方与用药</h1>
       <div class="mz-action-group">
-      <ElButton :loading="busy" @click="run(() => load())">刷新</ElButton>
+      <ElButton :loading="reading" :disabled="busy" @click="run(() => load())">刷新</ElButton>
     </div>
     </div>
     <p>仅显示本人负责、受邀复核或已分派执行的处方。责任兽医可从病例的专业记录起草。</p>
@@ -360,7 +365,8 @@ onMounted(() => run(() => load(props.target)))
         clearable
         class="mb-4"
         aria-label="按实际药品批号查询"
-        placeholder="完整药品批号，区分大小写" /></div></div><ElTable :data="matchingRows">
+        placeholder="完整药品批号，区分大小写" /></div></div>
+      <ElTable :data="matchingRows" row-key="id" :row-class-name="feedback.rowClass" :aria-busy="reading">
         <ElTableColumn label="病例与版本" min-width="185"
           ><template #default="{ row }"
             ><ElButton link type="primary" :disabled="busy" @click="run(() => open(row.id))"
@@ -386,10 +392,11 @@ onMounted(() => run(() => load(props.target)))
         <ElTableColumn label="有效期至" min-width="175"
           ><template #default="{ row }">{{ time(row.validUntil) }}</template></ElTableColumn
         >
-        <template #empty
-          ><ElEmpty
+        <template #empty>
+          <ElSkeleton v-if="reading" class="mz-table-skeleton" :count="3" :rows="3" role="status" aria-label="正在加载处方" />
+          <ElEmpty v-else
             :description="
-              lotQuery.trim() ? '可见处方中未查到该批号，未登记批号的记录不会匹配' : '暂无关联处方'
+              readFailed ? '数据未加载，请刷新' : lotQuery.trim() ? '可见处方中未查到该批号，未登记批号的记录不会匹配' : '暂无关联处方'
             "
         /></template> </ElTable
     ></ElCard>

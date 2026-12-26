@@ -12,6 +12,7 @@ import {
   ElTag,
   ElAlert,
   ElEmpty,
+  ElSkeleton,
   ElTable,
   ElTableColumn,
   ElSelect,
@@ -22,6 +23,7 @@ import {
   } from 'element-plus'
 import { useSession } from '@/stores/session'
 import { time, err } from '@/shared/utils/format'
+import { useRowFeedback } from '@/shared/utils/row-feedback'
 import { feedbackTimeError, onDay, progress } from './prevention-window'
 type Item = {
   id: string
@@ -134,6 +136,8 @@ const actions: Record<string, string> = {
   cancel: '取消剩余任务',
   reschedule: '确认调整',
 }
+const feedback = useRowFeedback()
+const { reading, readFailed } = feedback
 const rows = ref<Item[]>([]),
   d = ref<Item>(),
   busy = ref(false),
@@ -231,7 +235,12 @@ async function inspect(id: string) {
 }
 async function load(id = '') {
   visible.value = false
-  rows.value = await s.api(path)
+  try {
+    rows.value = await feedback.read(() => s.api<Item[]>(path))
+  } catch (e) {
+    rows.value = []
+    throw e
+  }
   if (id) await inspect(id)
 }
 function edit(current?: Item) {
@@ -251,6 +260,7 @@ function edit(current?: Item) {
   })
 }
 async function submit(action: string) {
+  feedback.clear()
   const r = d.value
   let url = path + '/' + r?.id + '/' + action,
     body: unknown,
@@ -339,10 +349,21 @@ async function submit(action: string) {
     ))
   )
     return
+  // A handover affects only unfinished targets. Other edits are scoped to a
+  // single target unless the whole draft is being confirmed or cancelled.
+  const affected = action === 'handover' ? unfinished.value
+    : ['confirm', 'discard'].includes(action) ? siblings.value : r ? [r] : []
+  const priorVersions = new Map(affected.map(row => [row.id, row.rowVersion]))
   const id = await s.api<string>(url, 'POST', body, version)
   emit('changed')
   ElMessage.success('已保存')
   await load()
+  const changed = shown.value.filter(row => {
+    if (!r) return row.planId === id
+    const prior = priorVersions.get(row.id)
+    return prior !== undefined && row.rowVersion > prior
+  })
+  feedback.mark(r ? 'updated' : 'added', changed.map(row => row.id))
   if (!r) {
     const first = rows.value.find((x) => x.planId === id)
     if (first) await inspect(first.id)
@@ -356,7 +377,7 @@ onMounted(() => run(() => load(props.target)))
       <h1><img src="/icons/prevention.svg" alt="" width="44" height="44"  />防疫计划</h1>
       <div class="mz-action-group">
       <ElButton v-if="vet" type="primary" :disabled="busy" @click="edit()">拟定计划</ElButton>
-      <ElButton :loading="busy" @click="run(() => load())">刷新</ElButton>
+      <ElButton :loading="reading" :disabled="busy" @click="run(() => load())">刷新</ElButton>
     </div>
     </div>
     <p>按批次和栏位跟踪。部分完成、转群或错过时间窗后，由兽医核对剩余任务。</p>
@@ -370,9 +391,9 @@ onMounted(() => run(() => load(props.target)))
         <ElDatePicker v-model="day" type="date" clearable placeholder="执行窗口包含日期" aria-label="执行窗口包含日期"/>
         <ElSwitch v-model="missedOnly" active-text="只看漏执行"/>
       </div>
-      <p>计划覆盖率 {{stats.percent}} · 完成 {{stats.completed}} / {{stats.total}} 头次 · 错过窗口 {{stats.missed}} 项，剩余 {{stats.missingCount}} 头次</p>
+      <p v-if="!readFailed && (!reading || rows.length)">计划覆盖率 {{stats.percent}} · 完成 {{stats.completed}} / {{stats.total}} 头次 · 错过窗口 {{stats.missed}} 项，剩余 {{stats.missingCount}} 头次</p>
       <p>按设备本地日期和搜索范围汇总已确认、未取消的任务，统计各任务累计进度。同一个体参与多项计划按多头次计。漏执行开关仅筛选明细。</p>
-      <ElTable :data="shown">
+      <ElTable :data="shown" row-key="id" :row-class-name="feedback.rowClass" :aria-busy="reading">
         <ElTableColumn label="计划" min-width="170"
           ><template #default="{ row }"
             ><ElButton link type="primary" :disabled="busy" @click="run(() => inspect(row.id))">{{ row.title }}</ElButton>
@@ -402,8 +423,12 @@ onMounted(() => run(() => load(props.target)))
         <ElTableColumn label="截止时间" min-width="170"
           ><template #default="{ row }">{{ time(row.windowEnd) }}</template></ElTableColumn
         >
-        <template #empty><ElEmpty description="暂无匹配的防疫任务" /></template> </ElTable
-    ></ElCard>
+        <template #empty>
+          <ElSkeleton v-if="reading" class="mz-table-skeleton" :count="3" :rows="3" aria-label="正在加载防疫任务" role="status" />
+          <ElEmpty v-else :description="readFailed ? '防疫任务未加载，请刷新重试' : '暂无匹配的防疫任务'" />
+        </template>
+      </ElTable>
+    </ElCard>
     <MzDrawer
       v-model="visible"
       size="min(660px,100vw)"

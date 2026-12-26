@@ -13,6 +13,7 @@ import {
   ElSwitch,
   ElTag,
   ElEmpty,
+  ElSkeleton,
   ElDescriptions,
   ElDescriptionsItem,
   ElImage,
@@ -22,11 +23,13 @@ import {
 import TriageDialog from '@/features/health/components/TriageDialog.vue'
 import FieldEditor from '@/features/health/components/FieldEditor.vue'
 import { useSession } from '@/stores/session'
+import { useRowFeedback, type RowChange } from '@/shared/utils/row-feedback'
 import { fieldOptions } from './field-options'
 import { options } from '@/shared/constants/work-status'
 import { time, err } from '@/shared/utils/format'
 import { type FieldRow, type Candidate, type Position } from '@/features/health/model'
 const s = useSession()
+const feedback = useRowFeedback()
 const phases: Record<string, string> = {
   ACTIVE: '执行中',
   PAUSED: '已暂停',
@@ -108,8 +111,9 @@ onUnmounted(() => {
   generation++
   release()
 })
-async function load(target = '') {
+async function load(target = '', savedId?: string, change: RowChange = 'updated') {
   const start = ++generation
+  feedback.clear()
   loading.value = true
   error.value = ''
   rows.value = []
@@ -118,6 +122,7 @@ async function load(target = '') {
     const list = await s.api<FieldRow[]>(s.base + '/' + tab.value)
     if (start !== generation) return
     rows.value = list
+    if (savedId && list.some(item => item.id === savedId)) feedback.mark(change, [savedId])
     if (target === 'new-incident' && reports.value) await edit('临时上报')
     else if (target && !target.startsWith('today|')) {
       const hit = list.find((x) => x.id === target)
@@ -239,10 +244,10 @@ async function photos() {
     ElMessage.error(err(e))
   }
 }
-function saved() {
+function saved(id?: string, change?: RowChange) {
   drawer.value = false
   emit('changed')
-  load()
+  load('', id, change)
 }
 const focus = ref(false)
 const small = window.matchMedia('(max-width:760px)')
@@ -297,7 +302,7 @@ onUnmounted(() => small.removeEventListener('change', responsive))
         }}</ElButton>
       </div>
       <ElAlert v-if="error" type="error" :closable="false" :title="error" />
-      <ElTable :key="tab + focus" :data="visibleRows">
+      <ElTable :key="tab + focus" :data="visibleRows" row-key="id" :row-class-name="feedback.rowClass" :aria-busy="loading">
         <ElTableColumn
           :label="reports ? '异常编号' : tab === 'vet-shifts' ? '兽医' : '巡检项目'"
           min-width="165"
@@ -390,11 +395,12 @@ onUnmounted(() => small.removeEventListener('change', responsive))
             >
           </template></ElTableColumn
         >
-        <template #empty
-          ><ElEmpty
+        <template #empty>
+          <ElSkeleton v-if="loading" class="mz-table-skeleton" :count="3" :rows="3" role="status" aria-label="正在加载记录" />
+          <ElEmpty v-else
             :image="incidents ? '/icons/incident.svg' : '/icons/inspection.svg'"
             :image-size="85"
-            :description="loading ? '正在加载' : error ? '请刷新重试' : '暂无符合条件的记录'"
+            :description="error ? '请刷新重试' : '暂无符合条件的记录'"
         /></template>
       </ElTable>
     </ElCard>

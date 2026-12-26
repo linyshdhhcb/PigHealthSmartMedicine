@@ -3,9 +3,103 @@
   --mz-ease-out: cubic-bezier(.22, 1, .36, 1);
 }
 
+/* Keep inline actions, grouped controls and repeated row operations stationary. */
 .el-button.mz-press,
-.mz-form-actions > .el-button--primary {
+:where(.live, .mz-overlay-dialog, .mz-overlay-drawer) .el-button:not(
+  .is-link, .is-text, .el-table *, .el-button-group *, .el-pagination *, .el-input-group *
+) {
   transition: transform var(--mz-feedback, 0s) var(--mz-ease-out);
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-mz-keyboard]) &:active:not(:disabled, [aria-disabled="true"], .is-disabled, .is-loading) {
+      transform: scale(.98);
+      transition-duration: 80ms;
+    }
+  }
+}
+
+:is(.live, .mz-overlay-dialog, .mz-overlay-drawer) {
+  /* Fade a second ring without moving the field, its caret or its popup anchor. */
+  .el-form-item :is(.el-input, .el-textarea, .el-select):not(.el-table *, .el-select *, .el-input *) {
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: var(--el-border-radius-base);
+      box-shadow: 0 0 0 3px var(--mz-field-accent, var(--mz-primary));
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity var(--mz-feedback, 0s) var(--mz-ease-out);
+    }
+    &:focus-within:not(.is-disabled)::after { opacity: .22; }
+  }
+  .el-form-item.is-error { --mz-field-accent: var(--mz-danger); }
+
+  /* Element Plus controls validation and dismissal. Keep the message legible
+     throughout its transition instead of stretching its text from zero. */
+  .el-form-item__error:not(.el-table *),
+  .el-alert--error:not(.el-table *) {
+    transform: none;
+    transition: opacity var(--mz-feedback, 0s) var(--mz-ease-out);
+  }
+  .el-alert--error:not(.el-table *) {
+    @starting-style { opacity: .7; }
+  }
+}
+
+/* Remove the old field from layout before Vue measures the remaining rows. */
+.mz-entry-leave-active { display: none !important; }
+
+/* Use the same surface for a static receipt and its animated version. */
+.mz-list-page .mz-row-added, .mz-list-page .mz-row-updated {
+  --mz-row-accent: var(--mz-primary);
+  --el-table-tr-bg-color: color-mix(in srgb, var(--mz-row-accent) 14%, var(--mz-surface));
+  box-shadow: inset 3px 0 var(--mz-row-accent);
+}
+.mz-list-page .mz-row-updated { --mz-row-accent: var(--el-color-primary-light-3); }
+.mz-table-skeleton.el-skeleton {
+  --el-skeleton-color: color-mix(in srgb, var(--mz-muted) 16%, var(--mz-surface));
+  /* The table empty slot occupies the middle half of the viewport. */
+  display: grid;
+  width: 200%;
+  margin-inline: -50%;
+  grid-template-columns: 1fr 1fr 1fr 98px;
+  grid-auto-rows: 55px;
+  align-items: baseline;
+  padding-top: 4px;
+  line-height: 1;
+}
+.mz-table-skeleton > .el-skeleton__item {
+  margin: 16px 12px 0;
+  width: min(45%, 122px);
+  height: 13px;
+}
+.mz-table-skeleton > .el-skeleton__item:nth-child(4n + 2) { width: min(66%, 184px); }
+.mz-table-skeleton > .el-skeleton__item:nth-child(4n + 3) { width: min(38%, 48px); }
+@media (max-width: 600px) {
+  .mz-table-skeleton.el-skeleton { grid-template-columns: repeat(2, minmax(0, 1fr)) 98px; }
+  .mz-table-skeleton > .el-skeleton__item:nth-child(4n + 3) { display: none; }
+  :is(.mz-overlay-dialog, .mz-overlay-drawer) :is(.el-form-item, .el-dialog__footer, .el-drawer__footer) {
+    .el-input, .el-select { --el-component-size: 44px; --el-input-height: 44px; }
+    .el-button:not(.is-link, .is-text) { min-height: 44px; }
+  }
+}
+
+@keyframes mz-fill-gap {
+  from { transform: translateY(6px); opacity: .75; }
+}
+@keyframes mz-reading {
+  50% { opacity: .48; }
+}
+@keyframes mz-receipt {
+  0%, 42% {
+    background-color: var(--el-table-tr-bg-color);
+    box-shadow: inset 3px 0 var(--mz-row-accent);
+  }
+  100% {
+    background-color: var(--mz-surface);
+    box-shadow: inset 3px 0 transparent;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -13,11 +107,26 @@
     --mz-feedback: 140ms;
     --mz-shift: 180ms;
     --mz-arrival: 220ms;
-  }
 
-  :root:not([data-mz-keyboard]) :is(.el-button.mz-press, .mz-form-actions > .el-button--primary):active:not(:disabled, .is-disabled, .is-loading) {
-    transform: scale(.98);
-    transition-duration: 80ms;
+    .mz-table-skeleton { animation: mz-reading 1.2s ease-in-out 180ms 3; }
+    .mz-row-moved { animation: mz-fill-gap var(--mz-shift) var(--mz-ease-out); }
+    .mz-list-page .el-table .el-button.is-link {
+      transition: opacity var(--mz-feedback) var(--mz-ease-out);
+      &:active:not(:disabled, .is-disabled, .is-loading) {
+        opacity: .75;
+        transition-duration: 80ms;
+      }
+    }
+    .mz-list-page :is(.mz-row-added, .mz-row-updated) {
+      animation: mz-receipt 1.2s var(--mz-ease-out) both;
+    }
+
+    /* Remove controls immediately. Only surviving fields move into the gap. */
+    .mz-entry-move { transition: transform var(--mz-shift) var(--mz-ease-out); }
+    .mz-entry-enter-active {
+      transition: transform var(--mz-shift) var(--mz-ease-out), opacity var(--mz-feedback) ease-out;
+    }
+    .mz-entry-enter-from { transform: translateY(-5px); opacity: .35; }
   }
 
   /* Wait for the real lazy panel. Never retain the outgoing view or move its

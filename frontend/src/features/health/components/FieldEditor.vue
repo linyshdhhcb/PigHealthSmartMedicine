@@ -24,7 +24,7 @@ import { err } from '@/shared/utils/format'
 import ReportFields from './ReportFields.vue'
 const s = useSession()
 const props = defineProps<{ positions: Position[]; candidates: Candidate[] }>()
-const emit = defineEmits<{ saved: [] }>()
+const emit = defineEmits<{ saved: [id?: string, change?: 'added' | 'updated'] }>()
 const open = ref(false),
   busy = ref(false),
   uploads = ref(0),
@@ -283,7 +283,8 @@ async function save() {
             ? '巡检与异常已一并提交'
             : mode.value + '成功',
     )
-    emit('saved')
+    const id = row.value?.id ?? (typeof result === 'string' ? result : result?.id)
+    emit('saved', id, row.value ? 'updated' : 'added')
   } catch (e) {
     if (e instanceof ExpiredUpload && !pending.value) form.key = crypto.randomUUID()
     error.value = err(e)

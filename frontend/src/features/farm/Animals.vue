@@ -15,11 +15,13 @@ import {
   ElTable,
   ElTableColumn,
   ElEmpty,
+  ElSkeleton,
   ElMessage,
   ElTimeline,
   ElTimelineItem,
 } from 'element-plus'
 import { useSession } from '@/stores/session'
+import { useRowFeedback, type RowChange } from '@/shared/utils/row-feedback'
 import { err, time } from '@/shared/utils/format'
 import CorrectionDialog from './CorrectionDialog.vue'
 import WeightHistory from './WeightHistory.vue'
@@ -56,6 +58,8 @@ type Position = {
 }
 const props = defineProps<{ target: string }>()
 const emit = defineEmits<{ open: [page: string, id: string] }>()
+const feedback = useRowFeedback()
+const { reading, readFailed } = feedback
 const s = useSession(),
   path = s.base + '/animals'
 const search = ref(''),
@@ -97,7 +101,7 @@ async function run(fn: () => Promise<void>) {
 const correction = ref<InstanceType<typeof CorrectionDialog>>()
 function refreshCorrection(){
   const id=detail.value?.id
-  if(id)run(()=>load(id))
+  if(id)run(()=>load(id, 'updated'))
 }
 const kg = ref('')
 function weigh() {
@@ -117,11 +121,12 @@ async function inspect(id: string) {
   detail.value = await s.api(path + '/' + id)
   visible.value = true
 }
-async function load(target = '') {
+async function load(target = '', change?: RowChange) {
   visible.value = false
   detail.value = undefined
   rows.value = []
-  rows.value = await s.api(path)
+  rows.value = await feedback.read(() => s.api<Animal[]>(path))
+  if (change && rows.value.some(row => row.id === target)) feedback.mark(change, [target])
   if (target) await inspect(target)
 }
 function create() {
@@ -163,7 +168,7 @@ function register() {
     })
     ElMessage.success('已登记，存栏数量不变')
     search.value = ''
-    await load(id)
+    await load(id, 'added')
   })
 }
 function associate(c: CaseLink) {
@@ -203,8 +208,8 @@ onMounted(() => run(() => load(props.target)))
     <div class="line mz-page-heading">
       <h1><img src="/icons/animal.svg" alt="" width="44" height="44"  />个体档案</h1>
       <div class="mz-action-group">
-      <ElButton v-if="s.manager" type="primary" @click="create">登记耳标</ElButton
-      ><ElButton :loading="busy" @click="run(() => load())">刷新</ElButton>
+      <ElButton v-if="s.manager" type="primary" :disabled="busy" @click="create">登记耳标</ElButton
+      ><ElButton :loading="reading" :disabled="busy" @click="run(() => load())">刷新</ElButton>
     </div>
     </div>
     <p>
@@ -222,12 +227,12 @@ onMounted(() => run(() => load(props.target)))
           clearable
           placeholder="搜索耳标、批次、猪舍或栏位"
           style="max-width: 320px"
-        /></div><span>共 {{ filtered.length }} 份档案</span
+        /></div><span v-if="!reading && !readFailed">共 {{ filtered.length }} 份档案</span
         ><ElButton v-if="s.manager" link type="primary" @click="emit('open', 'balances', '')"
           >分栏存栏</ElButton
         >
       </div>
-      <ElTable :data="filtered">
+      <ElTable :data="filtered" row-key="id" :row-class-name="feedback.rowClass" :aria-busy="reading">
         <ElTableColumn label="耳标" min-width="145"
           ><template #default="{ row }"
             ><ElButton type="primary" link @click="run(() => inspect(row.id))">{{
@@ -250,7 +255,10 @@ onMounted(() => run(() => load(props.target)))
         <ElTableColumn label="最近变动" min-width="185"
           ><template #default="{ row }">{{ time(row.toAt || row.fromAt) }}</template></ElTableColumn
         >
-        <template #empty><ElEmpty description="暂无匹配的个体档案" /></template> </ElTable
+        <template #empty>
+          <ElSkeleton v-if="reading" class="mz-table-skeleton" :count="3" :rows="3" role="status" aria-label="正在加载个体档案" />
+          <ElEmpty v-else :description="readFailed ? '数据未加载，请刷新' : '暂无匹配的个体档案'" />
+        </template> </ElTable
     ></ElCard>
     <MzDrawer
       v-model="visible"

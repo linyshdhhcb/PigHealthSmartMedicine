@@ -17,10 +17,11 @@ import {
   ElMessage,
 } from 'element-plus'
 import { useSession } from '@/stores/session'
+import type { RowChange } from '@/shared/utils/row-feedback'
 import { type Row } from '@/types/session'
 import { affectedWork, type MemberImpact } from './member-impact'
 const props = defineProps<{ page: string; directory: Record<string, Row[]> }>()
-const emit = defineEmits<{ saved: []; locateMember: [id: string] }>()
+const emit = defineEmits<{ saved: [id?: string, change?: RowChange]; locateMember: [id: string] }>()
 const s = useSession()
 const movementNames: Record<string, string> = {
   IN: '入栏',
@@ -32,6 +33,8 @@ const visible = ref(false),
   label = ref(''),
   secret = ref(''),
   row = ref<Row>()
+let bindingKey = 0
+const newBinding = () => ({ key: ++bindingKey, role: 'WORKER', area: '' })
 const fresh = () => ({
   login: '',
   targetIdentity: '',
@@ -46,7 +49,7 @@ const fresh = () => ({
   correctionChecked: false,
   vetVerified: false,
   validTo: null as Date | null,
-  bindings: [{ role: 'WORKER', area: '' }],
+  bindings: [newBinding()],
   type: '入栏',
   occurredAt: null as Date | null,
   exitCategory: '',
@@ -166,6 +169,7 @@ function open(action: string, record?: Row) {
   if (action === '调整授权' && record?.grantDetails) {
     const current: { role: string; houseId?: string; penId?: string }[] = JSON.parse(record.grantDetails)
     data.bindings = current.map((b) => ({
+      key: ++bindingKey,
       role: b.role,
       area: b.houseId ? 'h' + b.houseId : b.penId ? 'p' + b.penId : '',
     }))
@@ -305,11 +309,13 @@ function save(decline = false) {
         reason: data.reason,
       }
     }
-    const result = await s.api<{ challenge?: string }>(path, method, body, row.value?.rowVersion, key)
-    secret.value = result?.challenge ?? ''
+    const result = await s.api<string | { id?: string; challenge?: string }>(path, method, body, row.value?.rowVersion, key)
+    secret.value = typeof result === 'string' ? '' : result?.challenge ?? ''
+    const savedId = row.value?.id ?? (typeof result === 'string' ? result : result?.id)
+    const change = row.value ? 'updated' : 'added'
     if (!secret.value) visible.value = false
-    ElMessage.success('操作成功')
-    setTimeout(() => emit('saved'), 0)
+    ElMessage.success(action === '处理邀请' ? (decline ? '已拒绝邀请' : '已接受邀请') : action + '成功')
+    setTimeout(() => emit('saved', savedId, change), 0)
   })
 }
 function closed() {
@@ -429,7 +435,8 @@ function closed() {
           :closable="false"
           title="本次提交将完整设置角色与责任区。未分区的角色无区域访问权。"
         />
-        <div class="pair" v-for="(b, i) in data.bindings" :key="i">
+        <TransitionGroup name="mz-entry">
+        <div class="pair" v-for="(b, i) in data.bindings" :key="b.key">
           <ElSelect v-model="b.role" aria-label="角色"
             ><ElOption label="养殖人员" value="WORKER" /><ElOption label="兽医" value="VET"
           /></ElSelect>
@@ -450,9 +457,10 @@ function closed() {
             >移除</ElButton
           >
         </div>
-        <ElButton link type="primary" @click="data.bindings.push({ role: 'WORKER', area: '' })"
+        <ElButton key="add" link type="primary" @click="data.bindings.push(newBinding())"
           >添加授权</ElButton
         >
+        </TransitionGroup>
         <ElFormItem label="授权截止时间（可选）"
           ><ElDatePicker type="datetime" v-model="data.validTo"
         /></ElFormItem>
