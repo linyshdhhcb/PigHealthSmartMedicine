@@ -68,6 +68,12 @@ async function loadFormats() {
 }
 const library = computed(() => libraries.value.find((b) => b.id === selected.value))
 const queue = ref('')
+const coverage = computed(() => {
+  const total = library.value?.sourceCount
+  if (!total || rows.value.some(r => typeof r.liveRevision !== 'boolean')) return '暂无数据'
+  const count = new Set(rows.value.filter(r => r.liveRevision).map(r => r.sourceId)).size
+  return count + '/' + total + '（' + (100 * count / total).toFixed(1) + '%）'
+})
 const duplicates = computed(() => {
   const seen = new Set<string>(), repeated = new Set<string>()
   for (const row of rows.value) {
@@ -83,6 +89,8 @@ const queues = computed(() => [
   { label: '待发布', key: 'approved', test: (r: Job) => r.status === 'APPROVED' },
   { label: '已发布', key: 'published', test: (r: Job) => r.status === 'PUBLISHED' },
   { label: '失败或退回', key: 'failed', test: (r: Job) => r.state === 'FAILED' || r.status === 'RETURNED' },
+  { label: '质检未通过', key: 'quality', test: (r: Job) => r.qualityConclusion === 'FAILED' },
+  { label: '复核超期', key: 'overdue', test: (r: Job) => r.reviewOverdue === true },
   { label: '原件摘要重复', key: 'duplicate', test: (r: Job) => duplicates.value.has(r.digest) },
 ].map(q => ({ ...q, count: rows.value.filter(q.test).length })))
 const matches = computed(() =>
@@ -314,7 +322,7 @@ watch(drawer, (open) => {
       </div>
       <p v-if="library">
         {{ library.code }} · {{ library.audience === 'VET' ? '仅兽医' : '全部授权角色' }} ·
-        {{ library.sourceCount }} 个来源
+        已发布来源覆盖率 {{ coverage }}
       </p>
       <p v-if="library">{{ queues.slice(0,4).map(q=>q.label+' '+q.count).join(' · ') }}</p>
       <ReviewBatch v-if="library" :key="selected" :rows="rows" @changed="refresh(false)"/>
@@ -331,6 +339,8 @@ watch(drawer, (open) => {
         <ElTag :type="r.state === 'FAILED' ? 'danger' : active(r) ? 'info' : 'warning'">{{
           status(r)
         }}</ElTag>
+        <ElTag v-if="r.reviewOverdue" type="danger">复核超期</ElTag>
+        <ElTag v-if="r.qualityConclusion === 'FAILED'" type="warning">质检未通过</ElTag>
         <div class="line">
           <ElButton link type="primary" @click="inspect(r)">入库详情</ElButton
           ><ElButton link @click="open(false, r)">上传新版</ElButton>

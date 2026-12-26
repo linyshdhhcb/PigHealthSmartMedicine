@@ -24,7 +24,12 @@
   </select>
 
   <select id="findRevisions" resultType="map">
-    select j.id as "jobId",j.revision_id as "revisionId",j.stage,j.state,j.attempt,j.error_code as "errorCode",
+    select (select da.report->>'conclusion' from document_artifact da
+            where da.revision_id=r.id and da.job_id=j.id) as "qualityConclusion",
+    (r.status='IN_REVIEW' and exists(select 1 from review_assignment ra
+      where ra.revision_id=r.id and ra.revoked_at is null and ra.expires_at&lt;=now())) as "reviewOverdue",
+    coalesce(live.revision_id=r.id,false) as "liveRevision",
+    j.id as "jobId",j.revision_id as "revisionId",j.stage,j.state,j.attempt,j.error_code as "errorCode",
     j.row_version as "rowVersion",j.state='FAILED' and j.error_code in ('STORAGE_OFFLINE','WORKER_LOST','TIMEOUT','PROCESS_FAILED','FARM_FROZEN') and not exists(select from index_job later where later.revision_id=j.revision_id and later.attempt&gt;j.attempt) as retryable,
     j.created_at as "createdAt",j.finished_at as "finishedAt",s.source_key as "sourceKey",r.revision,r.title,
     r.row_version as "revisionVersion",s.id as "sourceId",s.visibility_epoch as "sourceVersion",

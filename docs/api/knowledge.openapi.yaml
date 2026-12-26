@@ -766,6 +766,9 @@ components:
         reportDigest: { type: string }
         chunks: { type: array, items: { type: object } }
         revisionVersion: { type: integer }
+        qualityConclusion: { type: string, nullable: true, description: 列表中本次任务的自动质检结论，缺失不代表通过 }
+        reviewOverdue: { type: boolean, description: 查询时仍在复核且未撤销的指派已过期 }
+        liveRevision: { type: boolean, description: 来源当前发布指针是否指向该版本 }
         sourceVersion: { type: integer }
         sourceId: { $ref: '#/components/schemas/UUID' }
         activeBuildId: { type: string, format: uuid, nullable: true }

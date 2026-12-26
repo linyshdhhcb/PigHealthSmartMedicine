@@ -412,7 +412,13 @@ class FarmAccessTest {
                                 .size())
                 .isZero();
         assertThat(result.get("report").asText()).contains("inputSha256");
-        assertThat(send("GET", path, null, 200).size()).isOne();
+        var queue = send("GET", path, null, 200);
+        assertThat(queue.size()).isOne();
+        assertThat(queue.at("/0/liveRevision").isBoolean()).isTrue();
+        assertThat(queue.at("/0/liveRevision").asBoolean()).isFalse();
+        assertThat(queue.at("/0/reviewOverdue").asBoolean(true)).isFalse();
+        assertThat(queue.get(0).has("report")).isFalse();
+        assertThat(queue.get(0).has("markdown")).isFalse();
     }
 
     @Test
