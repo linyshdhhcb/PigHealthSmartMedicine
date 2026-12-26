@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import TransferInbox from './TransferInbox.vue'
+import { Audit01Icon, Exchange01Icon, HistoryIcon, Task01Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/vue'
 import { ElTimeline, ElTimelineItem } from 'element-plus'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
@@ -444,12 +446,10 @@ async function submit() {
 <template>
   <ElCard shadow="never" class="mz-list-page mz-list-surface">
     <div class="tools mz-page-heading">
-      <img
-        :src="'/icons/' + (audit ? 'audit' : task ? 'assignment' : 'inbox') + '.svg'"
-        alt=""
-        width="32"
-      />
-      <h1>{{ caption }}</h1>
+      <h1>
+        <img :src="'/icons/' + (audit ? 'audit' : task ? 'assignment' : 'inbox') + '.svg'" alt="" width="32" />
+        {{ caption }}
+      </h1>
       <ElSegmented
         v-if="!audit"
         v-model="tab"
@@ -596,49 +596,73 @@ async function submit() {
     size="min(530px,96vw)"
     destroy-on-close
   >
-    <template v-if="detail">
-      <ElDescriptions :column="1" border class="event-detail">
-        <template v-if="audit">
-          <ElDescriptionsItem label="操作账号">{{ detail.login }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="动作">{{ detail.action }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="结果">{{ labels[detail.outcome] }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="对象">{{ detail.subject ?? '—' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="原因">{{ detail.reason ?? '—' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="时间">{{ time(detail.happenedAt) }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="追踪编号">{{ detail.requestId }}</ElDescriptionsItem>
-        </template>
-        <template v-else>
-          <ElDescriptionsItem label="事项">{{ detail.title }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="状态"
-            >{{ labels[detail.status] }}{{ detail.overdue ? ' · 已逾期' : '' }}</ElDescriptionsItem
-          >
-          <ElDescriptionsItem label="截止时间">{{ time(detail.dueAt) }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="负责人"
-            >{{ detail.login ?? '队列' }} {{ labels[detail.role] }} {{ detail.pen }}</ElDescriptionsItem
-          >
-          <ElDescriptionsItem label="轮次">{{ detail.round }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="业务编号">{{
-            detail.kind === 'DUTY' ? detail.workId : detail.sourceId
-          }}</ElDescriptionsItem>
-          <ElDescriptionsItem v-if="detail.resolution" label="处理结果">{{
-            labels[detail.resolution] ?? detail.resolution
-          }}</ElDescriptionsItem>
-        </template>
-      </ElDescriptions>
+    <div v-if="detail" class="mz-detail-stack">
+      <section class="mz-detail-block">
+        <h3 class="mz-section-title">
+          <HugeiconsIcon :icon="audit ? Audit01Icon : Task01Icon" :size="18" aria-hidden="true" />
+          {{ audit ? '操作信息' : '事项信息' }}
+        </h3>
+        <ElDescriptions :column="1" border class="mz-facts event-detail" label-width="96px">
+          <template v-if="audit">
+            <ElDescriptionsItem label="操作账号">{{ detail.login }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="动作">{{ detail.action }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="结果">
+              <ElTag :type="detail.outcome === 'SUCCESS' ? 'success' : 'danger'">{{ labels[detail.outcome] }}</ElTag>
+            </ElDescriptionsItem>
+            <ElDescriptionsItem label="对象">{{ detail.subject ?? '—' }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="原因">{{ detail.reason ?? '—' }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="时间">{{ time(detail.happenedAt) }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="追踪编号">{{ detail.requestId }}</ElDescriptionsItem>
+          </template>
+          <template v-else>
+            <ElDescriptionsItem label="事项">{{ detail.title }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="状态">
+              <ElTag :type="detail.overdue ? 'danger' : detail.status === 'OPEN' ? 'primary' : 'info'">
+                {{ labels[detail.status] }}{{ detail.overdue ? ' · 已逾期' : '' }}
+              </ElTag>
+            </ElDescriptionsItem>
+            <ElDescriptionsItem label="截止时间">{{ time(detail.dueAt) }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="负责人">{{ detail.login ?? '队列' }}</ElDescriptionsItem>
+            <ElDescriptionsItem v-if="labels[detail.role]" label="角色">{{ labels[detail.role] }}</ElDescriptionsItem>
+            <ElDescriptionsItem v-if="detail.pen" label="栏位">{{ detail.pen }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="轮次">{{ detail.round }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="业务编号">{{
+              detail.kind === 'DUTY' ? detail.workId : detail.sourceId
+            }}</ElDescriptionsItem>
+            <ElDescriptionsItem v-if="detail.resolution" label="处理结果">{{
+              labels[detail.resolution] ?? detail.resolution
+            }}</ElDescriptionsItem>
+          </template>
+        </ElDescriptions>
+      </section>
       <ElAlert v-if="!audit && stepError" title="流转历史暂不可用，请重新打开待办" type="warning" :closable="false"/>
-      <ElTimeline v-if="!audit && steps.length" style="margin-top:20px">
-        <ElTimelineItem v-for="step in steps" :key="step.seq" :timestamp="time(step.happenedAt)">
-          第 {{step.round}} 轮 · {{labels[step.status] || step.status}} · {{step.login||'队列'}} · 截止 {{time(step.dueAt || '')}}
-        </ElTimelineItem>
-      </ElTimeline>
+      <section v-if="!audit && steps.length" class="mz-detail-block">
+        <h3 class="mz-section-title">
+          <HugeiconsIcon :icon="HistoryIcon" :size="18" aria-hidden="true" />
+          流转历史
+        </h3>
+        <ElTimeline class="event-history">
+          <ElTimelineItem v-for="step in steps" :key="step.seq" :timestamp="time(step.happenedAt)" placement="top">
+            <div class="step-heading">
+              <strong>第 {{ step.round }} 轮</strong>
+              <ElTag size="small" effect="plain">{{ labels[step.status] || step.status }}</ElTag>
+              {{ step.login || '队列' }}
+            </div>
+            <p>截止时间 <time>{{ time(step.dueAt || '') }}</time></p>
+          </ElTimelineItem>
+        </ElTimeline>
+      </section>
       <div v-if="!audit && s.manager && !personal && task && detail.status==='OPEN'" class="mz-action-group">
         <ElButton v-if="detail.kind==='INCIDENT'" @click="edit('催办')">催办待接诊上报</ElButton>
         <ElButton v-if="detail.kind==='CASE'" @click="edit('请求复查')">请求复查</ElButton>
         <ElButton v-if="detail.login && ['DUTY','CASE'].includes(detail.kind)" @click="edit('发起交接')">发起交接</ElButton>
       </div>
       <template v-if="audit">
-        <article v-for="(change, i) in changes" :key="i">
-          <h3>{{ auditEntities[change.entity] ?? change.entity }}</h3>
+        <article v-for="(change, i) in changes" :key="i" class="mz-detail-block">
+          <h3 class="mz-section-title">
+            <HugeiconsIcon :icon="Exchange01Icon" :size="18" aria-hidden="true" />
+            {{ auditEntities[change.entity] ?? change.entity }}
+          </h3>
           <ElTable
             :data="
               Array.from(
@@ -673,7 +697,7 @@ async function submit() {
             'RX_REVIEW',
           ].includes(detail.kind)
         "
-        class="tools"
+        class="mz-action-group"
       >
         <ElButton v-if="detail.kind === 'INVITATION'" type="primary" @click="emit('invite')"
           >处理邀请</ElButton
@@ -751,8 +775,8 @@ async function submit() {
           >
         </template>
       </div>
-    </template></MzDrawer
-  >
+    </div>
+  </MzDrawer>
   <MzDialog
     v-model="formOpen"
     :title="command"
@@ -810,13 +834,27 @@ async function submit() {
   </MzDialog>
 </template>
 <style scoped>
-.event-detail :deep(.el-descriptions__content),
 article :deep(.cell) {
   overflow-wrap: anywhere;
   word-break: break-all;
 }
-.event-detail :deep(.el-descriptions__label) {
-  width: 88px;
+.event-history {
+  margin: 0;
+  padding-left: 6px;
+}
+.step-heading {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.event-history p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 0;
+  font-size: 13px;
 }
 .tools,
 .pages {
@@ -825,12 +863,10 @@ article :deep(.cell) {
   align-items: center;
   flex-wrap: wrap;
 }
-.tools {
+.filters {
   margin: 14px 0;
 }
 .tools h1 {
-  font-weight: 500;
-  font-size: 21px;
   margin-right: auto;
 }
 .filters > * {
@@ -846,11 +882,8 @@ article :deep(.cell) {
   font-size: 13px;
 }
 p {
-  color: #536670;
+  color: var(--mz-muted);
   font-size: 14px;
-}
-h3 {
-  font-weight: 500;
-  margin: 18px 0 8px;
+  line-height: 1.6;
 }
 </style>

@@ -7,6 +7,8 @@ import { validLegacyReason, collectConsumptions, formatStockAmount, type StockOp
 import { matchesLot, collectLots, type RecordedLot } from '../../../../shared/medicine-lots'
 import { type CasePosition, positionLabel } from '@/shared/domain/casePosition'
 import { computed, onMounted, ref } from 'vue'
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { AlertCircleIcon, FileVerifiedIcon, HistoryIcon, Location01Icon, Medicine01Icon } from '@hugeicons/core-free-icons'
 import {
   ElButton,
   ElAlert,
@@ -14,6 +16,8 @@ import {
   ElTag,
   ElTable,
   ElTableColumn,
+  ElDescriptions,
+  ElDescriptionsItem,
   ElInput,
   ElSelect,
   ElOption,
@@ -351,19 +355,20 @@ onMounted(() => run(() => load(props.target)))
 <template>
   <section class="mz-list-page">
     <div class="line mz-page-heading">
-      <h1><img src="/icons/prescription.svg" width="44" height="44" alt=""  />处方与用药</h1>
+      <div class="mz-page-heading__main">
+        <h1><img src="/icons/prescription.svg" alt="" />处方与用药</h1>
+        <p>仅显示本人负责、受邀复核或已分派执行的处方。责任兽医可从病例的专业记录起草。</p>
+      </div>
       <div class="mz-action-group">
-      <ElButton :loading="reading" :disabled="busy" @click="run(() => load())">刷新</ElButton>
+        <ElButton :loading="reading" :disabled="busy" @click="run(() => load())">刷新</ElButton>
+      </div>
     </div>
-    </div>
-    <p>仅显示本人负责、受邀复核或已分派执行的处方。责任兽医可从病例的专业记录起草。</p>
     <ElAlert v-if="error && !visible" type="error" :title="error" :closable="false" />
     <ElCard shadow="never" class="mz-list-surface"
       ><div class="mz-list-toolbar"><div class="mz-filter-field"><label for="rx-lot-filter">实际药品批号</label><ElInput
         id="rx-lot-filter"
         v-model="lotQuery"
         clearable
-        class="mb-4"
         aria-label="按实际药品批号查询"
         placeholder="完整药品批号，区分大小写" /></div></div>
       <ElTable :data="matchingRows" row-key="id" :row-class-name="feedback.rowClass" :aria-busy="reading">
@@ -500,7 +505,7 @@ onMounted(() => run(() => load(props.target)))
         /></ElFormItem>
         <ElButton type="primary" :loading="busy" @click="save">保存草稿</ElButton>
       </ElForm>
-      <template v-if="detail">
+      <div v-if="detail" class="mz-detail-stack">
         <div class="line">
           <ElTag>{{ states[detail.status] }}</ElTag
           ><ElButton
@@ -517,11 +522,16 @@ onMounted(() => run(() => load(props.target)))
             >另建修订版</ElButton
           >
         </div>
-        <h2>{{ detail.house }} · {{ detail.pen }} · {{ detail.batch }}</h2>
-        <p>
-          存栏版本 {{ detail.locationVersion }} · 执行人 {{ detail.assignee }} · 有效期至
-          {{ time(detail.validUntil) }}
-        </p>
+        <section class="mz-detail-block">
+          <h2 class="mz-section-title"><HugeiconsIcon :icon="Location01Icon" :size="18" aria-hidden="true" />执行信息</h2>
+          <ElDescriptions class="mz-facts" border :column="1" label-width="96px">
+            <ElDescriptionsItem label="猪舍与栏位">{{ detail.house }} · {{ detail.pen }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="批次">{{ detail.batch }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="存栏版本">{{ detail.locationVersion }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="执行人">{{ detail.assignee || '—' }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="有效期至">{{ time(detail.validUntil) }}</ElDescriptionsItem>
+          </ElDescriptions>
+        </section>
         <ElAlert
           v-if="
             ['ACTIVE', 'PENDING', 'DRAFT', 'PAUSED'].includes(detail.status) &&
@@ -541,26 +551,65 @@ onMounted(() => run(() => load(props.target)))
               : '接任处方已暂停。请核实现场情况后撤回，需继续处理时从病例重新确认。'
           "
         />
-        <p v-if="detail.confirmation">专业确认 · {{ detail.confirmation }}</p>
-        <p v-if="detail.basis">依据 · {{ detail.basis }}</p>
-        <ElCard v-for="line in lines" :key="line.medicineRevisionId" class="rx-clinical-line" shadow="never"
-          ><strong>{{ line.title }} · V{{ line.revision }}</strong>
-          <p>{{ line.requirements }}</p>
-          <p>注意事项</p><RichTextView :value="line.cautions" /></ElCard
-        >
-        <p>限制项 · {{ detail.restrictions }}</p>
-        <p v-if="detail.reviewReason">复核意见 · {{ detail.reviewReason }}</p>
-        <p v-if="detail.status === 'WITHDRAWN'">撤回原因 · {{ detail.reason }}</p>
-        <ElCard v-for="e in events" :key="e.action+e.occurredAt" shadow="never"
-          ><strong
-            >{{ e.action === 'BLOCK' ? '受阻' : e.action === 'EXECUTE' ? '实际执行' : '解除限制' }} ·
-            {{ e.actor }}</strong
-          >
-          <p>{{ time(e.occurredAt) }} · {{ e.evidence }}</p>
-          <ElTag v-if="e.action==='EXECUTE'" :type="e.inventoryMode==='TRACKED'?'success':'info'" effect="plain">{{e.inventoryMode==='TRACKED'?'已联动库存扣减':e.inventoryMode==='LEGACY_UNTRACKED'?'历史未追踪库存':'历史库存未追踪'}}</ElTag><p v-if="e.inventoryMode==='TRACKED'" class="rx-execution-history-note">以下为原执行时登记的库存扣减；后续库存核算更正以库存台账为准，原执行事实不变。</p><p v-if="e.legacyUntrackedReason">未关联库存原因：{{e.legacyUntrackedReason}}</p><p v-for="c in e.consumptions" :key="c.stockEventId">{{c.title}} · 批号 {{c.lotNo}} · 执行时登记扣减 {{formatStockAmount(c.quantity)}} {{c.unit}}（流水 {{c.stockEventId.slice(0,8)}}）</p><p v-for="(lot, i) in e.lots" :key="i">
-            {{ lot.title }} · V{{ lot.revision }} · 批号 {{ lot.lotNo }}
-          </p></ElCard
-        >
+        <section v-if="detail.confirmation || detail.basis" class="mz-detail-block">
+          <h2 class="mz-section-title"><HugeiconsIcon :icon="FileVerifiedIcon" :size="18" aria-hidden="true" />开具依据</h2>
+          <div v-if="detail.confirmation" class="rx-copy"><strong>专业确认</strong><p>{{ detail.confirmation }}</p></div>
+          <div v-if="detail.basis" class="rx-copy"><strong>处方依据</strong><p>{{ detail.basis }}</p></div>
+        </section>
+        <section v-if="lines.length" class="mz-detail-block">
+          <h2 class="mz-section-title"><HugeiconsIcon :icon="Medicine01Icon" :size="18" aria-hidden="true" />药品与执行要求</h2>
+          <div class="mz-record-stack">
+            <article v-for="line in lines" :key="line.medicineRevisionId" class="mz-detail-block rx-clinical-line">
+              <div class="line"><strong>{{ line.title }}</strong><ElTag size="small" effect="plain">V{{ line.revision }}</ElTag></div>
+              <div class="rx-copy"><strong>执行要求</strong><p>{{ line.requirements }}</p></div>
+              <div class="rx-copy"><strong>注意事项</strong><RichTextView :value="line.cautions" /></div>
+            </article>
+          </div>
+        </section>
+        <section class="mz-detail-block">
+          <h2 class="mz-section-title"><HugeiconsIcon :icon="AlertCircleIcon" :size="18" aria-hidden="true" />限制项与复核</h2>
+          <div class="rx-copy"><strong>限制项</strong><p>{{ detail.restrictions }}</p></div>
+          <div v-if="detail.reviewReason" class="rx-copy"><strong>复核意见</strong><p>{{ detail.reviewReason }}</p></div>
+          <div v-if="detail.status === 'WITHDRAWN'" class="rx-copy"><strong>撤回原因</strong><p>{{ detail.reason }}</p></div>
+        </section>
+        <section v-if="events.length" class="mz-detail-block">
+          <h2 class="mz-section-title"><HugeiconsIcon :icon="HistoryIcon" :size="18" aria-hidden="true" />执行记录</h2>
+          <div class="mz-record-stack">
+            <article v-for="e in events" :key="e.action+e.occurredAt" class="mz-detail-block">
+              <div class="line">
+                <ElTag :type="e.action === 'BLOCK' ? 'warning' : 'primary'">
+                  {{ e.action === 'BLOCK' ? '受阻' : e.action === 'EXECUTE' ? '实际执行' : '解除限制' }}
+                </ElTag>
+                <strong>{{ e.actor }}</strong><time>{{ time(e.occurredAt) }}</time>
+              </div>
+              <p v-if="e.evidence">{{ e.evidence }}</p>
+              <div v-if="e.action === 'EXECUTE'" class="line">
+                <ElTag :type="e.inventoryMode === 'TRACKED' ? 'success' : 'info'" effect="plain">
+                  {{ e.inventoryMode === 'TRACKED' ? '已联动库存扣减' : e.inventoryMode === 'LEGACY_UNTRACKED' ? '历史未追踪库存' : '历史库存未追踪' }}
+                </ElTag>
+              </div>
+              <p v-if="e.inventoryMode === 'TRACKED'" class="rx-execution-history-note mz-detail-note">以下为原执行时登记的库存扣减；后续库存核算更正以库存台账为准，原执行事实不变。</p>
+              <div v-if="e.legacyUntrackedReason" class="rx-copy rx-copy-wide"><strong>未关联库存原因</strong><p>{{ e.legacyUntrackedReason }}</p></div>
+              <ElTable v-if="e.consumptions?.length" :data="e.consumptions" row-key="stockEventId">
+                <ElTableColumn label="药品与批号" min-width="132">
+                  <template #default="{ row }"><strong>{{ row.title }}</strong><p>批号 {{ row.lotNo }}</p></template>
+                </ElTableColumn>
+                <ElTableColumn label="登记扣减" min-width="100">
+                  <template #default="{ row }">{{ formatStockAmount(row.quantity) }} {{ row.unit }}</template>
+                </ElTableColumn>
+                <ElTableColumn label="流水" min-width="100">
+                  <template #default="{ row }">{{ row.stockEventId.slice(0, 8) }}</template>
+                </ElTableColumn>
+              </ElTable>
+              <ElTable v-if="e.lots?.length" :data="e.lots">
+                <ElTableColumn label="药品与版本" min-width="150">
+                  <template #default="{ row }">{{ row.title }} · V{{ row.revision }}</template>
+                </ElTableColumn>
+                <ElTableColumn label="包装批号" prop="lotNo" min-width="130" />
+              </ElTable>
+            </article>
+          </div>
+        </section>
         <ElAlert v-if="executionPending&&!busy" type="warning" :closable="false" title="上次实际执行提交结果未确认，请使用原登记编号核对或重试。不要重复录入或进行其他操作。"><ElButton :disabled="busy" @click="run(submitExecution)">原编号重试</ElButton><ElButton :disabled="busy" @click="run(()=>open(detail!.id))">核对处方状态</ElButton></ElAlert>
         <ElForm v-if="options.length" label-position="top">
           <PrescriptionStockAllocation v-if="options.includes('execute')"
@@ -605,30 +654,28 @@ onMounted(() => run(() => load(props.target)))
             >
           </div>
         </ElForm>
-      </template>
+      </div>
       <ElAlert v-if="error" type="error" :title="error" :closable="false" />
     </MzDrawer>
   </section>
 </template>
 <style scoped>
-.rx-execution-history-note{color:var(--mz-muted);font-size:13px;line-height:1.5}
-.rx-clinical-line{margin:8px 0}.rx-clinical-line :deep(.el-card__body){padding:12px 16px}.rx-clinical-line p{margin:7px 0;line-height:1.55}.rx-clinical-line :deep(.mz-rich-content){margin:4px 0}
+.rx-copy {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  line-height: 1.75;
+}
+.rx-copy > strong, time { color: var(--mz-muted); font-weight: 500; }
+.rx-copy-wide { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.rx-copy p { white-space: pre-wrap; }
+.rx-clinical-line .line strong { color: var(--mz-heading); font-size: 16px; font-weight: 500; }
 .line {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-}
-h1,
-h2 {
-  font-weight: 500;
-  font-size: 20px;
-}
-p,
-h2 {
-  margin: 14px 0;
-  line-height: 1.65;
-  overflow-wrap: anywhere;
 }
 section {
   min-width: 0;

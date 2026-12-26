@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { DeliveryTruck01Icon, TransactionHistoryIcon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/vue'
 import { ref, watch } from 'vue'
 import { ElAlert, ElButton, ElInput, ElForm, ElFormItem, ElTable, ElTableColumn } from 'element-plus'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
@@ -42,15 +44,27 @@ async function submit(){
 }
 </script>
 <template>
-  <section>
-    <h3>采购与退供</h3>
+  <section class="mz-detail-block supply-panel">
+    <div class="supply-heading">
+      <h3 class="mz-section-title"><HugeiconsIcon :icon="DeliveryTruck01Icon" :size="18" aria-hidden="true" />采购与退供</h3>
+      <ElButton v-if="!lot.recallReason" type="danger" plain :disabled="locked" @click="start('RECALL')">召回批号</ElButton>
+    </div>
     <ElAlert v-if="lot.recallReason" type="error" :closable="false" :title="'已召回 · '+lot.recallReason"/>
-    <ElButton v-else type="danger" plain :disabled="locked" @click="start('RECALL')">召回批号</ElButton>
     <ElAlert v-if="failed" type="warning" title="采购记录读取失败，请重新打开流水" :closable="false"/>
     <ElTable v-else :data="receipts" empty-text="暂无有效入库流水">
-      <ElTableColumn label="入库 / 已退" min-width="122"><template #default="{row}">#{{row.version}} · {{row.received}} / {{row.returned}} {{lot.unit}}</template></ElTableColumn>
-      <ElTableColumn label="供应商 / 单号" min-width="120"><template #default="{row}">{{row.supplier || '待关联'}} {{row.reference}}</template></ElTableColumn>
-      <ElTableColumn width="98"><template #default="{row}">
+      <ElTableColumn label="入库 / 已退" min-width="128">
+        <template #default="{row}">
+          <div>#{{row.version}} · {{row.received}} {{lot.unit}}</div>
+          <span class="supply-meta">已退 {{row.returned}} {{lot.unit}}</span>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="供应商 / 单号" min-width="120">
+        <template #default="{row}">
+          <div>{{ row.supplier || '待关联' }}</div>
+          <span v-if="row.reference" class="supply-meta">{{ row.reference }}</span>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="操作" width="88"><template #default="{row}">
         <ElButton link type="primary" :disabled="locked || row.returned>=row.received" @click="start(row.supplier?'RETURN':'PURCHASE',row as Receipt)">{{row.supplier?'退供':'关联采购'}}</ElButton>
       </template></ElTableColumn>
     </ElTable>
@@ -65,6 +79,12 @@ async function submit(){
       <ElButton type="primary" native-type="submit" :disabled="!reason.trim() || (action==='PURCHASE' && (!supplier.trim() || !reference.trim())) || (action==='RETURN' && !(Number(quantity)>0))">{{action==='RECALL'?'核对召回':action==='RETURN'?'登记退供':'保存采购'}}</ElButton>
       <ElButton @click="start(undefined)">取消</ElButton>
     </ElForm>
-    <h3>库存流水</h3>
+    <h3 class="mz-section-title"><HugeiconsIcon :icon="TransactionHistoryIcon" :size="18" aria-hidden="true" />库存流水</h3>
   </section>
 </template>
+<style scoped>
+.supply-panel { margin: 20px 0 12px; }
+.supply-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.supply-meta { color: var(--mz-muted); font-size: 13px; overflow-wrap: anywhere; }
+.supply-panel > h3 { margin-top: 8px; }
+</style>

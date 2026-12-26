@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Medicine01Icon, PackageCheckIcon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/vue'
 import { computed } from 'vue'
 import { ElAlert, ElButton, ElFormItem, ElInput, ElOption, ElRadio, ElRadioGroup, ElSelect, ElTag } from 'element-plus'
 import { formatStockAmount, type StockOption, type StockOptions } from '../../../../../shared/medicine-stock'
@@ -29,7 +31,16 @@ function optionLabel(lot:StockOption){return lot.lotNo+(props.correction?' · �
 </script>
 <template>
   <section class="rx-stock">
-    <div class="rx-stock-heading"><div><h3>{{correction?"核对库存更正后的实际批次":"实际药品与库存扣减"}}</h3><p>{{correction?"仅更正库存核算，原临床执行事实不变。请核对真实包装及实际用量。":"请选择现场实际使用的批号，逐项登记实际数量。系统不推算处方剂量、不做单位换算。"}}</p></div><ElButton :loading="loading" :disabled="disabled" @click="emit('refresh')">刷新可用库存</ElButton></div>
+    <div class="rx-stock-heading">
+      <div>
+        <h3 class="mz-section-title">
+          <HugeiconsIcon :icon="PackageCheckIcon" :size="18" aria-hidden="true" />
+          {{ correction ? '核对库存更正后的实际批次' : '实际药品与库存扣减' }}
+        </h3>
+        <p>{{correction?"仅更正库存核算，原临床执行事实不变。请核对真实包装及实际用量。":"请选择现场实际使用的批号，逐项登记实际数量。系统不推算处方剂量、不做单位换算。"}}</p>
+      </div>
+      <ElButton :loading="loading" :disabled="disabled" @click="emit('refresh')">刷新可用库存</ElButton>
+    </div>
     <ElAlert v-if="error" type="error" :closable="false" :title="error"/>
     <ElAlert v-else-if="loading || !options" type="info" :closable="false" title="正在获取与当前处方及执行人授权匹配的库存批次。"/>
     <template v-if="options">
@@ -44,7 +55,13 @@ function optionLabel(lot:StockOption){return lot.lotNo+(props.correction?' · �
       </div>
       <template v-if="!legacyMode">
         <article v-for="line in lines" :key="line.medicineRevisionId" class="rx-stock-line">
-          <div class="rx-line-heading"><h4>{{line.title}} · V{{line.revision}}</h4><ElTag :type="available(line).some(l=>l.usable)?'success':'warning'" effect="plain" size="small">{{available(line).filter(l=>l.usable).length}} 个可用批次</ElTag></div>
+          <div class="rx-line-heading">
+            <h4 class="mz-section-title">
+              <HugeiconsIcon :icon="Medicine01Icon" :size="18" aria-hidden="true" />
+              {{ line.title }} · V{{ line.revision }}
+            </h4>
+            <ElTag :type="available(line).some(l=>l.usable)?'success':'warning'" effect="plain" size="small">{{available(line).filter(l=>l.usable).length}} 个可用批次</ElTag>
+          </div>
           <ElAlert v-if="!available(line).some(l=>l.usable)" type="warning" :closable="false" title="暂无可执行的库存批次。请按实际情况报告受阻，或联系管理者核对库存。"/>
           <TransitionGroup name="mz-entry">
           <div v-for="row in entries(line.medicineRevisionId)" :key="row.key" class="rx-allocation">
@@ -78,7 +95,7 @@ function optionLabel(lot:StockOption){return lot.lotNo+(props.correction?' · �
 <style scoped>
 .rx-stock{margin:16px 0;border:1px solid var(--el-border-color-light);border-radius:8px;padding:16px;min-width:0}
 .rx-stock-heading{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px}
-.rx-stock-heading>div{flex:1;min-width:220px}.rx-stock h3,.rx-stock h4{margin:0;color:var(--mz-heading);font-size:16px;font-weight:500;line-height:1.4}
+.rx-stock-heading>div{flex:1;min-width:220px}
 .rx-stock p{margin:5px 0;color:var(--mz-muted);font-size:14px;line-height:1.5;overflow-wrap:anywhere}
 .rx-stock-line{padding:14px 0 12px;border-top:1px solid var(--el-border-color-lighter);margin-top:10px}
 .rx-line-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}.rx-line-heading h4{font-size:15px}
@@ -87,5 +104,11 @@ function optionLabel(lot:StockOption){return lot.lotNo+(props.correction?' · �
 .rx-stock-meta{font-size:12px!important}.rx-warning{color:var(--mz-attention)!important}
 :global(.rx-stock-popper .el-select-dropdown__item){height:auto;min-height:42px;line-height:1.4}.rx-option{display:flex;flex-direction:column;line-height:1.35;padding:5px 0}.rx-option strong{font-weight:500}.rx-option span{font-size:12px;color:var(--mz-muted)}
 .rx-legacy{margin:10px 0}.rx-legacy .el-radio-group{margin:8px 0}
-@media(max-width:540px){.rx-stock{padding:12px}.rx-allocation-controls{grid-template-columns:minmax(0,1fr)}.rx-allocation-controls>.el-button{justify-self:start}.rx-stock-heading>div{min-width:0}.rx-stock-heading .el-button{min-height:44px}}
+@media(max-width:540px){
+  .rx-stock{padding:12px}
+  .rx-allocation-controls{grid-template-columns:minmax(0,1fr)}
+  .rx-allocation-controls>.el-button{justify-self:start}
+  .rx-stock-heading>div{min-width:0;flex-basis:100%}
+  .rx-stock-heading .el-button{min-height:44px}
+}
 </style>

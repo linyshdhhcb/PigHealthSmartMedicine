@@ -2,6 +2,11 @@
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { computed, onMounted, ref } from 'vue'
+import { HugeiconsIcon } from '@hugeicons/vue'
+import {
+  CalendarClockIcon, CheckListIcon, Clock01Icon, Exchange01Icon, HistoryIcon,
+  Location01Icon, Target01Icon, TaskDone01Icon,
+} from '@hugeicons/core-free-icons'
 import {
   ElButton,
   ElCard,
@@ -15,6 +20,8 @@ import {
   ElSkeleton,
   ElTable,
   ElTableColumn,
+  ElDescriptions,
+  ElDescriptionsItem,
   ElSelect,
   ElOption,
   ElSwitch,
@@ -374,13 +381,15 @@ onMounted(() => run(() => load(props.target)))
 <template>
   <section class="mz-list-page">
     <div class="line mz-page-heading">
-      <h1><img src="/icons/prevention.svg" alt="" width="44" height="44"  />防疫计划</h1>
+      <div class="mz-page-heading__main">
+        <h1><img src="/icons/prevention.svg" alt="" />防疫计划</h1>
+        <p>按批次和栏位跟踪。部分完成、转群或错过时间窗后，由兽医核对剩余任务。</p>
+      </div>
       <div class="mz-action-group">
-      <ElButton v-if="vet" type="primary" :disabled="busy" @click="edit()">拟定计划</ElButton>
-      <ElButton :loading="reading" :disabled="busy" @click="run(() => load())">刷新</ElButton>
+        <ElButton v-if="vet" type="primary" :disabled="busy" @click="edit()">拟定计划</ElButton>
+        <ElButton :loading="reading" :disabled="busy" @click="run(() => load())">刷新</ElButton>
+      </div>
     </div>
-    </div>
-    <p>按批次和栏位跟踪。部分完成、转群或错过时间窗后，由兽医核对剩余任务。</p>
     <ElAlert v-if="error && !visible" :title="error" type="error" :closable="false" />
     <ElCard shadow="never" class="mz-list-surface">
       <div class="mz-list-toolbar"><div class="mz-filter-field"><label for="prevention-filter">搜索计划</label><ElInput id="prevention-filter"
@@ -391,8 +400,25 @@ onMounted(() => run(() => load(props.target)))
         <ElDatePicker v-model="day" type="date" clearable placeholder="执行窗口包含日期" aria-label="执行窗口包含日期"/>
         <ElSwitch v-model="missedOnly" active-text="只看漏执行"/>
       </div>
-      <p v-if="!readFailed && (!reading || rows.length)">计划覆盖率 {{stats.percent}} · 完成 {{stats.completed}} / {{stats.total}} 头次 · 错过窗口 {{stats.missed}} 项，剩余 {{stats.missingCount}} 头次</p>
-      <p>按设备本地日期和搜索范围汇总已确认、未取消的任务，统计各任务累计进度。同一个体参与多项计划按多头次计。漏执行开关仅筛选明细。</p>
+      <dl v-if="!readFailed && (!reading || rows.length)" class="coverage">
+        <div>
+          <dt><HugeiconsIcon :icon="Target01Icon" :size="18" aria-hidden="true" />计划覆盖率</dt>
+          <dd>{{ stats.percent }}</dd>
+        </div>
+        <div>
+          <dt><HugeiconsIcon :icon="TaskDone01Icon" :size="18" aria-hidden="true" />累计完成</dt>
+          <dd>{{ stats.completed }} <small>/ {{ stats.total }} 头次</small></dd>
+        </div>
+        <div>
+          <dt><HugeiconsIcon :icon="CalendarClockIcon" :size="18" aria-hidden="true" />错过窗口</dt>
+          <dd :class="{ missed: stats.missed }">{{ stats.missed }} <small>项</small></dd>
+        </div>
+        <div>
+          <dt><HugeiconsIcon :icon="Clock01Icon" :size="18" aria-hidden="true" />错过窗口剩余</dt>
+          <dd :class="{ missed: stats.missingCount }">{{ stats.missingCount }} <small>头次</small></dd>
+        </div>
+      </dl>
+      <p class="coverage-note">按设备本地日期和搜索范围汇总已确认、未取消的任务，统计各任务累计进度。同一个体参与多项计划按多头次计。漏执行开关仅筛选明细。</p>
       <ElTable :data="shown" row-key="id" :row-class-name="feedback.rowClass" :aria-busy="reading">
         <ElTableColumn label="计划" min-width="170"
           ><template #default="{ row }"
@@ -515,23 +541,40 @@ onMounted(() => run(() => load(props.target)))
           >{{ d ? '确认调整' : '保存草稿' }}</ElButton
         >
       </ElForm>
-      <template v-else-if="d">
+      <div v-else-if="d" class="mz-detail-stack">
         <div class="line">
           <ElTag>{{ states[d.status] }}</ElTag
           >{{ d.code }} · V{{ d.revision }}
         </div>
-        <h2>{{ d.batch }} · {{ d.house }} · {{ d.pen }}</h2>
-        <p>{{ time(d.windowStart) }} 至 {{ time(d.windowEnd) }}</p>
-        <p>目标 {{ d.targetCount }} 头 · 完成 {{ d.completed }} 头 · 剩余 {{ pending }} 头</p>
-        <p>复查要求 · {{ d.reviewRequired }}</p>
+        <section class="mz-detail-block">
+          <h2 class="mz-section-title"><HugeiconsIcon :icon="Location01Icon" :size="18" aria-hidden="true" />执行对象与进度</h2>
+          <ElDescriptions class="mz-facts" border :column="1" label-width="96px">
+            <ElDescriptionsItem label="批次">{{ d.batch }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="猪舍与栏位">{{ d.house }} · {{ d.pen }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="执行时间窗">
+              <div class="line"><span>{{ time(d.windowStart) }}</span>至<span>{{ time(d.windowEnd) }}</span></div>
+            </ElDescriptionsItem>
+            <ElDescriptionsItem label="执行进度">
+              <div class="line">
+                <span>目标 {{ d.targetCount }} 头</span>
+                <span>完成 {{ d.completed }} 头</span>
+                <ElTag size="small" effect="plain">剩余 {{ pending }} 头</ElTag>
+              </div>
+            </ElDescriptionsItem>
+          </ElDescriptions>
+        </section>
         <ElAlert
           v-if="!d.ownerActive || d.blocked"
           type="warning"
           :closable="false"
           :title="!d.ownerActive ? '责任兽医授权已变化' : issues[d.blocked] || '需重新核对'"
         />
-        <p v-if="d.reason">{{ issues[d.reason] || d.reason }}</p>
-        <p v-if="d.reviewNote">核对记录 · {{ d.reviewNote }}</p>
+        <section class="mz-detail-block">
+          <h2 class="mz-section-title"><HugeiconsIcon :icon="CheckListIcon" :size="18" aria-hidden="true" />复查要求</h2>
+          <p>{{ d.reviewRequired }}</p>
+          <p v-if="d.reason">{{ issues[d.reason] || d.reason }}</p>
+          <p v-if="d.reviewNote" class="mz-detail-note">核对记录 · {{ d.reviewNote }}</p>
+        </section>
         <ElAlert
           v-if="d.medicated"
           type="warning"
@@ -545,32 +588,57 @@ onMounted(() => run(() => load(props.target)))
           @click="emit('open', 'prescriptions', d.prescriptionId)"
           >查看关联处方</ElButton
         >
-        <template v-if="d.status === 'DRAFT'"
-          ><h2>本次确认的全部栏位</h2>
-          <p v-for="t in siblings" :key="t.id">
-            {{ t.house }} · {{ t.pen }} · {{ t.targetCount }} 头 {{ issues[t.blocked] }}
-          </p></template
-        >
+        <section v-if="d.status === 'DRAFT'" class="mz-detail-block">
+          <h2 class="mz-section-title"><HugeiconsIcon :icon="Target01Icon" :size="18" aria-hidden="true" />本次确认的全部栏位</h2>
+          <ElTable :data="siblings" row-key="id">
+            <ElTableColumn label="猪舍与栏位" min-width="126">
+              <template #default="{ row }">{{ row.house }} · {{ row.pen }}</template>
+            </ElTableColumn>
+            <ElTableColumn label="目标头数" min-width="96">
+              <template #default="{ row }">{{ row.targetCount }} 头</template>
+            </ElTableColumn>
+            <ElTableColumn label="需核对" min-width="92">
+              <template #default="{ row }">{{ issues[row.blocked] || '—' }}</template>
+            </ElTableColumn>
+          </ElTable>
+        </section>
         <template v-else>
-          <template v-if="d.handovers?.length">
-            <h2>计划交接历史</h2>
-            <ElCard v-for="h in d.handovers" :key="h.planVersion" shadow="never">
-              <strong>{{ h.previousVet }} → {{ h.nextVet }}</strong>
-              <p>交接前版本 V{{ h.planVersion }} · {{ time(h.changedAt) }}</p>
-              <p v-if="h.manager">办理人 · {{ h.manager }}</p>
-              <p v-if="h.reason">交接原因 · {{ h.reason }}</p>
-            </ElCard>
-          </template>
-          <h2>历次安排</h2>
-          <ElCard v-for="h in d.history" :key="h.revision" shadow="never">
-            <strong>V{{ h.revision }} · {{ h.pen }} · 应完成 {{ h.remaining }} 头</strong>
-            <p>{{ time(h.windowStart) }} 至 {{ time(h.windowEnd) }}</p>
-            <p v-if="h.change">调整 · {{ h.change }}</p>
-            <p v-if="h.assignee">派发给 {{ h.assignee }} · {{ time(h.assignedAt) }}</p>
-            <p v-if="h.completed != null">
-              实际完成 {{ h.completed }} 头 · {{ h.actor }} · {{ time(h.occurredAt) }} {{ h.reason }}
-            </p>
-          </ElCard>
+          <section v-if="d.handovers?.length" class="mz-detail-block">
+            <h2 class="mz-section-title"><HugeiconsIcon :icon="Exchange01Icon" :size="18" aria-hidden="true" />计划交接历史</h2>
+            <div class="mz-record-stack">
+              <article v-for="h in d.handovers" :key="h.planVersion" class="mz-detail-block">
+                <div class="line"><ElTag effect="plain">交接前 V{{ h.planVersion }}</ElTag><time>{{ time(h.changedAt) }}</time></div>
+                <ElDescriptions class="mz-facts" border :column="1" label-width="96px">
+                  <ElDescriptionsItem label="责任兽医">{{ h.previousVet }} → {{ h.nextVet }}</ElDescriptionsItem>
+                  <ElDescriptionsItem v-if="h.manager" label="办理人">{{ h.manager }}</ElDescriptionsItem>
+                  <ElDescriptionsItem v-if="h.reason" label="交接原因">{{ h.reason }}</ElDescriptionsItem>
+                </ElDescriptions>
+              </article>
+            </div>
+          </section>
+          <section class="mz-detail-block">
+            <h2 class="mz-section-title"><HugeiconsIcon :icon="HistoryIcon" :size="18" aria-hidden="true" />历次安排</h2>
+            <div class="mz-record-stack">
+              <article v-for="h in d.history" :key="h.revision" class="mz-detail-block">
+                <div class="line">
+                  <ElTag effect="plain">V{{ h.revision }}</ElTag>
+                  <span>{{ h.pen }}</span><span>应完成 {{ h.remaining }} 头</span>
+                </div>
+                <ElDescriptions class="mz-facts" border :column="1" label-width="96px">
+                  <ElDescriptionsItem label="执行时间窗">
+                    <div class="line"><span>{{ time(h.windowStart) }}</span>至<span>{{ time(h.windowEnd) }}</span></div>
+                  </ElDescriptionsItem>
+                  <ElDescriptionsItem v-if="h.change" label="调整说明">{{ h.change }}</ElDescriptionsItem>
+                  <ElDescriptionsItem v-if="h.assignee" label="派发给">{{ h.assignee }} · {{ time(h.assignedAt) }}</ElDescriptionsItem>
+                  <ElDescriptionsItem v-if="h.completed != null" label="实际完成">
+                    <div>{{ h.completed }} 头 · {{ h.actor }}</div>
+                    <time>{{ time(h.occurredAt) }}</time>
+                    <p v-if="h.reason">{{ h.reason }}</p>
+                  </ElDescriptionsItem>
+                </ElDescriptions>
+              </article>
+            </div>
+          </section>
         </template>
         <ElForm label-position="top">
           <template v-if="d.successors">
@@ -579,10 +647,17 @@ onMounted(() => run(() => load(props.target)))
               :closable="false"
               title="整批交接后，未完成任务暂停，已完成栏位仍需复查。已关闭或取消的栏位不受影响。"
             />
-            <p v-for="x in unfinished" :key="x.id">
-              {{ x.house }} · {{ x.pen }} · {{ states[x.status] }} · 已完成 {{ x.completed }} /
-              {{ x.targetCount }} 头
-            </p>
+            <ElTable :data="unfinished" row-key="id" class="unfinished">
+              <ElTableColumn label="未结栏位" min-width="116">
+                <template #default="{ row }">{{ row.house }} · {{ row.pen }}</template>
+              </ElTableColumn>
+              <ElTableColumn label="状态" min-width="88">
+                <template #default="{ row }">{{ states[row.status] }}</template>
+              </ElTableColumn>
+              <ElTableColumn label="已完成 / 目标" min-width="122">
+                <template #default="{ row }">{{ row.completed }} / {{ row.targetCount }} 头</template>
+              </ElTableColumn>
+            </ElTable>
             <ElFormItem v-if="d.successors.length" label="接任兽医">
               <ElSelect v-model="member" placeholder="选择覆盖全部未结栏位的兽医">
                 <ElOption
@@ -630,7 +705,7 @@ onMounted(() => run(() => load(props.target)))
             <ElButton v-if="active && d.vet" :disabled="busy" @click="edit(d)">调整剩余任务</ElButton>
           </div>
         </ElForm>
-      </template>
+      </div>
       <ElAlert v-if="error" type="error" :title="error" :closable="false" />
     </MzDrawer>
   </section>
@@ -645,14 +720,31 @@ section {
   flex-wrap: wrap;
   gap: 8px;
 }
-h1,
-h2 {
-  font-size: 20px;
-  font-weight: 500;
+.coverage {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  padding: 16px;
+  background: var(--mz-page);
+  border-radius: var(--mz-radius);
 }
-h2,
-p {
-  margin: 14px 0;
+.coverage dt { display: flex; align-items: center; gap: 6px; }
+.coverage dt svg { color: var(--mz-primary); flex-shrink: 0; }
+.coverage dd {
+  margin-top: 6px;
+  color: var(--mz-heading);
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 30px;
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+.coverage .missed { color: var(--mz-attention); }
+.coverage small, time { color: var(--mz-muted); font-size: 14px; }
+.coverage-note { margin: 10px 0 18px; color: var(--mz-muted); }
+.unfinished { margin: 12px 0 20px; }
+@media (max-width: 760px) {
+  .coverage { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; }
+  .coverage dd { font-size: 20px; }
 }
 </style>

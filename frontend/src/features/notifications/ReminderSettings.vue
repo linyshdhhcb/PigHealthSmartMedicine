@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { HistoryIcon, Notification02Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElAlert, ElButton, ElLoading, ElPopconfirm, ElTag, ElTable, ElTableColumn, ElDescriptions, ElDescriptionsItem } from 'element-plus'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
@@ -42,7 +44,7 @@ onMounted(() => sync())
 <template>
   <section class="reminders" v-loading="busy" aria-label="外部待办提醒">
     <div class="line heading">
-      <strong>外部待办提醒</strong>
+      <h3 class="mz-section-title"><HugeiconsIcon :icon="Notification02Icon" :size="18" aria-hidden="true" />外部待办提醒</h3>
       <ElButton link :disabled="busy" @click="sync()">刷新提醒</ElButton>
     </div>
     <p>本人主动订阅，覆盖此账号所有空间。只发送固定待办提示，不发送病例、猪场或处方详情；请登录牧知查看。退订不影响站内消息。</p>
@@ -69,7 +71,10 @@ onMounted(() => sync())
       </article>
     </div>
     <template v-if="current">
-      <div class="line history-heading"><strong>{{ names[current.channel] }} · 投递记录</strong><small>最近24小时内仍可办理的未读提醒，最多30条</small></div>
+      <div class="line history-heading">
+        <h3 class="mz-section-title"><HugeiconsIcon :icon="HistoryIcon" :size="18" aria-hidden="true" />{{ names[current.channel] }} · 投递记录</h3>
+        <small>最近24小时内仍可办理的未读提醒，最多30条</small>
+      </div>
       <ElTable :key="selected + compact" :data="current.items" style="width:100%" empty-text="暂无符合条件的外部提醒">
         <ElTableColumn v-if="compact" label="提醒" min-width="145">
           <template #default="{row}"><ElTag :type="stateType(row as Delivery)" size="small">{{ stateLabel(row as Delivery) }}</ElTag><div class="compact-detail">{{ time(row.createdAt) }} · {{ row.attempt }} 次</div></template>
@@ -84,7 +89,7 @@ onMounted(() => sync())
       <ElAlert v-if="current.channel === 'EMAIL'" title="若 SMTP 接收后连接中断，系统不会自动或手工重复发送结果未知的提醒；请以邮件和站内消息为准。" type="info" :closable="false" />
     </template>
     <MzDrawer v-model="drawer" title="外部待办投递详情" size="min(530px,96vw)" destroy-on-close>
-      <ElDescriptions v-if="detail" :column="1" border>
+      <ElDescriptions v-if="detail" :column="1" border class="mz-facts" label-width="96px">
         <ElDescriptionsItem label="追踪号">{{ detail.id }}</ElDescriptionsItem>
         <ElDescriptionsItem label="状态">{{ stateLabel(detail) }}</ElDescriptionsItem>
         <ElDescriptionsItem label="创建时间">{{ time(detail.createdAt) }}</ElDescriptionsItem>
@@ -99,11 +104,13 @@ onMounted(() => sync())
   </section>
 </template>
 <style scoped>
-.reminders { margin:16px 0; padding:16px; background:var(--el-fill-color-light); overflow-wrap:anywhere; }
+.reminders { margin:16px 0; padding:16px; background:var(--mz-page); border-radius:var(--mz-radius); overflow-wrap:anywhere; }
+.reminders > p { margin:8px 0 16px; }
 .line { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 .heading { justify-content:space-between; }
 .channel-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-.channel { padding:14px; min-width:0; border:1px solid var(--el-border-color); background:var(--el-bg-color); }
+.channel { padding:14px; min-width:0; border:1px solid var(--mz-control-line); border-radius:var(--mz-radius); background:var(--mz-surface); }
+.channel p { margin-top:8px; }
 .channel .actions { margin-top:12px; }
 .history-heading { margin:20px 0 10px; }
 .reminders :deep(.el-alert) { margin:12px 0; }

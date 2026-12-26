@@ -1,9 +1,14 @@
 <script setup lang="ts">
+import { HugeiconsIcon } from '@hugeicons/vue'
+import {
+  AlertCircleIcon, CalendarClockIcon, FileVerifiedIcon, PackageCheckIcon,
+  PackageOutOfStockIcon, TransactionHistoryIcon, WarehouseIcon,
+} from '@hugeicons/core-free-icons'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import {ElAlert,ElButton,ElCard,ElCheckbox,ElDatePicker,ElEmpty,ElForm,ElFormItem,ElInput,ElMessage,ElOption,ElPagination,ElSelect,ElTabPane,ElTabs,ElTable,ElTableColumn,ElTag,ElDropdown,ElDropdownMenu,ElDropdownItem,ElLoading} from 'element-plus'
+import {ElAlert,ElButton,ElCard,ElCheckbox,ElDescriptions,ElDescriptionsItem,ElDatePicker,ElEmpty,ElForm,ElFormItem,ElInput,ElMessage,ElOption,ElPagination,ElSelect,ElTabPane,ElTabs,ElTable,ElTableColumn,ElTag,ElDropdown,ElDropdownMenu,ElDropdownItem,ElLoading} from 'element-plus'
 import { ApiFailure } from '@/api/errors'
 import { useSession } from '@/stores/session'
 import { err, time } from '@/shared/utils/format'
@@ -191,7 +196,7 @@ onMounted(()=>run(refresh))
 </script>
 <template>
  <section class="inventory-panel mz-list-page">
-  <header class="mz-page-heading"><div class="mz-page-heading__main"><h1><img src="/icons/prescription.svg" alt=""/>药品库存</h1><p>{{s.farm?.name}} · 实物台账、库存预警及处方执行联动</p></div>
+  <header class="mz-page-heading"><div class="mz-page-heading__main"><h1><img src="/icons/inventory.svg" alt=""/>药品库存</h1><p>{{s.farm?.name}} · 实物台账、库存预警及处方执行联动</p></div>
    <div class="mz-action-group"><ElButton :loading="busy" @click="run(refresh)">刷新</ElButton><ElButton type="primary" :disabled="busy||!!pending||!overview" @click="start('NEW')">新批号入库</ElButton></div>
   </header>
   <ElAlert v-if="problem&&!dialog&&!thresholdDialog&&!expiryDialog&&!sourceVisible" type="error" :title="problem" :closable="false"/>
@@ -203,10 +208,10 @@ onMounted(()=>run(refresh))
     </template>
   </ElAlert>
   <div v-if="overview" class="inventory-metrics" aria-label="当前库存预警概览">
-   <div class="inventory-metric"><span>库存批次</span><strong>{{overview.summary.lotCount}}<small> 批</small></strong><p>正余额 {{overview.summary.inStockLotCount}} · 零余额 {{overview.summary.emptyLotCount}}</p></div>
-   <div class="inventory-metric"><span>可用缺货</span><strong :class="{danger:overview.summary.outOfStockGroupCount}">{{overview.summary.outOfStockGroupCount}}<small> 组</small></strong><ElButton link type="primary" @click="chooseRisk('OUT_OF_STOCK')">查看缺货 →</ElButton></div>
-   <div class="inventory-metric"><span>低库存</span><strong :class="{warning:overview.summary.lowGroupCount}">{{overview.summary.lowGroupCount}}<small> 组</small></strong><ElButton link type="primary" @click="chooseRisk('LOW_STOCK')">查看低库存 →</ElButton></div>
-   <div class="inventory-metric"><span>效期需核对</span><strong :class="{warning:expiryAlertCount}">{{expiryAlertCount}}<small> 批</small></strong><p>过期 {{overview.summary.expiredLotCount}} · 临期 {{overview.summary.expiringLotCount}} · 未知 {{overview.summary.unknownExpiryLotCount}}</p></div>
+   <div class="inventory-metric"><span><HugeiconsIcon :icon="WarehouseIcon" :size="18" aria-hidden="true" />库存批次</span><strong>{{overview.summary.lotCount}}<small> 批</small></strong><p>正余额 {{overview.summary.inStockLotCount}} · 零余额 {{overview.summary.emptyLotCount}}</p></div>
+   <div class="inventory-metric"><span><HugeiconsIcon :icon="PackageOutOfStockIcon" :size="18" aria-hidden="true" />可用缺货</span><strong :class="{danger:overview.summary.outOfStockGroupCount}">{{overview.summary.outOfStockGroupCount}}<small> 组</small></strong><ElButton link type="primary" @click="chooseRisk('OUT_OF_STOCK')">查看缺货 →</ElButton></div>
+   <div class="inventory-metric"><span><HugeiconsIcon :icon="AlertCircleIcon" :size="18" aria-hidden="true" />低库存</span><strong :class="{warning:overview.summary.lowGroupCount}">{{overview.summary.lowGroupCount}}<small> 组</small></strong><ElButton link type="primary" @click="chooseRisk('LOW_STOCK')">查看低库存 →</ElButton></div>
+   <div class="inventory-metric"><span><HugeiconsIcon :icon="CalendarClockIcon" :size="18" aria-hidden="true" />效期需核对</span><strong :class="{warning:expiryAlertCount}">{{expiryAlertCount}}<small> 批</small></strong><p>过期 {{overview.summary.expiredLotCount}} · 临期 {{overview.summary.expiringLotCount}} · 未知 {{overview.summary.unknownExpiryLotCount}}</p></div>
   </div>
   <ElCard shadow="never" class="mz-list-surface">
    <div class="inventory-intro"><strong>库存口径</strong><span>账面余额按药品和库存单位分别统计。实物可用量只计效期明确、未过期且未召回的批次，用于库存预警。当前版处方还要求资料已发布且依据有效，执行时须匹配处方指定版本。</span></div>
@@ -258,9 +263,21 @@ onMounted(()=>run(refresh))
   <MzDrawer v-model="sourceVisible" title="处方库存来源与更正" size="min(780px,100vw)" :close-on-click-modal="false">
    <ElAlert v-if="sourceProblem" type="error" :title="sourceProblem" :closable="false"/><ElAlert v-if="pending?.operation==='CORRECTION'&&!busy" type="warning" :closable="false" title="更正结果未确认，保留原登记编号。"><ElButton :disabled="busy||!overview" @click="run(send)">原编号重试</ElButton></ElAlert>
    <template v-if="source"><ElAlert class="inventory-source-note" type="info" :closable="false" title="仅展示库存核算关联记录，不展示未经授权的临床处方内容。更正库存不会撤销给药事实。"/>
-    <div class="source-identity"><span>处方关联编号</span><strong>{{source.prescriptionId}}</strong><span>原执行记录编号</span><strong>{{source.executionEventId}}</strong><span>当前库存来源</span><strong>{{source.latestSourceId||'历史未追踪'}} · {{sourceModeLabels[source.mode]||source.mode}}</strong></div>
-    <h3 class="inventory-subtitle">当前有效库存消耗</h3><ElTable :data="source.consumptions" row-key="stockEventId"><ElTableColumn label="药品 / 批号" min-width="140"><template #default="{row}">{{row.title||row.medicineRevisionId.slice(0,8)}}<p class="inventory-meta">批号 {{row.lotNo}}<span v-if="compact"> · {{q(row.quantity)}} {{row.unit}}</span></p></template></ElTableColumn><ElTableColumn v-if="!compact" label="实际数量" min-width="110"><template #default="{row}">{{q(row.quantity)}} {{row.unit}}</template></ElTableColumn><ElTableColumn label="来源" min-width="130"><template #default="{row}"><ElButton link type="primary" @click="locateSourceLot(row.stockLotId,row.stockEventId)">查看流水 {{row.stockEventId.slice(0,8)}}</ElButton></template></ElTableColumn><template #empty><ElEmpty :image-size="70" description="历史没有可核对的库存消耗，请勿由旧批号推断数量"/></template></ElTable>
-    <h3 class="inventory-subtitle inv-gap">库存来源记录</h3><div v-for="a in source.actions" :key="a.id" class="source-action"><strong>{{a.kind==='CORRECTION'?'库存更正':'执行库存登记'}}</strong><span>{{time(a.createdAt)}} · {{a.id.slice(0,8)}}</span><p>{{a.reason||'未登记原因'}}</p></div>
+    <h3 class="mz-section-title inventory-subtitle"><HugeiconsIcon :icon="FileVerifiedIcon" :size="18" aria-hidden="true" />处方关联信息</h3>
+    <ElDescriptions :column="1" border label-width="128px" class="mz-facts">
+      <ElDescriptionsItem label="处方关联编号">{{ source.prescriptionId }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="原执行记录编号">{{ source.executionEventId }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="当前库存来源">{{ source.latestSourceId || '历史未追踪' }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="登记方式">{{ sourceModeLabels[source.mode] || source.mode }}</ElDescriptionsItem>
+    </ElDescriptions>
+    <h3 class="mz-section-title inventory-subtitle"><HugeiconsIcon :icon="PackageCheckIcon" :size="18" aria-hidden="true" />当前有效库存消耗</h3>
+    <ElTable :data="source.consumptions" row-key="stockEventId"><ElTableColumn label="药品 / 批号" min-width="140"><template #default="{row}">{{row.title||row.medicineRevisionId.slice(0,8)}}<p class="inventory-meta">批号 {{row.lotNo}}<span v-if="compact"> · {{q(row.quantity)}} {{row.unit}}</span></p></template></ElTableColumn><ElTableColumn v-if="!compact" label="实际数量" min-width="110"><template #default="{row}">{{q(row.quantity)}} {{row.unit}}</template></ElTableColumn><ElTableColumn label="来源" min-width="130"><template #default="{row}"><ElButton link type="primary" @click="locateSourceLot(row.stockLotId,row.stockEventId)">查看流水 {{row.stockEventId.slice(0,8)}}</ElButton></template></ElTableColumn><template #empty><ElEmpty :image-size="70" description="历史没有可核对的库存消耗，请勿由旧批号推断数量"/></template></ElTable>
+    <h3 class="mz-section-title inventory-subtitle"><HugeiconsIcon :icon="TransactionHistoryIcon" :size="18" aria-hidden="true" />库存来源记录</h3>
+    <div v-for="a in source.actions" :key="a.id" class="source-action">
+      <strong>{{a.kind === 'CORRECTION' ? '库存更正' : '执行库存登记'}}</strong>
+      <span>{{time(a.createdAt)}} · {{a.id.slice(0,8)}}</span>
+      <p>{{a.reason || '未登记原因'}}</p>
+    </div>
     <div v-if="!correcting&&sourceCorrectable(source)" class="mz-action-group inv-gap"><ElButton type="primary" :disabled="busy||!!pending" @click="startCorrection">更正库存关联</ElButton></div>
     <div v-if="correcting" class="inv-gap"><ElAlert type="warning" :closable="false" title="按实际库存事实核对。以下可用上限已包含本次将关联冲销的原有效消耗；原执行和历史库存流水均保留。"/>
       <PrescriptionStockAllocation :lines="sourceLines" :options="correctionOptions" correction v-model:rows="correctionRows" :legacy-mode="false" legacy-reason="" :loading="busy" :error="sourceProblem" :disabled="busy||!!pending" @refresh="run(refreshCorrection)"/>
@@ -299,11 +316,15 @@ onMounted(()=>run(refresh))
 <style scoped>
 .inventory-source-note :deep(.el-alert__title){color:var(--mz-text)}
 .inventory-panel{min-width:0}.inventory-panel .mz-list-toolbar{justify-content:flex-start;gap:12px;align-items:flex-end}.inventory-count{margin-left:auto}.inv-gap{margin-top:14px}.inventory-count,.inventory-meta{color:var(--mz-muted);font-size:14px;line-height:1.5}.inventory-meta{margin:4px 0 0;overflow-wrap:anywhere}
-.inventory-panel .mz-filter-field{width:min(280px,100%)}.inventory-panel .inv-small-filter{width:min(190px,100%)}.inventory-subtitle{font-size:16px;font-weight:500;color:var(--mz-heading);line-height:1.4;margin:16px 0 8px;overflow-wrap:anywhere}
-.inventory-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--el-bg-color);border:1px solid var(--el-border-color-light);border-radius:8px}.inventory-metric{padding:14px 18px;border-right:1px solid var(--el-border-color-lighter);min-width:0}.inventory-metric:last-child{border:0}.inventory-metric>span{display:block;font-size:14px;color:var(--mz-muted)}.inventory-metric strong{display:block;font-size:30px;font-weight:600;line-height:1.2;color:var(--mz-heading);font-variant-numeric:tabular-nums;margin:5px 0}.inventory-metric small{font-size:14px;font-weight:400;color:var(--mz-muted)}.inventory-metric p{margin:4px 0 0;font-size:13px;color:var(--mz-muted);line-height:1.5}.inventory-metric .danger{color:var(--el-color-danger)}.inventory-metric .warning{color:var(--mz-attention)}
+.inventory-panel .mz-filter-field{width:min(280px,100%)}.inventory-panel .inv-small-filter{width:min(190px,100%)}
+.inventory-subtitle{margin:20px 0 12px}
+.inventory-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--el-bg-color);border:1px solid var(--el-border-color-light);border-radius:8px}.inventory-metric{padding:14px 18px;border-right:1px solid var(--el-border-color-lighter);min-width:0}.inventory-metric:last-child{border:0}
+.inventory-metric>span{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mz-muted)}
+.inventory-metric>span svg{color:var(--mz-primary);flex:none}
+.inventory-metric strong{display:block;font-size:30px;font-weight:600;line-height:1.2;color:var(--mz-heading);font-variant-numeric:tabular-nums;margin:5px 0}.inventory-metric small{font-size:14px;font-weight:400;color:var(--mz-muted)}.inventory-metric p{margin:4px 0 0;font-size:13px;color:var(--mz-muted);line-height:1.5}.inventory-metric .danger{color:var(--el-color-danger)}.inventory-metric .warning{color:var(--mz-attention)}
 .inventory-intro{display:flex;gap:8px 12px;flex-wrap:wrap;padding:5px 0 12px;font-size:13px;line-height:1.5;color:var(--mz-muted)}.inventory-intro strong{color:var(--mz-heading);font-weight:500;flex:none}.inventory-intro span{flex:1}
 .inv-selected{margin:8px 0}.inv-pagination{margin-top:16px;justify-content:flex-end;flex-wrap:wrap}
 .inventory-ledger-head{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:14px;background:var(--mz-page);border-radius:6px;margin-bottom:10px}.inventory-ledger-head>div{display:flex;flex-direction:column;gap:4px;min-width:0}.inventory-ledger-head span{font-size:13px;color:var(--mz-muted)}.inventory-ledger-head strong{font-size:17px;font-weight:600;color:var(--mz-heading);overflow-wrap:anywhere}
-:deep(.inventory-event-highlight>td){background:var(--el-color-primary-light-9)!important}.source-identity{display:grid;grid-template-columns:130px minmax(0,1fr);gap:8px 12px;padding:14px 0;color:var(--mz-muted);font-size:14px}.source-identity strong{font-weight:500;color:var(--mz-heading);overflow-wrap:anywhere}.source-action{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;padding:12px 0;border-bottom:1px solid var(--el-border-color-lighter);font-size:14px;color:var(--mz-muted)}.source-action strong{color:var(--mz-heading);font-weight:500}.source-action p{grid-column:1/-1;margin:0;overflow-wrap:anywhere}
-@media(max-width:760px){.inventory-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.inventory-metric{padding:12px}.inventory-metric:nth-child(2){border-right:0}.inventory-metric:nth-child(-n+2){border-bottom:1px solid var(--el-border-color-lighter)}.inventory-metric strong{font-size:25px}.inventory-metric p{font-size:12px}.inventory-panel .mz-filter-field,.inventory-panel .inv-small-filter{width:100%}.inventory-ledger-head{grid-template-columns:1fr 1fr}.source-identity{grid-template-columns:1fr}.source-action{grid-template-columns:1fr}.inventory-intro span{flex-basis:100%}.inv-pagination{justify-content:center}}
+:deep(.inventory-event-highlight>td){background:var(--el-color-primary-light-9)!important}.source-action{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;padding:12px 0;border-bottom:1px solid var(--el-border-color-lighter);font-size:14px;color:var(--mz-muted)}.source-action strong{color:var(--mz-heading);font-weight:500}.source-action p{grid-column:1/-1;margin:0;overflow-wrap:anywhere}
+@media(max-width:760px){.inventory-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.inventory-metric{padding:12px}.inventory-metric:nth-child(2){border-right:0}.inventory-metric:nth-child(-n+2){border-bottom:1px solid var(--el-border-color-lighter)}.inventory-metric strong{font-size:25px}.inventory-metric p{font-size:12px}.inventory-panel .mz-filter-field,.inventory-panel .inv-small-filter{width:100%}.inventory-ledger-head{grid-template-columns:1fr 1fr}.source-action{grid-template-columns:1fr}.inventory-intro span{flex-basis:100%}.inv-pagination{justify-content:center}}
 </style>
