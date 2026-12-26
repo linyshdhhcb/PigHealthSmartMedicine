@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
 @SpringBootTest(
         classes = EmbeddedIndexTest.IndexOnly.class,
         properties = {
-            "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration",
+            "spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration",
             "jdocindex.directory=target/test-index"
         })
 class EmbeddedIndexTest {

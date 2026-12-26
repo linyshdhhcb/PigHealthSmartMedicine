@@ -4,7 +4,7 @@
 
 ## 模块与依赖
 
-- 使用 `mvn -v` 核对 Maven 实际运行于 JDK 25。沿用 `com.linyi.pighealth` 包前缀、构造器注入和 Spring Boot 3.5。
+- 使用 `mvn -v` 核对 Maven 实际运行于 JDK 25。沿用 `com.linyi.pighealth` 包前缀、构造器注入和 [Spring Boot 4.1](../docs/engineering/decisions/0003-spring-boot-4.md)。MVC 与业务 JSON 读写暂用 Jackson 2，调整映射时运行 `MvcJsonCompatibilityTest`。
 - boot 负责启动、配置与集成测试。common 仅放跨领域通用代码。system 负责身份与权限，farm 负责猪场与猪群，health 负责巡检异常，clinical 负责接诊病例，medicine 负责疾病兽药。
 - knowledge 负责 JDocIndex 内嵌处理与知识生命周期，ai 负责在线编排。保持 ai 到 knowledge 的单向依赖。跨业务模块调用公开服务，避免直接读取其他模块的 Mapper。
 - 模块内部统一 `controller/` → `service/`（有真实业务契约时使用 `service/impl/`）→ `mapper/`。Controller 仅处理 HTTP、参数绑定、协议返回，不直接依赖 Mapper、SQL、数据源或事务；服务实现负责业务规则、授权和事务。
