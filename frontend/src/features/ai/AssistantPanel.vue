@@ -5,8 +5,8 @@ import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, useId } from 'vue'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import {
-  Add01Icon, AiChat02Icon, CheckListIcon, FileViewIcon,
-  NoteEditIcon, RefreshIcon, UserCircleIcon,
+  Add01Icon, AiChat02Icon, AiChipIcon, ArrowUp02Icon, BookOpen01Icon,
+  CheckListIcon, FileViewIcon, NoteEditIcon, RefreshIcon, UserCircleIcon,
 } from '@hugeicons/core-free-icons'
 import {
   ElAlert,
@@ -17,7 +17,6 @@ import {
   ElCheckbox,
   ElCheckboxGroup,
   ElInputNumber,
-  ElEmpty,
   ElForm,
   ElFormItem,
   ElInput,
@@ -131,7 +130,30 @@ const canAdopt = computed(() =>
 )
 const kinds = { CHAT: '对话', EMBEDDING: '嵌入', RERANK: '重排' }
 const off = { CHAT: '仅展示原文', EMBEDDING: '仅关键词', RERANK: '保留融合排序' }
-const choice = ref({ CHAT: 'none', EMBEDDING: 'none', RERANK: 'none' })
+const defaultChoice = () => ({ CHAT: 'none', EMBEDDING: 'none', RERANK: 'none' })
+const choice = ref(defaultChoice())
+const quickPublicOnly = ref(false)
+const ready = ref(false)
+const modelPanel = ref(false)
+const modelPanelId = useId()
+const composer = ref<InstanceType<typeof ElInput>>()
+// The unnamed draft only lives in this workspace. Never attach it to a history selection.
+let quickDraft = ''
+const welcome = computed(() => !messages.value.length && !cursors.value.length)
+const profileScope = computed(() => {
+  if (current.value?.caseId) return 'CLINICAL'
+  return (current.value?.publicOnly ?? quickPublicOnly.value) ? 'PUBLIC' : 'FARM'
+})
+const prompts = [
+  { label: '日常巡检', icon: actionIcon.audit, text: '日常巡检时，需要观察和记录哪些项目？' },
+  { label: '防疫记录', icon: actionIcon.shield, text: '防疫记录需要包含哪些信息？' },
+  { label: '药品储存', icon: actionIcon.medicine, text: '药品入库和储存时，需要核对哪些信息？' },
+]
+function fillPrompt(text: string) {
+  if (busy.value || question.value.trim()) return
+  question.value = text
+  composer.value?.focus()
+}
 const cursors = ref<number[]>([])
 const earlier = computed(() => (messages.value[0]?.sequence || 1) > 1)
 function pageQuery() {
@@ -164,13 +186,9 @@ const hints: Record<string, string> = {
 const pending = (m: Message) => ['RUNNING', 'QUEUED'].includes(m.status)
 const ongoing = computed(() => messages.value.find(pending))
 function options(k: string) {
-  return models.value.filter(
-    (m) =>
-      m.purpose === k &&
-      m.permittedScope ===
-        (current.value?.caseId ? 'CLINICAL' : current.value?.publicOnly ? 'PUBLIC' : 'FARM'),
-  )
+  return models.value.filter((m) => m.purpose === k && m.permittedScope === profileScope.value)
 }
+const selectedModels = computed(() => Object.values(choice.value).filter(id => id !== 'none').map(modelLabel))
 function modelLabel(id: string) {
   const m = models.value.find((x) => x.id === id)
   return m ? m.title + ' V' + m.revision : id ? '历史模型' : '资料检索'
@@ -200,6 +218,8 @@ function clearEvidence() {
 }
 function conceal() {
   generation++
+  ready.value = false
+  modelPanel.value = false
   disconnect()
   busy.value = false
   clearEvidence()
@@ -323,22 +343,31 @@ async function follow(id: string, runId: string) {
 }
 async function select(id: string) {
   if (active.value) s.saveDraft('question:' + active.value, question.value)
+  else quickDraft = question.value
   disconnect()
   active.value = id
   cursors.value = []
   messages.value = []
   clearEvidence()
-  question.value = s.draft('question:' + id) || ''
-  choice.value = { CHAT: 'none', EMBEDDING: 'none', RERANK: 'none' }
+  question.value = id ? s.draft('question:' + id) || '' : quickDraft
+  choice.value = defaultChoice()
+  modelPanel.value = false
   if (!id) return
   await history(id)
   if (ongoing.value && alive) void follow(id, ongoing.value.runId)
 }
 async function load() {
-  const list = await request<Thread[]>(path)
+  ready.value = false
+  const list = await readThreads()
   threads.value = list
   models.value = await request(base + '/model-profiles')
   await select(list.some((t) => t.id === active.value) ? active.value : list[0]?.id || '')
+  ready.value = true
+}
+async function readThreads() {
+  const list = await request<Thread[]>(path)
+  if (!Array.isArray(list)) throw new Error('未能读取个人会话，请刷新后重试。')
+  return list
 }
 function start(target = '') {
   mode.value = target ? 'case' : 'knowledge'
@@ -383,7 +412,7 @@ function create() {
     })
     creating.value = false
     title.value = ''
-    threads.value = await request(path)
+    threads.value = await readThreads()
     await select(id)
   })
 }
@@ -425,23 +454,55 @@ function reuse(message: Message) {
     )
     if (!original?.body) return
     models.value = profiles
-    choice.value = { CHAT: 'none', EMBEDDING: 'none', RERANK: 'none' }
+    choice.value = defaultChoice()
     question.value = original.body
     ElMessage.info('已填入原问题，请重新选择模型后发送')
   })
 }
+function sendByKey(event: Event) {
+  if (!(event instanceof KeyboardEvent) || event.isComposing) return
+  event.preventDefault()
+  void send()
+}
+async function beginQuestion(text: string) {
+  const scope = quickPublicOnly.value
+  const id = await request<string>(path, 'POST', {
+    title: Array.from(text.replace(/\s+/g, ' ')).slice(0, 24).join(''),
+    publicOnly: scope, caseId: null, houseId: null, windowDays: null,
+  })
+  // Keep the created id even if reloading fails. A retry must not create a second thread.
+  active.value = id
+  quickDraft = ''
+  const list = await readThreads()
+  const thread = list.find(item => item.id === id)
+  if (!thread || thread.publicOnly !== scope || thread.caseId || thread.windowDays || thread.houseId) {
+    active.value = ''
+    ready.value = false
+    throw new Error('无法确认新会话的资料范围，请刷新后重试。')
+  }
+  threads.value = list
+  return id
+}
 function send() {
-  if (!question.value.trim() || ongoing.value) return
-  run(async () => {
-    const id = active.value
+  const text = question.value.trim()
+  if (!ready.value || !text || text.length > 2048 || ongoing.value || (active.value && !current.value)) return
+  return run(async () => {
+    for (const [kind, profile] of Object.entries(choice.value)) {
+      if (profile !== 'none' && !options(kind).some(m => m.id === profile)) {
+        choice.value = defaultChoice()
+        throw new Error('所选模型已不可用，请重新选择。')
+      }
+    }
+    const id = current.value?.id ?? await beginQuestion(text)
     const selected = (v: string) => (v === 'none' ? null : v)
     const created = await request<{ runId: string }>(path + '/' + id + '/answers', 'POST', {
-      question: question.value.trim(),
+      question: text,
       chatProfileId: selected(choice.value.CHAT),
       embeddingProfileId: selected(choice.value.EMBEDDING),
       rerankProfileId: selected(choice.value.RERANK),
     })
     question.value = ''
+    modelPanel.value = false
     s.discard('question:' + id)
     cursors.value = []
     await history(id)
@@ -518,9 +579,11 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
           :model-value="active"
           :disabled="busy"
           filterable
+          clearable
+          aria-label="个人历史"
           placeholder="个人历史"
           class="history-select"
-          @change="(id) => run(() => select(id))"
+          @change="(id) => run(() => select(id || ''))"
         >
           <ElOption
             v-for="t in threads"
@@ -537,9 +600,8 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
         </ElButton>
       </div>
     </header>
-    <ElCard shadow="never" class="mz-list-surface">
+    <ElCard shadow="never" class="mz-list-surface chat-surface">
       <ElAlert v-if="error" type="error" :title="error" />
-      <ElEmpty v-if="!current && !busy" description="创建个人会话，选择资料范围和模型" />
       <template v-if="current">
         <ElAlert
           class="scope-notice"
@@ -563,12 +625,7 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
           <ElButton :icon="actionIcon.older" v-if="earlier" link :disabled="busy || !!ongoing" @click="page(true)">更早消息</ElButton>
           <ElButton :icon="actionIcon.newer" v-if="cursors.length" link :disabled="busy" @click="page(false)">较新消息</ElButton>
         </div>
-        <div ref="log" class="log" role="log" aria-label="会话记录">
-          <ElEmpty
-            v-if="!messages.length"
-            :image-size="75"
-            description="可按资料名称、关键词或编号提问。回答用于查阅资料，专业判断请交由兽医。"
-          />
+        <div v-if="!welcome" ref="log" class="log" role="log" aria-label="会话记录">
           <article v-for="m in messages" :key="m.id" :class="{ mine: m.role === 'USER' }">
             <header class="author">
               <HugeiconsIcon :icon="m.role === 'USER' ? UserCircleIcon : AiChat02Icon" :size="18" aria-hidden="true" />
@@ -634,37 +691,95 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
             </template>
           </article>
         </div>
-        <div class="selectors">
-          <label v-for="(name, k) in kinds" :key="k"
-            >{{ name }}
-            <ElSelect v-model="choice[k]" :disabled="busy || !!ongoing"
-              ><ElOption value="none" :label="off[k]" /><ElOption
-                v-for="m in options(k)"
-                :key="m.id"
-                :value="m.id"
-                :label="modelLabel(m.id)"
-            /></ElSelect>
-          </label>
-        </div>
-        <ElInput
-          v-model="question"
-          type="textarea"
-          :rows="3"
-          maxlength="2048"
-          show-word-limit
-          placeholder="输入资料问题，Ctrl + Enter 发送"
-          :disabled="busy"
-          @keydown.ctrl.enter.prevent="send"
-        />
-        <div class="mz-action-group line">
-          <ElButton :icon="actionIcon.stop" v-if="ongoing" type="danger" :loading="busy" @click="stop(ongoing.runId)"
-            >停止回答</ElButton
-          >
-          <ElButton :icon="actionIcon.send" v-else type="primary" :loading="busy" :disabled="!question.trim()" @click="send"
-            >发送问题</ElButton
-          >
-        </div>
       </template>
+      <div v-if="ready && (current || !active || busy)" class="chat-entry" :class="{ 'chat-welcome': welcome }">
+        <h2 v-if="welcome" class="greeting">
+          <img src="/brand/pig.webp" alt="" width="52" height="52" />
+          你好，我是牧知助手
+        </h2>
+        <div class="composer">
+          <ElInput
+            ref="composer"
+            v-model="question"
+            class="question"
+            type="textarea"
+            :autosize="{ minRows: 2, maxRows: 8 }"
+            resize="none"
+            maxlength="2048"
+            :show-word-limit="question.length > 1800"
+            aria-label="输入资料问题"
+            :placeholder="welcome ? '输入资料问题，开始对话…' : '输入资料问题，Ctrl + Enter 发送'"
+            :disabled="busy"
+            @keydown.ctrl.enter="sendByKey"
+          />
+          <div class="composer-tools">
+            <ElSelect
+              v-if="!current"
+              v-model="quickPublicOnly"
+              aria-label="会话资料范围"
+              class="scope-select"
+              :disabled="busy"
+              @change="choice = defaultChoice()"
+            >
+              <template #prefix><HugeiconsIcon :icon="BookOpen01Icon" :size="17" aria-hidden="true" /></template>
+              <template #label="{ label }">
+                <span class="scope-full">{{ label }}</span>
+                <span class="scope-short">{{ quickPublicOnly ? '仅公共' : '本场与公共' }}</span>
+              </template>
+              <ElOption label="公共和本场资料" :value="false" />
+              <ElOption label="仅公共资料" :value="true" />
+            </ElSelect>
+            <ElButton
+              class="model-toggle"
+              aria-label="模型设置"
+              title="模型设置"
+              round
+              :type="modelPanel || selectedModels.length ? 'primary' : 'default'"
+              plain
+              :aria-expanded="modelPanel"
+              :aria-controls="modelPanelId"
+              :disabled="busy || !!ongoing"
+              @click="modelPanel = !modelPanel"
+            >
+              <HugeiconsIcon :icon="AiChipIcon" :size="17" aria-hidden="true" />
+              <span>模型设置</span>
+            </ElButton>
+            <span v-if="current && !selectedModels.length" class="model-status">仅展示原文</span>
+            <ElButton v-if="ongoing" class="stop" :icon="actionIcon.stop" type="danger" round :loading="busy"
+              @click="stop(ongoing.runId)">停止回答</ElButton>
+            <ElButton v-else class="send" type="primary" circle aria-label="发送问题" title="发送问题（Ctrl + Enter）"
+              :loading="busy" :disabled="!question.trim()" @click="send">
+              <HugeiconsIcon v-if="!busy" :icon="ArrowUp02Icon" :size="24" :stroke-width="2" aria-hidden="true" />
+            </ElButton>
+          </div>
+          <div v-show="modelPanel" :id="modelPanelId" class="selectors">
+            <label v-for="(name, k) in kinds" :key="k">
+              {{ name }}
+              <ElSelect v-model="choice[k]" :aria-label="name + '模型'" :disabled="busy || !!ongoing">
+                <ElOption value="none" :label="off[k]" />
+                <ElOption v-for="m in options(k)" :key="m.id" :value="m.id" :label="modelLabel(m.id)" />
+              </ElSelect>
+            </label>
+          </div>
+        </div>
+        <p v-if="selectedModels.length" class="model-summary">已选模型 · {{ selectedModels.join('、') }}</p>
+        <div v-if="welcome && !current?.caseId && !current?.windowDays" class="prompt-row">
+          <p v-if="question.trim()" class="model-status">
+            {{ current ? 'Ctrl + Enter 发送' : '首次发送将创建个人会话，使用问题开头作为名称。' }}
+          </p>
+          <template v-else>
+            <ElButton v-for="prompt in prompts" :key="prompt.label" :icon="prompt.icon" round
+              :disabled="busy" @click="fillPrompt(prompt.text)">{{ prompt.label }}</ElButton>
+          </template>
+        </div>
+        <p v-if="!current" class="scope-hint" :class="{ caution: quickPublicOnly }">
+          {{ quickPublicOnly
+            ? '所选公共模型会接收问题，请勿输入猪场或病例信息。'
+            : '仅检索授权资料，请勿输入个人或病例信息。' }}
+        </p>
+        <p v-else-if="welcome" class="scope-hint">回答用于查阅资料，专业判断请交由兽医。</p>
+      </div>
+      <p v-else-if="busy" class="scope-hint" role="status">正在读取个人会话…</p>
     </ElCard>
   </section>
   <MzDialog v-model="creating" title="新建个人会话" :title-icon="AiChat02Icon" width="min(95vw,460px)">
@@ -786,7 +901,9 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
 .log .el-button.is-link:not(.is-disabled):hover { color:var(--mz-primary-hover); }
 .line { margin-top: var(--mz-block-gap); }
 .log {
-  height: clamp(250px, 41vh, 650px);
+  width: min(100%, 768px);
+  margin-inline: auto;
+  height: clamp(250px, 100svh - 610px, 650px);
   overflow: auto;
   padding: 0 4px;
 }
@@ -816,17 +933,139 @@ article {
   color: var(--mz-muted);
   font-size: 13px;
 }
+.chat-surface { --el-card-border-radius: var(--mz-banner-radius); }
+.chat-entry {
+  width: min(100%, 760px);
+  margin: 16px auto 0;
+}
+.chat-welcome {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: clamp(370px, 100svh - 380px, 660px);
+  margin-top: 0;
+  padding-block: 28px;
+}
+.greeting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0 0 26px;
+  font-size: 28px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--mz-heading);
+}
+.greeting img { border-radius: 50%; }
+.composer {
+  padding: 16px;
+  background: var(--mz-surface);
+  border: 1px solid var(--mz-control-line);
+  border-radius: 24px;
+  box-shadow: 0 5px 22px rgb(17 63 52 / 7%), 0 1px 4px rgb(17 63 52 / 4%);
+}
+.composer:focus-within {
+  border-color: var(--mz-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mz-primary) 10%, transparent);
+}
+.question {
+  --el-input-bg-color: transparent;
+  --el-input-border-color: transparent;
+  --el-input-hover-border-color: transparent;
+  --el-input-focus-border-color: transparent;
+  --el-input-text-color: var(--mz-heading);
+  --el-input-placeholder-color: var(--mz-muted);
+  font-size: 16px;
+  padding-inline: 2px;
+}
+.composer-tools, .prompt-row {
+  --mz-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: var(--mz-action-gap);
+  margin-top: 12px;
+}
+.composer-tools .el-button, .prompt-row .el-button { margin-left: 0; }
+.scope-select {
+  width: 168px;
+  --el-border-radius-base: 30px;
+  --el-component-size: 36px;
+  --el-border-color: var(--mz-control-line);
+  --el-fill-color-blank: var(--mz-surface);
+}
+.scope-short { display: none; }
+.scope-select svg, .model-toggle svg { color: var(--mz-primary); }
+.model-toggle {
+  min-height: 36px;
+  --el-button-border-color: var(--mz-control-line);
+}
+.model-toggle.el-button--primary {
+  --el-button-text-color: var(--mz-primary);
+  --el-button-bg-color: var(--mz-row-selected);
+  --el-button-border-color: var(--mz-primary);
+}
+.model-toggle svg { margin-right: 6px; }
+.model-toggle:hover svg, .model-toggle:focus-visible svg { color: currentColor; }
+.composer-tools :is(.send, .stop) { margin-left: auto; flex: none; }
+.send { width: 40px; height: 40px; }
+.send.is-disabled {
+  --el-button-disabled-bg-color: var(--mz-control-primary);
+  --el-button-disabled-border-color: var(--mz-control-primary);
+  opacity: .5;
+}
+.prompt-row {
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 24px;
+  min-height: 36px;
+  text-align: center;
+}
+.prompt-row .el-button {
+  --el-button-bg-color: var(--mz-row-hover);
+  --el-button-border-color: transparent;
+  --el-button-text-color: var(--mz-text);
+  min-height: 36px;
+}
+.prompt-row .el-button:not(.is-disabled) { --el-button-hover-text-color: var(--mz-primary); }
+.model-status, .scope-hint, .model-summary {
+  font-size: 13px;
+  color: var(--mz-muted);
+}
+.scope-hint, .model-summary {
+  margin-top: 16px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.scope-hint.caution { color: var(--mz-attention); }
 .selectors {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--mz-action-gap);
-  margin: var(--mz-block-gap) 0;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--mz-row-line);
 }
 .selectors label { display:grid; gap:4px; color:var(--mz-heading); font-size:14px; font-weight:600; }
 .selectors .el-select { font-weight:400; }
 @media (max-width: 620px) {
+  .log { height: clamp(280px, 41svh, 440px); }
   .history-select { width:100%; }
   article { max-width:100%; padding:12px; }
+  .chat-surface { --el-card-padding: 12px; }
+  .chat-welcome { min-height: 0; padding-block: 22px 12px; }
+  .greeting { font-size: 21px; gap: 8px; margin-bottom: 20px; }
+  .greeting img { width: 40px; height: 40px; }
+  .composer { padding: 10px; border-radius: 20px; }
+  .composer-tools, .prompt-row { gap: 6px; }
+  .composer-tools .scope-select { width: 142px; }
+  .scope-short { display: inline; }
+  .scope-full { display: none; }
+  .model-toggle, .prompt-row .el-button { padding-inline: 9px; font-size: 13px; }
+  .send { width: 44px; height: 44px; }
+  .composer-tools .model-status { display: none; }
+  .prompt-row { margin-top: 16px; min-height: 44px; }
+  .prompt-row .el-button { min-height: 44px; }
   .selectors {
     grid-template-columns: 1fr;
   }
@@ -834,5 +1073,11 @@ article {
     grid-template-columns: 44px minmax(0, 1fr);
     align-items: center;
   }
+}
+@media (max-width: 374px) {
+  .model-toggle { width: 44px; }
+  .model-toggle svg { margin-right: 0; }
+  .model-toggle span { display: none; }
+  .prompt-row .el-button { padding-inline: 5px; }
 }
 </style>
