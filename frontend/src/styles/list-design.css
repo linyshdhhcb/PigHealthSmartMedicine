@@ -229,6 +229,12 @@ html.dark :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--da
 .el-button .mz-action-icon { width: 16px; height: 16px; }
 .el-button:is(.el-button--small, .is-link) .mz-action-icon { width: 14px; height: 14px; }
 .el-button:has(> .el-icon > .mz-action-icon) > .el-icon { flex: none; }
+.el-popconfirm .el-button {
+  min-height: 32px;
+  padding-inline: 10px;
+  font-size: 14px;
+}
+.el-popconfirm .el-button + .el-button { margin-left: var(--mz-action-gap); }
 .mz-control-group label, .mz-filter-label, .mz-filter-field > label {
   font-size: 14px;
   font-weight: 600;
@@ -306,7 +312,7 @@ html.dark :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--da
       linear-gradient(to left, color-mix(in srgb, var(--mz-heading-wash) 18%, transparent) 4%, var(--mz-heading-wash) 44%),
       var(--mz-scene, url('/brand/farm.webp'));
   }
-  .mz-page-heading .el-button, .mz-list-page .el-segmented { min-height: 44px; }
+  .mz-page-heading .el-button, .mz-list-page .el-segmented, .el-popconfirm .el-button { min-height: 44px; }
   .mz-list-page .el-button:not(.is-link, .is-text, .is-circle, .el-input-group *, .el-pagination *) { min-height: 44px; }
   .mz-page-heading:not(.smart-header) p { max-width: 72%; text-wrap: balance; }
   html.dark .mz-page-heading:not(.smart-header) {
