@@ -27,7 +27,7 @@
 
   <update id="cancelExpired">
     update manager_handover set status='CANCELLED' where farm_id=#{farm} and
-    status in ('PENDING','ACCEPTED') and (expires_at&lt;=now() or #{emergency})
+    status in ('PENDING','ACCEPTED') and (expires_at&lt;=clock_timestamp() or #{emergency})
   </update>
 
   <select id="insertHandover" resultType="java.util.UUID" affectData="true" flushCache="true">
@@ -44,8 +44,12 @@
   </select>
 
   <select id="lockHandover" resultType="map">
-    select * from manager_handover where id=#{id} and row_version=#{version} and expires_at&gt;now()
-    and status in ('PENDING','ACCEPTED') for update
+    <!-- Evaluate the deadline after both the farm and handover locks are held. -->
+    with locked as materialized (
+      select incoming,outgoing,status,expires_at from manager_handover
+      where id=#{id} and row_version=#{version} and status in ('PENDING','ACCEPTED') for update
+    )
+    select incoming,outgoing,status from locked where expires_at&gt;clock_timestamp()
   </select>
 
   <update id="updateState">
