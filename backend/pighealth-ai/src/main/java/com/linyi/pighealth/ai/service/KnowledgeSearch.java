@@ -10,7 +10,7 @@ import static com.linyi.pighealth.system.exception.ApiError.*;
 import com.linyi.pighealth.system.security.Access;
 import com.linyi.pighealth.system.exception.ApiError;
 
-import dev.docindex.rag.Bm25;
+import com.linyi.pighealth.knowledge.service.KnowledgeLexical;
 import dev.docindex.rag.ChunkStrategy;
 import dev.docindex.rag.Passage;
 
@@ -108,11 +108,7 @@ public class KnowledgeSearch {
                                                 new ChunkStrategy.Span(0, c.input.length()),
                                                 c.input))
                         .toList();
-        return new Bm25(passages)
-                .retrieve(query, 20).stream()
-                        .filter(m -> m.similarity() > 0)
-                        .map(m -> m.id())
-                        .toList();
+        return KnowledgeLexical.rank(passages, query);
     }
 
     public static List<Hit> pool(List<Chunk> chunks, List<UUID> lexical, List<UUID> vector) {

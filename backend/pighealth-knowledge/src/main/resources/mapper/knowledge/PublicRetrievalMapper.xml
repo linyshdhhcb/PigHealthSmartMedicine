@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.knowledge.mapper.PublicRetrievalMapper">
+  <!-- published_knowledge checks the active build, approval digests, status and inclusive expiry.
+       Portal users never inherit a farm reader's VET access, even with an active farm session. -->
+  <sql id="publicEvidence">
+    select p.build_id as "buildId", c.id as "chunkId", p.title, p.revision, c.ordinal, c.body
+    from published_knowledge p
+    join index_build b on b.id=p.build_id
+    join document_review d on d.id=b.review_id
+    join review_assignment q on q.id=d.assignment_id
+    join document_artifact a on a.revision_id=p.revision_id
+    join knowledge_chunk c on c.revision_id=p.revision_id
+    where p.farm_id is null and p.audience='ALL'
+      and q.farm_id is null and q.revoked_at is null and q.reviewer_id&lt;&gt;p.submitted_by
+      and c.ordinal between 0 and b.expected_count-1 and c.body ~ '[^[:space:]]'
+      and a.manifest-&gt;'chunks'-&gt;c.ordinal-&gt;&gt;'textSha256'=encode(sha256(convert_to(c.body,'UTF8')),'hex')
+  </sql>
+
+  <select id="candidates" resultType="com.linyi.pighealth.knowledge.vo.PublicPassage" useCache="false" flushCache="true">
+    with visible as (<include refid="publicEvidence"/>)
+    select v.* from visible v
+    cross join lateral (
+      select count(*) as matches from unnest(array[
+        <foreach collection="terms" item="term" separator=",">#{term}</foreach>
+      ]::text[]) t(term)
+      where strpos(lower(v.body),t.term)&gt;0 or (v.ordinal=0 and strpos(lower(v.title),t.term)&gt;0)
+    ) r
+    where r.matches&gt;0
+    order by r.matches desc,v."buildId",v.ordinal limit 96
+  </select>
+
+  <select id="find" resultType="com.linyi.pighealth.knowledge.vo.PublicPassage" useCache="false" flushCache="true">
+    <include refid="publicEvidence"/>
+      and p.build_id=#{build} and c.id=#{chunk}
+  </select>
+
+  <select id="current" resultType="com.linyi.pighealth.knowledge.vo.PublicPassage" useCache="false" flushCache="true">
+    <include refid="publicEvidence"/>
+      and (p.build_id,c.id) in
+      <foreach collection="hits" item="hit" open="(" separator="," close=")">
+        (#{hit.buildId},#{hit.chunkId})
+      </foreach>
+  </select>
+</mapper>
