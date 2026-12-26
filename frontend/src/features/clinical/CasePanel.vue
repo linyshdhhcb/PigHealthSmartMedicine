@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
+import { downloadAttachment } from '@/shared/components/attachment-preview/attachment'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { type CasePosition, positionLabel } from '@/shared/domain/casePosition'
 import { defineAsyncComponent, computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
@@ -201,8 +202,8 @@ const actionNames: Record<string,string> = {
   ASSIGN:'派发', START:'开始', PARTIAL:'部分执行', COMPLETE:'已完成', BLOCK:'受阻',
   TERMINATE:'终止', LATE:'历史补录',
 }
-const events = computed(() => {
-  const d = detail.value
+const events = computed(() => historyOf(detail.value))
+function historyOf(d?:Detail) {
   const items: { at: string; text: string; task?: string }[] = []
   if (!d) return items
   function add(at:string, text:string, task?:string) {
@@ -223,7 +224,34 @@ const events = computed(() => {
     '方案 V'+r.revision+' · 任务 '+r.ordinal+' · '+(actionNames[r.action] || '执行记录'),r.taskId)
   for (const r of d.reviews) add(r.reviewedAt,'第 '+r.roundNo+' 轮复查 · '+(r.decision==='READY'?'可结案':'继续跟进'))
   return items.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))
-})
+}
+const exporting = ref(false)
+async function exportClosedCase() {
+  const previous = detail.value
+  if (!previous?.owner || previous.phase !== 'CLOSED' || exporting.value || !guard.valid()) return
+  const start = generation
+  exporting.value = true
+  try {
+    const fresh = await s.api<Detail>(s.base + '/cases/' + previous.id)
+    if (start !== generation || previous !== detail.value || !guard.valid()) return
+    if (!fresh.owner || fresh.id !== previous.id || fresh.phase !== 'CLOSED' || fresh.roundId !== previous.roundId) {
+      clearDetail()
+      error.value = '病例状态或访问权限已变化，请刷新后重新核对'
+      return
+    }
+    const summary = {
+      caseNo: fresh.caseNo, exportedAt: new Date().toISOString(),
+      timeline: historyOf(fresh).map(({at,text})=>({at,text})),
+      rounds: fresh.rounds.map(({roundNo,openedAt,closedAt,summary,conclusion})=>
+        ({roundNo,openedAt,closedAt,summary,conclusion})),
+      reviews: fresh.reviews.map(({roundNo,reviewedAt,findings,remaining,nextSteps,decision})=>
+        ({roundNo,reviewedAt,findings,remaining,nextSteps,decision}))
+    }
+    downloadAttachment(new Blob([JSON.stringify(summary,null,2)]), 'case-'+fresh.id+'.json')
+  } catch (e) {
+    if (start === generation) error.value = err(e)
+  } finally { exporting.value = false }
+}
 async function selectCase(row: Pick<Summary,'id'>) {
   showHistory.value = false
   await load(row.id)
@@ -576,6 +604,7 @@ async function submit() {
             <ElButton :aria-expanded="showHistory" @click="showHistory=!showHistory">
               {{ showHistory ? '收起时间线' : '病例时间线' }} · {{events.length}}
             </ElButton>
+            <ElButton v-if="detail.owner && detail.phase==='CLOSED'" :loading="exporting" @click="exportClosedCase">导出结案摘要</ElButton>
             <template v-if="detail.owner && detail.related?.length">
               <span>同一疾病版本的已确认病例</span>
               <ElButton v-for="item in detail.related" :key="item.id" link type="primary"
