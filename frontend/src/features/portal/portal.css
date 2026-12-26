@@ -21,7 +21,7 @@
 .portal-wrap { width:min(88%,1200px); margin-inline:auto; }
 .portal-header { background:#fff; border-bottom:1px solid #123b300c; }
 .portal-top,.portal-footer .portal-wrap,.portal-identity,.portal-logo,.pasture-kicker,
-.pasture-topics,.portal-entry span,.portal-result-meta,.ask-send,.ask-clear,.ask-references {
+.pasture-topics,.portal-entry span,.portal-result-meta,.ask-send,.ask-tools,.ask-references {
   display:flex;
   align-items:center;
 }
@@ -125,10 +125,35 @@
 .ask-panel { margin-top:26px; padding:clamp(20px,3vw,36px); box-shadow:0 10px 46px #2c6c4110; }
 .ask-prompts { margin-block:14px 26px; }
 .ask-actions { margin-bottom:0; }
-.ask-turn { margin-block:16px 28px; overflow-wrap:anywhere; }
-.ask-turn p { white-space:pre-line; color:#213f37; padding:18px; margin-top:12px; background:#eff8f1; border-radius:12px; }
-.ask-clear,.ask-send,.ask-references { font-size:14px; gap:12px; color:var(--portal-muted); margin-top:14px; justify-content:space-between; }
-.ask-clear { margin-top:0; }
+.ask-member { max-width:1120px; }
+.ask-member .ask-heading { display:flex; align-items:center; gap:16px; margin:0 auto 24px; width:fit-content; text-align:left; }
+.ask-member .ask-heading img { margin:0; width:88px; }
+.ask-member .ask-heading p { margin:6px 0 0; }
+.ask-workspace { display:grid; grid-template-columns:270px minmax(0,1fr); align-items:start; gap:20px; }
+.ask-workspace .ask-panel { margin:0; }
+.ask-sidebar { border:1px solid var(--portal-line); padding:16px; border-radius:16px; background:#f7fbf9; }
+.ask-tools { justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.ask-tools .el-button { margin:0; }
+.ask-sidebar > .ask-tools .el-button { flex:1; }
+.ask-sidebar .ask-toggle { display:none; }
+.ask-sidebar h2 { font-size:16px; font-weight:600; }
+#portal-history { margin-top:16px; }
+.ask-history { margin-top:8px; display:grid; grid-template-columns:minmax(0,1fr); gap:4px; max-height:48dvh; overflow-y:auto; }
+.ask-history p { font-size:14px; color:var(--portal-muted); line-height:1.8; padding:6px 0 12px; }
+.ask-history .el-button { margin:0; }
+.ask-history .ask-history-item { height:auto; white-space:normal; justify-content:flex-start; padding:10px; text-align:left; }
+.ask-history-item[aria-current="true"] { --el-fill-color-light:#dff3e8; color:#085d43; }
+.ask-history-label { display:grid; gap:3px; line-height:1.5; overflow-wrap:anywhere; }
+.ask-history-label strong { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; font-weight:500; }
+.ask-history-label small { color:var(--portal-muted); font-size:13px; }
+.ask-title { border-bottom:1px solid var(--portal-line); padding-bottom:12px; }
+.ask-title h2 { flex:1 1 180px; font-size:18px; overflow-wrap:anywhere; }
+.ask-transcript { max-height:clamp(240px,45dvh,640px); overflow-y:auto; margin-bottom:18px; }
+.ask-transcript h2 { font-size:16px; }
+.ask-turn,.ask-stream { margin-block:20px; overflow-wrap:anywhere; }
+.ask-turn p,.ask-stream p { white-space:pre-line; color:#213f37; padding:18px; line-height:1.85; margin-top:12px; background:#eff8f1; border-radius:12px; }
+.ask-send,.ask-references { font-size:14px; gap:12px; color:var(--portal-muted); margin-top:14px; justify-content:space-between; }
+.ask-send span { line-height:1.5; }
 .ask-references { flex-wrap:wrap; justify-content:flex-start; }
 
 @media(max-width:1050px) {
@@ -141,6 +166,17 @@
   .pasture-copy { width:46%; }
 }
 @media(max-width:860px) {
+  .portal-ask.ask-member { padding-block:18px 28px; }
+  .ask-workspace { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .ask-sidebar { padding:10px; }
+  .ask-sidebar .ask-toggle { display:inline-flex; }
+  #portal-history:not(.ask-history-open) { display:none; }
+  .ask-member .ask-heading { margin-bottom:16px; gap:10px; font-size:14px; }
+  .ask-member .ask-heading img { width:66px; }
+  .ask-member .ask-panel { padding:16px; }
+  .ask-member .el-button { min-height:44px; }
+  .ask-send { flex-wrap:wrap; justify-content:flex-end; }
+  .ask-send > span { flex:1 1 145px; }
   .portal-top { flex-wrap:wrap; padding-top:12px; gap:4px; }
   .portal-top nav { order:3; width:100%; }
   .portal-top .el-menu { --el-menu-horizontal-height:50px; justify-content:space-around; }

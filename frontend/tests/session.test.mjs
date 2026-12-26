@@ -299,6 +299,80 @@ test('a verified stream keeps its session and context and stops on revalidation'
   assert.deepEqual(received, [['delta', 'first']])
 })
 
+test('streaming questions use the authenticated POST channel across fragmented UTF-8 events', async () => {
+  reset()
+  const s = fresh()
+  const post = { body: { question: '合成问题', requestId: 'one' }, key: 'one' }
+  const received = []
+  globalThis.fetch = async (path, req) => {
+    if (path.endsWith('/me')) return response(identity)
+    assert.equal(path, '/api/v1/me/portal-conversations/stream')
+    check(req, identity.user.sessionId)
+    assert.equal(req.method, 'POST')
+    assert.equal(req.cache, 'no-store')
+    assert.equal(req.headers['X-Context-Version'], '7')
+    assert.equal(req.headers.Accept, 'text/event-stream, application/json')
+    assert.equal(req.headers['Content-Type'], 'application/json')
+    assert.equal(req.headers['Idempotency-Key'], post.key)
+    assert.deepEqual(JSON.parse(req.body), post.body)
+    const bytes = new TextEncoder().encode(
+      ': ready\r\n\r\nevent:delta\r\ndata:{"text":"引用"}\r\n\r\nevent:completed\ndata:{"id":"ok"}\n\n')
+    return new Response(new ReadableStream({
+      start(controller) {
+        for (const byte of bytes) controller.enqueue(Uint8Array.of(byte))
+        controller.close()
+      }
+    }), {headers:{'Content-Type':'text/event-stream;charset=UTF-8'}})
+  }
+  await s.restore()
+  await s.events('/me/portal-conversations/stream', new AbortController().signal,
+    (event, data) => received.push([event, data]), post)
+  assert.deepEqual(received, [['delta', {text:'引用'}], ['completed', {id:'ok'}]])
+  assert.equal(data.size, 0)
+})
+
+test('a cancelled or replaced account cannot receive subsequent POST stream events', async () => {
+  for (const changeAccount of [true, false]) {
+    reset()
+    const s = fresh()
+    const received = [], control = new AbortController()
+    let next = identity
+    globalThis.fetch = async (path) => {
+      if (path.endsWith('/me')) return response(next)
+      return new Response('event:delta\ndata:{"text":"first"}\n\nevent:completed\ndata:{"text":"later"}\n\n',
+        {headers:{'Content-Type':'text/event-stream'}})
+    }
+    await s.restore()
+    await s.events('/me/portal-conversations/stream', control.signal, (event, value) => {
+      received.push([event, value.text])
+      if (changeAccount) { next = other; void s.restore() }
+      else control.abort()
+    }, { body: {}, key: 'test' })
+    await s.restore()
+    assert.deepEqual(received, [['delta', 'first']])
+    assert.equal(s.me.user.id, next.user.id)
+  }
+})
+
+test('POST stream preflight handles version conflicts without retry and clears an expired identity', async () => {
+  reset()
+  const s = fresh()
+  let reads = 0, writes = 0
+  globalThis.fetch = async (path) => {
+    if (path.endsWith('/me')) { reads++; return response(identity) }
+    return ++writes === 1 ? response({code:'VERSION_CONFLICT'},409) : response({code:'SESSION_EXPIRED'},401)
+  }
+  await s.restore()
+  const request = () => s.events('/me/portal-conversations/stream', new AbortController().signal,
+    () => assert.fail(), { body: {}, key: 'test' })
+  await assert.rejects(request(), e => e.code === 'VERSION_CONFLICT')
+  assert.equal(reads, 1)
+  assert.equal(writes, 1)
+  await assert.rejects(request())
+  assert.equal(s.me, undefined)
+  assert.equal(writes, 2)
+})
+
 test('incomplete identities never supply a fallback account or context for writes', async () => {
   reset()
   const s = fresh()

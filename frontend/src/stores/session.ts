@@ -201,9 +201,10 @@ export const useSession = defineStore('workspace', () => {
       streams.delete(controller)
     }
   }
-  async function events(
+  async function events<T = { text?: string }>(
     path: string, signal: AbortSignal,
-    handle: (event: string, data: { text?: string }) => void,
+    handle: (event: string, data: T) => void,
+    post?: { body: unknown; key: string },
   ) {
     const { sessionId } = businessSession()
     const sent = generation
@@ -214,20 +215,36 @@ export const useSession = defineStore('workspace', () => {
     if (signal.aborted) controller.abort()
     let reader: ReadableStreamDefaultReader<string> | undefined
     try {
+      const headers: Record<string, string> = { ...headersFor(sessionId), Accept: 'text/event-stream' }
+      if (post) {
+        headers.Accept = 'text/event-stream, application/json'
+        headers['Content-Type'] = 'application/json'
+        headers['Idempotency-Key'] = post.key
+      }
       const response = await fetch('/api/v1' + path, {
         signal: controller.signal, cache: 'no-store', credentials: 'same-origin',
-        headers: { ...headersFor(sessionId), Accept: 'text/event-stream' },
+        headers, method: post ? 'POST' : 'GET', body: post ? JSON.stringify(post.body) : undefined,
       })
       if (sent !== generation) throw changed()
       if (response.status === 401 && me.value) { clearLocal(); announce() }
+      if (post && !response.ok) {
+        const failure = await response.json().catch(() => null)
+        if (sent !== generation) throw changed()
+        const code = typeof failure?.code === 'string' ? failure.code : 'FAILED'
+        if (response.status === 409 && (code === 'SESSION_CHANGED' || code === 'CONTEXT_CHANGED')) recheck(true)
+        throw new ApiFailure(response.status, code, messages[code] ?? '请求失败，请稍后重试')
+      }
       if (response.status === 409) recheck(true)
       if (!response.ok || !response.body) throw new Error('事件流连接失败')
+      if (post && !response.headers.get('content-type')?.startsWith('text/event-stream'))
+        throw new Error('事件流格式无效')
       reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
       let buffer = ''
       while (!controller.signal.aborted && sent === generation) {
         const part = await reader.read()
         if (part.done) break
         buffer = (buffer + part.value).replaceAll('\r\n', '\n')
+        if (post && buffer.length > 256 * 1024) throw new Error('事件流内容超出限制')
         let split
         while ((split = buffer.indexOf('\n\n')) >= 0) {
           const block = buffer.slice(0, split)
