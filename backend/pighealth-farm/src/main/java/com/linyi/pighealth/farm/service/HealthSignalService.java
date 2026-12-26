@@ -29,10 +29,10 @@ public class HealthSignalService {
     }
 
     public HealthSignalBoard read(UUID farm) {
-        manager(farm, false);
+        var actor = reader(farm, false);
         var rule = mapper.settings(farm);
         return new HealthSignalBoard(rule == null ? new HealthSignalBoard.Settings(null, null, 0) : rule,
-                mapper.entries(farm));
+                mapper.entries(farm, actor.user().id(), actor.manager()));
     }
 
     private boolean valid(Integer value) {
@@ -55,8 +55,26 @@ public class HealthSignalService {
         mapper.scan(null);
     }
 
-    public UUID resolve(UUID farm, UUID id, Decision decision) {
+    private Access.Scope reader(UUID farm, boolean write) {
+        var scope = access.farm(farm, write);
+        access.requireWeb(scope.user());
+        require(scope.manager() || scope.bindings().stream().anyMatch(b -> "VET".equals(b.role())),403,"ACTION_FORBIDDEN");
+        return scope;
+    }
+
+    public UUID transfer(UUID farm, UUID id, Transfer transfer) {
         var u = manager(farm, true).user();
+        long version = access.version();
+        String number = field(transfer.caseNo(),80);
+        return access.command(u, farm, List.of(id,version,number), field(transfer.reason(),200), () -> {
+            require(mapper.transfer(farm,id,version,number)==1,412,"VERSION_MISMATCH");
+            return id;
+        });
+    }
+
+    public UUID resolve(UUID farm, UUID id, Decision decision) {
+        var scope = reader(farm, true);
+        var u = scope.user();
         long version = access.version();
         String reason = field(decision.reason(), 200);
         String label = switch (field(decision.result(), 20)) {
@@ -65,7 +83,8 @@ public class HealthSignalService {
             default -> throw new com.linyi.pighealth.system.exception.ApiError(422, "INVALID_REQUEST");
         };
         return access.command(u, farm, decision, null, () -> {
-            require(mapper.resolve(farm, id, version, label + " · " + reason) == 1, 412, "VERSION_MISMATCH");
+            require(mapper.resolve(farm, id, version, label + " · " + reason,u.id(),scope.manager()) == 1,
+                    scope.manager()?412:403,scope.manager()?"VERSION_MISMATCH":"ACTION_FORBIDDEN");
             return id;
         });
     }

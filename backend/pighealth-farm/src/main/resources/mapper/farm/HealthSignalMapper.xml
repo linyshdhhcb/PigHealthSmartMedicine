@@ -7,11 +7,15 @@
   </select>
   <select id="entries" resultType="com.linyi.pighealth.farm.vo.HealthSignalBoard$Entry">
     select a.id,a.day,h.name as house,p.name as pen,a.observed,a.threshold,
-      w.status,w.row_version as version,w.resolution,w.created_at as "createdAt"
+      w.status,w.row_version as version,w.resolution,w.created_at as "createdAt",a.case_id as "caseId",k.case_no as "caseNo",
+      coalesce(k.owner_vet_id=#{actor} and covers_case(k.id,#{actor}),false) as mine
     from health_signal a join work_item w on w.farm_id=a.farm_id and w.kind='HEALTH_SIGNAL' and w.source_id=a.id
     join house h on h.farm_id=a.farm_id and h.id=a.house_id
     left join pen p on p.farm_id=a.farm_id and p.id=a.pen_id
-    where a.farm_id=#{farm} order by w.status='OPEN' desc,w.created_at desc,a.id
+    left join clinical_case k on k.id=a.case_id and k.farm_id=a.farm_id
+    where a.farm_id=#{farm} and (#{manager} or (w.assignee=#{actor} and k.owner_vet_id=#{actor}
+      and covers_case(k.id,#{actor}) and exists(select from duty_candidate d where d.farm_id=a.farm_id
+        and d.account_id=#{actor} and d.pen_id=w.pen_id and d.role='VET'))) order by w.status='OPEN' desc,w.created_at desc,a.id
   </select>
   <insert id="configure">
     <choose>
@@ -54,9 +58,37 @@
       case when pen_id is null then '同舍跨栏异常 · 待核实' else '同栏异常聚集 · 待核实' end,
       'MANAGER',statement_timestamp()+interval '1 day' from emitted
   </insert>
+  <update id="transfer">
+    with target as materialized (
+      select k.id,k.owner_vet_id,i.pen_id from health_signal a join farm f on f.id=a.farm_id
+      join clinical_case k on k.farm_id=a.farm_id and k.case_no=#{number}
+      join case_incident ci on ci.case_id=k.id and ci.ended_at is null
+      join incident i on i.id=ci.incident_id and i.farm_id=a.farm_id and i.house_id=a.house_id
+      where a.id=#{id} and a.farm_id=#{farm} and k.status='OPEN' and covers_case(k.id,k.owner_vet_id)
+        and (a.pen_id is null or a.pen_id=i.pen_id) and i.duplicate_of_id is null and i.status!='DUPLICATE'
+        and (i.received_at at time zone f.timezone)::date=a.day
+        and exists(select from duty_candidate d where d.farm_id=a.farm_id and d.account_id=k.owner_vet_id
+          and d.role='VET' and d.pen_id=i.pen_id)
+      order by i.id limit 1 for share of k,ci,i
+    ), moved as (
+      update work_item w set assignee=t.owner_vet_id,queue=null,pen_id=t.pen_id,role='VET',
+        round_no=round_no+1,row_version=row_version+1
+      from target t where w.kind='HEALTH_SIGNAL' and w.farm_id=#{farm} and w.source_id=#{id}
+        and w.status='OPEN' and w.row_version=#{version}
+        and (w.assignee is distinct from t.owner_vet_id or not exists(
+          select from health_signal a where a.id=#{id} and a.case_id=t.id))
+      returning t.id
+    )
+    update health_signal a set case_id=m.id from moved m where a.id=#{id} and a.farm_id=#{farm}
+  </update>
   <update id="resolve">
     update work_item set status='DONE',resolution=#{resolution},row_version=row_version+1,closed_at=now()
     where kind='HEALTH_SIGNAL' and farm_id=#{farm} and source_id=#{id}
       and status='OPEN' and row_version=#{version}
+      and (#{manager} or (assignee=#{actor} and exists(
+        select from health_signal a join accessible_case k on k.id=a.case_id and k.farm_id=a.farm_id
+        join duty_candidate d on d.farm_id=a.farm_id and d.account_id=k.owner_vet_id
+        where a.id=#{id} and a.farm_id=#{farm} and k.owner_vet_id=#{actor}
+          and d.pen_id=work_item.pen_id and d.role='VET')))
   </update>
 </mapper>

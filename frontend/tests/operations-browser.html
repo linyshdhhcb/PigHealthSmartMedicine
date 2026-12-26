@@ -15,7 +15,7 @@ const params=new URLSearchParams(location.search)
 document.documentElement.classList.toggle('dark',params.has('dark'))
 const app=createApp({setup(){
   const session=useSession()
-  session.me={user:{spaceId:'farm'},spaces:[{id:'farm'}]}
+  session.me={user:{spaceId:'farm'},spaces:[{id:'farm'}],bindings:[{role:'FARM_MANAGER'}]}
   const events=ref([])
   const at='2026-12-26T00:00:00Z'
   const detail={id:'example',caseNo:'QA-1',owner:true,phase:'CLOSED',roundId:'r1',roundNo:1,

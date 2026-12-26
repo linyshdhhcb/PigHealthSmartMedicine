@@ -330,7 +330,7 @@ onMounted(load)
       <ElButton v-else-if="s.manager" :disabled="busy" @click="trends = !trends">{{
         trends ? '收起分析' : '高级数据分析'
       }}</ElButton>
-      <HealthSignals v-if="!platform && s.manager" :target="signalId"/>
+      <HealthSignals v-if="!platform && (s.manager || vet)" :target="signalId" @open="emit('open','casebook',$event)"/>
       <ElButton type="primary" :loading="busy" @click="load">刷新概览</ElButton>
     </div>
     <ElAlert v-if="error" :title="error" type="error" />

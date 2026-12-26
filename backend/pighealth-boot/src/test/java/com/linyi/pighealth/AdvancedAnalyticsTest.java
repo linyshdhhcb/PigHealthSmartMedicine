@@ -100,7 +100,7 @@ class AdvancedAnalyticsTest {
         assertThat(db.queryForObject("select current_database()", String.class)).startsWith("muzhi_qa_");
         var c = client();
         var f = c.fieldSetup();
-        open(c, f);
+        String selectedCase = open(c, f);
         open(c, f);
         String path = f.path() + "/health-signals";
         var rule = Map.of("penLimit", 2, "crossLimit", 2, "expectedVersion", 0);
@@ -123,7 +123,23 @@ class AdvancedAnalyticsTest {
         c.token = f.vet();
         c.send("POST", resolve, decision, 403);
         c.token = f.owner();
+        String transfer = resolve.replace("/resolve","/transfer");
+        String number = db.queryForObject("select case_no from clinical_case where id=?::uuid",String.class,
+                selectedCase.substring(selectedCase.lastIndexOf('/')+1));
+        var move = Map.of("caseNo",number,"reason","QA handoff");
+        c.send("POST",transfer,Map.of("caseNo","unknown","reason","QA"),412);
+        c.token=f.vet();
+        c.send("POST",transfer,move,403);
+        assertThat(c.send("GET",path,null,200).path("entries").size()).isZero();
+        c.token=f.owner();
+        c.post(transfer,move);
+        c.send("POST",transfer,move,412);
+        c.token=f.vet();
+        var assigned=c.send("GET",path,null,200).at("/entries/0");
+        assertThat(assigned.path("caseNo").asText()).isEqualTo(number);
+        c.version=assigned.path("version").asInt();
         c.post(resolve, decision);
+        c.token=f.owner();
         c.send("POST", resolve, decision, 412);
         signals.scan();
         entries = c.send("GET", path, null, 200).path("entries");

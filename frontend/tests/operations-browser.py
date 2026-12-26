@@ -20,7 +20,7 @@ with sync_playwright() as pw:
         page.locator('.el-drawer:visible').wait_for(state='hidden')
         button('健康预警').click()
         assert button('确认已核实').is_disabled()
-        page.get_by_placeholder('填写核实依据或误报原因').fill('测试核实')
+        page.get_by_placeholder('填写转办原因、核实依据或误报原因').fill('测试核实')
         button('确认已核实').click()
         page.keyboard.press('Escape')
         page.locator('.el-drawer:visible').wait_for(state='hidden')

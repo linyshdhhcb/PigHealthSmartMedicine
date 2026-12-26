@@ -25,6 +25,11 @@ public class HealthSignalController {
         return service.configure(farm, rule);
     }
 
+    @PostMapping("/{id}/transfer")
+    public UUID transfer(@PathVariable UUID farm, @PathVariable UUID id, @RequestBody Transfer transfer) {
+        return service.transfer(farm, id, transfer);
+    }
+
     @PostMapping("/{id}/resolve")
     public UUID resolve(@PathVariable UUID farm, @PathVariable UUID id, @RequestBody Decision decision) {
         return service.resolve(farm, id, decision);

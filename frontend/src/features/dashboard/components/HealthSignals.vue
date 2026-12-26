@@ -6,11 +6,14 @@ import { useSession } from '@/stores/session'
 import { err, time } from '@/shared/utils/format'
 
 type Entry = {
+  caseId?: string; caseNo?: string; mine?: boolean
   id: string; day: string; house: string; pen?: string; observed: number; threshold: number
   status: string; version: number; resolution?: string; createdAt: string
 }
 type Board = { settings: { penLimit?: number; crossLimit?: number; version: number }; entries: Entry[] }
 const props = defineProps<{ target?: string }>()
+const emit = defineEmits<{open:[id:string]}>()
+const numbers = ref<Record<string,string>>({})
 const session = useSession()
 const path = session.base + '/health-signals'
 const visible = ref(false), busy = ref(false), error = ref('')
@@ -59,6 +62,16 @@ function configure() {
     ElMessage.success('已保存并核对当日记录')
   })
 }
+function transfer(item:Entry) {
+  const caseNo=numbers.value[item.id]?.trim(), reason=notes.value[item.id]?.trim()
+  if (!caseNo || !reason || !session.manager) return
+  run(async()=>{
+    await session.api(path+'/'+item.id+'/transfer','POST',{caseNo,reason},item.version)
+    delete numbers.value[item.id]
+    delete notes.value[item.id]
+    ElMessage.success('已关联病例并转交主诊兽医')
+  })
+}
 function resolve(item: Entry, result: 'VERIFIED'|'DISMISSED') {
   const reason = notes.value[item.id]?.trim()
   if (!reason) return
@@ -72,11 +85,12 @@ watch(() => props.target, id => { if (id) void run() }, { immediate: true })
 </script>
 <template>
   <ElButton @click="run()">健康预警</ElButton>
-  <MzDrawer v-model="visible" title="健康预警 · 全场" size="min(640px,100vw)" :show-close="!busy" :close-on-click-modal="!busy">
+  <MzDrawer v-model="visible" :title="session.manager?'健康预警 · 全场':'健康预警 · 转交给我'" size="min(640px,100vw)" :show-close="!busy" :close-on-click-modal="!busy">
     <p>按猪场当地自然日统计，排除已标记重复的异常。每个位置每天首次达标时通知管理者。记录仅供核实。</p>
     <ElAlert v-if="error" :title="error" type="error" :closable="false"/>
     <ElButton :loading="busy" @click="run()">刷新预警</ElButton>
     <template v-if="board">
+      <template v-if="session.manager">
       <h3>预警规则</h3>
       <p>每项可填 2 至 10000，清空并保存即可停用。停用不关闭已有待办。</p>
       <div class="limits">
@@ -87,6 +101,7 @@ watch(() => props.target, id => { if (id) void run() }, { immediate: true })
       <h3>触发趋势</h3>
       <p>仅列最近 7 个有预警的当地日期，含后续标记为误报的记录。死亡数与同期存栏资料不足，死亡率无法计算。</p>
       <p v-for="day in recentDays" :key="day.day">{{day.day}} · 同栏聚集 {{day.pens}} 次 · 同舍跨栏 {{day.houses}} 次</p>
+      </template>
       <h3>核实记录</h3>
       <p v-if="target && !entries.some(e=>e.id===target)">未找到该预警，请刷新待办。</p>
       <p v-if="!entries.length">暂无预警记录</p>
@@ -94,8 +109,15 @@ watch(() => props.target, id => { if (id) void run() }, { immediate: true })
         <ElTag v-if="item.id===target">当前待办</ElTag>
         <strong>{{item.house}} · {{item.pen || '跨栏异常'}}</strong>
         <p>{{time(item.createdAt)}} · 触发时 {{item.observed}} {{item.pen?'条异常':'个异常栏位'}}，阈值 {{item.threshold}}</p>
+        <p v-if="item.caseNo">关联病例 {{item.caseNo}}
+          <ElButton v-if="item.mine && item.caseId" link type="primary" @click="emit('open',item.caseId)">查看病例</ElButton>
+        </p>
         <template v-if="item.status==='OPEN'">
-          <ElInput v-model="notes[item.id]" type="textarea" maxlength="200" placeholder="填写核实依据或误报原因" :disabled="busy"/>
+          <div v-if="session.manager" class="mz-action-group mb-3">
+            <ElInput v-model="numbers[item.id]" maxlength="80" placeholder="同日同位置异常关联的在办病例号" :disabled="busy"/>
+            <ElButton :disabled="busy || !numbers[item.id]?.trim() || !notes[item.id]?.trim()" @click="transfer(item)">转交主诊</ElButton>
+          </div>
+          <ElInput v-model="notes[item.id]" type="textarea" maxlength="200" placeholder="填写转办原因、核实依据或误报原因" :disabled="busy"/>
           <div class="mz-action-group mt-3">
             <ElButton :disabled="busy || !notes[item.id]?.trim()" type="primary" @click="resolve(item,'VERIFIED')">确认已核实</ElButton>
             <ElButton :disabled="busy || !notes[item.id]?.trim()" @click="resolve(item,'DISMISSED')">标记误报</ElButton>

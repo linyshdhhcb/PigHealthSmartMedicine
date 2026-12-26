@@ -9,6 +9,11 @@ public class HealthSignalEntity {
     /** 预警编号 */
     @TableId(value = "id", type = IdType.INPUT)
     private UUID id;
+    /** 关联病例编号 */
+    @TableField("case_id")
+    private UUID caseId;
+    public UUID getCaseId() { return caseId; }
+    public void setCaseId(UUID value) { this.caseId = value; }
     public UUID getId() { return id; }
     public void setId(UUID value) { this.id = value; }
 
