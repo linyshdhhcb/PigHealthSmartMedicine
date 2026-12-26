@@ -206,11 +206,18 @@ class FarmAccessTest {
                                                 .index())
                                 .isEqualTo(1);
             }
+            if (purpose.equals("CHAT")) {
+                assertThat(registry.rewrite(id,null,"follow-up")).isEqualTo("synthetic response");
+                assertThat(send("GET",url+"/calls",null,200).toString()).contains("REWRITE");
+            }
             assertThat(send("GET", url + "/calls", null, 200).toString())
                     .doesNotContain("synthetic response", providerKey);
             version++;
             post(url + "/disable", Map.of());
             assertThat(registry.available(id, null)).isFalse();
+            if (purpose.equals("CHAT"))
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> registry.rewrite(id,null,"follow-up"))
+                        .isInstanceOf(com.linyi.pighealth.system.exception.ApiError.class);
             {
                 var broken = new HashMap<>(input);
                 broken.put("code", "bad" + purpose + suffix);
@@ -580,6 +587,16 @@ class FarmAccessTest {
         evidenceRequests.clear();
         send("POST", report + "/repeat", Map.of("synthetic", true), 409);
         assertThat(evidenceRequests).isEmpty();
+        String visibility = "select count(*) from published_knowledge where revision_id=?::uuid";
+        assertThat(db.queryForObject(visibility,Integer.class,doc.revision)).isOne();
+        version=revisionVersion;
+        String metadata=f.path()+"/knowledge-revisions/"+doc.revision+"/metadata";
+        var expired=Map.of("topic","QA","validUntil","2000-01-01");
+        token=f.worker();
+        send("POST",metadata,expired,403);
+        token=f.owner();
+        send("POST",metadata,expired,200);
+        assertThat(db.queryForObject(visibility,Integer.class,doc.revision)).isZero();
     }
 
     @Test
