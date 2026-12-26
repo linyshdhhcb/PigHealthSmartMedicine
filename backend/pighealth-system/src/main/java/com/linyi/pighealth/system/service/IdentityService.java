@@ -57,6 +57,13 @@ public class IdentityService {
         };
     }
 
+    public void register(String name, String pass) {
+        var normalized = login(name);
+        var hash = password(pass);
+        require(mapper.registerAccount(normalized, hash, access.trace()) == 1,
+                409, "REGISTRATION_UNAVAILABLE");
+    }
+
     public Map<String, Object> sessions(String name, String pass, String device) {
         return issue(verify(name, pass), device, null);
     }

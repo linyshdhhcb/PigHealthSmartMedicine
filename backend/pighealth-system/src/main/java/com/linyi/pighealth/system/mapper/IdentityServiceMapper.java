@@ -7,6 +7,7 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface IdentityServiceMapper {
     int bootstrapAdmin(@Param("login") String login, @Param("hash") String hash);
+    int registerAccount(@Param("login") String login, @Param("hash") String hash, @Param("trace") UUID trace);
     List<Map<String,Object>> findEnabledAccount(@Param("login") String login);
     Map<String,Object> insertSession(@Param("account") UUID account, @Param("digest") String digest, @Param("device") String device, @Param("channel") String channel, @Param("binding") UUID binding);
     int recordLogin(@Param("actor") UUID actor, @Param("session") UUID session, @Param("trace") UUID trace);

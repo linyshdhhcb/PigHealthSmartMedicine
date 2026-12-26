@@ -9,6 +9,18 @@
     ) insert into admin_grant(account_id) select id from initial
   </update>
 
+  <!-- Self-service must never occupy the first account or claim a pre-provisioned login. -->
+  <insert id="registerAccount">
+    with registered as (
+      insert into account(login_norm,password_hash,admin)
+      select #{login},#{hash},false
+      where exists(select from account where admin and enabled)
+      on conflict (login_norm) do nothing returning id
+    )
+    insert into audit_event(actor,action,subject,request_id)
+    select id,'SELF_REGISTER',id,#{trace} from registered
+  </insert>
+
   <select id="findEnabledAccount" resultType="map">
     select id,password_hash from account where login_norm=#{login} and enabled for share
   </select>

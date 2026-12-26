@@ -2,6 +2,7 @@ package com.linyi.pighealth.system.controller;
 
 import com.linyi.pighealth.system.dto.IdentityRequests.Context;
 import com.linyi.pighealth.system.dto.IdentityRequests.Login;
+import com.linyi.pighealth.system.dto.IdentityRequests.Registration;
 import com.linyi.pighealth.system.dto.IdentityRequests.Reset;
 import com.linyi.pighealth.system.dto.IdentityRequests.WechatLogin;
 
@@ -50,8 +51,13 @@ public class IdentityController {
                 "RATE_LIMITED");
     }
 
-
-
+    @PostMapping(value = "/auth/registrations", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public void register(@RequestBody Registration body, HttpServletRequest request) {
+        webCookie.verifyRequest(request);
+        throttle(request);
+        identity.register(body.login(), body.password());
+    }
 
     @PostMapping("/auth/sessions")
     @ResponseStatus(HttpStatus.CREATED)

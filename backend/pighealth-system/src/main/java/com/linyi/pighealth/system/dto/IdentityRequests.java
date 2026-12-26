@@ -10,6 +10,10 @@ public final class IdentityRequests {
         @Override public String toString() { return "Login[redacted]"; }
     }
 
+    public record Registration(String login, String password) {
+        @Override public String toString() { return "Registration[redacted]"; }
+    }
+
     public record Reset(String challenge, String newPassword) {
         @Override public String toString() { return "Reset[redacted]"; }
     }
