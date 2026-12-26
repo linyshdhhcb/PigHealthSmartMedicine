@@ -1,5 +1,10 @@
 # V2 开发交接
 
+## Web 登录页的牧场插画（2026-12-27）
+
+- [登录页](../../frontend/src/features/auth/LoginPanel.vue)沿用原版小猪 Logo 和原有登录、激活与重置流程。[牧场插画](../../frontend/src/features/auth/components/FarmScene.vue)以 24 秒为一轮，可暂停或切换昼夜。切换只影响当前登录页。系统启用减少动态效果时显示静态画面，已登录刷新不下载登录插画。
+- Web 99 项测试和生产构建通过，仍有大分包提示。启动本地 Vite 后，运行 [登录回归](../../frontend/tests/login-browser.py) `python frontend/tests/login-browser.py` 和 `python frontend/tests/motion-browser.py`。Chrome 开发与生产构建均通过合成接口回归，覆盖动画控制、登录与重置成功和拒绝、会话恢复。另检查桌面与窄屏、强制颜色、插画加载失败及完整循环。未连接真实后端或使用实体手机。
+
 ## V96 同一记录的 64 路争抢（2026-12-27）
 
 - [对照报告](v96-contention.md)和[逐轮数据](v96-contention-results.csv)记录 299 轮、19,136 次请求。每版 58 轮由 64 个独立账号争抢，其余按单场长和指定承办人权限测试重放或互斥操作。合计用时缩短 18.3%，病例接收重试、改派等仍有变慢。未发现重复业务提交、重复通知或死锁。
