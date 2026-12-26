@@ -10,5 +10,5 @@
     {"path":"pages/articles/index","style":{"navigationBarTitleText":"健康科普"}},
     {"path":"pages/profile/index","style":{"navigationBarTitleText":"个人中心"}}
   ],
-  "globalStyle": { "navigationBarBackgroundColor": "#f5f9f7" }
+  "globalStyle": { "navigationBarTextStyle": "black", "navigationBarBackgroundColor": "#f5f9f7" }
 }
