@@ -72,12 +72,14 @@ try {
     $unit = @($tests | Where-Object Name -Like '*Test.java')
     $integration = @($tests | Where-Object Name -CLike '*IT.java')
     if (!$unit.Count -or !$integration.Count) { throw '未发现完整的后端测试目录。' }
-    Invoke-CheckedBuild '后端全量回归' mvn @('-f','backend/pom.xml','-Pqa-verify','clean','verify')
+    # Each cached test context owns a connection pool and background workers.
+    $contextLimit = '-Dspring.test.context.cache.maxSize=3'
+    Invoke-CheckedBuild '后端全量回归' mvn @('-f','backend/pom.xml','-Pqa-verify',$contextLimit,'clean','verify')
     Confirm-Reports $unit 'target/qa-verify'
     & (Join-Path $PSScriptRoot 'check-boot-package.ps1') -OutputRoot 'target/qa-verify'
     $env:DB_URL = $initial -replace '/muzhi_qa_[a-z0-9_]+$',('/' + $RaceDatabase)
     $selected = $integration.BaseName -join ','
-    Invoke-CheckedBuild '跨线程集成测试' mvn @('-f','backend/pom.xml','-Pqa-it','clean','test',"-Dtest=$selected",'-Dsurefire.failIfNoSpecifiedTests=false')
+    Invoke-CheckedBuild '跨线程集成测试' mvn @('-f','backend/pom.xml','-Pqa-it',$contextLimit,'clean','test',"-Dtest=$selected",'-Dsurefire.failIfNoSpecifiedTests=false')
     Confirm-Reports $integration 'target/qa-it'
     Invoke-CheckedBuild 'Web 生产构建' npm @('--prefix','frontend','run','build')
     if (!(Test-Path frontend/dist/index.html)) { throw '缺少 Web 入口。' }

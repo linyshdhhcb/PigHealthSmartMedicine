@@ -1,5 +1,19 @@
 # 牧知 · PigHealthSmartMedicine V2
 
+## 隔离库备份与告警检查
+
+仅在本机隔离环境使用 Python 3.11+ 和项目 PostgreSQL 容器。建议空闲时每日创建一次，每小时检查一次，连续运行环境可由已有调度器调用以下命令，示例库名须换成实际 QA 库。脚本不会注册系统任务、连接生产库或自动删除快照。
+
+```powershell
+python scripts/qa_backup.py create --database muzhi_qa_series_2612
+python scripts/qa_backup.py check --database muzhi_qa_series_2612 --hours 26
+python -B scripts/test_qa_backup.py
+```
+
+命令仅输出 UTC 时间、组件名与状态。非零退出时检查缺失、过期、摘要不符或备份工具错误。快照位于当前账号 LOCALAPPDATA 下的 Muzhi/qa-backups 或用户主目录同名子路径，含隔离库数据，请限制本机访问并按需清理。创建时使用 pg_restore --list 核对目录，检查时核对最新快照摘要和时效。摘要不提供防篡改保证。
+
+实际恢复和 MinIO 对象回读使用 [隔离恢复演练](scripts/restore-drill.py)，它重新获取联测库快照。上面的数据库快照不含对象内容。服务存活可通过本机 GET /api/health 核对，数据库、文件服务和模型可用性需独立验证。
+
 生猪健康管理智慧医药系统。当前分支为独立工程基线，旧版保留在 `master`。
 
 V2 产品规划见 [需求说明](docs/product/PRD.md)、[角色权限](docs/product/user-roles.md)、[业务流程](docs/product/business-flows.md)、[功能清单](docs/product/feature-list.md) 和 [菜单结构](docs/product/menu-structure.md)。
