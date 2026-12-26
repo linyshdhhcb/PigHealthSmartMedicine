@@ -289,7 +289,20 @@ class HandoverContentionIT {
         client.key = null;
         String accept = f.path() + "/work-transfers/" + proposal.asText() + "/accept";
         client.token = f.worker();
-        client.send("POST", accept, Map.of(), 409);
+        // A non-recipient cannot claim this transfer, even after the holder of
+        // a shared farm lock commits. Reject without queuing for an exclusive lock.
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+                db.queryForObject("select id from farm where id=? for share", UUID.class, farm);
+                var attempt = executor.submit(() -> client.send("POST", accept, Map.of(), 409));
+                try {
+                    assertThat(attempt.get(10, TimeUnit.SECONDS).path("code").asText())
+                            .isEqualTo("TRANSFER_UNAVAILABLE");
+                } catch (Exception e) {
+                    throw new AssertionError("Wrong recipient queued behind a reader", e);
+                }
+            });
+        }
         client.token = f.vet();
         client.key = UUID.randomUUID().toString();
         assertThat(client.post(accept, Map.of())).isEqualTo(proposal);

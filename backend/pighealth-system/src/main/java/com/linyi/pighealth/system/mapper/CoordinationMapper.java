@@ -40,6 +40,8 @@ public interface CoordinationMapper {
 
     List<Transfer> transfers(@Param("farm") UUID farm, @Param("actor") UUID actor, @Param("manager") boolean manager);
 
+    boolean differentRecipient(@Param("farm") UUID farm, @Param("id") UUID id, @Param("actor") UUID actor);
+
     boolean awaitingResponse(@Param("farm") UUID farm, @Param("id") UUID id,
                              @Param("actor") UUID actor, @Param("status") String status);
 

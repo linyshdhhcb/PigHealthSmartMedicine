@@ -149,6 +149,11 @@
     and (w.kind='DUTY' or covers_case(w.source_id,#{actor})))) order by t.created_at desc
   </select>
 
+  <select id="differentRecipient" resultType="boolean">
+    select exists(select from work_transfer
+      where farm_id=#{farm} and id=#{id} and recipient&lt;&gt;#{actor})
+  </select>
+
   <select id="awaitingResponse" resultType="boolean" flushCache="true">
     select exists(select from work_transfer
       where id=#{id} and farm_id=#{farm} and status='OPEN' and expires_at>clock_timestamp()

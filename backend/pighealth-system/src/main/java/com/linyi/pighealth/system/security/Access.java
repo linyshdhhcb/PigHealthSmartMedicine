@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 @Service
@@ -190,20 +191,41 @@ public class Access {
         }
     }
 
-    public FarmCommand farmCommand(UUID farm, boolean managerOnly) {
+    private User farmCommandUser(UUID farm) {
         User u = user(true);
         require(farm.equals(u.spaceId()), 404, "NOT_FOUND");
         context(u);
+        return u;
+    }
+
+    public FarmCommand transferResponse(UUID farm, Predicate<UUID> differentRecipient) {
+        User u = farmCommandUser(farm);
+        var receipt = committedReceipt(u);
+        // A transfer's recipient is fixed at creation. This hint may only reject:
+        // no callback can run on a shared farm lock without a committed receipt.
+        boolean denied = receipt == null && differentRecipient.test(u.id());
+        Scope result = scope(u, farm, receipt == null && !denied);
+        request.setAttribute("verifiedFarm", farm);
+        requireWeb(u);
+        if (denied) {
+            requiredKey();
+            throw new ApiError(409, "TRANSFER_UNAVAILABLE");
+        }
+        return new FarmCommand(result, receipt);
+    }
+
+    public FarmCommand reassignment(UUID farm) {
+        User u = farmCommandUser(farm);
         // This unprivileged snapshot can only reject. A manager or unknown
         // member must pass the normal authorization checks under the farm lock.
-        if (managerOnly && mapper.activeNonManager(farm, u.id())) {
+        if (mapper.activeNonManager(farm, u.id())) {
             request.setAttribute("verifiedFarm", farm);
             throw new ApiError(403, "ACTION_FORBIDDEN");
         }
         var receipt = committedReceipt(u);
         Scope result = scope(u, farm, receipt == null);
         request.setAttribute("verifiedFarm", farm);
-        if (managerOnly) result.manage();
+        result.manage();
         return new FarmCommand(result, receipt);
     }
 
@@ -273,14 +295,17 @@ public class Access {
         return command(user, farm, proposal, null, apply);
     }
 
-    // Only replay identifiers, never credentials or business payloads.
-    public UUID command(User u, UUID farm, Object input, String reason, Supplier<UUID> apply) {
-        UUID key;
+    private UUID requiredKey() {
         try {
-            key = UUID.fromString(Objects.toString(request.getHeader("Idempotency-Key"), ""));
+            return UUID.fromString(Objects.toString(request.getHeader("Idempotency-Key"), ""));
         } catch (IllegalArgumentException e) {
             throw new ApiError(400, "KEY_REQUIRED");
         }
+    }
+
+    // Only replay identifiers, never credentials or business payloads.
+    public UUID command(User u, UUID farm, Object input, String reason, Supplier<UUID> apply) {
+        UUID key = requiredKey();
         String hash = commandDigest(input, reason);
         // A previous miss is only a hint. Flush it and recheck after the key lock.
         mapper.lockCommand(key.getLeastSignificantBits());

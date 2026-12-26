@@ -152,9 +152,9 @@ public class InboxService {
         // reading its version. A committed reassignment replay cannot mutate work.
         boolean complete = action.equals("complete");
         boolean reassign = action.equals("reassign");
-        var command = reassign ? access.farmCommand(farm, true) : null;
+        var command = reassign ? access.reassignment(farm) : null;
         var scope = reassign ? command.scope() : access.farm(farm, !complete);
-        if (!complete) scope.manage();
+        if (!complete && !reassign) scope.manage();
         var user = scope.user();
         var rows = mapper.lockVisibleDuty(user.id(), farm, "FARM", scope.manager(), reassign, id,
                 reassign && command.replay());
