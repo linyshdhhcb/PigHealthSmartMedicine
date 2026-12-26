@@ -171,7 +171,7 @@ class ReminderChannelsTest {
         db.update("update reminder_delivery set state='SENDING',lease_until=now()-interval '1 minute',attempt=1 where notification_id=?",lease);
         drain();assertThat(error(lease,"EMAIL")).isEqualTo("UNKNOWN");assertThat(accepted).hasSize(3);
         UUID pending=note(a.id());
-        db.update("update user_profile set email='updated@example.test',email_verified_at=now() where account_id=?",a.id());
+        db.update("update user_profile set email=?,email_verified_at=now() where account_id=?",a.id()+"@example.test",a.id());
         assertThat(state(pending,"EMAIL")).isEqualTo("CANCELLED");
         assertThat(db.queryForObject("select revoked_at is not null from reminder_subscription where id=?::uuid",Boolean.class,mailSub)).isTrue();
         UUID later=note(a.id());assertThat(db.queryForObject("select count(*) from reminder_delivery where notification_id=?",Integer.class,later)).isZero();
