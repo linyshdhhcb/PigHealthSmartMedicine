@@ -43,7 +43,7 @@ class PerformanceTests(TestCase):
         db = mock.MagicMock()
         db.cursor.return_value.__enter__.return_value.fetchone.return_value = (0,)
         with self.assertRaises(RuntimeError):
-            perf.confirm_session(db, "worker", str(uuid.uuid4()))
+            perf.confirm_session(db, "demo_worker", str(uuid.uuid4()))
 
     @mock.patch("qa_performance.request")
     def test_writes_use_distinct_visible_items(self, request):

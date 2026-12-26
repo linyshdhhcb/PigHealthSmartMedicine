@@ -73,23 +73,27 @@ def request(conn, headers, path, method="GET", body=None):
 
 
 def setup(args, role, db):
+    return login(args, "demo_" + role, db, platform=role == "admin", probe=role == "worker")
+
+
+def login(args, principal, db, *, platform=False, probe=False):
     connection = http.client.HTTPConnection(HOST, args.api, timeout=30)
     headers = {"X-PigHealth-Web": "1", "Origin": f"http://{HOST}:{args.web}",
                "X-Context-Version": "1", "Content-Type": "application/json"}
     try:
         response, session = request(connection, headers, "/auth/web-sessions", "POST",
-                                    {"login": "demo_" + role, "password": os.environ["PIGHEALTH_QA_PASSWORD"],
+                                    {"login": principal, "password": os.environ["PIGHEALTH_QA_PASSWORD"],
                                      "deviceKey": "V96 local load"})
         if response.status not in (200, 201):
-            raise RuntimeError(f"{role} login HTTP {response.status}")
+            raise RuntimeError(f"fixture login HTTP {response.status}")
         headers["Cookie"] = response.getheader("Set-Cookie").split(";", 1)[0]
         headers["X-Web-Session-Id"] = session["sessionId"]
-        confirm_session(db, role, session["sessionId"])
+        confirm_session(db, principal, session["sessionId"])
         response, me = request(connection, headers, "/me")
-        if response.status != 200 or me["user"]["login"] != "demo_" + role:
+        if response.status != 200 or me["user"]["login"] != principal:
             raise RuntimeError("Unexpected principal")
         base = "/platform"
-        if role != "admin":
+        if not platform:
             farm = next(s["id"] for s in me["spaces"] if s["code"] == "DEMO_LOCAL")
             base = "/farms/" + farm
             version = me["user"]["contextVersion"]
@@ -99,7 +103,7 @@ def setup(args, role, db):
             if response.status != 200 or me["user"]["spaceId"] != farm:
                 raise RuntimeError(f"select space HTTP {response.status}")
             headers["X-Context-Version"] = str(me["user"]["contextVersion"])
-            if role == "worker":
+            if probe:
                 denied, _ = request(connection, headers, f"/farms/{uuid.uuid4()}/inbox-counts")
                 if denied.status != 404:
                     raise RuntimeError(f"unexpected scope response {denied.status}")
@@ -119,12 +123,12 @@ def routes(args, db):
     return result
 
 
-def confirm_session(db, role, session):
+def confirm_session(db, principal, session):
     # Verify each login against the observed clone before selecting a farm.
     with db.cursor() as cur:
         cur.execute("""select count(*) from device_session s join account a on s.account_id=a.id
                        where s.id=%s and s.revoked_at is null and a.login_norm=%s
-                       and s.channel='WEB'""", (session, "demo_" + role))
+                       and s.channel='WEB'""", (session, principal))
         if cur.fetchone()[0] != 1:
             raise RuntimeError("API and observer must use the same clone")
 
