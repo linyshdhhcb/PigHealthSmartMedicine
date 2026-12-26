@@ -39,11 +39,13 @@ class Story:
         require((db == "pighealth" and port == 18080) or
                 (re.fullmatch("muzhi_qa_demo_[a-z0-9_]+", db) and 1024 <= port <= 65535 and port != 18080),
                 "Expected a local demo or isolated QA database")
+        self.port = port
         self.db = db
         self.base = f"http://127.0.0.1:{port}/api/v1"
         self.sessions = {}
         self.receipts = {}
         self.created = 0
+        self.check_only = False
 
     def read(self, sql):
         return docker("exec", "-i", CONTAINER, "psql", "-XAtq", "-U", "pighealth", "-d", self.db,
@@ -55,8 +57,15 @@ class Story:
         return str(UUID(value))
 
     def check_local(self):
+        binding = subprocess.run(["powershell.exe", "-NoProfile", "-Command",
+            f"(Get-NetTCPConnection -State Listen -LocalPort {self.port} -ErrorAction Stop).LocalAddress"],
+            capture_output=True, check=True, timeout=30).stdout.split()
+        require(set(binding) == {b"127.0.0.1"}, "Expected a loopback-only backend")
         require(not os.getenv("DOCKER_HOST") and docker("context", "inspect", "--format",
                 "{{.Endpoints.docker.Host}}").startswith("npipe:////./pipe/"), "Local Docker required")
+        require(docker("inspect", "--format", '{{index .Config.Labels "com.docker.compose.project"}}/'
+                       '{{index .Config.Labels "com.docker.compose.service"}}', CONTAINER)
+                == "pighealth-v2/postgres", "Unexpected database service")
         require(docker("port", CONTAINER, "5432/tcp") == "127.0.0.1:15432", "Unexpected database port")
         require(self.read(f"""select count(*) from farm where id='{FARM}' and code='DEMO_LOCAL'
             and status='ACTIVE' and exists(select from flyway_schema_history where version='88' and success)
@@ -121,6 +130,7 @@ class Story:
         prior = self.done(role, label)
         if prior:
             return prior
+        require(not self.check_only, "Missing demo step: " + label)
         prefix = "/platform" if role == "admin" else ROOT
         result = self.request(role, prefix + path, "POST", data,
                               {"If-Match": f'"{version}"', "Idempotency-Key": key(label)})
@@ -166,17 +176,145 @@ class Story:
                               dict(kg=19+i*5+j/2, assignmentId=info["assignmentId"]), info["rowVersion"])
 
 
+    def linked(self, table, column, parent):
+        return self.one(f"select id from {table} where farm_id='{FARM}' and {column}='{UUID(parent)}'")
+
+    def report(self, i, description, priority="NORMAL"):
+        return dict(**self.locations[i], houseId=HOUSE, occurredAt=stamp(), priority=priority,
+                    description="【演示】" + description, countUnknown=False, affectedCount=2)
+
+    def inspections(self):
+        for i, name in enumerate(("交班巡栏", "饮水点核对", "采食观察")):
+            label = f"round-{i}"
+            plan = self.post("manager", label, "/inspection-plans",
+                             dict(name="【演示】" + name, cadenceDays=0, deadlineMinutes=1440,
+                                  memberId=WORKER, **self.locations[i], checklist=["精神与采食", "栏舍环境"]))
+            if i == 0:
+                continue
+            task = self.linked("inspection_task", "plan_id", plan)
+            path = "/inspection-tasks/" + task
+            self.post("worker", label+"-start", path+"/start", {})
+            outcome = "NORMAL" if i == 1 else "ABNORMAL"
+            self.post("worker", label+"-submit", path+"/submit", dict(
+                clientEventId=key(label+"-event"), observedAt=stamp(), observedCount=24+i*4,
+                outcome=outcome, answers=[outcome, "NORMAL"],
+                notes="饮水点核对完成" if i == 1 else "两头未随群到槽，已转异常",
+                incidents=[] if i == 1 else [self.report(i, "巡栏发现两头未随群到槽，需复核现场记录。", "HIGH")]), 2)
+        record = self.linked("inspection_record", "task_id", task)
+        return self.linked("incident", "record_id", record)
+
+    def workflow(self):
+        incident = self.inspections()
+        for label, i, description in [
+            ("dispatch", 0, "交班时两头活动偏少，等待分派。"),
+            ("claim", 1, "两头在饮水点反复停留，请兽医接诊。"),
+            ("review", 0, "两头离群记录已补齐，等待复查。"),
+            ("archive", 1, "两头耳标与纸质交接顺序不同，需比对记录。")]:
+            ref = self.post("worker", label, "/incidents", dict(
+                **self.report(i, description), clientEventId=key(label+"-event")))
+            if label != "dispatch":
+                self.triage(label, ref)
+        self.triage("execute", incident)
+
+    def triage(self, label, ref):
+        final = {"claim": ("manager", "-assign"), "execute": ("vet", "-sign"),
+                 "review": ("worker", "-feedback"), "archive": ("vet", "-close")}
+        actor, suffix = final[label]
+        if self.done(actor, label + suffix):
+            return
+        path = "/incidents/" + ref
+        self.post("manager", label+"-assign", path+"/assign", dict(memberId=VET, reason="交由当班兽医核对"))
+        if label == "claim":
+            return
+        self.post("vet", label+"-claim", path+"/claim", {}, 2)
+        self.post("vet", label+"-open", path+"/open-case", dict(reason="建立演示跟踪记录"), 3)
+        cid = self.one(f"select case_id from case_incident where farm_id='{FARM}' and incident_id='{UUID(ref)}'")
+        self.care(label, ref, "/cases/" + cid)
+
+
+    def care(self, label, ref, path):
+        def current():
+            return self.request("vet", ROOT + path)
+
+        self.post("vet", label+"-note", path+"/notes",
+                  dict(kind="CONFIRMATION", body="【演示】已核对上报范围，需现场复核耳标和交接记录。"),
+                  current()["rowVersion"])
+        case = current()
+        plan = self.post("vet", label+"-plan", path+"/plans", dict(
+            incidentId=ref, locationVersion=case["sources"][0]["locationVersion"], memberId=WORKER,
+            body="【演示】逐头核对耳标和本次交接记录。", feedbackRequired="记录核对数量与差异",
+            reason="现场记录复核", dueAt=stamp(24), followUpDueAt=stamp(48)), case["rowVersion"])
+        self.post("vet", label+"-sign", "/plans/"+plan+"/sign", dict(caseVersion=current()["rowVersion"]))
+        if label == "execute":
+            return
+        task = self.linked("execution_task", "plan_id", plan)
+        work = "/care-tasks/" + task
+        self.post("worker", label+"-start", work+"/start", {})
+        self.post("worker", label+"-feedback", work+"/executions",
+                  dict(actualTarget=self.request("worker", ROOT+work)["pen"], completedItems="核对两枚耳标",
+                       result="两头均与交接记录相符", complete=True, occurredAt=stamp(), attachmentIds=[]), 2)
+        if label == "archive":
+            self.post("vet", label+"-review", path+"/follow-ups", dict(
+                findings="交接顺序不同，耳标对应一致", remaining="无", nextSteps="按班交接", decision="READY"),
+                current()["rowVersion"])
+            self.post("vet", label+"-close", path+"/close", dict(
+                summary="交接顺序差异已核实", conclusion="演示复核完成，记录归档"), current()["rowVersion"])
+
+    def prevention(self):
+        for i, title in enumerate(("入栏登记核验", "防疫档案核对", "标识抽查")):
+            label = f"prevent-{i}"
+            if i == 2 and self.done("worker", label+"-feedback"):
+                continue
+            loc = self.locations[i]
+            plan = self.post("vet", label, "/prevention-plans", dict(
+                title="【演示】"+title, code=f"MZ-P0{i+1}", batchId=loc["batchId"], medicated=False,
+                windowStart=stamp(-1), windowEnd=stamp(48), reviewRequired="按清单核对头数及差异",
+                targets=[dict(penId=loc["penId"], locationVersion=1, count=12)]))
+            self.post("vet", label+"-confirm", "/prevention-plans/"+plan+"/confirm", {})
+            if i == 0:
+                continue
+            target = self.linked("prevention_target", "plan_id", plan)
+            path = "/prevention-targets/" + target
+            self.post("manager", label+"-assign", path+"/assign", dict(memberId=WORKER),
+                      self.request("vet", ROOT+path)["rowVersion"])
+            if i == 2:
+                self.post("worker", label+"-feedback", path+"/feedback",
+                          dict(completed=10, reason="两份交接记录待核实", occurredAt=stamp()),
+                          self.request("worker", ROOT+path)["rowVersion"])
+
+
+    def verify(self):
+        articles = self.request("admin", "/platform/articles?query=【演示】")["items"]
+        published = self.request("worker", ROOT+"/articles?query=【演示】")["items"]
+        require({self.done("admin", f"article-{i}") for i in range(3)} <= {a["id"] for a in articles},
+                "Missing platform articles")
+        require(all(a["status"] == "PUBLISHED" for a in published), "Draft visible to worker")
+        for role, page in [("manager", "/inspection-plans"), ("vet", "/casebook"),
+                           ("worker", "/inspection-tasks"), ("worker", "/care-tasks"),
+                           ("worker", "/prevention-targets")]:
+            require(self.request(role, ROOT+page), "Empty demo list: "+page)
+        self.request("worker", "/platform/articles", expected=403)
+        self.request("worker", ROOT+"/health-signals", expected=403)
+        self.request("manager", "/farms/"+key("outside")+"/inspection-plans", expected=404)
+        print("Four roles and access boundaries checked")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--confirm-local-demo", action="store_true", required=True)
     parser.add_argument("--database", default="pighealth")
     parser.add_argument("--port", type=int, default=18080)
+    parser.add_argument("--check-only", action="store_true", help="Check existing fixtures without business writes")
     args = parser.parse_args()
     story = Story(args.database, args.port)
+    story.check_only = args.check_only
     story.check_local()
     try:
         story.login()
         story.setup()
+        story.workflow()
+        story.prevention()
+        story.verify()
         print("New business commands:", story.created)
     finally:
         story.close()
