@@ -50,6 +50,21 @@ function key(e:KeyboardEvent){if(['ArrowLeft','ArrowRight'].includes(e.key)){e.p
   </section>
 </template>
 <style scoped>
-.inventory-trend-panel{min-width:0}.trend-legends,.trend-reading{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;font-size:14px;color:var(--mz-muted);margin:8px 0}.trend-legends>span{display:flex;align-items:center;gap:6px}.trend-legends i{width:14px;height:3px;display:inline-block;border-radius:1px}.trend-receipt{background:#008a6b}.trend-issue{background:#3e6e9e}.trend-rx{background:#b77420}.trend-unit{margin-left:auto}.trend-reading b{color:var(--mz-heading)}
-svg{width:100%;height:auto;max-height:260px;display:block;margin:8px auto;outline-offset:2px;touch-action:pan-y}svg text{font-size:12px;fill:var(--mz-muted)}.trend-grid{stroke:var(--el-border-color-light);stroke-width:1;vector-effect:non-scaling-stroke}.trend-cursor{stroke:var(--mz-muted);stroke-dasharray:3 4;opacity:.5}.trend-series{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}.trend-receipt-line{stroke:#008a6b}.trend-issue-line{stroke:#3e6e9e}.trend-rx-line{stroke:#b77420;stroke-dasharray:5 3}.trend-caption{margin:6px 0 16px;color:var(--mz-muted);font-size:13px;line-height:1.5}
+.inventory-trend-panel { min-width:0; --trend-issued:color-mix(in srgb, #3e6e9e 68%, var(--mz-heading)); }
+.trend-legends,.trend-reading{display:flex;align-items:center;flex-wrap:wrap;gap:var(--mz-action-gap) var(--mz-block-gap);font-size:14px;color:var(--mz-muted);margin:8px 0}
+.trend-legends>span{display:flex;align-items:center;gap:6px}
+.trend-legends i{width:14px;height:3px;display:inline-block;border-radius:1px}
+.trend-receipt{background:var(--mz-primary)}
+.trend-issue{background:var(--trend-issued)}
+.trend-rx{background:var(--mz-attention)}
+.trend-unit{margin-left:auto}
+.trend-reading b{color:var(--mz-heading)}
+svg{width:100%;height:auto;max-height:260px;display:block;margin:8px auto;outline-offset:2px;touch-action:pan-y}svg text{font-size:12px;fill:var(--mz-muted)}
+.trend-grid{stroke:var(--el-border-color-light);stroke-width:1;vector-effect:non-scaling-stroke}
+.trend-cursor{stroke:var(--mz-muted);stroke-dasharray:3 4;opacity:.5}
+.trend-series{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.trend-receipt-line{stroke:var(--mz-primary)}
+.trend-issue-line{stroke:var(--trend-issued)}
+.trend-rx-line{stroke:var(--mz-attention);stroke-dasharray:5 3}
+.trend-caption{margin:8px 0 var(--mz-block-gap);color:var(--mz-text);font-size:14px;line-height:1.6}
 </style>

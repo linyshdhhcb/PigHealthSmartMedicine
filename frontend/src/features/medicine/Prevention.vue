@@ -380,7 +380,7 @@ onMounted(() => run(() => load(props.target)))
 </script>
 <template>
   <section class="mz-list-page">
-    <div class="line mz-page-heading">
+    <header class="mz-page-heading">
       <div class="mz-page-heading__main">
         <h1><img src="/icons/prevention.svg" alt="" />防疫计划</h1>
         <p>按批次和栏位跟踪。部分完成、转群或错过时间窗后，由兽医核对剩余任务。</p>
@@ -389,14 +389,13 @@ onMounted(() => run(() => load(props.target)))
         <ElButton v-if="vet" type="primary" :disabled="busy" @click="edit()">拟定计划</ElButton>
         <ElButton :loading="reading" :disabled="busy" @click="run(() => load())">刷新</ElButton>
       </div>
-    </div>
+    </header>
     <ElAlert v-if="error && !visible" :title="error" type="error" :closable="false" />
     <ElCard shadow="never" class="mz-list-surface">
       <div class="mz-list-toolbar"><div class="mz-filter-field"><label for="prevention-filter">搜索计划</label><ElInput id="prevention-filter"
         v-model.trim="filter"
         clearable
-        placeholder="搜索计划、批次或栏位"
-        style="max-width: 320px" /></div>
+        placeholder="搜索计划、批次或栏位" /></div>
         <ElDatePicker v-model="day" type="date" clearable placeholder="执行窗口包含日期" aria-label="执行窗口包含日期"/>
         <ElSwitch v-model="missedOnly" active-text="只看漏执行"/>
       </div>
@@ -693,7 +692,7 @@ onMounted(() => run(() => load(props.target)))
             label="未完成原因、调整说明或复查结论"
             ><ElInput v-model.trim="reason" type="textarea" maxlength="500"
           /></ElFormItem>
-          <div class="line">
+          <div class="mz-action-group">
             <ElButton
               v-for="a in options"
               :key="a"
@@ -714,37 +713,40 @@ onMounted(() => run(() => load(props.target)))
 section {
   min-width: 0;
 }
+.mz-list-toolbar .mz-filter-field { width: min(320px, 100%); }
 .line {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--mz-action-gap);
 }
 .coverage {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  padding: 16px;
+  gap: var(--mz-block-gap);
+  padding: var(--mz-card-padding);
   background: var(--mz-page);
-  border-radius: var(--mz-radius);
+  border-radius: var(--mz-card-radius);
 }
-.coverage dt { display: flex; align-items: center; gap: 6px; }
+.coverage dt { display: flex; align-items: center; gap: 6px; color: var(--mz-heading); font-weight: 600; }
 .coverage dt svg { color: var(--mz-primary); flex-shrink: 0; }
 .coverage dd {
   margin-top: 6px;
   color: var(--mz-heading);
-  font-size: 24px;
-  font-weight: 500;
-  line-height: 30px;
+  font-size: var(--mz-number-size);
+  font-weight: 650;
+  line-height: 1.6;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 .coverage .missed { color: var(--mz-attention); }
-.coverage small, time { color: var(--mz-muted); font-size: 14px; }
-.coverage-note { margin: 10px 0 18px; color: var(--mz-muted); }
-.unfinished { margin: 12px 0 20px; }
+.coverage small, time { color: var(--mz-muted); font-size: 14px; font-weight: 400; }
+.coverage-note { margin: 8px 0 var(--mz-block-gap); color: var(--mz-text); line-height: 1.6; }
+.unfinished { margin: var(--mz-block-gap) 0; }
+@media (max-width: 1000px) {
+  .coverage { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 760px) {
-  .coverage { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; }
-  .coverage dd { font-size: 20px; }
+  .mz-list-toolbar .mz-filter-field, .mz-list-toolbar :deep(.el-date-editor) { width: 100%; }
 }
 </style>

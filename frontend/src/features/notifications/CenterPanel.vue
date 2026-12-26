@@ -444,152 +444,160 @@ async function submit() {
 }
 </script>
 <template>
-  <ElCard shadow="never" class="mz-list-page mz-list-surface">
-    <div class="tools mz-page-heading">
-      <h1>
-        <img :src="'/icons/' + (audit ? 'audit' : task ? 'assignment' : 'inbox') + '.svg'" alt="" width="32" />
-        {{ caption }}
-      </h1>
-      <ElSegmented
-        v-if="!audit"
-        v-model="tab"
-        :options="[
-          { label: '待办', value: 'work-items' },
-          { label: '通知', value: 'notifications' },
-        ]"
-      />
-      <ReportExport
-        v-if="audit && s.platform && auditQuery && !error && !loading"
-        :filters="{ audit: auditQuery }"
-      />
-      <ElButton v-if="!audit && (s.platform || s.farm)" @click="personal = !personal">{{
-        personal ? '返回当前空间' : '个人收件箱'
-      }}</ElButton>
-      <ElButton v-if="task && s.manager && !personal" type="primary" @click="edit('分派任务')"
-        >分派任务</ElButton
-      >
-    </div>
-    <TransferInbox v-if="!audit && !personal && s.farm && task" :key="s.base" ref="transfers" @changed="search();emit('changed')" />
-    <p>
-      {{
-        audit
-          ? '当前空间的操作记录 · 点击详情核对变更前后状态'
-          : personal
-            ? '个人收件箱 · 入场邀请与管理者接任'
-            : s.platform
-              ? '平台空间 · 管理交接复核'
-              : s.farm?.name + ' · ' + (s.manager ? '全场任务' : '本人任务')
-      }}{{ !audit && !task ? ' · 查看即标记已读，待办仍需办理' : '' }}
-    </p>
-    <div class="tools filters">
-      <template v-if="audit">
-        <ElInput v-model.trim="actor" placeholder="操作账号" clearable aria-label="操作账号" />
-        <ElInput v-model.trim="action" placeholder="动作关键词" clearable aria-label="动作关键词" />
-        <ElInput v-model.trim="trace" placeholder="追踪编号" clearable aria-label="追踪编号" />
-        <ElDatePicker v-model="from" type="datetime" placeholder="开始时间" />
-      </template>
-      <ElSelect v-model="status" clearable placeholder="全部状态" aria-label="状态"
-        ><ElOption v-for="v in options" :key="v" :label="labels[v]" :value="v"
-      /></ElSelect>
-      <ElDatePicker
-        v-if="task || audit"
-        v-model="date"
-        type="datetime"
-        :placeholder="audit ? '结束时间之前' : '截止时间之前'"
-      />
-      <ElButton type="primary" plain @click="search" :loading="loading">查询</ElButton
-      ><ElButton @click="reset">重置</ElButton>
-    </div>
-    <ElAlert v-if="error" type="error" :title="error" :closable="false" />
-    <ElTable :key="tab + compact" :data="rows">
-      <ElTableColumn v-if="compact" :label="caption" min-width="145">
-        <template #default="{ row }">
-          <template v-if="audit">
-            <ElTag :type="row.outcome === 'SUCCESS' ? 'success' : 'danger'" size="small">{{
-              labels[row.outcome]
-            }}</ElTag>
-            {{ row.login }}
-            <p>{{ row.action }}</p>
-            <p>{{ time(row.happenedAt) }}</p>
-          </template>
-          <template v-else>
-            <ElTag v-if="!task && !row.readAt" size="small">未读</ElTag>
-            <ElTag :type="row.overdue || row.priority === 'URGENT' ? 'danger' : 'info'" size="small"
-              >{{ row.priority === 'URGENT' ? '紧急 · ' : '' }}{{ labels[row.status]
-              }}{{ row.overdue ? ' · 逾期' : '' }}</ElTag
-            >
-            <p>{{ row.title }}</p>
-            <p>
-              {{ task ? row.login : eventLabel(row.event) }} ·
-              {{ time(task ? row.dueAt : row.createdAt) }}
-            </p>
-          </template>
+  <section class="mz-list-page">
+    <header class="mz-page-heading">
+      <div class="mz-page-heading__main">
+        <h1>
+          <img :src="'/icons/' + (audit ? 'audit' : task ? 'assignment' : 'inbox') + '.svg'" alt="" width="32" />
+          {{ caption }}
+        </h1>
+        <p>
+          {{
+            audit
+              ? '当前空间的操作记录 · 点击详情核对变更前后状态'
+              : personal
+                ? '个人收件箱 · 入场邀请与管理者接任'
+                : s.platform
+                  ? '平台空间 · 管理交接复核'
+                  : s.farm?.name + ' · ' + (s.manager ? '全场任务' : '本人任务')
+          }}{{ !audit && !task ? ' · 查看即标记已读，待办仍需办理' : '' }}
+        </p>
+      </div>
+      <div class="mz-action-group">
+        <ElSegmented
+          v-if="!audit"
+          v-model="tab"
+          :options="[
+            { label: '待办', value: 'work-items' },
+            { label: '通知', value: 'notifications' },
+          ]"
+        />
+        <ReportExport
+          v-if="audit && s.platform && auditQuery && !error && !loading"
+          :filters="{ audit: auditQuery }"
+        />
+        <ElButton v-if="!audit && (s.platform || s.farm)" @click="personal = !personal">{{
+          personal ? '返回当前空间' : '个人收件箱'
+        }}</ElButton>
+        <ElButton v-if="task && s.manager && !personal" type="primary" @click="edit('分派任务')"
+          >分派任务</ElButton
+        >
+      </div>
+    </header>
+    <ElCard shadow="never" class="mz-list-surface">
+      <TransferInbox v-if="!audit && !personal && s.farm && task" :key="s.base" ref="transfers" @changed="search();emit('changed')" />
+      <div class="tools filters mz-list-toolbar">
+        <template v-if="audit">
+          <ElInput v-model.trim="actor" placeholder="操作账号" clearable aria-label="操作账号" />
+          <ElInput v-model.trim="action" placeholder="动作关键词" clearable aria-label="动作关键词" />
+          <ElInput v-model.trim="trace" placeholder="追踪编号" clearable aria-label="追踪编号" />
+          <ElDatePicker v-model="from" type="datetime" placeholder="开始时间" />
         </template>
-      </ElTableColumn>
-      <template v-else-if="audit">
-        <ElTableColumn label="操作时间" min-width="170"
-          ><template #default="{ row }">{{ time(row.happenedAt) }}</template></ElTableColumn
-        >
-        <ElTableColumn prop="login" label="操作账号" min-width="120" />
-        <ElTableColumn prop="action" label="动作" min-width="230" show-overflow-tooltip />
-        <ElTableColumn prop="reason" label="原因" min-width="160" show-overflow-tooltip />
-        <ElTableColumn label="结果" width="95"
+        <ElSelect v-model="status" clearable placeholder="全部状态" aria-label="状态"
+          ><ElOption v-for="v in options" :key="v" :label="labels[v]" :value="v"
+        /></ElSelect>
+        <ElDatePicker
+          v-if="task || audit"
+          v-model="date"
+          type="datetime"
+          :placeholder="audit ? '结束时间之前' : '截止时间之前'"
+        />
+        <div class="mz-action-group">
+          <ElButton type="primary" plain @click="search" :loading="loading">查询</ElButton>
+          <ElButton @click="reset">重置</ElButton>
+        </div>
+      </div>
+      <ElAlert v-if="error" type="error" :title="error" :closable="false" />
+      <ElTable :key="tab + compact" :data="rows">
+        <ElTableColumn v-if="compact" :label="caption" min-width="145">
+          <template #default="{ row }">
+            <template v-if="audit">
+              <ElTag :type="row.outcome === 'SUCCESS' ? 'success' : 'danger'" size="small">{{
+                labels[row.outcome]
+              }}</ElTag>
+              {{ row.login }}
+              <p>{{ row.action }}</p>
+              <p>{{ time(row.happenedAt) }}</p>
+            </template>
+            <template v-else>
+              <ElTag v-if="!task && !row.readAt" size="small">未读</ElTag>
+              <ElTag :type="row.overdue || row.priority === 'URGENT' ? 'danger' : 'info'" size="small"
+                >{{ row.priority === 'URGENT' ? '紧急 · ' : '' }}{{ labels[row.status]
+                }}{{ row.overdue ? ' · 逾期' : '' }}</ElTag
+              >
+              <p>{{ row.title }}</p>
+              <p>
+                {{ task ? row.login : eventLabel(row.event) }} ·
+                {{ time(task ? row.dueAt : row.createdAt) }}
+              </p>
+            </template>
+          </template>
+        </ElTableColumn>
+        <template v-else-if="audit">
+          <ElTableColumn label="操作时间" min-width="170"
+            ><template #default="{ row }">{{ time(row.happenedAt) }}</template></ElTableColumn
+          >
+          <ElTableColumn prop="login" label="操作账号" min-width="120" />
+          <ElTableColumn prop="action" label="动作" min-width="230" show-overflow-tooltip />
+          <ElTableColumn prop="reason" label="原因" min-width="160" show-overflow-tooltip />
+          <ElTableColumn label="结果" width="95"
+            ><template #default="{ row }"
+              ><ElTag :type="row.outcome === 'SUCCESS' ? 'success' : 'danger'">{{
+                labels[row.outcome]
+              }}</ElTag></template
+            ></ElTableColumn
+          >
+        </template>
+        <template v-else>
+          <ElTableColumn label="事项" min-width="220"
+            ><template #default="{ row }">
+              <ElTag v-if="!task && !row.readAt" size="small">未读</ElTag>
+              <ElTag v-if="row.priority === 'URGENT'" type="danger" size="small">紧急</ElTag>
+              {{ row.title }}
+            </template></ElTableColumn
+          >
+          <ElTableColumn v-if="!task" label="消息类型" width="120"
+            ><template #default="{ row }">{{ eventLabel(row.event) }}</template></ElTableColumn
+          >
+          <ElTableColumn v-if="task" label="负责人" min-width="115"
+            ><template #default="{ row }">{{
+              row.login ?? (s.platform ? '平台队列' : '待改派')
+            }}</template></ElTableColumn
+          >
+          <ElTableColumn :label="task ? '截止时间' : '收到时间'" min-width="180"
+            ><template #default="{ row }">{{
+              time(task ? row.dueAt : row.createdAt)
+            }}</template></ElTableColumn
+          >
+          <ElTableColumn label="当前状态" width="145"
+            ><template #default="{ row }"
+              ><ElTag :type="row.overdue ? 'danger' : row.status === 'OPEN' ? 'primary' : 'info'"
+                >{{ labels[row.status] }}{{ row.overdue ? ' · 逾期' : '' }}</ElTag
+              ></template
+            ></ElTableColumn
+          >
+        </template>
+        <ElTableColumn width="83" label="操作" fixed="right"
           ><template #default="{ row }"
-            ><ElTag :type="row.outcome === 'SUCCESS' ? 'success' : 'danger'">{{
-              labels[row.outcome]
-            }}</ElTag></template
-          ></ElTableColumn
-        >
-      </template>
-      <template v-else>
-        <ElTableColumn label="事项" min-width="220"
-          ><template #default="{ row }">
-            <ElTag v-if="!task && !row.readAt" size="small">未读</ElTag>
-            <ElTag v-if="row.priority === 'URGENT'" type="danger" size="small">紧急</ElTag>
-            {{ row.title }}
-          </template></ElTableColumn
-        >
-        <ElTableColumn v-if="!task" label="消息类型" width="120"
-          ><template #default="{ row }">{{ eventLabel(row.event) }}</template></ElTableColumn
-        >
-        <ElTableColumn v-if="task" label="负责人" min-width="115"
-          ><template #default="{ row }">{{
-            row.login ?? (s.platform ? '平台队列' : '待改派')
-          }}</template></ElTableColumn
-        >
-        <ElTableColumn :label="task ? '截止时间' : '收到时间'" min-width="180"
-          ><template #default="{ row }">{{
-            time(task ? row.dueAt : row.createdAt)
-          }}</template></ElTableColumn
-        >
-        <ElTableColumn label="当前状态" width="145"
-          ><template #default="{ row }"
-            ><ElTag :type="row.overdue ? 'danger' : row.status === 'OPEN' ? 'primary' : 'info'"
-              >{{ labels[row.status] }}{{ row.overdue ? ' · 逾期' : '' }}</ElTag
+            ><ElButton link type="primary" :disabled="loading" @click="inspect(row as Entry)"
+              >详情</ElButton
             ></template
           ></ElTableColumn
         >
-      </template>
-      <ElTableColumn width="83" label="操作" fixed="right"
-        ><template #default="{ row }"
-          ><ElButton link type="primary" :disabled="loading" @click="inspect(row as Entry)"
-            >详情</ElButton
-          ></template
-        ></ElTableColumn
-      >
-      <template #empty
-        ><ElEmpty
-          image="/brand/inbox-empty.webp"
-          :image-size="150"
-          :description="loading ? '正在加载' : error ? '未能加载，请重试' : '暂无符合条件的记录'"
-      /></template>
-    </ElTable>
-    <div class="pages">
-      <ElButton :disabled="loading || !history.length" @click="back">上一页</ElButton
-      ><span>第 {{ history.length + 1 }} 页</span
-      ><ElButton :disabled="loading || !next" @click="forward">下一页</ElButton>
-    </div>
-  </ElCard>
+        <template #empty
+          ><ElEmpty
+            image="/brand/inbox-empty.webp"
+            :image-size="150"
+            :description="loading ? '正在加载' : error ? '未能加载，请重试' : '暂无符合条件的记录'"
+        /></template>
+      </ElTable>
+      <div class="pages mz-action-group">
+        <ElButton :disabled="loading || !history.length" @click="back">上一页</ElButton
+        ><span>第 {{ history.length + 1 }} 页</span
+        ><ElButton :disabled="loading || !next" @click="forward">下一页</ElButton>
+      </div>
+    </ElCard>
+  </section>
   <MzDrawer
     v-model="drawer"
     :title="audit ? '审计详情' : '事项详情'"
@@ -842,48 +850,28 @@ article :deep(.cell) {
   margin: 0;
   padding-left: 6px;
 }
-.step-heading {
+.step-heading,
+.event-history p {
   display: flex;
-  gap: 8px;
+  gap: var(--mz-action-gap);
   flex-wrap: wrap;
   align-items: center;
   overflow-wrap: anywhere;
 }
-.event-history p {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 6px 0 0;
-  font-size: 13px;
-}
-.tools,
-.pages {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.filters {
-  margin: 14px 0;
-}
-.tools h1 {
-  margin-right: auto;
-}
-.filters > * {
-  max-width: 100%;
-  flex: 0 1 auto;
-}
-.filters :is(.el-input, .el-select) {
-  width: 155px;
-}
-.pages {
-  justify-content: flex-end;
-  margin-top: 16px;
-  font-size: 13px;
-}
-p {
+.event-history p { margin: 6px 0 0; }
+.filters { justify-content: flex-start; }
+.filters:not(:first-child) { margin-top: var(--mz-block-gap); }
+.filters :is(.el-input, .el-select):not(.el-date-editor) { width: min(172px, 100%); }
+.filters :deep(.el-date-editor) { max-width: 100%; }
+.pages { justify-content: flex-end; margin-top: var(--mz-block-gap); }
+.event-history p, .el-table p {
   color: var(--mz-muted);
   font-size: 14px;
   line-height: 1.6;
+}
+@media (max-width: 760px) {
+  .filters :is(.el-input, .el-select):not(.el-date-editor),
+  .filters :deep(.el-date-editor) { width: 100%; }
+  .pages { justify-content: center; }
 }
 </style>

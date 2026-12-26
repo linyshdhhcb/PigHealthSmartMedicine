@@ -74,7 +74,7 @@ function locate(row:Sensor){
     <div class="mz-detail-stack">
       <div class="mz-detail-note">手动导入采集记录。时效按设备登记的分钟数计算，不代表实时在线状态。采集时间按浏览器所在时区填写。</div>
       <section class="mz-detail-block">
-        <div class="header">
+        <div class="header mz-action-group">
           <h3 class="mz-section-title"><HugeiconsIcon :icon="Activity01Icon" :size="18" aria-hidden="true" />采集状态</h3>
           <ElButton :loading="busy" @click="refresh()">刷新设备</ElButton>
         </div>
@@ -143,6 +143,6 @@ function locate(row:Sensor){
 </template>
 <style scoped>
 .inputs {display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
-.header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-time { color: var(--mz-muted); font-size: 13px; }
+.header { justify-content: space-between; }
+time { color: var(--mz-muted); }
 </style>

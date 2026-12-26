@@ -102,7 +102,7 @@ onMounted(() => query())
     size="min(100%, 620px)"
     @closed="emit('close')"
   >
-    <div class="tools">
+    <div class="mz-action-group">
       <ElDatePicker
         v-model="chosen"
         type="datetime"
@@ -159,16 +159,8 @@ onMounted(() => query())
   </MzDrawer>
 </template>
 <style scoped>
-.tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.tools .el-button {
-  margin: 0;
-}
 .mz-detail-note {
-  margin: 16px 0;
+  margin: var(--mz-block-gap) 0;
 }
 small {
   color: var(--mz-muted);
@@ -183,7 +175,7 @@ small {
 .el-timeline p {
   margin: 6px 0;
 }
-.el-timeline .el-button {
-  margin-top: 8px;
+.el-timeline small + .mz-action-group {
+  margin-top: var(--mz-action-gap);
 }
 </style>

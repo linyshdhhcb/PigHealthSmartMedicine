@@ -83,8 +83,8 @@ async function submit(){
   </section>
 </template>
 <style scoped>
-.supply-panel { margin: 20px 0 12px; }
-.supply-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-.supply-meta { color: var(--mz-muted); font-size: 13px; overflow-wrap: anywhere; }
+.supply-panel { margin: var(--mz-block-gap) 0; }
+.supply-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--mz-action-gap); }
+.supply-meta { color: var(--mz-muted); font-size: 14px; overflow-wrap: anywhere; }
 .supply-panel > h3 { margin-top: 8px; }
 </style>

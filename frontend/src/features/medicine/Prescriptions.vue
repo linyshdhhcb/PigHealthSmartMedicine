@@ -354,7 +354,7 @@ onMounted(() => run(() => load(props.target)))
 </script>
 <template>
   <section class="mz-list-page">
-    <div class="line mz-page-heading">
+    <header class="mz-page-heading">
       <div class="mz-page-heading__main">
         <h1><img src="/icons/prescription.svg" alt="" />处方与用药</h1>
         <p>仅显示本人负责、受邀复核或已分派执行的处方。责任兽医可从病例的专业记录起草。</p>
@@ -362,7 +362,7 @@ onMounted(() => run(() => load(props.target)))
       <div class="mz-action-group">
         <ElButton :loading="reading" :disabled="busy" @click="run(() => load())">刷新</ElButton>
       </div>
-    </div>
+    </header>
     <ElAlert v-if="error && !visible" type="error" :title="error" :closable="false" />
     <ElCard shadow="never" class="mz-list-surface"
       ><div class="mz-list-toolbar"><div class="mz-filter-field"><label for="rx-lot-filter">实际药品批号</label><ElInput
@@ -642,7 +642,7 @@ onMounted(() => run(() => load(props.target)))
           <ElFormItem label="复核意见、撤回原因、执行记录或解除依据"
             ><ElInput v-model.trim="reason" type="textarea" maxlength="500"
           /></ElFormItem>
-          <div class="line">
+          <div class="mz-action-group">
             <ElButton
               v-for="a in options"
               :key="a"
@@ -660,21 +660,22 @@ onMounted(() => run(() => load(props.target)))
   </section>
 </template>
 <style scoped>
+.mz-list-toolbar .mz-filter-field { width: min(320px, 100%); }
 .rx-copy {
   display: grid;
   grid-template-columns: 4.5em minmax(0, 1fr);
-  gap: 12px;
+  gap: var(--mz-action-gap);
   min-width: 0;
   line-height: 1.75;
 }
 .rx-copy > strong, time { color: var(--mz-muted); font-weight: 500; }
 .rx-copy-wide { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .rx-copy p { white-space: pre-wrap; }
-.rx-clinical-line .line strong { color: var(--mz-heading); font-size: 16px; font-weight: 500; }
+.rx-clinical-line .line strong { color: var(--mz-heading); font-size: 16px; font-weight: 600; }
 .line {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--mz-action-gap);
   flex-wrap: wrap;
 }
 section {

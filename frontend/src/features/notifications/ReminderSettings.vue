@@ -59,7 +59,7 @@ onMounted(() => sync())
         <p v-if="channel.channel === 'GATEWAY'">由组织网关完成收件人绑定；接收成功不代表终端已读。</p>
         <p v-else>仅向您已核验的邮箱发送；邮箱变更或再次核验会自动退订，需重新同意。</p>
         <p v-if="channel.channel === 'EMAIL' && !channel.eligible" class="warn">请先进入个人中心核验邮箱。</p>
-        <div class="line actions">
+        <div class="mz-action-group actions">
           <ElPopconfirm v-if="channel.subscriptionId" title="退订并取消尚未发送的提醒？" confirm-button-text="退订" cancel-button-text="返回" @confirm="sync('/' + channel.subscriptionId + '/stop')">
             <template #reference><ElButton :disabled="busy">退订提醒</ElButton></template>
           </ElPopconfirm>
@@ -77,7 +77,10 @@ onMounted(() => sync())
       </div>
       <ElTable :key="selected + compact" :data="current.items" style="width:100%" empty-text="暂无符合条件的外部提醒">
         <ElTableColumn v-if="compact" label="提醒" min-width="145">
-          <template #default="{row}"><ElTag :type="stateType(row as Delivery)" size="small">{{ stateLabel(row as Delivery) }}</ElTag><div class="compact-detail">{{ time(row.createdAt) }} · {{ row.attempt }} 次</div></template>
+          <template #default="{row}">
+            <ElTag :type="stateType(row as Delivery)" size="small">{{ stateLabel(row as Delivery) }}</ElTag>
+            <div class="compact-detail"><time>{{ time(row.createdAt) }}</time><span>已尝试 {{ row.attempt }} 次</span></div>
+          </template>
         </ElTableColumn>
         <template v-else>
         <ElTableColumn label="状态" min-width="110"><template #default="{row}"><ElTag :type="stateType(row as Delivery)" size="small">{{ stateLabel(row as Delivery) }}</ElTag></template></ElTableColumn>
@@ -104,18 +107,19 @@ onMounted(() => sync())
   </section>
 </template>
 <style scoped>
-.reminders { margin:16px 0; padding:16px; background:var(--mz-page); border-radius:var(--mz-radius); overflow-wrap:anywhere; }
-.reminders > p { margin:8px 0 16px; }
-.line { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.reminders { margin:var(--mz-block-gap) 0; padding:var(--mz-card-padding); background:var(--mz-page); border-radius:var(--mz-card-radius); overflow-wrap:anywhere; }
+.reminders > p { margin:8px 0 var(--mz-block-gap); }
+.line { display:flex; gap:var(--mz-action-gap); align-items:center; flex-wrap:wrap; }
 .heading { justify-content:space-between; }
-.channel-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-.channel { padding:14px; min-width:0; border:1px solid var(--mz-control-line); border-radius:var(--mz-radius); background:var(--mz-surface); }
+.channel-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--mz-block-gap); }
+.channel { padding:var(--mz-card-padding); min-width:0; border:1px solid var(--mz-card-line); border-radius:var(--mz-card-radius); background:var(--mz-surface); }
+.channel strong { color:var(--mz-heading); font-weight:600; }
 .channel p { margin-top:8px; }
-.channel .actions { margin-top:12px; }
-.history-heading { margin:20px 0 10px; }
-.reminders :deep(.el-alert) { margin:12px 0; }
-p, small { font-size:14px; line-height:1.7; color:var(--el-text-color-regular); }
-.warn { color:var(--el-color-warning-dark-2); }
-.compact-detail { font-size:12px; line-height:1.5; margin-top:6px; word-break:break-word; }
-@media(max-width:760px) { .channel-grid { grid-template-columns:1fr; } .reminders { padding:12px; } .actions :deep(.el-button) { min-height:44px; } }
+.channel .actions { margin-top:var(--mz-block-gap); }
+.history-heading { margin:var(--mz-block-gap) 0 var(--mz-action-gap); }
+.reminders :deep(.el-alert) { margin:var(--mz-block-gap) 0; }
+p, small, .compact-detail { font-size:14px; line-height:1.6; color:var(--mz-text); }
+.warn { color:var(--mz-attention); }
+.compact-detail { display:grid; margin-top:6px; overflow-wrap:anywhere; }
+@media(max-width:760px) { .channel-grid { grid-template-columns:1fr; } }
 </style>

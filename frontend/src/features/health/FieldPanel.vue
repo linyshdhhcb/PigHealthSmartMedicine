@@ -304,17 +304,20 @@ onUnmounted(() => small.removeEventListener('change', responsive))
           v-if="tasks && target.startsWith('today|')"
           v-model="today"
           active-text="今日到期"
-        /><ElInput
-          v-model.trim="query"
-          aria-label="搜索批次、人员或编号"
-          placeholder="搜索批次、人员或编号"
-          clearable
-          style="width: min(100%, 225px)"
         />
-        <ElButton @click="load()" :loading="loading">刷新</ElButton>
-        <ElButton v-if="create && !reports" type="primary" @click="edit(create)" :disabled="loading">{{
-          create
-        }}</ElButton>
+        <div class="mz-action-group">
+          <ElInput
+            v-model.trim="query"
+            aria-label="搜索批次、人员或编号"
+            placeholder="搜索批次、人员或编号"
+            clearable
+            class="field-search"
+          />
+          <ElButton @click="load()" :loading="loading">刷新</ElButton>
+          <ElButton v-if="create && !reports" type="primary" @click="edit(create)" :disabled="loading">{{
+            create
+          }}</ElButton>
+        </div>
       </div>
       <ElAlert v-if="error" type="error" :closable="false" :title="error" />
       <ElTable :key="tab + focus" :data="visibleRows" row-key="id" :row-class-name="feedback.rowClass" :aria-busy="loading">
@@ -477,7 +480,7 @@ onUnmounted(() => small.removeEventListener('change', responsive))
       </section>
       <section v-if="incidentsForRecord.length" class="mz-detail-block">
         <h2 class="mz-section-title"><HugeiconsIcon :icon="AlertCircleIcon" :size="18" aria-hidden="true" />关联异常</h2>
-        <div class="buttons">
+        <div class="mz-action-group">
           <ElButton v-for="r in incidentsForRecord" :key="r.id" type="primary" plain
             @click="emit('open', 'incidents', r.id)">{{ r.id.slice(0, 8).toUpperCase() }} · {{ options[r.status] }}</ElButton>
         </div>
@@ -527,7 +530,7 @@ onUnmounted(() => small.removeEventListener('change', responsive))
           </ElTimeline>
         </section>
       </template>
-      <div v-if="detail.files?.length || actions(detail).length" class="buttons">
+      <div v-if="detail.files?.length || actions(detail).length" class="mz-action-group">
         <ElButton v-if="detail.files?.length" @click="photos"
           >查看图片（{{ detail.files.length }}）</ElButton
         >
@@ -535,7 +538,7 @@ onUnmounted(() => small.removeEventListener('change', responsive))
           a
         }}</ElButton>
       </div>
-      <div v-if="images.length" class="buttons">
+      <div v-if="images.length" class="photos">
         <ElImage
           v-for="(url, i) in images"
           :key="url"
@@ -555,16 +558,15 @@ onUnmounted(() => small.removeEventListener('change', responsive))
 <style scoped>
 .stock-reference { overflow-wrap: anywhere; user-select: all; }
 .field { min-width: 0; }
-.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .toolbar > .el-segmented { margin-right: auto; max-width: 100%; }
-.buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-time { color: var(--mz-muted); margin-left: 8px; font-size: 13px; }
+.field-search { width: 225px; max-width: 100%; }
+.photos { display: flex; align-items: center; gap: var(--mz-action-gap); flex-wrap: wrap; }
+time { color: var(--mz-muted); margin-left: var(--mz-action-gap); }
 .mz-detail-block p { margin: 0; white-space: pre-line; }
-.buttons .el-button + .el-button { margin-left: 0; }
-p { font-size: 14px; line-height: 21px; color: var(--mz-text); }
+.field .el-table p { margin-top: 4px; color: var(--mz-text); }
 @media (max-width: 760px) {
-  .toolbar { gap: 8px; align-items: stretch; }
-  .toolbar > .el-segmented { max-width: 100%; overflow-x: auto; }
-  .buttons .el-button { min-height: 44px; }
+  .toolbar > .el-segmented { overflow-x: auto; min-height: 44px; }
+  .toolbar > .mz-action-group { width: 100%; }
+  .field-search { flex: 1 1 160px; }
 }
 </style>

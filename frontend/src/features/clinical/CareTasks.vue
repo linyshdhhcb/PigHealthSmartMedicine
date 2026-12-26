@@ -455,10 +455,10 @@ async function submit() {
 </template>
 <style scoped>
 .tasks { min-width: 0; }
-.tasks p { margin: 4px 0; }
-.instructions { display: grid; gap: 8px; }
+.tasks .el-table p { margin: 4px 0 0; }
+.instructions { display: grid; gap: var(--mz-action-gap); }
 .instructions p { display: grid; grid-template-columns: 72px minmax(0, 1fr); white-space: pre-wrap; overflow-wrap: anywhere; }
-strong { font-weight: 500; color: var(--mz-heading); }
+strong { font-weight: 600; color: var(--mz-heading); }
 .author { display: inline-flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
 .muted, .author svg { color: var(--mz-muted); }
 .compact { display: none; }

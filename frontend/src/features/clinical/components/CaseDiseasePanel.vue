@@ -64,7 +64,7 @@ onUnmounted(()=>{generation++})
 <template>
   <div class="case-disease" aria-label="主要疾病分类">
     <ElDivider/>
-    <div class="head">
+    <div class="head mz-action-group">
       <div>
         <h3 class="mz-section-title"><HugeiconsIcon :icon="StethoscopeIcon" :size="18" aria-hidden="true" />主要疾病分类 · 本轮</h3>
         <p>登记用于健康统计，不替代当前病例的专业确认与诊疗流程。</p>
@@ -74,7 +74,7 @@ onUnmounted(()=>{generation++})
     </div>
     <ElAlert v-if="error&&!opened" :title="error" type="error" :closable="false"/>
     <template v-if="view">
-      <div class="current">
+      <div class="current mz-action-group">
         <ElTag :type="stale?'warning':latest?.classification==='CONFIRMED'?'success':latest?.classification==='SUSPECTED'?'warning':'info'">
           {{stale?'确认依据已变更':latest?text[latest.classification]:'未登记'}}</ElTag>
         <strong v-if="latest?.title">{{latest.title}} · {{latest.category}}</strong>
@@ -82,7 +82,7 @@ onUnmounted(()=>{generation++})
       </div>
       <ElAlert v-if="stale" title="新的专业确认记录已产生，请责任兽医重新核对主要疾病分类。" type="warning" :closable="false"/>
       <p v-if="!view.options.length">当前没有可用的已发布疾病目录；请先完成目录审核发布，不会根据备注或模型输出自动推断疾病。</p>
-      <ElTable v-if="historyRows.length" :data="historyRows" size="small" class="disease-history" aria-label="分类历史">
+      <ElTable v-if="historyRows.length" :data="historyRows" class="disease-history" aria-label="分类历史">
         <ElTableColumn prop="roundNo" label="轮次" width="68"/>
         <ElTableColumn prop="revision" label="版本" width="68"/>
         <ElTableColumn label="分类" min-width="155"><template #default="{row}">{{text[row.classification]}} · {{row.title||'—'}}</template></ElTableColumn>
@@ -118,8 +118,10 @@ onUnmounted(()=>{generation++})
   </div>
 </template>
 <style scoped>
-.case-disease p{font-size:14px;color:var(--mz-muted);line-height:1.6;margin:6px 0}
-.head,.current{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.current{justify-content:flex-start;margin:14px 0;color:var(--el-text-color-primary)}
-.disease-history{margin-top:12px}.case-disease .el-pagination{justify-content:flex-end;margin-top:8px}.el-select{width:100%}
+.case-disease p { color: var(--mz-muted); line-height: 1.6; margin: 6px 0; }
+.head { justify-content: space-between; }
+.current { margin: var(--mz-block-gap) 0; color: var(--mz-heading); }
+.disease-history { margin-top: var(--mz-block-gap); }
+.case-disease .el-pagination { justify-content: flex-end; margin-top: var(--mz-action-gap); }
+.el-select { width: 100%; }
 </style>
