@@ -22,6 +22,7 @@ export type Row = {
   penId: string
   checklist: string
   description: string
+  canWithdraw?: boolean
   canRespond: boolean
   canTriage: boolean
   mine: boolean

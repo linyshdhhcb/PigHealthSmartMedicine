@@ -31,6 +31,7 @@ import {
 } from '../../core/field'
 type Summary = ReturnType<typeof draftList>[number]
 const categories: Record<string, string> = {
+  withdraw: '撤销上报',
   claim: '接诊',
   'open-case': '新建病例',
   'request-info': '退回补充',
@@ -156,6 +157,8 @@ const state: Record<string, string> = {
   IN_CASE: '已建案',
   CLOSED: '已关闭',
   REVIEW: '待复核',
+  WITHDRAWN: '已撤销',
+  WITHDRAW: '撤销上报',
   DUPLICATE: '已判重',
   UNASSIGNED: '待分派',
   STARTED: '进行中',
@@ -272,13 +275,14 @@ function act(action: string, title: string) {
   run(async () => {
     const r = detail.value!
     const generation = viewGeneration
+    if (action === 'withdraw' && !r.canWithdraw) return
     const reason = desc.value.trim()
     if (!['claim', 'start'].includes(action) && !reason) throw Error('请填写原因')
     if (
       !(
         await uni.showModal({
           title,
-          content: r.house + ' · ' + r.pen + ' · ' + r.batch + '，确认继续？',
+          content: r.house + ' · ' + r.pen + ' · ' + r.batch + (action === 'withdraw' ? '，撤销将取消接诊待办并通知相关人员，记录保留且不可恢复。确认撤销？' : '，确认继续？'),
         })
       ).confirm
     )
@@ -299,10 +303,10 @@ function act(action: string, title: string) {
         error.value = describe(e)
         return
       }
-      if (action !== 'claim' || !(e instanceof RequestError) || ![404, 412].includes(e.status)) throw e
+      if (!['claim', 'withdraw'].includes(action) || !(e instanceof RequestError) || ![403, 404, 409, 412].includes(e.status)) throw e
       detail.value = undefined
       rows.value = []
-      const message = e.vet
+      const message = action === 'withdraw' ? '上报状态或权限已变更，请核对撤销结果' : e.vet
         ? '本次接诊未生效，当前负责人为 ' + e.vet
         : '接诊状态或权限已变更，请核对最新队列'
       try {
@@ -655,7 +659,7 @@ async function resumePage() {
           现场照片 {{ i + 1 }}
         </button>
         <view v-for="(s, i) in detail.supplements" :key="i">{{ s.author }} · {{ s.description }}</view>
-        <view v-for="(e, i) in detail.events" :key="i">{{ e.note }}</view>
+        <view v-for="(e, i) in detail.events" :key="i">{{ e.action === 'WITHDRAW' ? '撤销原因：' : '' }}{{ e.note }}</view>
         <template v-if="mode === 1 && detail.login === me?.user.login">
           <button v-if="detail.status === 'PENDING'" @tap="act('start', '开始巡检')">开始巡检</button>
           <button v-if="detail.status === 'STARTED'" @tap="run(() => edit('填写巡检', detail))">
@@ -664,6 +668,10 @@ async function resumePage() {
         </template>
         <template v-if="mode === 0">
           <button v-if="supplement" @tap="run(() => edit('补充材料', detail))">补充材料</button>
+          <template v-if="detail.canWithdraw">
+            <textarea v-model="desc" :maxlength="240" placeholder="撤销原因（必填）" />
+            <button type="warn" :disabled="busy || !desc.trim()" @tap="act('withdraw', '撤销上报')">撤销上报</button>
+          </template>
           <template v-if="vet && detail.canTriage">
             <button v-if="detail.status === 'WAITING'" type="primary" @tap="act('claim', '确认接诊')">
               接诊

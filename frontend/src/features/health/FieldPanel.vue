@@ -60,7 +60,7 @@ const loading = ref(false),
   error = ref(''),
   query = ref('')
 const stage = ref('处理中')
-const stages = ['处理中', '待接诊', '待补充', '待复核', '已分流', '全部']
+const stages = ['处理中', '待接诊', '待补充', '待复核', '已分流', '已撤销', '全部']
 const today = ref(props.target.startsWith('today|'))
 function matches(r: FieldRow) {
   if (tasks.value && today.value) {
@@ -77,7 +77,7 @@ function matches(r: FieldRow) {
       (stage.value === '处理中'
         ? active
         : stage.value === '已分流'
-          ? !active
+          ? !active && r.status !== 'WITHDRAWN'
           : options[r.status] === stage.value))
   )
 }
@@ -177,6 +177,7 @@ function actions(r: FieldRow) {
         (r.mine || r.vet === s.me?.user.login))
     )
       out.push('补充材料')
+    if (r.canWithdraw) out.push('撤销上报')
   } else if (tab.value === 'vet-shifts' && r.status === 'ACTIVE') out.push('取消值班')
   return out
 }
@@ -192,6 +193,7 @@ function state(r: FieldRow) {
 }
 const dialog = ref<InstanceType<typeof TriageDialog>>()
 const commands: Record<string, string> = {
+  撤销上报: 'withdraw',
   接诊: 'claim',
   新建病例: 'open-case',
   关联病例: 'open-case',
@@ -321,7 +323,7 @@ onUnmounted(() => small.removeEventListener('change', responsive))
           <ElTableColumn v-if="reports" label="上报人 / 兽医" min-width="150"
             ><template #default="{ row }"
               >{{ row.reporter }} /
-              {{ row.vet ?? (row.status === 'WAITING' ? '值班队列' : '待分派') }}</template
+              {{ row.status === 'WITHDRAWN' ? '已撤销' : row.vet ?? (row.status === 'WAITING' ? '值班队列' : '待分派') }}</template
             ></ElTableColumn
           >
           <ElTableColumn v-else-if="tab !== 'vet-shifts'" prop="login" label="执行人" min-width="108" />
@@ -485,7 +487,7 @@ onUnmounted(() => small.removeEventListener('change', responsive))
           <ElDescriptionsItem label="发现时间">{{ time(detail.occurredAt) }}</ElDescriptionsItem>
           <ElDescriptionsItem label="上报人">{{ detail.reporter }}</ElDescriptionsItem>
           <ElDescriptionsItem label="分派情况">{{
-            detail.vet ?? (detail.status === 'WAITING' ? '值班队列' : '待分派')
+            detail.status === 'WITHDRAWN' ? '已撤销' : detail.vet ?? (detail.status === 'WAITING' ? '值班队列' : '待分派')
           }}</ElDescriptionsItem>
           <ElDescriptionsItem label="受影响数量"
             >{{ detail.countUnknown ? '待核实' : detail.affectedCount + ' 头' }} · 事发存栏

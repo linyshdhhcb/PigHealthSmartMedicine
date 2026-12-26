@@ -122,7 +122,7 @@ function allowed(r: Draft) {
       r.state === 'uncertain' &&
       Number.isSafeInteger(r.version) &&
       !!r.version &&
-      /^\/(incidents\/[a-f0-9-]{36}\/(claim|open-case|request-info)|(inspection-tasks|care-tasks)\/[a-f0-9-]{36}\/start)$/.test(
+      /^\/(incidents\/[a-f0-9-]{36}\/(claim|withdraw|open-case|request-info)|(inspection-tasks|care-tasks)\/[a-f0-9-]{36}\/start)$/.test(
         r.path,
       )
     )

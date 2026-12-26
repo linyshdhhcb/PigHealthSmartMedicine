@@ -121,13 +121,14 @@ async function submit() {
         type="info"
         :closable="false"
       />
+      <ElAlert v-if="action === 'withdraw'" title="撤销后将取消接诊待办并通知相关人员。上报和原因会保留，操作不可恢复。" type="warning" :closable="false" />
       <ElFormItem v-if="selector" :label="selector" required
         ><ElSelect v-model="target" filterable no-data-text="没有符合条件的选项"
           ><ElOption v-for="c in choices" :key="c.id" :value="c.id" :label="c.label" /></ElSelect
       ></ElFormItem>
       <ElFormItem
         v-if="action !== 'claim'"
-        :label="action === 'request-info' ? '请列出需要补充的内容' : '处理原因'"
+        :label="action === 'withdraw' ? '撤销原因' : action === 'request-info' ? '请列出需要补充的内容' : '处理原因'"
         required
         ><ElInput v-model.trim="reason" type="textarea" :rows="3" maxlength="240" show-word-limit
       /></ElFormItem>
@@ -138,7 +139,7 @@ async function submit() {
     <template #footer
       ><ElButton @click="visible = false">取消</ElButton
       ><ElButton
-        type="primary"
+        :type="action === 'withdraw' ? 'danger' : 'primary'"
         :loading="busy"
         :disabled="
           !!(

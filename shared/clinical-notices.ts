@@ -1,5 +1,7 @@
 // Event suffixes identify individual records and must stay out of display text.
 export function clinicalEvent(event?: string) {
+  if (event === 'TRIAGE_WITHDRAW') return '上报已撤销'
+  if (event === 'CANCELLED') return '待办已取消'
   if (event?.startsWith('CONSULT_ENDED_')) return '会诊未收到意见，邀请已失效，请按需重新邀请'
   if (event?.startsWith('ADOPTION_RECHECK_')) return '辅助草稿引用已撤回，请复核病例'
   if (event?.startsWith('TRIAGE_CASE_CLOSE_')) return '病例已结案'

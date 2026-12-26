@@ -12,6 +12,8 @@ export const options: Record<string, string> = {
   NEEDS_INFO: '待补充',
   REVIEW: '待复核',
   IN_CASE: '已建案',
+  WITHDRAWN: '已撤销',
+  WITHDRAW: '撤销上报',
   DUPLICATE: '已判重',
   CLOSED: '已关闭',
   CLAIM: '接诊',

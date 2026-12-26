@@ -68,3 +68,29 @@ test('hide while waiting removes stale controls even if response arrives after r
   assert.equal(state.detail.value, undefined)
   assert.equal(state.busy.value, false)
 })
+test('withdraw requires eligibility and confirmation and refreshes stale reports', async (t) => {
+  const state = page.setup({}, { expose() {} })
+  const calls = []
+  let confirm = false
+  globalThis.uni = { showModal: async () => ({ confirm }) }
+  t.after(() => { delete globalThis.uni })
+  mock.request = async (path) => {
+    calls.push(path)
+    if (path.endsWith('/withdraw')) throw Object.assign(new RequestError('STALE'), { status: 412 })
+    return [{ id: 'new' }]
+  }
+  state.detail.value = { id: 'old', rowVersion: 1 }
+  state.desc.value = '误选栏位'
+  state.act('withdraw', '撤销上报')
+  await flush()
+  state.detail.value.canWithdraw = true
+  state.act('withdraw', '撤销上报')
+  await flush()
+  assert.deepEqual(calls, [])
+  confirm = true
+  state.act('withdraw', '撤销上报')
+  await flush()
+  assert.equal(state.detail.value, undefined)
+  assert.match(state.error.value, /核对撤销结果/)
+  assert.deepEqual(calls, ['/incidents/old/withdraw', '/incidents'])
+})

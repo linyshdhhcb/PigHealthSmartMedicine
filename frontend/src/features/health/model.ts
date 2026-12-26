@@ -37,6 +37,7 @@ export interface FieldRow {
   affectedCount: number
   countUnknown: boolean
   canTriage: boolean
+  canWithdraw?: boolean
   canRespond: boolean
   firstAcceptedAt: string
   caseNo: string
