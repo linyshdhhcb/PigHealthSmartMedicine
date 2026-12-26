@@ -1019,3 +1019,693 @@
 - 许可：中华人民共和国著作权法第五条第一项，国家机关行政、立法性质文件正文；https://fjca.miit.gov.cn/zwgk/zcwj/wjfb/art/2020/art_3fd5e3c5e6624d95af229036f95e20d3.html
 - 变更：官方法规PDF原版或官方网页正文提取，并注明原始源URL
 - 文件：`03-china-official-legal-texts/LEGAL-005-生猪屠宰质量管理规范.md`
+
+### LEGAL-007 — 畜禽养殖场备案管理办法（中华人民共和国农业农村部令 2025 年第 2 号）
+- 作者或机关　农业农村部
+- 年份与刊物　2025
+- 来源　https://xmsy.pingliang.gov.cn/zfxxgk/fdzdgknr/lzyj/sjzc/art/2025/art_d4592f1a06b74fd89f86e70de2549b34.html
+- 许可依据　中华人民共和国著作权法第五条第一项，国家机关行政、立法性质文件正文 · https://fjca.miit.gov.cn/zwgk/zcwj/wjfb/art/2020/art_3fd5e3c5e6624d95af229036f95e20d3.html
+- 变更　仅提取政府网页所载正式文本，附发布信息和来源链接
+- 文件　`03-china-official-legal-texts/LEGAL-007-畜禽养殖场备案管理办法.md`
+- SHA-256　`37669854a30dd474698b02a53c83b4d0add0e9865587828960c81efe049ea159`
+
+### LEGAL-008 — 中华人民共和国农业农村部公告 第927号（畜禽养殖场规模标准）
+- 作者或机关　农业农村部
+- 年份与刊物　2025
+- 来源　https://xmsy.pingliang.gov.cn/zfxxgk/fdzdgknr/lzyj/sjzc/art/2025/art_91c5d42a46fc462d8deec0ee51d682d1.html
+- 许可依据　中华人民共和国著作权法第五条第一项，国家机关行政、立法性质文件正文 · https://fjca.miit.gov.cn/zwgk/zcwj/wjfb/art/2020/art_3fd5e3c5e6624d95af229036f95e20d3.html
+- 变更　从政府网页提取公告、附件及表注，合并单元格按行展开
+- 文件　`03-china-official-legal-texts/LEGAL-008-农业农村部第927号公告-畜禽养殖场规模标准.md`
+- SHA-256　`ea206ac1571c9f5eb0ab97b58bda073d526f0837e95ae70193efebf50adcc3e1`
+
+### LEGAL-009 — 兽用处方药和非处方药管理办法
+- 作者或机关　农业部
+- 年份与刊物　2013
+- 来源　https://www.moj.gov.cn/pub/sfbgw/flfggz/flfggzbmgz/201311/t20131119_145368.html
+- 许可依据　中华人民共和国著作权法第五条第一项，国家机关行政、立法性质文件正文 · https://fjca.miit.gov.cn/zwgk/zcwj/wjfb/art/2020/art_3fd5e3c5e6624d95af229036f95e20d3.html
+- 变更　仅提取政府网页所载正式文本，附发布信息和来源链接
+- 文件　`03-china-official-legal-texts/LEGAL-009-兽用处方药和非处方药管理办法.md`
+- SHA-256　`4f62394d39b2a83ad40478acae0a7a6be78c515ff553610367e40fc0b33083c3`
+
+### LEGAL-010 — 畜禽养殖场（户）兽药使用记录（样式）
+- 作者或机关　农业农村部畜牧兽医局
+- 年份与刊物　2022
+- 来源　https://xmsyj.moa.gov.cn/gzdt/202203/t20220314_6392163.htm
+- 许可依据　中华人民共和国著作权法第五条第一项，国家机关行政、立法性质文件正文 · https://fjca.miit.gov.cn/zwgk/zcwj/wjfb/art/2020/art_3fd5e3c5e6624d95af229036f95e20d3.html
+- 变更　从通知附件 DOCX 提取表格与备注，两级表头按原顺序展开
+- 文件　`03-china-official-legal-texts/LEGAL-010-畜禽养殖场户兽药使用记录样式.md`
+- SHA-256　`daeb9082f375ed6f8bfb0cc07438977078c0f1dcdcd13ee5eaad29c45e959eb4`
+
+### LEGAL-011 — 中华人民共和国农业农村部公告 第790号（兽用处方药品种目录第四批）
+- 作者或机关　农业农村部
+- 年份与刊物　2024
+- 来源　https://xmsyj.moa.gov.cn/gzdt/202406/t20240605_6456677.htm
+- 许可依据　中华人民共和国著作权法第五条第一项，国家机关行政、立法性质文件正文 · https://fjca.miit.gov.cn/zwgk/zcwj/wjfb/art/2020/art_3fd5e3c5e6624d95af229036f95e20d3.html
+- 变更　从 OFD 原件提取公告与附件表格，去除页码
+- 文件　`03-china-official-legal-texts/LEGAL-011-农业农村部第790号公告-兽用处方药品种目录第四批.md`
+- SHA-256　`584ab57c0cbc47e24de3193bf87192b45009e490eb7be959d027ff7dadae753b`
+
+### LEGAL-012 — 农业农村部办公厅 生态环境部办公厅关于进一步明确畜禽粪污还田利用要求强化养殖污染监管的通知
+- 作者或机关　农业农村部办公厅、生态环境部办公厅
+- 年份与刊物　2020
+- 来源　https://www.mee.gov.cn/xxgk2018/xxgk/xxgk10/202006/t20200619_785096.html
+- 许可依据　中华人民共和国著作权法第五条第一项，国家机关行政、立法性质文件正文 · https://fjca.miit.gov.cn/zwgk/zcwj/wjfb/art/2020/art_3fd5e3c5e6624d95af229036f95e20d3.html
+- 变更　仅提取政府网页所载正式文本，附发布信息和来源链接
+- 文件　`03-china-official-legal-texts/LEGAL-012-畜禽粪污还田利用与养殖污染监管通知.md`
+- SHA-256　`49b3c80171b8ed6b626f3e8ef60e6da354b1503141ef7a151dc64af66b909938`
+
+### LEGAL-013 — 饲料质量安全管理规范（2017 年修订）
+- 作者或机关　农业部
+- 年份与刊物　2017
+- 来源　https://www.moa.gov.cn/gk/nyncbgzk/gzk/202210/P020230413339443090104.pdf
+- 许可依据　中华人民共和国著作权法第五条第一项，国家机关行政、立法性质文件正文 · https://fjca.miit.gov.cn/zwgk/zcwj/wjfb/art/2020/art_3fd5e3c5e6624d95af229036f95e20d3.html
+- 变更　农业农村部规章库原版 PDF，未修改
+- 文件　`03-china-official-legal-texts/LEGAL-013-饲料质量安全管理规范-2017年修订.pdf`
+- SHA-256　`37d6bd17b3bbc4062d3eb423eb20a339518c9ee7c4327cf3e0f791f6d56048b6`
+
+### PAPER-085 — Sow communication with piglets while being active is a good predictor of maternal skills, piglet survival and litter quality in three different breeds of domestic pigs (Sus scrofa domesticus)
+- 作者或机关　Marko Ocepek, Inger Lise Andersen
+- 年份与刊物　2018 · PLoS ONE
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC6235262/
+- DOI　10.1371/journal.pone.0206128
+- 版权声明　© 2018 Ocepek, Andersen
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-085-PMC6235262-母猪与仔猪互动-母性及窝仔成活.pdf`
+- SHA-256　`85b0284a77567b7518d2280c677afc96f132885881d2c877c22b5ee2b6b2b53b`
+
+### PAPER-086 — Cross-fostering with up to two surplus piglets relative to sow functional teats: effects on performance and preweaning survival
+- 作者或机关　Rodrigo Dalmina Rech, Bernardo dos Santos Pizzatto, Gabriel Antônio Bona, Pâmela dos Santos Zanatta, Rafael da Rosa Ulguim, Ana Paula Gonçalves Mellagi, Fernando Pandolfo Bortolozzo
+- 年份与刊物　2026 · Tropical Animal Health and Production
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC13415662/
+- DOI　10.1007/s11250-026-05250-z
+- 版权声明　© The Author(s) 2026
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-086-PMC13415662-寄养仔猪数量-有效乳头数与断奶前成活.pdf`
+- SHA-256　`32c968c15fe59ceebe334ee044c70b71b5a21f04666480d105537dbd5b7fbf70`
+
+### PAPER-087 — The Effect of Lift Crates on Piglet Survival Rate and Sow Stress Level during Farrowing
+- 作者或机关　Annamaria Costa, Cecilia Salvagnini, Eleonora Buoio, Fabio Palmeri, Andrea Salvagnini, Silvia Michela Mazzola
+- 年份与刊物　2022 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC8944724/
+- DOI　10.3390/ani12060745
+- 版权声明　© 2022 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-087-PMC8944724-升降式分娩栏-仔猪成活与母猪应激.pdf`
+- SHA-256　`e731b578919bcd81aa829c0fd8c6a6dd0b5116eaebdd636c647a16a24dc0a725`
+
+### PAPER-088 — Importance of Selected Nutrients and Additives in the Feed of Pregnant Sows for the Survival of Newborn Piglets
+- 作者或机关　Paloma Islas-Fabila, Patricia Roldán-Santiago, Luis Alberto de la Cruz-Cruz, Ofelia Limón-Morales, Anna Dutro-Aceves, Héctor Orozco-Gregorio, Herlinda Bonilla-Jaime
+- 年份与刊物　2024 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC10854669/
+- DOI　10.3390/ani14030418
+- 版权声明　© 2024 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-088-PMC10854669-妊娠母猪营养与新生仔猪成活.pdf`
+- SHA-256　`a2e3cfb42b3e04dd6cd76becec2ee7f09e4d1a7e60f9ae2de9acf5dffe9f91c1`
+
+### PAPER-089 — Analysis of image-based sow activity patterns reveals several associations with piglet survival and early growth
+- 作者或机关　Océane Girardie, Mathieu Bonneau, Yvon Billon, Jean Bailly, Ingrid David, Laurianne Canario
+- 年份与刊物　2023 · Frontiers in Veterinary Science
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC9868430/
+- DOI　10.3389/fvets.2022.1051284
+- 版权声明　Copyright © 2023 Girardie, Bonneau, Billon, Bailly, David and Canario.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-089-PMC9868430-基于图像的母猪活动-仔猪成活及早期生长.pdf`
+- SHA-256　`fcf3384aaee0e1abacf598061ecbb84fc9c72858204588bae4d6f3ed5f4f15cc`
+
+### PAPER-090 — Enrichment with Lucerne Hay Improves Sow Maternal Behaviour and Improves Piglet Survival
+- 作者或机关　Lauren E. Edwards, Kate J. Plush, Cameron R. Ralph, Rebecca S. Morrison, Rutu Y. Acharya, Rebecca E. Doyle
+- 年份与刊物　2019 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC6719939/
+- DOI　10.3390/ani9080558
+- 版权声明　© 2019 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-090-PMC6719939-苜蓿干草作为环境丰富材料与母猪行为.pdf`
+- SHA-256　`ce6fa454bdcab432bc16384f9eaaf473bd4e239a9aaa312616bf96017af297c4`
+
+### PAPER-091 — Spatiotemporal Modeling and Intelligent Recognition of Sow Estrus Behavior for Precision Livestock Farming
+- 作者或机关　Kaidong Lei, Bugao Li, Hua Yang, Hao Wang, Di Wang, Benhai Xiong
+- 年份与刊物　2025 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC12523337/
+- DOI　10.3390/ani15192868
+- 版权声明　© 2025 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-091-PMC12523337-母猪发情行为的时空识别.pdf`
+- SHA-256　`39068f32050ed3386462dc7c5cd7b39ac06bdddffe92b63adf5707901231f351`
+
+### PAPER-092 — Variation in Colostrum Brix Values and Associations Between Initial Body Weight, Colostrum Intake and Piglet Survival from 24 h to Weaning in a Swedish Sow Herd
+- 作者或机关　Anna Carlertz, Elin Skans, Rebecka Westin, Magdalena Jacobson
+- 年份与刊物　2026 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC13761158/
+- DOI　10.3390/ani16213326
+- 版权声明　© 2026 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-092-PMC13761158-初乳糖度-初生重与断奶前成活.pdf`
+- SHA-256　`879f9d33fd5a90895458ac130e0e8b6bff3908748ef8ee258663a0e86e146373`
+
+### PAPER-093 — Predicting survival and longevity of sows using purebred and crossbred data
+- 作者或机关　Maja W Iversen, Øyvind Nordbø, Eli Gjerlaug-Enger, Eli Grindflek, Theodorus H E Meuwissen
+- 年份与刊物　2020 · Translational Animal Science
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC7299294/
+- DOI　10.1093/tas/txaa073
+- 版权声明　© The Author(s) 2020. Published by Oxford University Press on behalf of the American Society of Animal Science.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-093-PMC7299294-利用纯种与杂交数据预测母猪生存和寿命.pdf`
+- SHA-256　`3b41153630e1c4119d961e7aab2f1d6397ae7836bf95fbc79a0dfbedaf58de86`
+
+### PAPER-094 — The Effect of Sows’ and Piglets’ Behaviour on Piglet Crushing Patterns in Two Different Farrowing Pen Systems
+- 作者或机关　Thies Nicolaisen, Eyke Lühken, Nina Volkmann, Karl Rohn, Nicole Kemper, Michaela Fels
+- 年份与刊物　2019 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC6719171/
+- DOI　10.3390/ani9080538
+- 版权声明　© 2019 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-094-PMC6719171-两种产栏内母仔行为与仔猪压伤.pdf`
+- SHA-256　`a0d4daf2dc79cc534f116b37271cb2855b1370c18324bc483d7f8cafa543008b`
+
+### PAPER-095 — Feed intake of the sow and playful creep feeding of piglets influence piglet behaviour and performance before and after weaning
+- 作者或机关　Anouschka Middelkoop, Natasja Costermans, Bas Kemp, J. Elizabeth Bolhuis
+- 年份与刊物　2019 · Scientific Reports
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC6834851/
+- DOI　10.1038/s41598-019-52530-w
+- 版权声明　© The Author(s) 2019
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-095-PMC6834851-母猪采食和仔猪诱食对断奶前后表现的影响.pdf`
+- SHA-256　`6926cd656eef1d0409f8b8fa5e586baf22a288784b2eb6dd2a15ce70b49b318e`
+
+### PAPER-096 — Effects of Birthweight of Piglets in a Multi-Suckling System on Mortality, Growth Rate, Catch-Up Growth, Feed Intake and Behaviour
+- 作者或机关　Tianyue Tang, Walter J. J. Gerrits, Carola M. C. van der Peet-Schwering, Nicoline M. Soede, Inonge Reimert
+- 年份与刊物　2023 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC9855195/
+- DOI　10.3390/ani13020297
+- 版权声明　© 2023 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-096-PMC9855195-群哺体系中的初生重-成活与追赶生长.pdf`
+- SHA-256　`c2f68bae29ca170f1277303851b0b3cdc8ea7bedfd6c16fe6949c89ae59817c3`
+
+### PAPER-097 — Does Nursing Behaviour of Sows in Loose-Housing Pens Differ from That of Sows in Farrowing Pens with Crates?
+- 作者或机关　Dierck-Hinrich Wiechers, Swetlana Herbrandt, Nicole Kemper, Michaela Fels
+- 年份与刊物　2022 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC8772559/
+- DOI　10.3390/ani12020137
+- 版权声明　© 2022 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-097-PMC8772559-散养产栏与限位产栏的母猪哺乳行为.pdf`
+- SHA-256　`3049d5c88afc091260f7d56e8751c6b275b5aaff290e7c63b3c410a136f2c22b`
+
+### PAPER-098 — Fibre supply for breeding sows and its effects on social behaviour in group-housed sows and performance during lactation
+- 作者或机关　Miriam Priester, Christian Visscher, Michaela Fels, Karl Rohn, Georg Dusel
+- 年份与刊物　2020 · Porcine Health Management
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC7273647/
+- DOI　10.1186/s40813-020-00153-3
+- 版权声明　© The Author(s) 2020
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-098-PMC7273647-群养母猪日粮纤维-社会行为与泌乳期表现.pdf`
+- SHA-256　`3a988740686b99de74c726a8491ba96e106ea2fff3ab14d4c6b5bac45d3cf8d2`
+
+### PAPER-099 — Validation of Standing and Locomotion Scoring, Behavioral Assessments, and Mechanical Nociceptive Threshold Testing on Naturally Occurring Sow Lameness
+- 作者或机关　Anna K. Forseth, Locke A. Karriker, Suzanne T. Millman, Kenneth J. Stalder, Rebecca L. Parsons, Samaneh Azarpajouh, Anna K. Johnson
+- 年份与刊物　2023 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC10252076/
+- DOI　10.3390/ani13111801
+- 版权声明　© 2023 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-099-PMC10252076-母猪自然发生跛行的站立和步态评分验证.pdf`
+- SHA-256　`0788467aacdb1edbc146a76dec5e9ccb874986d8e183c14f79f404e8ccda5fe5`
+
+### PAPER-100 — Pressure mat analysis of naturally occurring lameness in young pigs after weaning
+- 作者或机关　Ellen Meijer, Maarten Oosterlinck, Arie van Nes, Willem Back, Franz Josef van der Staay
+- 年份与刊物　2014 · BMC Veterinary Research
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC4236822/
+- DOI　10.1186/s12917-014-0193-8
+- 版权声明　Copyright © 2014 Meijer et al.; licensee BioMed Central Ltd.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-100-PMC4236822-断奶后仔猪自然跛行的压力垫分析.pdf`
+- SHA-256　`1a882d369c737e0463716194cd459e28096aa4e638a49b93d4e4d2a2f1bda138`
+
+### PAPER-101 — Incidence of lameness and abrasions in piglets in identical farrowing pens with four different types of floor
+- 作者或机关　Mate Zoric, Ebba Nilsson, Nils Lundeheim, Per Wallgren
+- 年份与刊物　2009 · Acta Veterinaria Scandinavica
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC2697160/
+- DOI　10.1186/1751-0147-51-23
+- 版权声明　Copyright © 2009 Zoric et al; licensee BioMed Central Ltd.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/2.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-101-PMC2697160-不同产栏地面与仔猪跛行和擦伤.pdf`
+- SHA-256　`3eb9522ee8c72f9ac3736fc726f9262cf576cc33826f57f3c56be2fff160a253`
+
+### PAPER-102 — Do Rubber Floor Mats Prevent Lameness in Gestating Sows Housed in Large Groups? A Field Experiment on Three Commercial Farms in France
+- 作者或机关　Adeline Huneau-Salaün, Stéphanie Bougeard, Loïc Balaine, Florent Eono, Éric Eveno, Maxime Guillermic, Rodolphe Thomas, Nicolas Rose, Françoise Pol
+- 年份与刊物　2021 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC8614336/
+- DOI　10.3390/ani11113160
+- 版权声明　© 2021 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-102-PMC8614336-群养妊娠母猪橡胶地垫的多场现场试验.pdf`
+- SHA-256　`bc9c25d645f5c591808a4d7646a9ad6dfe94bfeadae17f74f24b9d0f1fba7b86`
+
+### PAPER-103 — The in-utero experience of piglets born from sows with lameness shapes their life trajectory
+- 作者或机关　Marisol Parada Sarmiento, Thiago Bernardino, Patricia Tatemoto, Gina Polo, Adroaldo José Zanella
+- 年份与刊物　2021 · Scientific Reports
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC8219680/
+- DOI　10.1038/s41598-021-92507-2
+- 版权声明　© The Author(s) 2021
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-103-PMC8219680-妊娠期母猪跛行与后代发育.pdf`
+- SHA-256　`faca4947ad1a87e2c910a2ede5fcfadf61ffdc399840ddc7180c3220f559af0f`
+
+### PAPER-104 — Pigs’ capacity to experience feelings and to suffer from tail lesion, ear lesion and lameness: Exploring citizens and pig farm and abattoir workers’ knowledge and perceptions
+- 作者或机关　Dayane Lemos Teixeira, Laura C. Salazar, Daniel Enriquez-Hidalgo, Maria José Hötzel
+- 年份与刊物　2023 · PLOS ONE
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC10212169/
+- DOI　10.1371/journal.pone.0286188
+- 版权声明　© 2023 Teixeira et al
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-104-PMC10212169-猪场与屠宰场从业者对跛行和尾耳损伤的认知.pdf`
+- SHA-256　`c9d5c1acc2594adcc96d235304e135007ccb7f90c403f4c4a198b541315d1886`
+
+### PAPER-105 — Breeding for resilience in finishing pigs can decrease tail biting, lameness and mortality
+- 作者或机关　Wim Gorssen, Carmen Winters, Roel Meyermans, Léa Chapard, Katrijn Hooyberghs, Jürgen Depuydt, Steven Janssens, Han Mulder, Nadine Buys
+- 年份与刊物　2024 · Genetics, Selection, Evolution : GSE
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC11191330/
+- DOI　10.1186/s12711-024-00919-1
+- 版权声明　© The Author(s) 2024
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-105-PMC11191330-育肥猪抗逆性选育与跛行-咬尾及死亡.pdf`
+- SHA-256　`3aa8bd8050e722edf81b9da99a7d463740af726b6268631233cd71e601dd2f13`
+
+### PAPER-106 — Tail-Biting in Pigs: A Scoping Review
+- 作者或机关　Maggie Henry, Hannah Jansen, Maria del Rocio Amezcua, Terri L. O’Sullivan, Lee Niel, Anna Kate Shoveller, Robert M. Friendship
+- 年份与刊物　2021 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC8300120/
+- DOI　10.3390/ani11072002
+- 版权声明　© 2021 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-106-PMC8300120-猪咬尾行为的范围综述.pdf`
+- SHA-256　`ebe82b10ebcdb5e94e8b9236f1c97472a87415980f3a3e5e70bda23f131d95c4`
+
+### PAPER-107 — Evaluation of a scheme to identify risks for tail biting in pigs
+- 作者或机关　Roberta Maria D’Alessio, Conor G. Mc Aloon, Carla Correia-Gomes, Alison Hanlon, Keelin O’Driscoll
+- 年份与刊物　2024 · PLOS ONE
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC11361435/
+- DOI　10.1371/journal.pone.0305960
+- 版权声明　© 2024 D’Alessio et al
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-107-PMC11361435-咬尾风险评估方法验证.pdf`
+- SHA-256　`ec44087fa27fe5bed39327a691c9adeafa8875d0999e92b06007b81c3bd1d05a`
+
+### PAPER-108 — Managing undocked pigs – on-farm prevention of tail biting and attitudes towards tail biting and docking
+- 作者或机关　Anna Valros, Camilla Munsterhjelm, Laura Hänninen, Tiina Kauppinen, Mari Heinonen
+- 年份与刊物　2016 · Porcine Health Management
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC5382372/
+- DOI　10.1186/s40813-016-0020-7
+- 版权声明　© Valros et al. 2016
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-108-PMC5382372-保留完整尾巴猪群的场内管理.pdf`
+- SHA-256　`2057d009bc7aa2f297f12a2731a09262885aae5b671ca8acd23d623fc4fb97b2`
+
+### PAPER-109 — A survey of straw use and tail biting in Swedish pig farms rearing undocked pigs
+- 作者或机关　Torun Wallgren, Rebecka Westin, Stefan Gunnarsson
+- 年份与刊物　2016 · Acta Veterinaria Scandinavica
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC5139032/
+- DOI　10.1186/s13028-016-0266-8
+- 版权声明　© The Author(s) 2016
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-109-PMC5139032-瑞典猪场垫草使用与咬尾调查.pdf`
+- SHA-256　`9518a218f244cc88a7ead4fcd5bfe6da60bd3fcccd04c4d55ed87af8fcb1e3fd`
+
+### PAPER-110 — A Review of the Effects of Non-Straw Enrichment on Tail Biting in Pigs
+- 作者或机关　Stephanie Buijs, Ramon Muns
+- 年份与刊物　2019 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC6826462/
+- DOI　10.3390/ani9100824
+- 版权声明　© 2019 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-110-PMC6826462-非秸秆类环境丰富材料与咬尾行为综述.pdf`
+- SHA-256　`a3616c4969cf54c2e9da3f943964816b12b3c5e1ba8cdca86a132dd8f4f3884f`
+
+### PAPER-111 — Impact of feed, light and access to manipulable material on tail biting in pigs with intact tails
+- 作者或机关　Per Wallgren, Magnus Johansson, Torun Wallgren, Zeljko Susic, Kerstin Sigfridson, Sven-Erik Johansson
+- 年份与刊物　2024 · Acta Veterinaria Scandinavica
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC10777577/
+- DOI　10.1186/s13028-023-00716-8
+- 版权声明　© The Author(s) 2023
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-111-PMC10777577-饲喂-光照与可操作材料对咬尾的影响.pdf`
+- SHA-256　`7ff16c6675eaf552ae196bfd2edf6403515e6ab361ed7825ee0186a4af9e6780`
+
+### PAPER-112 — Impact of Feeder Access and Stocking Density on Tail Injuries and Performance in Weaned Piglets
+- 作者或机关　Anne Maria Stevina Huting, Francesc Molist, Piet van der Aar
+- 年份与刊物　2025 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC12189744/
+- DOI　10.3390/ani15121749
+- 版权声明　© 2025 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-112-PMC12189744-采食位-饲养密度与断奶仔猪尾部损伤.pdf`
+- SHA-256　`539a9bab0d0154bed3466323091794fb2a5c74ed441347190c2cedad3bf3bfce`
+
+### PAPER-113 — Individual behavioral correlates of tail biting in pre-finishing piglets
+- 作者或机关　Marc Bagaria, Laura Kuiper, Ellen Meijer, Elisabeth H. M. Sterck
+- 年份与刊物　2022 · Frontiers in Veterinary Science
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC9760930/
+- DOI　10.3389/fvets.2022.1033463
+- 版权声明　Copyright © 2022 Bagaria, Kuiper, Meijer and Sterck.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-113-PMC9760930-育肥前仔猪个体行为与咬尾的关联.pdf`
+- SHA-256　`79174f0ad3cf7d059a5d4870334174b4f3826e7157dfcb2bd501b26b245685b0`
+
+### PAPER-114 — Tail Posture as an Indicator of Tail Biting in Undocked Finishing Pigs
+- 作者或机关　Torun Wallgren, Anne Larsen, Stefan Gunnarsson
+- 年份与刊物　2019 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC6356854/
+- DOI　10.3390/ani9010018
+- 版权声明　© 2019 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-114-PMC6356854-以尾部姿态观察育肥猪咬尾风险.pdf`
+- SHA-256　`402b41c9702234368515e2b7a35fe577c63b8efbd540d5ce70de2b555ab00d1e`
+
+### PAPER-115 — Automatic early warning of tail biting in pigs: 3D cameras can detect lowered tail posture before an outbreak
+- 作者或机关　Richard B. D’Eath, Mhairi Jack, Agnieszka Futro, Darren Talbot, Qiming Zhu, David Barclay, Emma M. Baxter
+- 年份与刊物　2018 · PLoS ONE
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC5884497/
+- DOI　10.1371/journal.pone.0194524
+- 版权声明　© 2018 D’Eath et al
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-115-PMC5884497-三维摄像头与尾部姿态变化预警.pdf`
+- SHA-256　`778cefa9e4c1f698d4e4b70f47da4e247f138702dc9a692b18da6b5bbf43b41c`
+
+### PAPER-116 — Prediction of Tail Biting Events in Finisher Pigs from Automatically Recorded Sensor Data
+- 作者或机关　Mona Lilian Vestbjerg Larsen, Lene Juul Pedersen, Dan Børge Jensen
+- 年份与刊物　2019 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC6681100/
+- DOI　10.3390/ani9070458
+- 版权声明　© 2019 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-116-PMC6681100-利用自动采集的传感器数据预测咬尾.pdf`
+- SHA-256　`ba510ab273b3ce180ca528e9eab931948c2a4b5fe1657fb25b222d16d55be9d1`
+
+### PAPER-117 — Machine learning algorithms can predict tail biting outbreaks in pigs using feeding behaviour records
+- 作者或机关　Catherine Ollagnier, Claudia Kasper, Anna Wallenbeck, Linda Keeling, Giuseppe Bee, Siavash A. Bigdeli
+- 年份与刊物　2023 · PLOS ONE
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC9815639/
+- DOI　10.1371/journal.pone.0252002
+- 版权声明　© 2023 Ollagnier et al
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-117-PMC9815639-基于采食行为记录的咬尾风险预测.pdf`
+- SHA-256　`24f86846a3ae748cc8e666dcea73a85af822b9f7e655cd686323517d6c9dad92`
+
+### PAPER-118 — Automatic monitoring and detection of tail-biting behavior in groups of pigs using video-based deep learning methods
+- 作者或机关　Franziska Hakansson, Dan Børge Jensen
+- 年份与刊物　2023 · Frontiers in Veterinary Science
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC9879576/
+- DOI　10.3389/fvets.2022.1099347
+- 版权声明　Copyright © 2023 Hakansson and Jensen.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-118-PMC9879576-基于视频的群养猪咬尾行为识别.pdf`
+- SHA-256　`01e1cf498e9d1ef89c30e61417207e93f457fafa1aa9bed059b4770d23801ab4`
+
+### PAPER-119 — Modeling of Heat Stress in Sows—Part 1: Establishment of the Prediction Model for the Equivalent Temperature Index of the Sows
+- 作者或机关　Mengbing Cao, Chao Zong, Xiaoshuai Wang, Guanghui Teng, Yanrong Zhuang, Kaidong Lei
+- 年份与刊物　2021 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC8161218/
+- DOI　10.3390/ani11051472
+- 版权声明　© 2021 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-119-PMC8161218-母猪热应激建模之一-等效温度指数.pdf`
+- SHA-256　`9a20da7c0020d05fed849d435c693a424490afd8b14165ec3877ec82888f6de7`
+
+### PAPER-120 — Modeling of Heat Stress in Sows Part 2: Comparison of Various Thermal Comfort Indices
+- 作者或机关　Mengbing Cao, Chao Zong, Yanrong Zhuang, Guanghui Teng, Shengnan Zhou, Ting Yang
+- 年份与刊物　2021 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC8224342/
+- DOI　10.3390/ani11061498
+- 版权声明　© 2021 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-120-PMC8224342-母猪热应激建模之二-热舒适指标比较.pdf`
+- SHA-256　`4f7bc5a3c0350a94e99d6fbcd4bcee990d05a31aa49311c20ef54b592aea68e6`
+
+### PAPER-121 — A methodology for mapping current and future heat stress risk in pigs
+- 作者或机关　J. Y. Mutua, K. Marshall, B. K. Paul, A. M. O. Notenbaert
+- 年份与刊物　2020 · Animal
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC7435152/
+- DOI　10.1017/S1751731120000865
+- 版权声明　© The Animal Consortium 2020
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-121-PMC7435152-猪群热应激时空风险制图方法.pdf`
+- SHA-256　`e1d49c70c467d9e1889b8c47410855423a3c022558638084acd4c24cc859283c`
+
+### PAPER-122 — Effect of Floor Cooling on Behavior and Heart Rate of Late Lactation Sows Under Acute Heat Stress
+- 作者或机关　Severine P. Parois, Francisco A. Cabezón, Allan P. Schinckel, Jay S. Johnson, Robert M. Stwalley, Jeremy N. Marchant-Forde
+- 年份与刊物　2018 · Frontiers in Veterinary Science
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC6160566/
+- DOI　10.3389/fvets.2018.00223
+- 版权声明　Copyright © 2018 Parois, Cabezón, Schinckel, Johnson, Stwalley and Marchant-Forde.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-122-PMC6160566-急性热应激时地板降温与泌乳母猪行为和心率.pdf`
+- SHA-256　`53bfb2892ef23a75355f21faf04bfe55b94eeb06376f84de555875b2ec5ec4c6`
+
+### PAPER-123 — Cooling lactating sows exposed to early summer heat wave alters circadian patterns of behavior and rhythms of respiration, rectal temperature, and saliva melatonin
+- 作者或机关　Wonders Ogundare, Kelsey Teeple, Elizabeth Fisher, Corrin Davis, Leriana Garcia Reis, Amber Jannasch, Linda M. Beckett, Allan Schinckel, Radiah Minor, Theresa Casey
+- 年份与刊物　2024 · PLOS ONE
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC11527313/
+- DOI　10.1371/journal.pone.0310787
+- 版权声明　© 2024 Ogundare et al
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-123-PMC11527313-初夏热浪期间泌乳母猪降温与昼夜节律.pdf`
+- SHA-256　`6647a2d0ea7986b570f48101c9e2981d6dc808cc44e64bf32d061402d73f1eaf`
+
+### PAPER-124 — Evaluation of Actual Ventilation Rates and Efficiency in Research-Scale Pig Houses Based on Ventilation Configurations
+- 作者或机关　Se-yeon Lee, Lak-yeong Choi, Jinseon Park, Kehinde Favour Daniel, Se-woon Hong, Kyeongseok Kwon, Okhwa Hwang
+- 年份与刊物　2023 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC10416980/
+- DOI　10.3390/ani13152451
+- 版权声明　© 2023 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-124-PMC10416980-实验猪舍通风布局与实际换气效率.pdf`
+- SHA-256　`6bc68d03fa472084879f173a5bb245f7175c46a011c3df3210a44908303221bc`
+
+### PAPER-125 — Effects of a Combined Geothermal and Solar Heating System as a Renewable Energy Source in a Pig House and Estimation of Energy Consumption Using Artificial Intelligence-Based Prediction Model
+- 作者或机关　Hong-Seok Mun, Muhammad Ammar Dilawar, Shad Mahfuz, Keiven Mark B. Ampode, Veasna Chem, Young-Hwa Kim, Jong-Pil Moon, Chul-Ju Yang
+- 年份与刊物　2022 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC9597749/
+- DOI　10.3390/ani12202860
+- 版权声明　© 2022 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-125-PMC9597749-猪舍地热与太阳能联合供暖及能耗预测.pdf`
+- SHA-256　`4119e7695ec3cfc38fb0f66a2b0be34211e8404cf6c702823f4b2c243f318a1f`
+
+### PAPER-126 — Establishing Trailer Ventilation (Boarding) Requirements for Finishing Pigs during Transport
+- 作者或机关　John McGlone, Avi Sapkota, Anna Johnson, Rebecca Kephart
+- 年份与刊物　2014 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC4494307/
+- DOI　10.3390/ani4030515
+- 版权声明　© 2014 by the authors; licensee MDPI, Basel, Switzerland.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/3.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-126-PMC4494307-育肥猪运输车辆通风条件研究.pdf`
+- SHA-256　`8b2f3d5eebe7efa1133f904277028ecc414d4ca1169a6bc4e37cd61288f82d90`
+
+### PAPER-127 — Use of drinkers by finisher pigs depend on drinker location, pig age, time of day, stocking density and tail damage
+- 作者或机关　Mona Lilian Vestbjerg Larsen, Lene Juul Pedersen
+- 年份与刊物　2022 · Frontiers in Veterinary Science
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC9733719/
+- DOI　10.3389/fvets.2022.1029803
+- 版权声明　Copyright © 2022 Larsen and Pedersen.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-127-PMC9733719-饮水器位置-日龄-饲养密度与饮水行为.pdf`
+- SHA-256　`dff8ba3fb41f1c95df1bda73b80ee96b9d3a92ac0915e1abd8a54356b25d64d6`
+
+### PAPER-128 — Modeling and predicting water consumption in fattening pigs using autoregressive moving average with external parameters
+- 作者或机关　Maria Marroco, Amanda Fernández-Fontelo, Joaquim Segalés, Beatriz García-Morante
+- 年份与刊物　2026 · Scientific Reports
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC13022239/
+- DOI　10.1038/s41598-026-40343-7
+- 版权声明　© The Author(s) 2026
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-128-PMC13022239-育肥猪耗水量建模与预测.pdf`
+- SHA-256　`690bfbf85cd2d7dc31bf86acc2206aece97f06030d0bec3a010f95db6fc049e6`
+
+### PAPER-129 — Circadian rhythms and diurnal patterns in the feed intake behaviour of growing-finishing pigs
+- 作者或机关　Jacinta D. Bus, Iris J. M. M. Boumans, Jasper Engel, Dennis E. te Beest, Laura E. Webb, Eddie A. M. Bokkers
+- 年份与刊物　2023 · Scientific Reports
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC10519948/
+- DOI　10.1038/s41598-023-42612-1
+- 版权声明　© The Author(s) 2023
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-129-PMC10519948-生长育肥猪采食的日内规律与昼夜节律.pdf`
+- SHA-256　`258b841cdcd38c14eeb31c36db433ef3376ca1f2b5535d3bb2809b7a46a63884`
+
+### PAPER-130 — The influence of feeding behaviour on growth performance, carcass and meat characteristics of growing pigs
+- 作者或机关　Giuseppe Carcò, Luigi Gallo, Mirco Dalla Bona, Maria Angeles Latorre, Manuel Fondevila, Stefano Schiavon
+- 年份与刊物　2018 · PLoS ONE
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC6188860/
+- DOI　10.1371/journal.pone.0205572
+- 版权声明　© 2018 Carcò et al
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-130-PMC6188860-采食行为与生长表现及胴体性状.pdf`
+- SHA-256　`3d3898ba5cf2e8fa6955eec68db1fa815e7e7ddf602e6518cb4b1a77089e898c`
+
+### PAPER-131 — A Review of Visual Estimation Research on Live Pig Weight
+- 作者或机关　Zhaoyang Wang, Qifeng Li, Qinyang Yu, Wentai Qian, Ronghua Gao, Rong Wang, Tonghui Wu, Xuwen Li
+- 年份与刊物　2024 · Sensors (Basel, Switzerland)
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC11548296/
+- DOI　10.3390/s24217093
+- 版权声明　© 2024 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-131-PMC11548296-活猪视觉估重研究综述.pdf`
+- SHA-256　`35f9effa7d43d19a25effe955377eb785ffebd8840c78ed0b5204b008c12bd17`
+
+### PAPER-132 — Validity of Weight Estimation Models in Pigs Reared under Different Management Conditions
+- 作者或机关　Marvelous Sungirai, Lawrence Masaka, Tonderai Maxwell Benhura
+- 年份与刊物　2014 · Veterinary Medicine International
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC4058125/
+- DOI　10.1155/2014/530469
+- 版权声明　Copyright © 2014 Marvelous Sungirai et al.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/3.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-132-PMC4058125-不同管理条件下猪只估重模型的验证.pdf`
+- SHA-256　`312c4d1a37244301cd4f0eb661180ad89309fb5ffeaff4a27227450374f6f003`
+
+### PAPER-133 — On-Barn Pig Weight Estimation Based on Body Measurements by Structure-from-Motion (SfM)
+- 作者或机关　Andrea Pezzuolo, Veronica Milani, DeHai Zhu, Hao Guo, Stefano Guercini, Francesco Marinello
+- 年份与刊物　2018 · Sensors (Basel, Switzerland)
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC6263682/
+- DOI　10.3390/s18113603
+- 版权声明　© 2018 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-133-PMC6263682-猪舍现场三维重建与体尺估重.pdf`
+- SHA-256　`bb1c5e3a7b6472b9c1c695d963e9587a24990b9e0b2086c5ea48717cee0c8503`
+
+### PAPER-134 — Body Weight Estimation for Pigs Based on 3D Hybrid Filter and Convolutional Neural Network
+- 作者或机关　Zihao Liu, Jingyi Hua, Hongxiang Xue, Haonan Tian, Yang Chen, Haowei Liu
+- 年份与刊物　2023 · Sensors (Basel, Switzerland)
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC10537768/
+- DOI　10.3390/s23187730
+- 版权声明　© 2023 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-134-PMC10537768-三维混合滤波与卷积神经网络估重.pdf`
+- SHA-256　`13275b30f4113e4127256917bac7543e00dccb611d6ac64de0be672604bfc348`
+
+### PAPER-135 — Data recording and use of data tools for pig health management: perspectives of stakeholders in pig farming
+- 作者或机关　Xiao Zhou, Andrea Knörr, Beatriz Garcia Morante, Carla Correia-Gomes, Lucia Dieste Pérez, Joaquim Segalés, Marina Sibila, Carles Vilalta, Alison Burrell, Tijs Tobias, Michael Siegrist, Angela Bearth
+- 年份与刊物　2025 · Frontiers in Veterinary Science
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC11782995/
+- DOI　10.3389/fvets.2024.1490770
+- 版权声明　Copyright © 2025 Zhou, Knörr, Garcia Morante, Correia-Gomes, Dieste Pérez, Segalés, Sibila, Vilalta, Burrell, Tobias, Siegrist and Bearth.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-135-PMC11782995-猪群健康管理中的数据记录与工具使用.pdf`
+- SHA-256　`78123d02230324ebc2b6b56debe71a4403094e207afa333bc7f8548e87ecbb57`
+
+### PAPER-136 — A Systematic Review on Validated Precision Livestock Farming Technologies for Pig Production and Its Potential to Assess Animal Welfare
+- 作者或机关　Yaneth Gómez, Anna H. Stygar, Iris J. M. M. Boumans, Eddie A. M. Bokkers, Lene J. Pedersen, Jarkko K. Niemi, Matti Pastell, Xavier Manteca, Pol Llonch
+- 年份与刊物　2021 · Frontiers in Veterinary Science
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC8160240/
+- DOI　10.3389/fvets.2021.660565
+- 版权声明　Copyright © 2021 Gómez, Stygar, Boumans, Bokkers, Pedersen, Niemi, Pastell, Manteca and Llonch.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-136-PMC8160240-精准养猪技术验证与福利评估系统综述.pdf`
+- SHA-256　`a94190f907f7322fc08495fd962507b099fb7ac51cec424f39a1c5a5220fb2b0`
+
+### PAPER-137 — The Application of Cameras in Precision Pig Farming: An Overview for Swine-Keeping Professionals
+- 作者或机关　Elanchezhian Arulmozhi, Anil Bhujel, Byeong-Eun Moon, Hyeon-Tae Kim
+- 年份与刊物　2021 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC8388688/
+- DOI　10.3390/ani11082343
+- 版权声明　© 2021 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-137-PMC8388688-摄像头在精准养猪中的应用概览.pdf`
+- SHA-256　`4d313d2549bca592963e3156061357b851d745a3187827e70fd7ebec7850e4d9`
+
+### PAPER-138 — The Research Progress of Vision-Based Artificial Intelligence in Smart Pig Farming
+- 作者或机关　Shunli Wang, Honghua Jiang, Yongliang Qiao, Shuzhen Jiang, Huaiqin Lin, Qian Sun
+- 年份与刊物　2022 · Sensors (Basel, Switzerland)
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC9460267/
+- DOI　10.3390/s22176541
+- 版权声明　© 2022 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-138-PMC9460267-视觉人工智能在智慧猪场中的研究进展.pdf`
+- SHA-256　`d01b9e54b094c2399b3b0c520a760ecc8ad80512e287d78cfe1e277dc8dfb772`
+
+### PAPER-139 — Advancing precision livestock farming in pigs through markerless pose estimation: a comparison between DeepLabCut and SLEAP
+- 作者或机关　Vladimir Živković, Hassan-Roland Nasser
+- 年份与刊物　2025 · Animal Frontiers: The Review Magazine of Animal Agriculture
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC13171238/
+- DOI　10.1093/af/vfaf052
+- 版权声明　© The Author(s) 2025. Published by Oxford University Press on behalf of the American Society of Animal Science.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-139-PMC13171238-猪只无标记姿态估计方法比较.pdf`
+- SHA-256　`df60d7bdca21c9cdce1b358169809f4fafdcbee812778e0216c9fa582edfe5fe`
+
+### PAPER-140 — Estimation of gestating sows’ welfare status based on machine learning methods and behavioral data
+- 作者或机关　Maëva Durand, Christine Largouët, Louis Bonneau de Beaufort, Jean-Yves Dourmad, Charlotte Gaillard
+- 年份与刊物　2023 · Scientific Reports
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC10686986/
+- DOI　10.1038/s41598-023-46925-z
+- 版权声明　© The Author(s) 2023
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-140-PMC10686986-利用行为数据评估妊娠母猪福利.pdf`
+- SHA-256　`8c9b4cce75c9e789a2827d892d9f19984a237c27d23340c12d191c338bb90e16`
+
+### PAPER-141 — Farmers’ Perspectives of the Benefits and Risks in Precision Livestock Farming in the EU Pig and Poultry Sectors
+- 作者或机关　Idan Kopler, Uri Marchaim, Ildikó E. Tikász, Sebastian Opaliński, Eugen Kokin, Kevin Mallinger, Thomas Neubauer, Stefan Gunnarsson, Claus Soerensen, Clive J. C. Phillips, Thomas Banhazi
+- 年份与刊物　2023 · Animals : an Open Access Journal from MDPI
+- 来源　https://pmc.ncbi.nlm.nih.gov/articles/PMC10525424/
+- DOI　10.3390/ani13182868
+- 版权声明　© 2023 by the authors.
+- 许可依据　CC BY · https://creativecommons.org/licenses/by/4.0/
+- 变更　原刊 PDF，未修改
+- 文件　`01-cc-by-papers/PAPER-141-PMC10525424-欧盟养殖户对精准养殖技术收益与风险的看法.pdf`
+- SHA-256　`c198e296063789592889bc23d726f96ca170da9622876895ede934bd613e4d2f`
