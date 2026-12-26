@@ -20,7 +20,7 @@ import {
 } from 'element-plus'
 import { useSession } from '@/stores/session'
 import { time, err } from '@/shared/utils/format'
-import { summarizeCalls } from './call-summary'
+import { pricedSubtotal, summarizeCalls } from './call-summary'
 type Kind = 'CHAT' | 'EMBEDDING' | 'RERANK'
 const kinds = { CHAT: '对话 Chat', EMBEDDING: '嵌入 Embedding', RERANK: '重排 Rerank' }
 const scopes = { PUBLIC: '公共资料', FARM: '猪场私有资料', CLINICAL: '临床数据' }
@@ -151,6 +151,7 @@ function change(p: Profile, action: string) {
       ElMessage.success(action === 'probe' ? '连接及响应校验通过' : next.enabled ? '已启用' : '已停用')
   })
 }
+const fees = computed(() => pricedSubtotal(calls.value))
 const summaries = computed(() => summarizeCalls(calls.value))
 function logs(p: Profile) {
   run(async () => {
@@ -273,6 +274,7 @@ function logs(p: Profile) {
       ><ElEmpty v-if="!calls.length" description="暂无调用" />
       <ElCard v-else shadow="never">
         <strong>按操作统计 · 最近 {{ calls.length }} 次</strong>
+        <p>本页可核算小计 {{ fees.amount == null ? '暂无' : '¥' + fees.amount }} · 已核算 {{ fees.priced }} 次 · 未核算 {{ fees.unknown }} 次</p>
         <div v-for="item in summaries" :key="item.operation">
           <p>{{ item.operation }} · {{ item.count }} 次 · 成功率 {{ item.successRate }}% · 失败 {{ item.failures }} 次</p>
           <p>P95 耗时 {{ item.p95 }} ms · 输入 {{ item.inputChars }} 字符</p>

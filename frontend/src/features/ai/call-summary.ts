@@ -17,3 +17,18 @@ export function summarizeCalls(samples: Sample[]) {
     }
   })
 }
+
+// Preserve all twelve decimal places returned by PostgreSQL without rounding to cents.
+export function pricedSubtotal(samples: { costCny?: string | null }[]) {
+  const unit = 10n ** 12n
+  let total = 0n, priced = 0
+  for (const {costCny} of samples) {
+    if (typeof costCny !== 'string' || !/^\d{1,20}(\.\d{1,12})?$/.test(costCny)) continue
+    const [whole, fraction = ''] = costCny.split('.')
+    total += BigInt(whole) * unit + BigInt(fraction.padEnd(12,'0'))
+    priced++
+  }
+  const decimal = (total % unit).toString().padStart(12,'0').replace(/0+$/,'')
+  const amount = (total / unit).toString() + (decimal ? '.' + decimal : '')
+  return {priced, unknown:samples.length-priced, amount:priced ? amount : null}
+}
