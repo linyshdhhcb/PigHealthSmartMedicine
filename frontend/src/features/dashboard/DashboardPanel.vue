@@ -5,6 +5,7 @@ import HealthSignals from '@/features/dashboard/components/HealthSignals.vue'
 import ReportExport from '@/features/reporting/ReportExport.vue'
 import { defineAsyncComponent, computed, onMounted, ref } from 'vue'
 import {
+  ElSegmented,
   ElAlert,
   ElButton,
   ElCard,
@@ -80,7 +81,10 @@ const labels: Record<string, string> = {
   SUCCEEDED: '已处理',
   REVIEW: '待复查',
 }
-const shortcuts = computed(() =>
+const perspective = ref('全部')
+const perspectives = ['全部',...(vet?['兽医']:[]),...(s.manager?['管理']:[]),...(s.me?.bindings.some(b=>b.role==='WORKER')?['养殖']:[])]
+const shortcutGroups:Record<string,string[]>={兽医:['triage','casebook','reviews'],管理:['digital-screen','smart-farm','members','handovers','stock-events'],养殖:['inspection','incidents','care']}
+const originalShortcuts = computed(() =>
   platform
     ? [
         ['猪场管理', 'farms'],
@@ -111,6 +115,10 @@ const shortcuts = computed(() =>
         ['智能问答', 'assistant'],
       ],
 )
+const shortcuts=computed(()=>{
+  const group=shortcutGroups[perspective.value]
+  return !group?originalShortcuts.value:[...originalShortcuts.value].sort((a,b)=>Number(group.includes(b[1]!))-Number(group.includes(a[1]!)))
+})
 function shortcut(key: string) {
   if (key === 'inspection' && board.value)
     emit('open', key, 'today|' + board.value.timezone + '|' + board.value.asOf)
@@ -292,6 +300,7 @@ onMounted(load)
         }}
       </p>
       <div class="line">
+        <ElSegmented v-if="!platform && perspectives.length>2" v-model="perspective" :options="perspectives" aria-label="首页快捷入口排序" />
         <ElButton
           v-for="[name, key] in shortcuts"
           :key="key"

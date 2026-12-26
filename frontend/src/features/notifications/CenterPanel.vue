@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import TransferInbox from './TransferInbox.vue'
+import { ElTimeline, ElTimelineItem } from 'element-plus'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, onMounted, onUnmounted, ref, reactive, watch } from 'vue'
@@ -91,6 +93,9 @@ const rows = ref<Entry[]>([]),
   next = ref<string | null>(null)
 const history = ref<string[]>([])
 const detail = ref<Entry>()
+const transfers = ref<InstanceType<typeof TransferInbox>>()
+const steps = ref<{seq:number;status:string;happenedAt:string;round:number;login?:string;dueAt?:string}[]>([])
+const stepError = ref(false)
 const drawer = ref(false)
 const status = ref(props.audit ? '' : 'PENDING'),
   date = ref<Date>(),
@@ -99,6 +104,9 @@ const status = ref(props.audit ? '' : 'PENDING'),
   action = ref(''),
   trace = ref('')
 const labels: Record<string, string> = {
+  WITHDRAWN: '已撤销',
+  MANAGER_NUDGE: '管理者催办',
+  FOLLOW_UP_REQUEST: '请求病例复查',
   OPEN: '待办理',
   PENDING: '未办结',
   OVERDUE: '已逾期',
@@ -223,6 +231,18 @@ async function inspect(row: Entry) {
       row.readAt = new Date().toISOString()
       emit('changed')
     }
+    steps.value = []
+    stepError.value = false
+    if (!personal.value && s.farm && task.value) {
+      try {
+        const items = await s.api<typeof steps.value>(base.value+'/work-items/'+result.workId+'/steps')
+        if(current !== generation) return
+        steps.value = items
+      } catch {
+        if(current !== generation) return
+        stepError.value = true
+      }
+    }
     detail.value = result
     drawer.value = true
     if (status.value === 'UNREAD') rows.value = rows.value.filter((r) => r.id !== row.id)
@@ -334,7 +354,7 @@ const form = reactive({
   selected: undefined as number | undefined,
   reason: '',
 })
-const assigning = computed(() => ['分派任务', '改派'].includes(command.value))
+const assigning = computed(() => ['分派任务', '改派','发起交接'].includes(command.value))
 let key = crypto.randomUUID()
 async function edit(value: string) {
   key = crypto.randomUUID()
@@ -362,7 +382,7 @@ async function edit(value: string) {
           value === '分派任务' ||
           (c.penId === detail.value?.penId &&
             c.role === detail.value.role &&
-            c.login !== detail.value.login),
+            c.login !== detail.value.login && (value!=='发起交接' || c.login!==s.me?.user.login)),
       )
     } catch (e) {
       formError.value = failure(e)
@@ -384,12 +404,12 @@ async function submit() {
   }
   saving.value = true
   formError.value = ''
-  const suffix = command.value === '改派' ? 'reassign' : command.value === '办结' ? 'complete' : 'cancel'
+  const suffix = command.value==='催办'?'nudge':command.value==='请求复查'?'follow-up':command.value==='发起交接'?'offer':command.value === '改派' ? 'reassign' : command.value === '办结' ? 'complete' : 'cancel'
   try {
     await s.api(
       base.value + '/work-items' + (create ? '' : '/' + detail.value!.workId + '/' + suffix),
       'POST',
-      {
+      ['offer','follow-up','nudge'].includes(suffix) ? {reason:form.reason,memberId:person?.memberId} : {
         title: form.title,
         priority: form.priority,
         dueAt: form.dueAt,
@@ -404,6 +424,7 @@ async function submit() {
     formOpen.value = false
     drawer.value = false
     ElMessage.success(command.value + '成功')
+    if(suffix==='offer') void transfers.value?.load()
     emit('changed')
     search()
   } catch (e) {
@@ -441,6 +462,7 @@ async function submit() {
         >分派任务</ElButton
       >
     </div>
+    <TransferInbox v-if="!audit && !personal && s.farm && task" :key="s.base" ref="transfers" @changed="search();emit('changed')" />
     <p>
       {{
         audit
@@ -596,6 +618,17 @@ async function submit() {
           }}</ElDescriptionsItem>
         </template>
       </ElDescriptions>
+      <ElAlert v-if="!audit && stepError" title="流转历史暂不可用，请重新打开待办" type="warning" :closable="false"/>
+      <ElTimeline v-if="!audit && steps.length" style="margin-top:20px">
+        <ElTimelineItem v-for="step in steps" :key="step.seq" :timestamp="time(step.happenedAt)">
+          第 {{step.round}} 轮 · {{labels[step.status] || step.status}} · {{step.login||'队列'}} · 截止 {{time(step.dueAt || '')}}
+        </ElTimelineItem>
+      </ElTimeline>
+      <div v-if="!audit && s.manager && !personal && task && detail.status==='OPEN'" class="mz-action-group">
+        <ElButton v-if="detail.kind==='INCIDENT'" @click="edit('催办')">催办待接诊上报</ElButton>
+        <ElButton v-if="detail.kind==='CASE'" @click="edit('请求复查')">请求复查</ElButton>
+        <ElButton v-if="detail.login && ['DUTY','CASE'].includes(detail.kind)" @click="edit('发起交接')">发起交接</ElButton>
+      </div>
       <template v-if="audit">
         <article v-for="(change, i) in changes" :key="i">
           <h3>{{ auditEntities[change.entity] ?? change.entity }}</h3>
@@ -737,11 +770,13 @@ async function submit() {
         /></ElFormItem>
       </template>
       <ElAlert
-        v-if="command === '改派' && detail?.kind === 'CASE'"
+        v-if="['改派','发起交接'].includes(command) && detail?.kind === 'CASE'"
         type="warning"
         :closable="false"
         title="接任兽医须覆盖全部关联栏位。交接将撤销原会诊、停用草稿并暂停执行，接任人需重新确认并制定方案。原截止时间保留。"
       />
+      <ElAlert v-if="command==='发起交接'" type="info" :closable="false" title="接收后才切换责任人，24 小时内有效。接收人可见交接原因，请勿填写病例正文。"/>
+      <ElAlert v-if="command==='催办'||command==='请求复查'" type="info" :closable="false" title="每个待办轮次仅提醒一次，不更改负责人或期限。原因仅供审计。"/>
       <ElFormItem v-if="assigning" label="负责人 · 角色 · 栏位">
         <ElSelect
           v-model="form.selected"

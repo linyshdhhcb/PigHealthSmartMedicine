@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.system.mapper.CoordinationMapper">
+  <select id="managedFarms" resultType="com.linyi.pighealth.system.vo.CoordinationViews$Managed">
+    select f.id,f.name,f.status from farm f join farm_supervisor m on m.farm_id=f.id
+    where m.account_id=#{actor} and (#{space}::uuid is null or f.id=#{space})
+    and f.status in ('ACTIVE','FROZEN') order by f.name
+  </select>
+
+  <select id="changes" resultType="com.linyi.pighealth.system.vo.CoordinationViews$Change">
+    select r.id,f.id farm,f.name,r.action,
+     case when r.status='OPEN' and f.row_version&lt;>r.farm_version then 'EXPIRED' else r.status end status,
+     r.reason,r.reply,r.created_at,r.requester=#{actor} mine,r.farm_version
+    from farm_change_request r join farm f on f.id=r.farm_id
+    where #{platform} or (r.requester=#{actor} and (#{space}::uuid is null or r.farm_id=#{space}))
+    order by (r.status='OPEN' and f.row_version=r.farm_version) desc, r.created_at desc
+  </select>
+
+  <select id="managed" resultType="java.util.UUID">
+    select f.id from farm f join farm_supervisor m on m.farm_id=f.id where f.id=#{farm}
+    and m.account_id=#{actor} and f.status in ('ACTIVE','FROZEN') for update of f
+  </select>
+
+  <update id="expireChanges">
+    update farm_change_request r set status='DECLINED',reply='猪场状态或管理者已变更',closed_at=now()
+    from farm f where f.id=#{farm} and r.farm_id=f.id and r.status='OPEN'
+    and (r.farm_version&lt;>f.row_version or not exists(select from farm_supervisor m
+    where m.farm_id=f.id and m.account_id=r.requester))
+  </update>
+
+  <select id="requestChange" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into farm_change_request(farm_id,farm_version,requester,action,reason)
+    select id,row_version,#{actor},case when status='ACTIVE' then 'FREEZE' else 'RESTORE' end,#{reason}
+    from farm where id=#{farm} and status=case when #{freeze} then 'ACTIVE' else 'FROZEN' end on conflict do nothing returning id
+  </select>
+
+  <select id="decide" resultType="java.util.UUID" affectData="true" flushCache="true">
+    update farm_change_request r set status=case when #{approve} then 'APPROVED' else 'DECLINED' end,
+    reviewer=#{actor},closed_at=clock_timestamp(),reply=#{reply}
+    from farm f where r.id=#{id} and r.status='OPEN' and r.requester&lt;>#{actor} and r.farm_id=f.id
+    and r.farm_version=#{version} and (not #{approve} or (r.farm_version=f.row_version and exists(
+     select from farm_supervisor m where m.farm_id=f.id and m.account_id=r.requester))) returning f.id
+  </select>
+
+  <!-- Personal receipts remain readable after a freeze. The work trigger delivers exactly once. -->
+  <insert id="deliverReceipt">
+    insert into work_item(space,kind,source_id,title,assignee,status,due_at,closed_at,resolution)
+    select 'PERSONAL','FARM_CHANGE',r.id,
+           case r.action when 'FREEZE' then '冻结申请' else '恢复申请' end ||
+           case r.status when 'APPROVED' then '已同意' else '已驳回' end,
+           r.requester,'DONE',r.closed_at,r.closed_at,'请在登录设备页查看猪场启停申请回执'
+    from farm_change_request r where r.id=#{id} and r.status in ('APPROVED','DECLINED')
+  </insert>
+
+  <select id="freezing" resultType="boolean">
+    select action='FREEZE' from farm_change_request where id=#{id}
+  </select>
+
+  <select id="impact" resultType="com.linyi.pighealth.system.vo.CoordinationViews$Impact">
+    select w.id,w.kind,w.due_at,p.name pen,
+     (select string_agg(distinct c.login_norm,', ' order by c.login_norm)
+      from duty_candidate c where c.farm_id=w.farm_id and c.pen_id=w.pen_id
+      and c.role=w.role and c.account_id&lt;>w.assignee
+      and w.kind in ('DUTY','CASE','INCIDENT','INFO','EXECUTION','INSPECTION')
+      and (w.kind&lt;>'CASE' or covers_case(w.source_id,c.account_id))) candidates,
+     w.role,
+     (select jsonb_agg(jsonb_build_object('penId',n.id,'houseId',n.house_id,
+                                          'name',h.name||' · '||n.name) order by h.name,n.name,n.id)::text
+      from (
+        select w.pen_id where w.kind&lt;>'CASE' and w.pen_id is not null
+        union
+        select i.pen_id from case_incident l join incident i on i.id=l.incident_id and i.farm_id=l.farm_id
+        where w.kind='CASE' and l.farm_id=w.farm_id and l.case_id=w.source_id and l.ended_at is null
+        union
+        select a.target_pen_id from care_plan a where w.kind='CASE' and a.farm_id=w.farm_id
+          and a.case_id=w.source_id and a.target_pen_id is not null and a.signed_at is not null
+        union
+        select coalesce(r.target_pen_id,i.pen_id) from prescription r
+        join incident i on i.id=r.incident_id and i.farm_id=r.farm_id
+        where w.kind='CASE' and r.farm_id=w.farm_id and r.case_id=w.source_id
+          and r.status in ('DRAFT','PENDING','ACTIVE','PAUSED','EXECUTED')
+      ) required join pen n on n.id=required.pen_id and n.farm_id=w.farm_id
+      join house h on h.id=n.house_id and h.farm_id=n.farm_id) areas
+    from work_state w join membership m on m.account_id=w.assignee and m.farm_id=w.farm_id
+    left join pen p on p.id=w.pen_id
+    where w.farm_id=#{farm} and m.id=#{member} and w.current_status in ('OPEN','UNASSIGNED')
+    order by w.due_at,w.id
+  </select>
+
+  <select id="steps" resultType="com.linyi.pighealth.system.vo.CoordinationViews$Step">
+    select c.seq,e.happened_at,c.after_state->>'status' status,
+    (c.after_state->>'round_no')::int as round,a.login_norm login,(c.after_state->>'due_at')::timestamptz due_at
+    from audit_change c join audit_event e on e.request_id=c.request_id and e.farm_id=c.farm_id
+    left join account a on a.id=(c.after_state->>'assignee')::uuid
+    where c.farm_id=#{farm} and c.entity='work_item' and c.after_state->>'id'=#{id}::text
+    order by c.seq
+  </select>
+
+  <select id="lockWork" resultType="com.linyi.pighealth.system.vo.CoordinationViews$Work">
+    select id,kind,assignee,source_id,row_version,current_status from work_state
+    where farm_id=#{farm} and id=#{id} for update
+  </select>
+
+  <insert id="notifyWork">
+    insert into notification(work_id,recipient,event,round_no,created_at)
+    select w.id,c.account_id,case when #{follow} then 'FOLLOW_UP_REQUEST' else 'MANAGER_NUDGE' end,w.round_no,clock_timestamp()
+    from work_state w join duty_candidate c on c.farm_id=w.farm_id and c.pen_id=w.pen_id and c.role='VET'
+    where w.id=#{id} and w.farm_id=#{farm} and w.current_status='OPEN'
+    and (w.assignee=c.account_id or (w.queue='VET' and exists(select from on_call v where v.farm_id=w.farm_id
+     and v.pen_id=w.pen_id and v.account_id=c.account_id)))
+    and ((#{follow} and w.kind='CASE' and w.assignee=c.account_id and exists(
+      select from accessible_case k join case_round r on r.id=k.current_round_id
+      where k.id=w.source_id and k.farm_id=w.farm_id and k.owner_vet_id=w.assignee and r.closed_at is null
+      and not exists(select from notification n where n.work_id=w.id and n.event='FOLLOW_UP_REQUEST'
+        and n.created_at>=r.opened_at)))
+    or (not #{follow} and w.kind='INCIDENT' and exists(select from triage_source t where t.id=w.source_id and t.progress='WAITING')))
+    on conflict do nothing
+  </insert>
+
+  <update id="expireTransfers">
+    update work_transfer t set status='EXPIRED',closed_at=clock_timestamp() where t.farm_id=#{farm} and t.status='OPEN'
+    and (t.expires_at&lt;=clock_timestamp() or not exists(select from work_state w
+     where w.id=t.work_id and w.current_status='OPEN' and w.assignee=t.previous_owner and w.row_version=t.work_version))
+  </update>
+
+  <select id="propose" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into work_transfer(farm_id,work_id,work_version,manager,previous_owner,recipient,reason)
+    select w.farm_id,w.id,w.row_version,#{actor},w.assignee,c.account_id,#{reason}
+    from work_state w join duty_candidate c on c.farm_id=w.farm_id and c.pen_id=w.pen_id and c.role=w.role
+    where w.id=#{id} and w.farm_id=#{farm} and w.kind in ('DUTY','CASE') and w.current_status='OPEN'
+    and c.member_id=#{member} and c.account_id not in (w.assignee,#{actor}) and w.assignee is not null
+    and (w.kind='DUTY' or covers_case(w.source_id,c.account_id)) on conflict do nothing returning id
+  </select>
+
+  <select id="transfers" resultType="com.linyi.pighealth.system.vo.CoordinationViews$Transfer">
+    select t.id,t.work_id,t.recipient,a.login_norm,w.kind,t.manager,t.reason,
+     case when t.status='OPEN' and (t.expires_at&lt;=now() or w.current_status&lt;>'OPEN' or t.work_version&lt;>w.row_version)
+     then 'EXPIRED' else t.status end,t.expires_at,w.due_at,t.recipient=#{actor}
+    from work_transfer t join work_state w on w.id=t.work_id and t.farm_id=w.farm_id join account a on a.id=t.recipient
+    where t.farm_id=#{farm} and (#{manager} or (t.recipient=#{actor} and t.status='OPEN'
+    and w.row_version=t.work_version and w.current_status='OPEN' and t.expires_at>now()
+    and exists(select from duty_candidate c where c.farm_id=t.farm_id and c.pen_id=w.pen_id and c.account_id=#{actor} and c.role=w.role)
+    and (w.kind='DUTY' or covers_case(w.source_id,#{actor})))) order by t.created_at desc
+  </select>
+
+  <select id="respond" resultType="java.util.UUID" affectData="true" flushCache="true">
+    update work_transfer t set status=#{status},closed_at=clock_timestamp()
+    from work_state w where t.farm_id=#{farm} and t.id=#{id} and t.work_id=w.id and w.farm_id=t.farm_id
+    and t.status='OPEN' and w.current_status='OPEN' and t.previous_owner=w.assignee
+    and w.row_version=t.work_version and t.expires_at>clock_timestamp()
+    and (#{status}='CANCELLED' or (t.recipient=#{actor} and exists(select from farm_supervisor m where m.farm_id=t.farm_id and m.account_id=t.manager)
+    and exists(select from duty_candidate c where c.farm_id=w.farm_id and c.account_id=#{actor} and c.role=w.role and c.pen_id=w.pen_id)
+    and (w.kind='DUTY' or covers_case(w.source_id,#{actor})))) returning t.work_id
+  </select>
+
+  <insert id="confirmedCase">
+    insert into case_handover(farm_id,case_id,previous_vet,next_vet,manager,reason)
+    select t.farm_id,k.id,k.owner_vet_id,t.recipient,t.manager,t.reason from work_transfer t
+    join work_item w on w.id=t.work_id join accessible_case k on k.id=w.source_id and k.farm_id=t.farm_id
+    where t.id=#{id} and t.status='ACCEPTED' and t.farm_id=#{farm} and t.previous_owner=k.owner_vet_id
+  </insert>
+</mapper>

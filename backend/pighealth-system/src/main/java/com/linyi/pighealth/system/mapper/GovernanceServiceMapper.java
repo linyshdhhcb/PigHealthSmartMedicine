@@ -16,6 +16,7 @@ public interface GovernanceServiceMapper {
     int revokeSessionsForAdminChange(@Param("actor") UUID actor);
     UUID insertAccount(@Param("login") String login);
     int setChallenge(@Param("digest") String digest, @Param("actor") UUID actor);
+    int advanceSessionEpoch(@Param("id") UUID id, @Param("version") long version);
     int toggleAccount(@Param("enabled") boolean enabled, @Param("actor") UUID actor, @Param("version") long version);
     int revokeDisabledSessions(@Param("actor") UUID actor);
     int revokeDisabledInvitations(@Param("actor") UUID actor);

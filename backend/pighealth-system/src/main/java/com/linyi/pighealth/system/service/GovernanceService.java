@@ -98,6 +98,12 @@ public class GovernanceService {
                 id,
                 field(reason, 240),
                 () -> {
+                    if (action.equals("sign-out-all")) {
+                        require(!u.id().equals(id), 403, "ACTION_FORBIDDEN");
+                        require(persistence.advanceSessionEpoch(id, access.version()) == 1, 412, "VERSION_MISMATCH");
+                        persistence.revokeSessionsForAdminChange(id);
+                        return id;
+                    }
                     boolean enable = action.equals("enable");
                     require(
                             persistence.toggleAccount(enable, id, access.version())
@@ -158,22 +164,25 @@ public class GovernanceService {
                 farm,
                 field(reason, 240),
                 () -> {
-                    boolean freeze = action.equals("freeze");
-                    require(
-                            persistence.updateFarmStatus(freeze ? "FROZEN" : "ACTIVE", farm, freeze ? "ACTIVE" : "FROZEN", access.version())
-                                    == 1,
-                            412,
-                            "VERSION_MISMATCH");
-                    if (!freeze)
-                        require(
-                                !persistence.findActiveManager(farm)
-                                        .isEmpty(),
-                                409,
-                                "MANAGER_REQUIRED");
-                    if (freeze)
-                        persistence.revokeFrozenInvitations(farm);
+                    transition(farm, action.equals("freeze"), access.version());
                     return farm;
                 });
+    }
+
+    void transition(UUID farm, boolean freeze, long version) {
+        require(
+                persistence.updateFarmStatus(freeze ? "FROZEN" : "ACTIVE", farm, freeze ? "ACTIVE" : "FROZEN", version)
+                        == 1,
+                412,
+                "VERSION_MISMATCH");
+        if (!freeze)
+            require(
+                    !persistence.findActiveManager(farm)
+                            .isEmpty(),
+                    409,
+                    "MANAGER_REQUIRED");
+        if (freeze)
+            persistence.revokeFrozenInvitations(farm);
     }
 
     public Object list(UUID farm, String kind) {

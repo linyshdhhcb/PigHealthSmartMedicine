@@ -45,6 +45,11 @@
     where id=#{actor} and enabled and not admin
   </update>
 
+  <update id="advanceSessionEpoch">
+    update account set row_version=row_version+1
+    where id=#{id} and enabled and row_version=#{version}
+  </update>
+
   <update id="toggleAccount">
     update account set enabled=#{enabled},row_version=row_version+1,challenge_digest=null
     where id=#{actor} and not admin and enabled&lt;&gt;#{enabled} and row_version=#{version}

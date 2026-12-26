@@ -85,6 +85,10 @@ public class InboxService {
                                 == 1,
                 409,
                 "CASE_HANDOVER_UNAVAILABLE");
+        completeHandover(id, vet);
+    }
+
+    void completeHandover(UUID id, UUID vet) {
         mapper.transferCaseOwner(vet, id);
         mapper.revokeConsultations(id);
         mapper.cancelConsultationWork(id);

@@ -32,6 +32,18 @@
     where t.case_id=#{id} and r.action='LATE' and not exists(select from execution_verification v where v.record_id=r.id))
   </select>
 
+  <insert id="notifyRequestedReview">
+    insert into notification(work_id,recipient,event,round_no,created_at)
+    select w.id,m.account_id,'FOLLOW_UP_RECORDED',w.round_no,clock_timestamp()
+    from work_item w join farm_supervisor m on m.farm_id=w.farm_id
+    join clinical_case k on k.id=w.source_id and k.farm_id=w.farm_id
+    join case_round r on r.id=k.current_round_id and r.closed_at is null
+    where w.farm_id=#{farm} and w.source_id=#{id} and w.kind='CASE' and w.status='OPEN'
+    and exists(select from notification n where n.work_id=w.id and n.event='FOLLOW_UP_REQUEST' and n.created_at>=r.opened_at)
+    and not exists(select from notification n where n.work_id=w.id and n.event='FOLLOW_UP_RECORDED' and n.created_at>=r.opened_at)
+    on conflict do nothing
+  </insert>
+
   <select id="insertFollowUp" resultType="java.util.UUID" affectData="true" flushCache="true">
     insert into case_follow_up(farm_id,case_id,round_id,author_id,findings,remaining,next_steps,decision,case_version)
     values(#{farm},#{id},#{round},#{author},#{findings},#{remaining},#{steps},#{decision},#{version}) returning id

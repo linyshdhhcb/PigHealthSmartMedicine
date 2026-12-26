@@ -49,7 +49,7 @@ public class GovernanceController {
         return service.account(null, id, input.reason());
     }
 
-    @PostMapping("/platform/accounts/{id}/{action:disable|enable}")
+    @PostMapping("/platform/accounts/{id}/{action:disable|enable|sign-out-all}")
     Object toggle(@PathVariable UUID id, @PathVariable String action, @RequestBody Input input) {
         return service.toggle(id, action, input.reason());
     }

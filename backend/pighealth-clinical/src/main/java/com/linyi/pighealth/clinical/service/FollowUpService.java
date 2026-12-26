@@ -83,6 +83,7 @@ public class FollowUpService {
                                 "INVALID_DECISION");
                         UUID review =
                                 mapper.insertFollowUp(farm, id, (UUID) round, user.id(), field(body.findings(), 1000), field(body.remaining(), 1000), field(body.nextSteps(), 1000), decision, version + 1);
+                        mapper.notifyRequestedReview(farm, id);
                         if (decision.equals("CONTINUE")) assess(id);
                         return review;
                     }

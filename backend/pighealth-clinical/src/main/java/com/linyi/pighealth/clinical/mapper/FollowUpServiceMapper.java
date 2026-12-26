@@ -14,6 +14,7 @@ public interface FollowUpServiceMapper {
     Boolean noOpenPrescription(@Param("id") UUID id);
     Boolean noRemainingTasks(@Param("id") UUID id);
     Boolean noPendingHistory(@Param("id") UUID id);
+    int notifyRequestedReview(@Param("farm") UUID farm, @Param("id") UUID id);
     UUID insertFollowUp(@Param("farm") UUID farm, @Param("id") UUID id, @Param("round") UUID round, @Param("author") UUID author, @Param("findings") String findings, @Param("remaining") String remaining, @Param("steps") String steps, @Param("decision") String decision, @Param("version") long version);
     int closeRound(@Param("conclusion") String conclusion, @Param("summary") String summary, @Param("round") UUID round);
     int closeCaseWork(@Param("id") UUID id);

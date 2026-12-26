@@ -1,5 +1,8 @@
 // Event suffixes identify individual records and must stay out of display text.
 export function clinicalEvent(event?: string) {
+  if (event === 'MANAGER_NUDGE') return '管理者催办接诊'
+  if (event === 'FOLLOW_UP_REQUEST') return '管理者请求复查'
+  if (event === 'FOLLOW_UP_RECORDED') return '主诊已记录复查结果'
   if (event === 'TRIAGE_WITHDRAW') return '上报已撤销'
   if (event === 'CANCELLED') return '待办已取消'
   if (event?.startsWith('CONSULT_ENDED_')) return '会诊未收到意见，邀请已失效，请按需重新邀请'

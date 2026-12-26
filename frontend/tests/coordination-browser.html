@@ -1,0 +1,31 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<div id="app"></div><script type="module">
+import {createApp,h,ref} from 'vue'
+import {createPinia} from 'pinia'
+import 'element-plus/dist/index.css'
+import 'element-plus/theme-chalk/dark/css-vars.css'
+import '@/styles/index.css'
+import {useSession} from '@/stores/session'
+import Center from '@/features/notifications/CenterPanel.vue'
+import Changes from '@/features/notifications/ChangeRequests.vue'
+const params=new URLSearchParams(location.search)
+document.documentElement.classList.toggle('dark',params.has('dark'))
+const app=createApp({setup(){
+  const s=useSession()
+  s.me={user:{spaceId:'farm',login:'supervisor',sessionId:'sample',contextVersion:1},spaces:[{id:'farm'}],bindings:[{role:'FARM_MANAGER'}]}
+  const output=ref([])
+  const item={id:'id',workId:'id',sourceId:'s',title:'现场上报',kind:'INCIDENT',round:2,login:'vet',role:'VET',status:'OPEN',rowVersion:9}
+  s.api=async(path,method,body,version)=>{
+    if(method==='POST'){output.value.push({path,body,version});return 'ok'}
+    if(path==='/me/managed-farms')return [{id:'farm',name:'示例场',status:'ACTIVE'}]
+    if(path==='/me/farm-changes')return []
+    if(path.endsWith('/work-transfers'))return [{id:'t1',kind:'DUTY',work:'w1',login:'owner',status:'OPEN',mine:false,reason:'轮岗',expiresAt:'2027-01-02T12:00:00Z'}]
+    if(path.endsWith('/steps'))return [{seq:1,status:'OPEN',round:1,login:'previous',happenedAt:'2026-12-26T00:00:00Z'}]
+    if(path.endsWith('/id'))return item
+    if(path.includes('/work-items?'))return {items:[item]}
+    throw Error('unexpected route')
+  }
+  return ()=>h('main',{},[h(Changes,{platform:false}),h(Center,{audit:false,target:''}),h('output',{hidden:true},JSON.stringify(output.value))])
+}})
+app.use(createPinia()).mount('#app')
+</script></html>
