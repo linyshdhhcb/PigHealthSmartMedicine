@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { StethoscopeIcon } from '@hugeicons/core-free-icons'
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue'
@@ -69,8 +70,8 @@ onUnmounted(()=>{generation++})
         <h3 class="mz-section-title"><HugeiconsIcon :icon="StethoscopeIcon" :size="18" aria-hidden="true" />主要疾病分类 · 本轮</h3>
         <p>登记用于健康统计，不替代当前病例的专业确认与诊疗流程。</p>
       </div>
-      <ElButton v-if="view&&!readOnly" :disabled="busy" @click="edit">登记 / 更正分类</ElButton>
-      <ElButton v-else-if="!view" :loading="busy" @click="load">加载分类</ElButton>
+      <ElButton :icon="actionIcon.edit" v-if="view&&!readOnly" :disabled="busy" @click="edit">登记 / 更正分类</ElButton>
+      <ElButton :icon="actionIcon.settings" v-else-if="!view" :loading="busy" @click="load">加载分类</ElButton>
     </div>
     <ElAlert v-if="error&&!opened" :title="error" type="error" :closable="false"/>
     <template v-if="view">
@@ -111,8 +112,8 @@ onUnmounted(()=>{generation++})
         <ElFormItem label="登记 / 更正原因" required><ElInput v-model="reason" maxlength="240" show-word-limit placeholder="简要说明本次记录原因" /></ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton :disabled="busy||!!pending" @click="opened=false">取消</ElButton>
-        <ElButton type="primary" :loading="busy" :disabled="!canSave" @click="submit">{{pending?'原编号重试':'确认登记'}}</ElButton>
+        <ElButton :icon="actionIcon.cancel" :disabled="busy||!!pending" @click="opened=false">取消</ElButton>
+        <ElButton :icon="pending ? actionIcon.retry : actionIcon.check" type="primary" :loading="busy" :disabled="!canSave" @click="submit">{{pending?'原编号重试':'确认登记'}}</ElButton>
       </template>
     </MzDialog>
   </div>

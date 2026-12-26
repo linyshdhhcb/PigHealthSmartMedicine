@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { ref, watch } from 'vue'
 import { ElAlert, ElButton } from 'element-plus'
 import { useSession } from '@/stores/session'
@@ -37,6 +38,6 @@ watch(() => [session.base, session.me?.user.sessionId, session.me?.user.contextV
       {{ row.house }} · {{ row.pen }} · {{ row.pending }} 项待指定
       {{ row.candidateAvailable ? '已有候选人，请提醒开方兽医选择。' : '请核对本栏兽医资质及责任区，补齐后由开方兽医指定。' }}
     </div>
-    <ElButton link type="primary" :loading="busy" @click="refresh++">刷新复核需求</ElButton>
+    <ElButton :icon="actionIcon.refresh" link type="primary" :loading="busy" @click="refresh++">刷新复核需求</ElButton>
   </ElAlert>
 </template>

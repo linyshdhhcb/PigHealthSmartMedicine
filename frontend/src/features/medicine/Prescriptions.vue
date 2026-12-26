@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import PrescriptionStockAllocation from './components/PrescriptionStockAllocation.vue'
@@ -362,7 +363,7 @@ onMounted(() => run(() => load(props.target)))
         <p>仅显示本人负责、受邀复核或已分派执行的处方。责任兽医可从病例的专业记录起草。</p>
       </div>
       <div class="mz-action-group">
-        <ElButton :loading="reading" :disabled="busy" @click="run(() => load())">刷新</ElButton>
+        <ElButton :icon="actionIcon.refresh" :loading="reading" :disabled="busy" @click="run(() => load())">刷新</ElButton>
       </div>
     </header>
     <ElAlert v-if="error && !visible" type="error" :title="error" :closable="false" />
@@ -377,7 +378,7 @@ onMounted(() => run(() => load(props.target)))
         <ElTableColumn label="病例与版本" min-width="138">
           <template #default="{ row }">
             <div class="line">
-              <ElButton link type="primary" :disabled="busy" @click="run(() => open(row.id))">
+              <ElButton :icon="actionIcon.prescription" link type="primary" :disabled="busy" @click="run(() => open(row.id))">
                 {{ row.caseNo }} · V{{ row.revision }}
               </ElButton>
               <ElTag v-if="compact" :type="row.blocked || row.status === 'PAUSED' ? 'warning' : 'primary'">{{ states[row.status] }}</ElTag>
@@ -501,11 +502,11 @@ onMounted(() => run(() => load(props.target)))
           <ElFormItem required label="执行要求"
             ><ElInput v-model.trim="item.requirements" type="textarea" maxlength="1000"
           /></ElFormItem>
-          <ElButton v-if="form.lines.length > 1" link type="danger" @click="form.lines.splice(i, 1)"
+          <ElButton :icon="actionIcon.remove" v-if="form.lines.length > 1" link type="danger" @click="form.lines.splice(i, 1)"
             >移除此项</ElButton
           >
         </ElCard>
-        <ElButton
+        <ElButton :icon="actionIcon.medicine"
           class="mb-4"
           :disabled="form.lines.length >= 20"
           @click="form.lines.push({ medicineRevisionId: '', requirements: '' })"
@@ -519,20 +520,20 @@ onMounted(() => run(() => load(props.target)))
           ><ElDatePicker v-model="form.validUntil" type="datetime"
         /></ElFormItem>
         <div class="mz-form-actions">
-          <ElButton type="primary" :loading="busy" @click="save">保存草稿</ElButton>
+          <ElButton :icon="actionIcon.save" type="primary" :loading="busy" @click="save">保存草稿</ElButton>
         </div>
       </ElForm>
       <div v-if="detail" class="mz-detail-stack">
         <div class="line">
           <ElTag>{{ states[detail.status] }}</ElTag
-          ><ElButton
+          ><ElButton :icon="actionIcon.back"
             v-if="detail.author || detail.responsible"
             link
             type="primary"
             @click="emit('open', 'casebook', detail.caseId)"
             >返回病例</ElButton
           >
-          <ElButton
+          <ElButton :icon="actionIcon.edit"
             v-if="detail.author && ['RETURNED', 'WITHDRAWN'].includes(detail.status)"
             :disabled="busy"
             @click="run(() => open('new:' + detail!.caseId))"
@@ -627,7 +628,7 @@ onMounted(() => run(() => load(props.target)))
             </article>
           </div>
         </section>
-        <ElAlert v-if="executionPending&&!busy" type="warning" :closable="false" title="上次实际执行提交结果未确认，请使用原登记编号核对或重试。不要重复录入或进行其他操作。"><ElButton :disabled="busy" @click="run(submitExecution)">原编号重试</ElButton><ElButton :disabled="busy" @click="run(()=>open(detail!.id))">核对处方状态</ElButton></ElAlert>
+        <ElAlert v-if="executionPending&&!busy" type="warning" :closable="false" title="上次实际执行提交结果未确认，请使用原登记编号核对或重试。不要重复录入或进行其他操作。"><ElButton :icon="actionIcon.retry" :disabled="busy" @click="run(submitExecution)">原编号重试</ElButton><ElButton :icon="actionIcon.verify" :disabled="busy" @click="run(()=>open(detail!.id))">核对处方状态</ElButton></ElAlert>
         <ElForm v-if="options.length" label-position="top">
           <PrescriptionStockAllocation v-if="options.includes('execute')"
             :lines="lines" :options="stockOptions" v-model:rows="allocationRows" v-model:legacy-mode="legacyMode"
@@ -660,7 +661,7 @@ onMounted(() => run(() => load(props.target)))
             ><ElInput v-model.trim="reason" type="textarea" maxlength="500"
           /></ElFormItem>
           <div class="mz-action-group">
-            <ElButton
+            <ElButton :icon="actionIcon.byLabel(actions[a])"
               v-for="a in options"
               :key="a"
               :loading="busy"

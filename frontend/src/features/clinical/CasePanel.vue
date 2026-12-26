@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { ClipboardListIcon, StethoscopeIcon, FileValidationIcon, UserIcon, CalendarClockIcon, BarnsIcon } from '@hugeicons/core-free-icons'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
@@ -545,7 +546,7 @@ async function submit() {
         <h1><img src="/icons/case.svg" alt="" />病例与会诊</h1>
         <p>{{ s.farm?.name }} · 我的病例和有效会诊</p>
       </div>
-      <ElButton class="mobile-filter" @click="openFilters" :disabled="loading">筛选病例</ElButton>
+      <ElButton :icon="actionIcon.filter" class="mobile-filter" @click="openFilters" :disabled="loading">筛选病例</ElButton>
     </header>
     <ElAlert v-if="error" type="error" :title="error" :closable="false" />
     <div class="layout" :class="{ 'has-detail': !!detail, 'mobile-detail': mobileDetail && !!detail }">
@@ -557,8 +558,8 @@ async function submit() {
               <ElInput id="case-filter" v-model="draftFilter" placeholder="输入关键词" clearable />
             </div>
             <div class="mz-action-group">
-              <ElButton :disabled="loading" @click="resetFilter">重置</ElButton>
-              <ElButton type="primary" native-type="submit" :disabled="loading">查询</ElButton>
+              <ElButton :icon="actionIcon.reset" :disabled="loading" @click="resetFilter">重置</ElButton>
+              <ElButton :icon="actionIcon.search" type="primary" native-type="submit" :disabled="loading">查询</ElButton>
             </div>
           </ElForm>
           <div class="list-counter mz-action-group">
@@ -566,10 +567,10 @@ async function submit() {
               <HugeiconsIcon :icon="ClipboardListIcon" :size="18" aria-hidden="true" />病例列表
               <span>{{ shown.length }} 条</span>
             </h2>
-            <ElButton link type="primary" :loading="loading" @click="load(detail?.id)">刷新</ElButton>
+            <ElButton :icon="actionIcon.refresh" link type="primary" :loading="loading" @click="load(detail?.id)">刷新</ElButton>
           </div>
           <p v-if="filter" class="active-filter">关键词：{{ filter }}
-            <ElButton link type="primary" @click="resetFilter">清除</ElButton>
+            <ElButton :icon="actionIcon.clear" link type="primary" @click="resetFilter">清除</ElButton>
           </p>
         </div>
         <ElSkeleton v-if="loading && !rows.length" :rows="3" animated class="case-loading" />
@@ -578,7 +579,7 @@ async function submit() {
           :image-size="76"
           :description="error ? '病例未加载，请刷新重试' : filter ? '没有符合条件的病例' : '暂时没有病例或有效会诊'"
         >
-          <ElButton v-if="filter" @click="resetFilter">清除筛选</ElButton>
+          <ElButton :icon="actionIcon.clear" v-if="filter" @click="resetFilter">清除筛选</ElButton>
         </ElEmpty>
         <ul v-else class="case-rows" aria-label="病例记录">
           <li v-for="r in shown" :key="r.id" class="case-row" :class="{ selected: r.id === detail?.id }">
@@ -594,7 +595,7 @@ async function submit() {
                 <span class="author"><HugeiconsIcon :icon="UserIcon" :size="15" aria-hidden="true" />责任兽医 {{ r.vet || '未分派' }}</span>
                 <span>第 {{ r.roundNo }} 轮</span>
               </div>
-              <ElButton
+              <ElButton :icon="actionIcon.view"
                 :id="'case-view-' + r.id"
                 link type="primary"
                 :disabled="loading"
@@ -615,23 +616,23 @@ async function submit() {
               </h2>
               <p>第 {{ detail.roundNo }} 轮 · {{ statusText(detail) }}</p>
             </div>
-            <ElButton link type="primary" @click="returnToList">返回列表</ElButton>
+            <ElButton :icon="actionIcon.back" link type="primary" @click="returnToList">返回列表</ElButton>
           </div>
           <div class="line">
-            <ElButton :aria-expanded="showHistory" @click="showHistory=!showHistory">
+            <ElButton :icon="showHistory ? actionIcon.collapse : actionIcon.history" :aria-expanded="showHistory" @click="showHistory=!showHistory">
               {{ showHistory ? '收起时间线' : '病例时间线' }} · {{events.length}}
             </ElButton>
-            <ElButton v-if="detail.owner && detail.phase==='CLOSED'" :loading="exporting" @click="exportClosedCase">导出结案摘要</ElButton>
+            <ElButton :icon="actionIcon.download" v-if="detail.owner && detail.phase==='CLOSED'" :loading="exporting" @click="exportClosedCase">导出结案摘要</ElButton>
             <template v-if="detail.owner && detail.related?.length">
               <span>同一疾病版本的已确认病例</span>
-              <ElButton v-for="item in detail.related" :key="item.id" link type="primary"
+              <ElButton :icon="actionIcon.caseFile" v-for="item in detail.related" :key="item.id" link type="primary"
                 @click="resetFilter();selectCase(item)">{{item.caseNo}}</ElButton>
             </template>
           </div>
           <ElTimeline v-if="showHistory" class="mt-4">
             <ElTimelineItem v-for="(event,i) in events" :key="i" :timestamp="time(event.at)" placement="top">
               {{event.text}}
-              <ElButton v-if="event.task" link type="primary" @click="emit('open','care',event.task)">查看执行记录</ElButton>
+              <ElButton :icon="actionIcon.history" v-if="event.task" link type="primary" @click="emit('open','care',event.task)">查看执行记录</ElButton>
             </ElTimelineItem>
           </ElTimeline>
           <section class="item mz-detail-block" v-for="v in detail.sources" :key="v.id">
@@ -644,7 +645,7 @@ async function submit() {
               <ElDescriptionsItem v-if="v.recordId" label="巡检观察">{{ v.observedCount }} 头</ElDescriptionsItem>
               <ElDescriptionsItem v-if="detail.animals?.some(a => a.incidentId === v.id)" label="相关个体">
                 <div class="mz-action-group">
-                  <ElButton
+                  <ElButton :icon="actionIcon.tag"
                     v-for="a in detail.animals?.filter(a => a.incidentId === v.id)" :key="a.id"
                     link type="primary" @click="emit('open', 'animals', a.id)"
                   >耳标 {{ a.earTag }}</ElButton>
@@ -667,9 +668,9 @@ async function submit() {
                   :preview-src-list="[photos[f.id]!]"
                   preview-teleported
                 />
-                <ElButton v-else link type="primary" @click="viewFile(f.id)">现场图片 {{ index + 1 }}</ElButton>
+                <ElButton :icon="actionIcon.image" v-else link type="primary" @click="viewFile(f.id)">现场图片 {{ index + 1 }}</ElButton>
               </template>
-              <ElButton v-if="detail.owner" link type="primary" @click="emit('open', 'incidents', v.id)">回查异常与附件</ElButton>
+              <ElButton :icon="actionIcon.attach" v-if="detail.owner" link type="primary" @click="emit('open', 'incidents', v.id)">回查异常与附件</ElButton>
             </div>
           </section>
         </ElCard>
@@ -677,12 +678,12 @@ async function submit() {
           <div class="line">
             <h2 class="mz-section-title"><HugeiconsIcon :icon="StethoscopeIcon" :size="18" aria-hidden="true" />专业记录</h2>
             <template v-if="detail.owner && detail.phase !== 'CLOSED'">
-              <ElButton type="primary" link @click="emit('open', 'assistant', detail.id)">病例辅助分析</ElButton>
-              <ElButton type="primary" link @click="emit('open', 'prescriptions', 'new:' + detail.id)">起草处方</ElButton>
+              <ElButton :icon="actionIcon.assistant" type="primary" link @click="emit('open', 'assistant', detail.id)">病例辅助分析</ElButton>
+              <ElButton :icon="actionIcon.prescription" type="primary" link @click="emit('open', 'prescriptions', 'new:' + detail.id)">起草处方</ElButton>
             </template>
           </div>
           <div v-if="detail.phase !== 'CLOSED'" class="line note-actions">
-            <ElButton
+            <ElButton :icon="actionIcon.byLabel(labels[k])"
               v-for="k in detail.owner ? ['FACT', 'QUESTION', 'CONFIRMATION'] : ['OPINION']"
               :key="k"
               :type="k === 'CONFIRMATION' ? 'primary' : 'default'"
@@ -714,7 +715,7 @@ async function submit() {
           <div class="line">
             <img src="/icons/consultation.svg" width="32" height="32" alt="" />
             <h2 class="mz-section-title">病例会诊</h2>
-            <ElButton v-if="detail.owner && detail.phase !== 'CLOSED'" @click="show('consultations')"
+            <ElButton :icon="actionIcon.invite" v-if="detail.owner && detail.phase !== 'CLOSED'" @click="show('consultations')"
               >邀请会诊</ElButton
             >
           </div>
@@ -725,7 +726,7 @@ async function submit() {
               <time v-if="q.active">有效至 {{ time(q.expiresAt) }}</time>
             </div>
             <p>{{ q.purpose }}</p>
-            <ElButton
+            <ElButton :icon="actionIcon.undo"
               v-if="q.active && detail.owner"
               link
               type="danger"
@@ -737,7 +738,7 @@ async function submit() {
         <ElCard shadow="never" class="detail-section mz-list-surface"
           ><div class="line">
             <h2 class="mz-section-title"><HugeiconsIcon :icon="ClipboardListIcon" :size="18" aria-hidden="true" />方案版本</h2>
-            <ElButton
+            <ElButton :icon="actionIcon.edit"
               v-if="detail.owner && detail.phase !== 'CLOSED'"
               type="primary"
               :disabled="!confirmation"
@@ -784,18 +785,18 @@ async function submit() {
               "
             />
             <div v-if="detail.owner" class="line">
-              <ElButton v-if="p.status === 'DRAFT'" @click="show('discard', p)">撤销草稿</ElButton>
-              <ElButton
+              <ElButton :icon="actionIcon.undo" v-if="p.status === 'DRAFT'" @click="show('discard', p)">撤销草稿</ElButton>
+              <ElButton :icon="actionIcon.sign"
                 v-if="p.status === 'DRAFT'"
                 type="primary"
                 :disabled="outdated(p)"
                 @click="show(current ? 'supersede' : 'sign', p)"
                 >{{ current ? '签发新版' : '签发方案' }}</ElButton
               >
-              <ElButton v-if="p.status === 'ACTIVE'" type="warning" @click="show('pause', p)"
+              <ElButton :icon="actionIcon.pause" v-if="p.status === 'ACTIVE'" type="warning" @click="show('pause', p)"
                 >暂停方案</ElButton
               >
-              <ElButton v-if="p.status === 'PAUSED'" :disabled="outdated(p)" @click="show('resume', p)"
+              <ElButton :icon="actionIcon.reset" v-if="p.status === 'PAUSED'" :disabled="outdated(p)" @click="show('resume', p)"
                 >确认恢复</ElButton
               >
             </div>
@@ -806,15 +807,15 @@ async function submit() {
             <img src="/icons/followup.svg" width="32" height="32" alt="" />
             <h2 class="mz-section-title">任务与复查</h2>
             <template v-if="detail.owner">
-              <ElButton v-if="detail.phase === 'CLOSED'" @click="show('reopen')">重开病例</ElButton>
-              <ElButton
+              <ElButton :icon="actionIcon.reset" v-if="detail.phase === 'CLOSED'" @click="show('reopen')">重开病例</ElButton>
+              <ElButton :icon="actionIcon.check"
                 v-else-if="detail.phase === 'READY'"
                 :disabled="pendingVerification"
                 type="primary"
                 @click="show('close')"
                 >正式结案</ElButton
               >
-              <ElButton
+              <ElButton :icon="actionIcon.verify"
                 v-else
                 type="primary"
                 :disabled="
@@ -845,7 +846,7 @@ async function submit() {
             title="请先在执行记录中核实历史补录，再复查或结案。"
           />
           <ElTable v-if="detail.tasks?.length" :data="detail.tasks" row-key="id" aria-label="处置任务执行情况">
-            <ElTableColumn label="任务与执行情况" min-width="120">
+            <ElTableColumn label="任务与执行情况" min-width="112">
               <template #default="{ row }">
                 <div class="line task-summary">
                   <strong>V{{ row.revision }} · 任务 {{ row.ordinal }}</strong>
@@ -856,8 +857,8 @@ async function submit() {
                 </div>
               </template>
             </ElTableColumn>
-            <ElTableColumn label="操作" width="116">
-              <template #default="{ row }"><ElButton link type="primary" @click="emit('open', 'care', row.id)">查看执行记录</ElButton></template>
+            <ElTableColumn label="操作" width="138">
+              <template #default="{ row }"><ElButton :icon="actionIcon.history" link type="primary" @click="emit('open', 'care', row.id)">查看执行记录</ElButton></template>
             </ElTableColumn>
           </ElTable>
           <article v-for="r in detail.rounds" :key="r.roundNo" class="item mz-detail-block">
@@ -892,8 +893,8 @@ async function submit() {
         <ElInput id="case-filter-mobile" v-model="draftFilter" placeholder="输入关键词" clearable />
       </div>
       <div class="mz-form-actions">
-        <ElButton @click="resetFilter">重置</ElButton>
-        <ElButton type="primary" native-type="submit">查询</ElButton>
+        <ElButton :icon="actionIcon.reset" @click="resetFilter">重置</ElButton>
+        <ElButton :icon="actionIcon.search" type="primary" native-type="submit">查询</ElButton>
       </div>
     </ElForm>
   </MzDrawer>
@@ -1005,7 +1006,7 @@ async function submit() {
         <div v-for="(item, i) in form.additionalTasks" :key="i" class="item">
           <div class="line step-heading">
             <strong>任务 {{ i + 2 }}</strong>
-            <ElButton link type="danger" @click="form.additionalTasks.splice(i, 1)">移除此任务</ElButton>
+            <ElButton :icon="actionIcon.remove" link type="danger" @click="form.additionalTasks.splice(i, 1)">移除此任务</ElButton>
           </div>
           <ElFormItem label="执行人（留空由管理者分派）"
             ><ElSelect v-model="item.memberId" filterable clearable
@@ -1026,7 +1027,7 @@ async function submit() {
           /></ElFormItem>
         </div>
         <ElFormItem
-          ><ElButton
+          ><ElButton :icon="actionIcon.task"
             :disabled="form.additionalTasks.length >= 19"
             @click="form.additionalTasks.push(newStep())"
             >添加执行任务</ElButton
@@ -1067,8 +1068,8 @@ async function submit() {
     </ElForm>
     <template #footer>
       <div class="mz-form-actions">
-        <ElButton size="large" @click="visible = false">取消</ElButton>
-        <ElButton size="large" type="primary" :loading="busy" @click="submit">确认提交</ElButton>
+        <ElButton :icon="actionIcon.cancel" size="large" @click="visible = false">取消</ElButton>
+        <ElButton :icon="actionIcon.check" size="large" type="primary" :loading="busy" @click="submit">确认提交</ElButton>
       </div>
     </template>
   </MzDialog>

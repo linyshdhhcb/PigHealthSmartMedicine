@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { Medicine01Icon, PackageCheckIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { computed } from 'vue'
@@ -39,7 +40,7 @@ function optionLabel(lot:StockOption){return lot.lotNo+(props.correction?' · �
         </h3>
         <p>{{correction?"仅更正库存核算，原临床执行事实不变。请核对真实包装及实际用量。":"请选择现场实际使用的批号，逐项登记实际数量。系统不推算处方剂量、不做单位换算。"}}</p>
       </div>
-      <ElButton :loading="loading" :disabled="disabled" @click="emit('refresh')">刷新可用库存</ElButton>
+      <ElButton :icon="actionIcon.refresh" :loading="loading" :disabled="disabled" @click="emit('refresh')">刷新可用库存</ElButton>
     </div>
     <ElAlert v-if="error" type="error" :closable="false" :title="error"/>
     <ElAlert v-else-if="loading || !options" type="info" :closable="false" title="正在获取与当前处方及执行人授权匹配的库存批次。"/>
@@ -78,14 +79,14 @@ function optionLabel(lot:StockOption){return lot.lotNo+(props.correction?' · �
                   <template #append>{{optionMap.get(row.stockLotId)?.unit||'单位'}}</template>
                 </ElInput>
               </ElFormItem>
-              <ElButton v-if="entries(line.medicineRevisionId).length>1" link type="danger" :disabled="disabled" @click="remove(row.key)">移除</ElButton>
+              <ElButton :icon="actionIcon.remove" v-if="entries(line.medicineRevisionId).length>1" link type="danger" :disabled="disabled" @click="remove(row.key)">移除</ElButton>
             </div>
             <p v-if="optionMap.get(row.stockLotId)" class="rx-stock-meta">{{correction?"更正后可用上限":"当前账面可用"}} {{formatStockAmount(optionMap.get(row.stockLotId)!.balance)}} {{optionMap.get(row.stockLotId)!.unit}} · {{expiry(optionMap.get(row.stockLotId))}}<span v-if="correction&&optionMap.get(row.stockLotId)?.ledgerBalance!==undefined"> · 当前账面 {{formatStockAmount(optionMap.get(row.stockLotId)!.ledgerBalance!)}} {{optionMap.get(row.stockLotId)!.unit}}</span></p>
             <p v-else-if="row.stockLotId" class="rx-stock-meta rx-warning">该批次已不在当前授权可选范围内，请重新选择。</p>
           </div>
-          <ElButton key="add" link type="primary" :disabled="disabled||loading||rows.length>=100||!available(line).some(l=>l.usable&&!rows.some(r=>r.stockLotId===l.id))" @click="add(line.medicineRevisionId)">＋ 添加另一实际批次</ElButton>
+          <ElButton :icon="actionIcon.add" key="add" link type="primary" :disabled="disabled||loading||rows.length>=100||!available(line).some(l=>l.usable&&!rows.some(r=>r.stockLotId===l.id))" @click="add(line.medicineRevisionId)">添加另一实际批次</ElButton>
           </TransitionGroup>
-          <ElButton v-if="!entries(line.medicineRevisionId).length" link type="primary" :disabled="disabled||loading" @click="add(line.medicineRevisionId)">添加用量</ElButton>
+          <ElButton :icon="actionIcon.add" v-if="!entries(line.medicineRevisionId).length" link type="primary" :disabled="disabled||loading" @click="add(line.medicineRevisionId)">添加用量</ElButton>
         </article>
         <p class="rx-stock-meta">实际用量支持最多三位小数；提交时服务端重新校验数量、单位、效期和库存版本，并与执行记录一并登记，扣减失败不完成处方。</p>
       </template>

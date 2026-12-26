@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { ClipboardListIcon, HistoryIcon, UserIcon } from '@hugeicons/core-free-icons'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
@@ -269,7 +270,7 @@ async function submit() {
             :value="k"
             :label="k" /></ElSelect>
         </div>
-        <ElButton :loading="loading" @click="load()">刷新</ElButton>
+        <ElButton :icon="actionIcon.refresh" :loading="loading" @click="load()">刷新</ElButton>
       </div>
       <ElAlert v-if="error" type="error" :title="error" />
       <ElTable :key="String(compact)" :data="shown" row-key="id" :row-class-name="rowFeedback.rowClass" :aria-busy="loading">
@@ -277,7 +278,7 @@ async function submit() {
           <ElSkeleton v-if="loading" class="mz-table-skeleton" :count="3" :rows="3" role="status" aria-label="正在加载处置任务" />
           <template v-else>{{ error ? '请刷新重试' : '暂无符合条件的处置任务' }}</template>
         </template>
-        <ElTableColumn label="病例与对象" min-width="178"
+        <ElTableColumn label="病例与对象" min-width="164"
           ><template #default="{ row }"
             ><strong>{{ row.caseNo }} · V{{ row.revision }} · 任务 {{ row.ordinal }}</strong>
             <p>{{ row.house }} / {{ row.pen }} · <span class="batch">{{ row.batch }}</span></p>
@@ -301,9 +302,9 @@ async function submit() {
             }}</ElTag></template
           ></ElTableColumn
         >
-        <ElTableColumn label="操作" width="70" fixed="right"
+        <ElTableColumn label="操作" width="84" fixed="right"
           ><template #default="{ row }"
-            ><ElButton link type="primary" :disabled="loading" @click="load(row.id)"
+            ><ElButton :icon="actionIcon.view" link type="primary" :disabled="loading" @click="load(row.id)"
               >查看</ElButton
             ></template
           ></ElTableColumn
@@ -336,7 +337,7 @@ async function submit() {
           <p v-if="detail.feedbackRequired"><strong>反馈项</strong>{{ detail.feedbackRequired }}</p>
         </div>
         <div v-if="actions.length" class="mz-action-group">
-          <ElButton
+          <ElButton :icon="actionIcon.byLabel(states[k])"
             v-for="(k, index) in actions"
             :key="k"
             :type="['BLOCK', 'TERMINATE'].includes(k) ? 'warning' : index === 0 ? 'primary' : 'default'"
@@ -355,7 +356,7 @@ async function submit() {
               <span class="author"><HugeiconsIcon :icon="UserIcon" :size="15" aria-hidden="true" />{{ r.author }}</span>
               <time class="muted">{{ time(r.occurredAt) }}</time>
               <ElTag v-if="r.verificationStatus === 'PENDING'" type="warning">待核实</ElTag>
-              <ElButton
+              <ElButton :icon="actionIcon.verify"
                 v-if="detail.vet && r.verificationStatus === 'PENDING'"
                 link type="primary" @click="show('VERIFY', r.id)"
               >核实反馈</ElButton>
@@ -375,7 +376,7 @@ async function submit() {
                   :preview-src-list="[photos[f.id]!]"
                   preview-teleported
                 />
-                <ElButton v-else link type="primary" @click="photo(f.id)">查看图片</ElButton>
+                <ElButton :icon="actionIcon.image" v-else link type="primary" @click="photo(f.id)">查看图片</ElButton>
               </template>
             </div>
           </article>
@@ -426,7 +427,7 @@ async function submit() {
           :before-upload="upload"
           :show-file-list="false"
           :disabled="busy || uploading || form.attachmentIds.length >= 6"
-          ><ElButton :loading="uploading"
+          ><ElButton :icon="actionIcon.uploadImage" :loading="uploading"
             >上传图片（{{ form.attachmentIds.length }}/6）</ElButton
           ></ElUpload
         >
@@ -445,8 +446,8 @@ async function submit() {
     </ElForm>
     <template #footer>
       <div class="mz-form-actions">
-        <ElButton size="large" :disabled="busy || uploading" @click="visible = false">取消</ElButton>
-        <ElButton size="large" type="primary" :loading="busy" :disabled="uploading" @click="submit">确认提交</ElButton>
+        <ElButton :icon="actionIcon.cancel" size="large" :disabled="busy || uploading" @click="visible = false">取消</ElButton>
+        <ElButton :icon="actionIcon.check" size="large" type="primary" :loading="busy" :disabled="uploading" @click="submit">确认提交</ElButton>
       </div>
     </template>
   </MzDialog>

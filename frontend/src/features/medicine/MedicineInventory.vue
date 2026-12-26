@@ -1,13 +1,15 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import {
-  AlertCircleIcon, CalendarClockIcon, FileVerifiedIcon, PackageCheckIcon,
-  PackageOutOfStockIcon, TransactionHistoryIcon, WarehouseIcon,
+  AlertCircleIcon, Analytics01Icon, CalendarClockIcon, ClipboardListIcon, FileVerifiedIcon, PackageCheckIcon,
+  PackageOutOfStockIcon, PackageReceiveIcon, PackageSentIcon, TransactionHistoryIcon, WarehouseIcon,
 } from '@hugeicons/core-free-icons'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import type { TabsInstance } from 'element-plus'
 import { useCompactTable } from '@/shared/utils/useCompactTable'
 import {ElAlert,ElButton,ElCard,ElCheckbox,ElDescriptions,ElDescriptionsItem,ElDatePicker,ElEmpty,ElForm,ElFormItem,ElInput,ElMessage,ElOption,ElPagination,ElSelect,ElTabPane,ElTabs,ElTable,ElTableColumn,ElTag,ElDropdown,ElDropdownMenu,ElDropdownItem,ElLoading} from 'element-plus'
 import { ApiFailure } from '@/api/errors'
@@ -191,20 +193,32 @@ function submitCorrection(){
 }
 function abandon(){run(async()=>{const confirmed=await MzMessageBox.confirm('请先核对相关库存流水、阈值或处方库存来源记录是否已经登记；此操作只放弃重试，不撤销服务端记录。','核对结果',{type:'warning'}).then(()=>true,()=>false);if(confirmed){clearPending();dialog.value=false;thresholdDialog.value=false;expiryDialog.value=false;correcting.value=false;await refresh()}})}
 function rowClass({row}:{row:Event}){return row.id===highlightEvent.value?'inventory-event-highlight':''}
-const compact = useCompactTable()
+const compact = useCompactTable(1050)
+const inventoryTabs = ref<TabsInstance>()
+let resizeTimer: number | undefined
+function revealSelectedTab() {
+  // Wait for Element Plus to recalculate the scrollable tab strip after rotation.
+  window.clearTimeout(resizeTimer)
+  resizeTimer = window.setTimeout(() => inventoryTabs.value?.tabNavRef?.scrollToActiveTab(), 100)
+}
+onMounted(() => window.addEventListener('resize', revealSelectedTab))
+onUnmounted(() => {
+  window.removeEventListener('resize', revealSelectedTab)
+  window.clearTimeout(resizeTimer)
+})
 onMounted(()=>run(refresh))
 </script>
 <template>
  <section class="inventory-panel mz-list-page">
   <header class="mz-page-heading"><div class="mz-page-heading__main"><h1><img src="/icons/inventory.svg" alt=""/>药品库存</h1><p>{{s.farm?.name}} · 实物台账、库存预警及处方执行联动</p></div>
-   <div class="mz-action-group"><ElButton :loading="busy" @click="run(refresh)">刷新</ElButton><ElButton type="primary" :disabled="busy||!!pending||!overview" @click="start('NEW')">新批号入库</ElButton></div>
+   <div class="mz-action-group"><ElButton :icon="actionIcon.refresh" :loading="busy" @click="run(refresh)">刷新</ElButton><ElButton :icon="actionIcon.stockIn" type="primary" :disabled="busy||!!pending||!overview" @click="start('NEW')">新批号入库</ElButton></div>
   </header>
   <ElAlert v-if="problem&&!dialog&&!thresholdDialog&&!expiryDialog&&!sourceVisible" type="error" :title="problem" :closable="false"/>
-  <ElAlert v-if="pending&&!busy" title="上次提交结果未确认；请先核对服务端记录或使用原编号重试，勿重复登记。" type="warning" :closable="false"><ElButton :disabled="busy||!overview" @click="run(send)">原编号重试</ElButton><ElButton :disabled="busy" @click="abandon">已核对并放弃重试</ElButton></ElAlert>
+  <ElAlert v-if="pending&&!busy" title="上次提交结果未确认；请先核对服务端记录或使用原编号重试，勿重复登记。" type="warning" :closable="false"><ElButton :icon="actionIcon.retry" :disabled="busy||!overview" @click="run(send)">原编号重试</ElButton><ElButton :icon="actionIcon.check" :disabled="busy" @click="abandon">已核对并放弃重试</ElButton></ElAlert>
   <ElAlert v-if="overviewProblem" type="warning" :title="overviewProblem" :closable="false"/>
   <ElAlert v-if="overview && overview.summary.expiringLotCount>0" type="warning" :closable="false">
     <template #title>未来 30 日内有 {{overview.summary.expiringLotCount}} 批库存到期
-      <ElButton link type="primary" @click="chooseRisk('EXPIRING')">核对临期批号</ElButton>
+      <ElButton :icon="actionIcon.tracking" link type="primary" @click="chooseRisk('EXPIRING')">核对临期批号</ElButton>
     </template>
   </ElAlert>
   <div v-if="overview" class="inventory-metrics" aria-label="当前库存预警概览">
@@ -216,12 +230,12 @@ onMounted(()=>run(refresh))
    <ElCard shadow="never" class="inventory-metric mz-list-surface">
     <span class="metric-label"><HugeiconsIcon :icon="PackageOutOfStockIcon" :size="18" aria-hidden="true" />可用缺货</span>
     <strong :class="{danger:overview.summary.outOfStockGroupCount}">{{overview.summary.outOfStockGroupCount}}<small> 组</small></strong>
-    <ElButton link type="primary" @click="chooseRisk('OUT_OF_STOCK')">查看缺货 →</ElButton>
+    <ElButton :icon="actionIcon.warning" link type="primary" @click="chooseRisk('OUT_OF_STOCK')">查看缺货</ElButton>
    </ElCard>
    <ElCard shadow="never" class="inventory-metric mz-list-surface">
     <span class="metric-label"><HugeiconsIcon :icon="AlertCircleIcon" :size="18" aria-hidden="true" />低库存</span>
     <strong :class="{warning:overview.summary.lowGroupCount}">{{overview.summary.lowGroupCount}}<small> 组</small></strong>
-    <ElButton link type="primary" @click="chooseRisk('LOW_STOCK')">查看低库存 →</ElButton>
+    <ElButton :icon="actionIcon.warning" link type="primary" @click="chooseRisk('LOW_STOCK')">查看低库存</ElButton>
    </ElCard>
    <ElCard shadow="never" class="inventory-metric mz-list-surface">
     <span class="metric-label"><HugeiconsIcon :icon="CalendarClockIcon" :size="18" aria-hidden="true" />效期需核对</span>
@@ -231,38 +245,59 @@ onMounted(()=>run(refresh))
   </div>
   <ElCard shadow="never" class="mz-list-surface">
    <div class="inventory-intro"><strong>库存口径</strong><span>账面余额按药品和库存单位分别统计。实物可用量只计效期明确、未过期且未召回的批次，用于库存预警。当前版处方还要求资料已发布且依据有效，执行时须匹配处方指定版本。</span></div>
-   <ElTabs v-model="tab">
-    <ElTabPane label="药品及单位汇总" name="groups" :disabled="!overview">
-     <div class="mz-list-toolbar inv-gap"><div class="mz-filter-field"><label>搜索药品或单位</label><ElInput v-model="filter" placeholder="名称、编码或单位" clearable/></div><div class="mz-filter-field inv-small-filter"><label>库存状态</label><ElSelect v-model="groupStatus"><ElOption value="ALL" label="全部状态"/><ElOption v-for="(label,status) in stockLabels" :key="status" :value="status" :label="label"/></ElSelect></div><ElButton :disabled="busy||!!pending||!overview" @click="startThreshold()">首次入库前设阈值</ElButton><span class="inventory-count">{{filteredGroups.length}} 组 · 未配置阈值 {{overview?.summary.unconfiguredGroupCount??0}} 组</span></div>
+   <ElTabs ref="inventoryTabs" v-model="tab">
+    <ElTabPane name="groups" :disabled="!overview">
+     <template #label><span class="mz-option-label"><HugeiconsIcon :icon="WarehouseIcon" :size="16" aria-hidden="true" />药品及单位汇总</span></template>
+     <div class="mz-list-toolbar inv-gap"><div class="mz-filter-field"><label>搜索药品或单位</label><ElInput v-model="filter" placeholder="名称、编码或单位" clearable/></div><div class="mz-filter-field inv-small-filter"><label>库存状态</label><ElSelect v-model="groupStatus"><ElOption value="ALL" label="全部状态"/><ElOption v-for="(label,status) in stockLabels" :key="status" :value="status" :label="label"/></ElSelect></div><ElButton :icon="actionIcon.settings" :disabled="busy||!!pending||!overview" @click="startThreshold()">首次入库前设阈值</ElButton><span class="inventory-count">{{filteredGroups.length}} 组 · 未配置阈值 {{overview?.summary.unconfiguredGroupCount??0}} 组</span></div>
      <ElTable :data="paged(filteredGroups)" v-loading="busy" :row-key="row=>groupKey(row.medicineEntryId,row.unit)">
-      <ElTableColumn label="药品 / 计量单位" min-width="150"><template #default="{row}"><strong>{{row.title}}</strong><p class="inventory-meta">{{row.code}} · {{row.unit}}</p><p class="inventory-meta" v-if="compact">账面 {{q(row.balance)}} · 实物可用 {{q(row.usableBalance)}} · 当前版处方 {{q(row.prescriptionBalance)}} · 阈值 {{q(row.minimumBalance)}}</p><ElTag v-if="compact" :type="stockTone(row.stockStatus)" size="small" effect="plain">{{stockLabels[row.stockStatus as StockStatus]}}</ElTag></template></ElTableColumn>
+      <ElTableColumn label="药品 / 计量单位" min-width="140"><template #default="{row}"><strong>{{row.title}}</strong><p class="inventory-meta">{{row.code}} · {{row.unit}}</p><p class="inventory-meta" v-if="compact">账面 {{q(row.balance)}} · 实物可用 {{q(row.usableBalance)}} · 当前版处方 {{q(row.prescriptionBalance)}} · 阈值 {{q(row.minimumBalance)}}</p><ElTag v-if="compact" :type="stockTone(row.stockStatus)" size="small" effect="plain">{{stockLabels[row.stockStatus as StockStatus]}}</ElTag></template></ElTableColumn>
       <ElTableColumn v-if="!compact" label="账面余额" min-width="108"><template #default="{row}">{{q(row.balance)}} {{row.unit}}</template></ElTableColumn>
       <ElTableColumn v-if="!compact" label="实物可用" min-width="106"><template #default="{row}">{{q(row.usableBalance)}} {{row.unit}}</template></ElTableColumn>
       <ElTableColumn v-if="!compact" label="当前版处方可用" min-width="140"><template #default="{row}">{{q(row.prescriptionBalance)}} {{row.unit}}</template></ElTableColumn>
       <ElTableColumn v-if="!compact" label="低库存阈值" min-width="112"><template #default="{row}">{{row.minimumBalance===null?'未设置':q(row.minimumBalance)+' '+row.unit}}</template></ElTableColumn>
       <ElTableColumn v-if="!compact" label="库存状态" min-width="125"><template #default="{row}"><ElTag :type="stockTone(row.stockStatus)" effect="plain">{{stockLabels[row.stockStatus as StockStatus]}}</ElTag><p v-if="!compact" class="inventory-meta">{{row.lotCount}} 个批次</p></template></ElTableColumn>
-      <ElTableColumn label="操作" :width="compact?103:168" fixed="right"><template #default="{row}"><div class="mz-action-group"><ElButton link type="primary" @click="chooseGroup(row as InventoryGroup)">查看批次</ElButton><ElButton link type="primary" :disabled="busy||!!pending" @click="startThreshold(row as InventoryGroup)">预警阈值</ElButton></div></template></ElTableColumn>
+      <ElTableColumn label="操作" :width="compact ? 110 : 208" fixed="right"><template #default="{row}"><div class="mz-action-group"><ElButton :icon="actionIcon.view" link type="primary" @click="chooseGroup(row as InventoryGroup)">查看批次</ElButton><ElButton :icon="actionIcon.settings" link type="primary" :disabled="busy||!!pending" @click="startThreshold(row as InventoryGroup)">预警阈值</ElButton></div></template></ElTableColumn>
       <template #empty><ElEmpty :image-size="76" :description="filter||groupStatus!=='ALL'?'没有符合条件的药品和单位':'暂无已登记库存；新批号入库后将按药品及单位生成汇总'"/></template>
      </ElTable>
     </ElTabPane>
-    <ElTabPane label="批次台账" name="batches">
+    <ElTabPane name="batches">
+     <template #label><span class="mz-option-label"><HugeiconsIcon :icon="TransactionHistoryIcon" :size="16" aria-hidden="true" />批次台账</span></template>
      <div class="mz-list-toolbar inv-gap"><div class="mz-filter-field"><label for="lot-filter">搜索药品或批号</label><ElInput id="lot-filter" v-model="filter" placeholder="药品名称、编码或批号" clearable/></div><div class="mz-filter-field inv-small-filter"><label>批次状态</label><ElSelect v-model="batchFilter"><ElOption value="ALL" label="全部批次"/><ElOption value="AVAILABLE" label="当前版处方可用"/><ElOption value="EMPTY" label="零余额"/><ElOption value="UNAVAILABLE" label="有余额但当前版处方不可用"/><ElOption value="EXPIRED" label="已过期（有库存）"/><ElOption value="EXPIRING" label="临期（有库存）"/><ElOption value="UNKNOWN" label="效期未知（有库存）"/><ElOption value="CATALOG" label="目录待核对"/></ElSelect></div><span class="inventory-count">{{filteredLots.length}} 个批号</span></div>
      <div v-if="groupSelection" class="inv-selected"><ElTag closable @close="lotGroup=''">{{groupSelection.title}} · {{groupSelection.unit}}</ElTag></div>
      <ElTable :key="String(compact)" :data="paged(filteredLots)" v-loading="busy" row-key="id">
-      <ElTableColumn prop="title" label="药品" min-width="150"><template #default="{row}"><strong>{{row.title}} · V{{row.revision}}</strong> <ElTag v-if="row.recallReason" type="danger" size="small">已召回</ElTag><p v-if="row.recallReason" class="inventory-meta">禁止收发和处方扣减，可查流水、盘点或退供。</p> <ElTag v-if="row.catalogStatus!=='PUBLISHED'||!row.valid" type="warning" size="small">资料待核对</ElTag><p v-if="compact" class="inventory-meta">批号 {{row.lotNo}} · {{q(row.balance)}} {{row.unit}}<br/>当前版处方{{prescriptionAvailable(row as Lot)?'可用':'不可用'}}<br/>有效期 {{row.expiresOn||'未登记'}} <ElTag v-if="lotExpiry(row as Lot,businessDay)" :type="expiryTone(lotExpiry(row as Lot,businessDay)!)" size="small">{{expiryLabels[lotExpiry(row as Lot,businessDay)!]}}</ElTag></p></template></ElTableColumn>
+      <ElTableColumn prop="title" label="药品" min-width="140"><template #default="{row}"><strong>{{row.title}} · V{{row.revision}}</strong> <ElTag v-if="row.recallReason" type="danger" size="small">已召回</ElTag><p v-if="row.recallReason" class="inventory-meta">禁止收发和处方扣减，可查流水、盘点或退供。</p> <ElTag v-if="row.catalogStatus!=='PUBLISHED'||!row.valid" type="warning" size="small">资料待核对</ElTag><p v-if="compact" class="inventory-meta">批号 {{row.lotNo}} · {{q(row.balance)}} {{row.unit}}<br/>当前版处方{{prescriptionAvailable(row as Lot)?'可用':'不可用'}}<br/>有效期 {{row.expiresOn||'未登记'}} <ElTag v-if="lotExpiry(row as Lot,businessDay)" :type="expiryTone(lotExpiry(row as Lot,businessDay)!)" size="small">{{expiryLabels[lotExpiry(row as Lot,businessDay)!]}}</ElTag></p></template></ElTableColumn>
       <ElTableColumn v-if="!compact" prop="lotNo" label="实际批号" min-width="120"/>
       <ElTableColumn v-if="!compact" label="账面余额" min-width="110"><template #default="{row}">{{q(row.balance)}} {{row.unit}}</template></ElTableColumn>
       <ElTableColumn v-if="!compact" label="有效期" min-width="175"><template #default="{row}">{{row.expiresOn||'未登记'}} <ElTag v-if="lotExpiry(row as Lot,businessDay)" :type="expiryTone(lotExpiry(row as Lot,businessDay)!)" size="small" effect="plain">{{expiryLabels[lotExpiry(row as Lot,businessDay)!]}}</ElTag></template></ElTableColumn>
       <ElTableColumn v-if="!compact" label="当前版处方可用" width="140"><template #default="{row}"><ElTag :type="prescriptionAvailable(row as Lot)?'success':'info'" effect="plain">{{prescriptionAvailable(row as Lot)?'可用':'不可用'}}</ElTag></template></ElTableColumn>
-      <ElTableColumn label="操作" :width="compact?136:155" fixed="right"><template #default="{row}"><div class="mz-action-group"><ElButton link type="primary" @click="inspect(row as Lot)">流水</ElButton><ElDropdown :disabled="busy||!!pending||!overview" trigger="click" @command="(command:Kind|'EXPIRY')=>lotCommand(command,row as Lot)"><ElButton link type="primary" :disabled="busy||!!pending||!overview">更多操作</ElButton><template #dropdown><ElDropdownMenu><ElDropdownItem command="RECEIPT" :disabled="!movementAllowed(row as Lot,'RECEIPT')">入库</ElDropdownItem><ElDropdownItem command="ISSUE" :disabled="!movementAllowed(row as Lot,'ISSUE')">出库</ElDropdownItem><ElDropdownItem command="COUNT">盘点</ElDropdownItem><ElDropdownItem v-if="!row.expiresOn" command="EXPIRY">核实效期</ElDropdownItem></ElDropdownMenu></template></ElDropdown></div></template></ElTableColumn>
-      <template #empty><ElEmpty :image-size="76" :description="filter||batchFilter!=='ALL'||lotGroup?'没有符合条件的批次':'暂无库存，请先发布目录药品，再登记实际入库'"><ElButton v-if="filter||batchFilter!=='ALL'||lotGroup" @click="filter='';batchFilter='ALL';lotGroup=''">清除筛选</ElButton></ElEmpty></template>
+      <ElTableColumn label="操作" :width="compact ? 110 : 182" fixed="right">
+       <template #default="{row}">
+        <div class="mz-action-group">
+         <ElButton :icon="actionIcon.history" link type="primary" @click="inspect(row as Lot)">流水</ElButton>
+         <ElDropdown :disabled="busy||!!pending||!overview" trigger="click" @command="(command:Kind|'EXPIRY')=>lotCommand(command,row as Lot)">
+          <ElButton :icon="actionIcon.more" link type="primary" :disabled="busy||!!pending||!overview">更多操作</ElButton>
+          <template #dropdown>
+           <ElDropdownMenu>
+            <ElDropdownItem command="RECEIPT" :disabled="!movementAllowed(row as Lot,'RECEIPT')"><template #icon><HugeiconsIcon :icon="PackageReceiveIcon" :size="16" aria-hidden="true" /></template>入库</ElDropdownItem>
+            <ElDropdownItem command="ISSUE" :disabled="!movementAllowed(row as Lot,'ISSUE')"><template #icon><HugeiconsIcon :icon="PackageSentIcon" :size="16" aria-hidden="true" /></template>出库</ElDropdownItem>
+            <ElDropdownItem command="COUNT"><template #icon><HugeiconsIcon :icon="ClipboardListIcon" :size="16" aria-hidden="true" /></template>盘点</ElDropdownItem>
+            <ElDropdownItem v-if="!row.expiresOn" command="EXPIRY"><template #icon><HugeiconsIcon :icon="CalendarClockIcon" :size="16" aria-hidden="true" /></template>核实效期</ElDropdownItem>
+           </ElDropdownMenu>
+          </template>
+         </ElDropdown>
+        </div>
+       </template>
+      </ElTableColumn>
+      <template #empty><ElEmpty :image-size="76" :description="filter||batchFilter!=='ALL'||lotGroup?'没有符合条件的批次':'暂无库存，请先发布目录药品，再登记实际入库'"><ElButton :icon="actionIcon.clear" v-if="filter||batchFilter!=='ALL'||lotGroup" @click="filter='';batchFilter='ALL';lotGroup=''">清除筛选</ElButton></ElEmpty></template>
      </ElTable>
     </ElTabPane>
-    <ElTabPane label="库存预警" name="alerts" :disabled="!overview">
+    <ElTabPane name="alerts" :disabled="!overview">
+     <template #label><span class="mz-option-label"><HugeiconsIcon :icon="AlertCircleIcon" :size="16" aria-hidden="true" />库存预警</span></template>
      <div class="mz-list-toolbar inv-gap"><div class="mz-filter-field"><label>搜索预警</label><ElInput v-model="filter" placeholder="药品、批号、单位" clearable/></div><div class="mz-filter-field inv-small-filter"><label>预警类型</label><ElSelect v-model="alertFilter"><ElOption value="ALL" label="全部预警"/><ElOption v-for="(label,type) in stockAlertLabels" :key="type" :value="type" :label="label"/></ElSelect></div><span class="inventory-count">{{filteredAlerts.length}} 条当前预警</span></div>
-     <ElTable :data="paged(filteredAlerts)" v-loading="busy"><ElTableColumn label="预警事项" min-width="155"><template #default="{row}"><strong>{{row.title}}</strong><p class="inventory-meta">{{row.unit}}{{row.lotNo?' · '+row.lotNo:''}}</p><p v-if="compact" class="inventory-meta">余额 {{q(row.balance)}} · {{row.expiresOn||'效期未登记/不适用'}}</p><ElTag v-if="compact" :type="['EXPIRED','OUT_OF_STOCK'].includes(row.type)?'danger':'warning'" effect="plain" size="small">{{stockAlertLabels[row.type as AlertType]}}</ElTag></template></ElTableColumn><ElTableColumn v-if="!compact" label="类型" min-width="100"><template #default="{row}"><ElTag :type="['EXPIRED','OUT_OF_STOCK'].includes(row.type)?'danger':'warning'" effect="plain">{{stockAlertLabels[row.type as AlertType]}}</ElTag></template></ElTableColumn><ElTableColumn v-if="!compact" label="余额 / 阈值" min-width="135"><template #default="{row}">{{q(row.balance)}} {{row.unit}}<span v-if="row.minimumBalance!==null"> / {{q(row.minimumBalance)}}</span></template></ElTableColumn><ElTableColumn v-if="!compact" label="有效期" min-width="115"><template #default="{row}">{{row.expiresOn||'—'}}</template></ElTableColumn><ElTableColumn label="操作" width="100" fixed="right"><template #default="{row}"><ElButton link type="primary" @click="chooseAlert(row as InventoryAlert)">{{row.lotId?'查看流水':'查看批次'}}</ElButton></template></ElTableColumn><template #empty><ElEmpty :image-size="76" :description="filter||alertFilter!=='ALL'?'没有符合条件的预警':'当前没有符合预警条件的库存记录'"/></template></ElTable>
+     <ElTable :data="paged(filteredAlerts)" v-loading="busy"><ElTableColumn label="预警事项" min-width="140"><template #default="{row}"><strong>{{row.title}}</strong><p class="inventory-meta">{{row.unit}}{{row.lotNo?' · '+row.lotNo:''}}</p><p v-if="compact" class="inventory-meta">余额 {{q(row.balance)}} · {{row.expiresOn||'效期未登记/不适用'}}</p><ElTag v-if="compact" :type="['EXPIRED','OUT_OF_STOCK'].includes(row.type)?'danger':'warning'" effect="plain" size="small">{{stockAlertLabels[row.type as AlertType]}}</ElTag></template></ElTableColumn><ElTableColumn v-if="!compact" label="类型" min-width="100"><template #default="{row}"><ElTag :type="['EXPIRED','OUT_OF_STOCK'].includes(row.type)?'danger':'warning'" effect="plain">{{stockAlertLabels[row.type as AlertType]}}</ElTag></template></ElTableColumn><ElTableColumn v-if="!compact" label="余额 / 阈值" min-width="135"><template #default="{row}">{{q(row.balance)}} {{row.unit}}<span v-if="row.minimumBalance!==null"> / {{q(row.minimumBalance)}}</span></template></ElTableColumn><ElTableColumn v-if="!compact" label="有效期" min-width="115"><template #default="{row}">{{row.expiresOn||'—'}}</template></ElTableColumn><ElTableColumn label="操作" width="110" fixed="right"><template #default="{row}"><ElButton :icon="row.lotId ? actionIcon.history : actionIcon.view" link type="primary" @click="chooseAlert(row as InventoryAlert)">{{row.lotId?'查看流水':'查看批次'}}</ElButton></template></ElTableColumn><template #empty><ElEmpty :image-size="76" :description="filter||alertFilter!=='ALL'?'没有符合条件的预警':'当前没有符合预警条件的库存记录'"/></template></ElTable>
     </ElTabPane>
-    <ElTabPane label="库存统计" name="statistics" :disabled="!overview">
+    <ElTabPane name="statistics" :disabled="!overview">
+     <template #label><span class="mz-option-label"><HugeiconsIcon :icon="Analytics01Icon" :size="16" aria-hidden="true" />库存统计</span></template>
      <div class="mz-list-toolbar inv-gap"><div class="mz-filter-field inv-small-filter"><label>统计周期</label><ElSelect v-model="days" :disabled="busy" @change="run(refreshOverview)"><ElOption :value="7" label="近7日"/><ElOption :value="14" label="近14日"/><ElOption :value="30" label="近30日"/></ElSelect></div><div class="mz-filter-field inv-small-filter"><label>计量单位</label><ElSelect v-model="trendUnit" placeholder="请选择实际单位" :disabled="!units.length"><ElOption v-for="u in units" :key="u" :value="u" :label="u"/></ElSelect></div><span class="inventory-count">{{overview?.window.from}} 至 {{overview?.window.to}}</span></div>
      <InventoryTrend :rows="trendRows" :unit="trendUnit"/>
     </ElTabPane>
@@ -272,12 +307,12 @@ onMounted(()=>run(refresh))
   <MzDrawer v-model="ledgerVisible" :title="selected?selected.title+' · '+selected.lotNo+' · 库存流水':'库存流水'" size="min(900px,100vw)" :close-on-click-modal="false">
    <template v-if="selected"><div class="inventory-ledger-head"><div><span>当前账面余额</span><strong>{{q(selected.balance)}} {{selected.unit}}</strong></div><div><span>实际有效期</span><strong>{{selected.expiresOn||'未登记'}}</strong></div><div><span>库帐版本</span><strong>{{selected.rowVersion}}</strong></div></div><p class="inventory-meta">不可改写历史流水。处方扣减与处方库存更正只能通过关联的源记录查看和更正，不能独立手工冲销。</p>
     <SupplyPanel v-if="ledgerVisible" :key="selected.id" :lot="selected" :locked="busy||!!pending||!overview" @submit="submitSupply"/>
-    <ElTable class="inventory-events" :data="events" row-key="id" :row-class-name="rowClass" v-loading="busy"><ElTableColumn label="时间 / 来源" min-width="170"><template #default="{row}">{{time(row.happenedAt)}}<p class="inventory-meta">{{sourceLabels[row.sourceType as keyof typeof sourceLabels]||'手工台账'}}</p><p v-if="compact" class="inventory-meta">{{labels[row.kind as Kind]||row.kind}} · 变动 {{q(row.delta,true)}} {{selected.unit}} · 余额 {{q(row.balance)}}<br/>{{row.actor}} · {{row.reason}}<ElTag v-if="row.reversed" size="small">已冲销</ElTag></p><ElButton v-if="row.prescriptionId" link type="primary" @click="inspectSource(row as Event)">来源详情 →</ElButton></template></ElTableColumn><ElTableColumn v-if="!compact" label="类型" min-width="95"><template #default="{row}">{{labels[row.kind as Kind]||row.kind}} <ElTag v-if="row.reversed" size="small" type="info">已冲销</ElTag></template></ElTableColumn><ElTableColumn v-if="!compact" label="变动" min-width="100"><template #default="{row}">{{q(row.delta,true)}} {{selected.unit}}</template></ElTableColumn><ElTableColumn v-if="!compact" label="余额" min-width="95"><template #default="{row}">{{q(row.balance)}}</template></ElTableColumn><ElTableColumn v-if="!compact" prop="actor" label="经办人" min-width="110"/><ElTableColumn v-if="!compact" prop="reason" label="原因" min-width="170"/><ElTableColumn label="操作" width="90"><template #default="{row}"><ElButton v-if="canReverse(row as Event)" link type="danger" :disabled="busy||!!pending" @click="start('REVERSAL',selected,row as Event)">冲销</ElButton></template></ElTableColumn><template #empty><ElEmpty :image-size="70" description="暂无流水"/></template></ElTable>
-    <ElButton v-if="events.length&&events.length%100===0" :disabled="busy" @click="more">加载更早流水</ElButton>
+    <ElTable class="inventory-events" :data="events" row-key="id" :row-class-name="rowClass" v-loading="busy"><ElTableColumn label="时间 / 来源" min-width="170"><template #default="{row}">{{time(row.happenedAt)}}<p class="inventory-meta">{{sourceLabels[row.sourceType as keyof typeof sourceLabels]||'手工台账'}}</p><p v-if="compact" class="inventory-meta">{{labels[row.kind as Kind]||row.kind}} · 变动 {{q(row.delta,true)}} {{selected.unit}} · 余额 {{q(row.balance)}}<br/>{{row.actor}} · {{row.reason}}<ElTag v-if="row.reversed" size="small">已冲销</ElTag></p><ElButton :icon="actionIcon.view" v-if="row.prescriptionId" link type="primary" @click="inspectSource(row as Event)">来源详情 →</ElButton></template></ElTableColumn><ElTableColumn v-if="!compact" label="类型" min-width="95"><template #default="{row}">{{labels[row.kind as Kind]||row.kind}} <ElTag v-if="row.reversed" size="small" type="info">已冲销</ElTag></template></ElTableColumn><ElTableColumn v-if="!compact" label="变动" min-width="100"><template #default="{row}">{{q(row.delta,true)}} {{selected.unit}}</template></ElTableColumn><ElTableColumn v-if="!compact" label="余额" min-width="95"><template #default="{row}">{{q(row.balance)}}</template></ElTableColumn><ElTableColumn v-if="!compact" prop="actor" label="经办人" min-width="110"/><ElTableColumn v-if="!compact" prop="reason" label="原因" min-width="170"/><ElTableColumn label="操作" width="90"><template #default="{row}"><ElButton :icon="actionIcon.undo" v-if="canReverse(row as Event)" link type="danger" :disabled="busy||!!pending" @click="start('REVERSAL',selected,row as Event)">冲销</ElButton></template></ElTableColumn><template #empty><ElEmpty :image-size="70" description="暂无流水"/></template></ElTable>
+    <ElButton :icon="actionIcon.older" v-if="events.length&&events.length%100===0" :disabled="busy" @click="more">加载更早流水</ElButton>
    </template>
   </MzDrawer>
   <MzDrawer v-model="sourceVisible" title="处方库存来源与更正" size="min(780px,100vw)" :close-on-click-modal="false">
-   <ElAlert v-if="sourceProblem" type="error" :title="sourceProblem" :closable="false"/><ElAlert v-if="pending?.operation==='CORRECTION'&&!busy" type="warning" :closable="false" title="更正结果未确认，保留原登记编号。"><ElButton :disabled="busy||!overview" @click="run(send)">原编号重试</ElButton></ElAlert>
+   <ElAlert v-if="sourceProblem" type="error" :title="sourceProblem" :closable="false"/><ElAlert v-if="pending?.operation==='CORRECTION'&&!busy" type="warning" :closable="false" title="更正结果未确认，保留原登记编号。"><ElButton :icon="actionIcon.retry" :disabled="busy||!overview" @click="run(send)">原编号重试</ElButton></ElAlert>
    <template v-if="source"><ElAlert class="inventory-source-note" type="info" :closable="false" title="仅展示库存核算关联记录，不展示未经授权的临床处方内容。更正库存不会撤销给药事实。"/>
     <h3 class="mz-section-title inventory-subtitle"><HugeiconsIcon :icon="FileVerifiedIcon" :size="18" aria-hidden="true" />处方关联信息</h3>
     <ElDescriptions :column="1" border label-width="128px" class="mz-facts">
@@ -287,23 +322,23 @@ onMounted(()=>run(refresh))
       <ElDescriptionsItem label="登记方式">{{ sourceModeLabels[source.mode] || source.mode }}</ElDescriptionsItem>
     </ElDescriptions>
     <h3 class="mz-section-title inventory-subtitle"><HugeiconsIcon :icon="PackageCheckIcon" :size="18" aria-hidden="true" />当前有效库存消耗</h3>
-    <ElTable :data="source.consumptions" row-key="stockEventId"><ElTableColumn label="药品 / 批号" min-width="140"><template #default="{row}">{{row.title||row.medicineRevisionId.slice(0,8)}}<p class="inventory-meta">批号 {{row.lotNo}}<span v-if="compact"> · {{q(row.quantity)}} {{row.unit}}</span></p></template></ElTableColumn><ElTableColumn v-if="!compact" label="实际数量" min-width="110"><template #default="{row}">{{q(row.quantity)}} {{row.unit}}</template></ElTableColumn><ElTableColumn label="来源" min-width="130"><template #default="{row}"><ElButton link type="primary" @click="locateSourceLot(row.stockLotId,row.stockEventId)">查看流水 {{row.stockEventId.slice(0,8)}}</ElButton></template></ElTableColumn><template #empty><ElEmpty :image-size="70" description="历史没有可核对的库存消耗，请勿由旧批号推断数量"/></template></ElTable>
+    <ElTable :data="source.consumptions" row-key="stockEventId"><ElTableColumn label="药品 / 批号" min-width="140"><template #default="{row}">{{row.title||row.medicineRevisionId.slice(0,8)}}<p class="inventory-meta">批号 {{row.lotNo}}<span v-if="compact"> · {{q(row.quantity)}} {{row.unit}}</span></p></template></ElTableColumn><ElTableColumn v-if="!compact" label="实际数量" min-width="110"><template #default="{row}">{{q(row.quantity)}} {{row.unit}}</template></ElTableColumn><ElTableColumn label="来源" min-width="140"><template #default="{row}"><ElButton :icon="actionIcon.history" link type="primary" class="event-link" @click="locateSourceLot(row.stockLotId,row.stockEventId)">查看流水 {{row.stockEventId.slice(0,8)}}</ElButton></template></ElTableColumn><template #empty><ElEmpty :image-size="70" description="历史没有可核对的库存消耗，请勿由旧批号推断数量"/></template></ElTable>
     <h3 class="mz-section-title inventory-subtitle"><HugeiconsIcon :icon="TransactionHistoryIcon" :size="18" aria-hidden="true" />库存来源记录</h3>
     <div v-for="a in source.actions" :key="a.id" class="source-action">
       <strong>{{a.kind === 'CORRECTION' ? '库存更正' : '执行库存登记'}}</strong>
       <span>{{time(a.createdAt)}} · {{a.id.slice(0,8)}}</span>
       <p>{{a.reason || '未登记原因'}}</p>
     </div>
-    <div v-if="!correcting&&sourceCorrectable(source)" class="mz-action-group inv-gap"><ElButton type="primary" :disabled="busy||!!pending" @click="startCorrection">更正库存关联</ElButton></div>
+    <div v-if="!correcting&&sourceCorrectable(source)" class="mz-action-group inv-gap"><ElButton :icon="actionIcon.edit" type="primary" :disabled="busy||!!pending" @click="startCorrection">更正库存关联</ElButton></div>
     <div v-if="correcting" class="inv-gap"><ElAlert type="warning" :closable="false" title="按实际库存事实核对。以下可用上限已包含本次将关联冲销的原有效消耗；原执行和历史库存流水均保留。"/>
       <PrescriptionStockAllocation :lines="sourceLines" :options="correctionOptions" correction v-model:rows="correctionRows" :legacy-mode="false" legacy-reason="" :loading="busy" :error="sourceProblem" :disabled="busy||!!pending" @refresh="run(refreshCorrection)"/>
-      <ElForm label-position="top"><ElFormItem required label="库存更正原因"><ElInput v-model="correctionReason" type="textarea" maxlength="240" show-word-limit :disabled="busy||!!pending"/></ElFormItem></ElForm><div class="mz-action-group"><ElButton :disabled="busy||!!pending" @click="correcting=false">取消</ElButton><ElButton type="primary" :loading="busy" :disabled="!!pending" @click="submitCorrection">确认库存更正</ElButton></div>
+      <ElForm label-position="top"><ElFormItem required label="库存更正原因"><ElInput v-model="correctionReason" type="textarea" maxlength="240" show-word-limit :disabled="busy||!!pending"/></ElFormItem></ElForm><div class="mz-action-group"><ElButton :icon="actionIcon.cancel" :disabled="busy||!!pending" @click="correcting=false">取消</ElButton><ElButton :icon="actionIcon.check" type="primary" :loading="busy" :disabled="!!pending" @click="submitCorrection">确认库存更正</ElButton></div>
     </div>
    </template><ElEmpty v-else-if="!busy&&!sourceProblem" :image-size="70" description="暂无可访问的库存来源记录"/>
   </MzDrawer>
-  <MzDialog v-model="expiryDialog" title="核实药品有效期" width="min(480px,94vw)" :close-on-click-modal="false" :show-close="!busy"><ElAlert v-if="problem" type="error" :title="problem" :closable="false"/><ElAlert v-if="pending&&!busy" type="warning" :closable="false" title="提交结果未确认，请使用原编号重试。"><ElButton :disabled="busy||!overview" @click="run(send)">原编号重试</ElButton></ElAlert><p class="inventory-meta">{{expiryLot?.title}} · 批号 {{expiryLot?.lotNo}} · {{q(expiryLot?.balance)}} {{expiryLot?.unit}}</p><ElAlert type="warning" :closable="false" title="仅限原效期未登记批次。请根据实际包装或经核实的凭据填写，不推测有效期；登记后不能再次修改。"/><ElForm label-position="top"><ElFormItem required label="实际有效期"><ElDatePicker v-model="expiryDate" type="date" value-format="YYYY-MM-DD" :disabled="busy||!!pending"/></ElFormItem><ElFormItem required label="核实依据"><ElInput v-model="expiryReason" type="textarea" maxlength="240" show-word-limit :disabled="busy||!!pending"/></ElFormItem></ElForm><template #footer><div class="mz-form-actions"><ElButton :disabled="busy" @click="expiryDialog=false">取消</ElButton><ElButton type="primary" :loading="busy" :disabled="!!pending" @click="submitExpiry">确认核实效期</ElButton></div></template></MzDialog>
+  <MzDialog v-model="expiryDialog" title="核实药品有效期" width="min(480px,94vw)" :close-on-click-modal="false" :show-close="!busy"><ElAlert v-if="problem" type="error" :title="problem" :closable="false"/><ElAlert v-if="pending&&!busy" type="warning" :closable="false" title="提交结果未确认，请使用原编号重试。"><ElButton :icon="actionIcon.retry" :disabled="busy||!overview" @click="run(send)">原编号重试</ElButton></ElAlert><p class="inventory-meta">{{expiryLot?.title}} · 批号 {{expiryLot?.lotNo}} · {{q(expiryLot?.balance)}} {{expiryLot?.unit}}</p><ElAlert type="warning" :closable="false" title="仅限原效期未登记批次。请根据实际包装或经核实的凭据填写，不推测有效期；登记后不能再次修改。"/><ElForm label-position="top"><ElFormItem required label="实际有效期"><ElDatePicker v-model="expiryDate" type="date" value-format="YYYY-MM-DD" :disabled="busy||!!pending"/></ElFormItem><ElFormItem required label="核实依据"><ElInput v-model="expiryReason" type="textarea" maxlength="240" show-word-limit :disabled="busy||!!pending"/></ElFormItem></ElForm><template #footer><div class="mz-form-actions"><ElButton :icon="actionIcon.cancel" :disabled="busy" @click="expiryDialog=false">取消</ElButton><ElButton :icon="actionIcon.check" type="primary" :loading="busy" :disabled="!!pending" @click="submitExpiry">确认核实效期</ElButton></div></template></MzDialog>
   <MzDialog v-model="thresholdDialog" title="设置低库存预警阈值" width="min(470px,94vw)" :close-on-click-modal="false" :show-close="!busy">
-   <ElAlert v-if="problem" type="error" :title="problem" :closable="false"/><ElAlert v-if="pending&&!busy" type="warning" :closable="false" title="提交结果未确认，请使用原编号重试。"><ElButton :disabled="busy||!overview" @click="run(send)">原编号重试</ElButton></ElAlert>
+   <ElAlert v-if="problem" type="error" :title="problem" :closable="false"/><ElAlert v-if="pending&&!busy" type="warning" :closable="false" title="提交结果未确认，请使用原编号重试。"><ElButton :icon="actionIcon.retry" :disabled="busy||!overview" @click="run(send)">原编号重试</ElButton></ElAlert>
    <ElForm label-position="top" :disabled="busy||!!pending" @submit.prevent="submitThreshold">
     <div v-if="thresholdGroup" class="mz-detail-note inventory-summary">
       <strong>{{ thresholdGroup.title }} · {{ thresholdGroup.unit }}</strong>
@@ -318,10 +353,10 @@ onMounted(()=>run(refresh))
      <ElFormItem label="库存计量单位" required><ElInput v-model="thresholdUnit" maxlength="24" placeholder="与实际入库一致，如瓶、盒、mL"/></ElFormItem>
     </template>
     <ElCheckbox v-if="thresholdGroup" v-model="thresholdEnabled" :disabled="busy||!!pending">启用低库存阈值</ElCheckbox><ElFormItem v-if="thresholdEnabled" required label="最低可用数量"><ElInput v-model="thresholdValue" inputmode="decimal" maxlength="16" :disabled="busy||!!pending" placeholder="非负数，最多三位小数"><template #append>{{thresholdGroup?.unit || thresholdUnit.trim() || '单位'}}</template></ElInput></ElFormItem></ElForm><p class="inventory-meta">可用库存为0始终提示缺货；可用库存大于0且不高于阈值时提示低库存。取消启用只关闭低库存阈值，不关闭缺货和效期预警。</p>
-   <template #footer><div class="mz-form-actions"><ElButton :disabled="busy" @click="thresholdDialog=false">取消</ElButton><ElButton type="primary" :loading="busy" :disabled="!!pending" @click="submitThreshold">保存阈值</ElButton></div></template>
+   <template #footer><div class="mz-form-actions"><ElButton :icon="actionIcon.cancel" :disabled="busy" @click="thresholdDialog=false">取消</ElButton><ElButton :icon="actionIcon.save" type="primary" :loading="busy" :disabled="!!pending" @click="submitThreshold">保存阈值</ElButton></div></template>
   </MzDialog>
   <MzDialog v-model="dialog" :title="labels[kind]" width="min(520px,94vw)" :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy">
-   <ElAlert v-if="problem" :title="problem" type="error" :closable="false"/><ElAlert v-if="pending&&!busy" type="warning" :closable="false" title="提交结果未确认，请使用原编号重试。"><ElButton :disabled="busy||!overview" @click="run(send)">原编号重试</ElButton></ElAlert>
+   <ElAlert v-if="problem" :title="problem" type="error" :closable="false"/><ElAlert v-if="pending&&!busy" type="warning" :closable="false" title="提交结果未确认，请使用原编号重试。"><ElButton :icon="actionIcon.retry" :disabled="busy||!overview" @click="run(send)">原编号重试</ElButton></ElAlert>
    <ElForm label-position="top">
     <template v-if="kind==='NEW'"><ElFormItem required label="目录药品"><ElSelect v-model="medicineId" filterable placeholder="选择已发布的药品" :disabled="!!pending" style="width:100%"><ElOption v-for="m in medicines" :key="m.id" :value="m.id" :label="m.title+' · '+m.code+' · V'+m.revision"/></ElSelect></ElFormItem><ElFormItem required label="实际包装批号"><ElInput v-model="lotNo" maxlength="80" :disabled="!!pending"/></ElFormItem><ElFormItem required label="库存计量单位（如瓶、盒、mL，建档后不可变）"><ElInput v-model="unit" maxlength="24" :disabled="!!pending"/></ElFormItem><ElFormItem label="有效期（可选；不登记将不可用于处方扣减）"><ElDatePicker v-model="expiresOn" type="date" value-format="YYYY-MM-DD" :disabled="!!pending"/></ElFormItem></template>
     <div v-else class="mz-detail-note inventory-summary">
@@ -331,13 +366,14 @@ onMounted(()=>run(refresh))
     <ElAlert v-if="kind==='REVERSAL'" title="仅允许冲销本批号最后一笔未冲销手工流水，历史不会删除。" type="warning" :closable="false"/>
     <ElFormItem v-else required :label="kind==='COUNT'?'实际盘点数量':'变动数量'"><ElInput v-model="amount" inputmode="decimal" placeholder="最多三位小数" :disabled="!!pending"><template v-if="kind!=='NEW'&&selected" #append>{{selected.unit}}</template></ElInput></ElFormItem>
     <ElFormItem required label="操作原因"><ElInput v-model="reason" type="textarea" maxlength="240" show-word-limit :disabled="!!pending"/></ElFormItem>
-   </ElForm><template #footer><div class="mz-form-actions"><ElButton size="large" :disabled="busy" @click="dialog=false">关闭</ElButton><ElButton size="large" type="primary" :loading="busy" :disabled="!!pending" @click="submit">确认登记</ElButton></div></template>
+   </ElForm><template #footer><div class="mz-form-actions"><ElButton :icon="actionIcon.cancel" size="large" :disabled="busy" @click="dialog=false">关闭</ElButton><ElButton :icon="actionIcon.check" size="large" type="primary" :loading="busy" :disabled="!!pending" @click="submit">确认登记</ElButton></div></template>
   </MzDialog>
  </section>
 </template>
 <style scoped>
 .inventory-source-note :deep(.el-alert__title){color:var(--mz-text)}
 .inventory-panel .mz-list-toolbar { justify-content: flex-start; }
+.event-link { max-width: 100%; white-space: normal; text-align: start; line-height: 1.6; }
 .inventory-count { margin-left: auto; }
 .inv-gap { margin-top: var(--mz-block-gap); }
 .inventory-count, .inventory-meta { color: var(--mz-muted); font-size: 14px; line-height: 1.6; }

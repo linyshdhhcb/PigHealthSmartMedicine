@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { DeliveryTruck01Icon, TransactionHistoryIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { ref, watch } from 'vue'
 import { ElAlert, ElButton, ElInput, ElForm, ElFormItem, ElTable, ElTableColumn } from 'element-plus'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
+import { useCompactTable } from '@/shared/utils/useCompactTable'
 import { useSession } from '@/stores/session'
 import type { InventoryLot } from '../inventory-model'
 
@@ -11,6 +13,7 @@ type Receipt = { receiptId:string; version:number; supplier:string|null; referen
 const props = defineProps<{lot:InventoryLot; locked:boolean}>()
 const emit = defineEmits<{submit:[body:object]}>()
 const session = useSession()
+const compact = useCompactTable(480)
 const receipts = ref<Receipt[]>([])
 const failed = ref(false)
 const receipt = ref<Receipt>()
@@ -47,25 +50,29 @@ async function submit(){
   <section class="mz-detail-block supply-panel">
     <div class="supply-heading">
       <h3 class="mz-section-title"><HugeiconsIcon :icon="DeliveryTruck01Icon" :size="18" aria-hidden="true" />采购与退供</h3>
-      <ElButton v-if="!lot.recallReason" type="danger" plain :disabled="locked" @click="start('RECALL')">召回批号</ElButton>
+      <ElButton :icon="actionIcon.recall" v-if="!lot.recallReason" type="danger" plain :disabled="locked" @click="start('RECALL')">召回批号</ElButton>
     </div>
     <ElAlert v-if="lot.recallReason" type="error" :closable="false" :title="'已召回 · '+lot.recallReason"/>
     <ElAlert v-if="failed" type="warning" title="采购记录读取失败，请重新打开流水" :closable="false"/>
     <ElTable v-else :data="receipts" empty-text="暂无有效入库流水">
-      <ElTableColumn label="入库 / 已退" min-width="128">
+      <ElTableColumn :label="compact ? '入库与采购' : '入库 / 已退'" min-width="128">
         <template #default="{row}">
           <div>#{{row.version}} · {{row.received}} {{lot.unit}}</div>
           <span class="supply-meta">已退 {{row.returned}} {{lot.unit}}</span>
+          <template v-if="compact">
+            <div>{{ row.supplier || '待关联' }}</div>
+            <span v-if="row.reference" class="supply-meta">{{ row.reference }}</span>
+          </template>
         </template>
       </ElTableColumn>
-      <ElTableColumn label="供应商 / 单号" min-width="120">
+      <ElTableColumn v-if="!compact" label="供应商 / 单号" min-width="120">
         <template #default="{row}">
           <div>{{ row.supplier || '待关联' }}</div>
           <span v-if="row.reference" class="supply-meta">{{ row.reference }}</span>
         </template>
       </ElTableColumn>
-      <ElTableColumn label="操作" width="88"><template #default="{row}">
-        <ElButton link type="primary" :disabled="locked || row.returned>=row.received" @click="start(row.supplier?'RETURN':'PURCHASE',row as Receipt)">{{row.supplier?'退供':'关联采购'}}</ElButton>
+      <ElTableColumn label="操作" width="110"><template #default="{row}">
+        <ElButton :icon="row.supplier ? actionIcon.returnFile : actionIcon.link" link type="primary" :disabled="locked || row.returned>=row.received" @click="start(row.supplier?'RETURN':'PURCHASE',row as Receipt)">{{row.supplier?'退供':'关联采购'}}</ElButton>
       </template></ElTableColumn>
     </ElTable>
     <ElForm v-if="action" class="supply-form" label-position="top" :disabled="locked" @submit.prevent="submit">
@@ -77,8 +84,8 @@ async function submit(){
       <ElFormItem v-if="action==='RETURN'" :label="'退供数量（'+lot.unit+'）'" required><ElInput v-model="quantity" inputmode="decimal"/></ElFormItem>
       <ElFormItem label="原因" required><ElInput v-model="reason" maxlength="230"/></ElFormItem>
       <div class="mz-form-actions">
-        <ElButton @click="start(undefined)">取消</ElButton>
-        <ElButton type="primary" native-type="submit" :disabled="!reason.trim() || (action==='PURCHASE' && (!supplier.trim() || !reference.trim())) || (action==='RETURN' && !(Number(quantity)>0))">{{action==='RECALL'?'核对召回':action==='RETURN'?'登记退供':'保存采购'}}</ElButton>
+        <ElButton :icon="actionIcon.cancel" @click="start(undefined)">取消</ElButton>
+        <ElButton :icon="action === 'RECALL' ? actionIcon.recall : actionIcon.save" type="primary" native-type="submit" :disabled="!reason.trim() || (action==='PURCHASE' && (!supplier.trim() || !reference.trim())) || (action==='RETURN' && !(Number(quantity)>0))">{{action==='RECALL'?'核对召回':action==='RETURN'?'登记退供':'保存采购'}}</ElButton>
       </div>
     </ElForm>
     <h3 class="mz-section-title"><HugeiconsIcon :icon="TransactionHistoryIcon" :size="18" aria-hidden="true" />库存流水</h3>

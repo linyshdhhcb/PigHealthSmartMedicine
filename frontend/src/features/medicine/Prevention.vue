@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { computed, onMounted, ref } from 'vue'
@@ -392,8 +393,8 @@ onMounted(() => run(() => load(props.target)))
         <p>按批次和栏位跟踪。部分完成、转群或错过时间窗后，由兽医核对剩余任务。</p>
       </div>
       <div class="mz-action-group">
-        <ElButton v-if="vet" type="primary" :disabled="busy" @click="edit()">拟定计划</ElButton>
-        <ElButton :loading="reading" :disabled="busy" @click="run(() => load())">刷新</ElButton>
+        <ElButton :icon="actionIcon.edit" v-if="vet" type="primary" :disabled="busy" @click="edit()">拟定计划</ElButton>
+        <ElButton :icon="actionIcon.refresh" :loading="reading" :disabled="busy" @click="run(() => load())">刷新</ElButton>
       </div>
     </header>
     <ElAlert v-if="error && !visible" :title="error" type="error" :closable="false" />
@@ -427,7 +428,7 @@ onMounted(() => run(() => load(props.target)))
       <ElTable :key="String(compact)" :data="shown" row-key="id" :row-class-name="feedback.rowClass" :aria-busy="reading">
         <ElTableColumn label="计划" min-width="190">
           <template #default="{ row }">
-            <ElButton class="plan-title" link type="primary" :disabled="busy" @click="run(() => inspect(row.id))">{{ row.title }}</ElButton>
+            <ElButton :icon="actionIcon.plan" class="plan-title" link type="primary" :disabled="busy" @click="run(() => inspect(row.id))">{{ row.title }}</ElButton>
             <p class="plan-code">{{ row.code }} · V{{ row.revision }}</p>
             <div v-if="compact" class="plan-summary">
               <div class="line">
@@ -534,7 +535,7 @@ onMounted(() => run(() => load(props.target)))
                 :value="r.id"
                 :label="r.caseNo + ' · V' + r.revision + ' · ' + time(r.validUntil)" /></ElSelect
           ></ElFormItem>
-          <ElButton v-if="f.targets.length > 1" link type="danger" @click="f.targets.splice(i, 1)"
+          <ElButton :icon="actionIcon.remove" v-if="f.targets.length > 1" link type="danger" @click="f.targets.splice(i, 1)"
             >移除栏位</ElButton
           >
         </ElCard>
@@ -542,8 +543,8 @@ onMounted(() => run(() => load(props.target)))
           ><ElInput v-model.trim="reason" maxlength="500" type="textarea"
         /></ElFormItem>
         <div class="mz-form-actions">
-          <ElButton v-if="!d" :disabled="f.targets.length >= 100" @click="f.targets.push(target())">添加栏位</ElButton>
-          <ElButton
+          <ElButton :icon="actionIcon.add" v-if="!d" :disabled="f.targets.length >= 100" @click="f.targets.push(target())">添加栏位</ElButton>
+          <ElButton :icon="d ? actionIcon.check : actionIcon.save"
             :disabled="!f.targets[0]?.penId"
             :loading="busy"
             type="primary"
@@ -591,7 +592,7 @@ onMounted(() => run(() => load(props.target)))
           title="用药须通过专属任务执行。防疫反馈仅登记进度。"
           :closable="false"
         />
-        <ElButton
+        <ElButton :icon="actionIcon.prescription"
           v-if="d.prescriptionId"
           link
           type="primary"
@@ -704,7 +705,7 @@ onMounted(() => run(() => load(props.target)))
             ><ElInput v-model.trim="reason" type="textarea" maxlength="500"
           /></ElFormItem>
           <div class="mz-action-group">
-            <ElButton
+            <ElButton :icon="actionIcon.byLabel(actions[a])"
               v-for="a in options"
               :key="a"
               :loading="busy"
@@ -712,7 +713,7 @@ onMounted(() => run(() => load(props.target)))
               @click="run(() => submit(a))"
               >{{ actions[a] }}</ElButton
             >
-            <ElButton v-if="active && d.vet" :disabled="busy" @click="edit(d)">调整剩余任务</ElButton>
+            <ElButton :icon="actionIcon.edit" v-if="active && d.vet" :disabled="busy" @click="edit(d)">调整剩余任务</ElButton>
           </div>
         </ElForm>
       </div>
