@@ -1,17 +1,23 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { ElDialog } from 'element-plus'
+import { ElDialog, type DialogProps } from 'element-plus'
 import OverlayHeader from './OverlayHeader.vue'
 
 defineOptions({ inheritAttrs: false })
 const visible = defineModel<boolean>({ required: true })
-withDefaults(defineProps<{ title?: string; appendToBody?: boolean; headerAriaLevel?: string }>(), { appendToBody: true })
+withDefaults(defineProps<{
+  title?: string
+  appendToBody?: boolean
+  headerAriaLevel?: string
+  modalClass?: DialogProps['modalClass']
+}>(), { appendToBody: true })
 const maximized = ref(false)
 watch(visible, value => { if (value) maximized.value = false })
 </script>
 
 <template>
-  <ElDialog v-bind="$attrs" v-model="visible" :title="title" :header-aria-level="headerAriaLevel"
+  <ElDialog transition="mz-dialog" v-bind="$attrs" v-model="visible" :title="title" :header-aria-level="headerAriaLevel"
+    :modal-class="['mz-dialog-mask', modalClass]"
     :append-to-body="appendToBody" :fullscreen="maximized"
     :class="['mz-overlay-dialog', { 'mz-overlay-maximized': maximized }]">
     <template #header="header">

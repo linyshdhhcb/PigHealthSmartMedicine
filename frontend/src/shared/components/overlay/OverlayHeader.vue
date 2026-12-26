@@ -13,9 +13,10 @@ defineEmits<{ toggle: [] }>()
       <slot><span :id="titleId" :class="titleClass" role="heading" :aria-level="ariaLevel || '2'">{{ title }}</span></slot>
     </div>
     <ElTooltip :content="maximized ? '还原窗口' : '全屏'" placement="bottom" :show-after="300">
-      <ElButton text class="mz-overlay-expand" :aria-label="maximized ? '还原窗口' : '全屏'"
+      <ElButton text class="mz-overlay-expand mz-press" :aria-label="maximized ? '还原窗口' : '全屏'"
         :aria-pressed="maximized" @pointerdown.stop @mousedown.stop @click.stop="$emit('toggle')">
-        <HugeiconsIcon :icon="maximized ? MinimizeScreenIcon : MaximizeScreenIcon" :size="20" aria-hidden="true"/>
+        <HugeiconsIcon :key="maximized ? 'restore' : 'expand'" class="mz-reveal"
+          :icon="maximized ? MinimizeScreenIcon : MaximizeScreenIcon" :size="20" aria-hidden="true"/>
       </ElButton>
     </ElTooltip>
   </div>

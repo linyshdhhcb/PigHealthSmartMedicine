@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { ElDrawer } from 'element-plus'
+import { ElDrawer, type DrawerProps } from 'element-plus'
 import OverlayHeader from './OverlayHeader.vue'
 
 defineOptions({ inheritAttrs: false })
 const visible = defineModel<boolean>({ required: true })
-withDefaults(defineProps<{ title?: string; size?: string | number; appendToBody?: boolean; headerAriaLevel?: string }>(), {
+withDefaults(defineProps<{
+  title?: string
+  size?: string | number
+  appendToBody?: boolean
+  headerAriaLevel?: string
+  modalClass?: DrawerProps['modalClass']
+}>(), {
   size: '30%', appendToBody: true
 })
 const maximized = ref(false)
@@ -14,6 +20,7 @@ watch(visible, value => { if (value) maximized.value = false })
 
 <template>
   <ElDrawer v-bind="$attrs" v-model="visible" :title="title" :header-aria-level="headerAriaLevel"
+    :modal-class="['mz-drawer-mask', modalClass]"
     :append-to-body="appendToBody" :size="maximized ? '100%' : size"
     :class="['mz-overlay-drawer', { 'mz-overlay-maximized': maximized }]">
     <template #header="header">

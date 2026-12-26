@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, watch } from 'vue'
+import { nextTick, watch } from 'vue'
 import { ElAlert, ElButton, ElCard, ElConfigProvider, ElSkeleton } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import LoginPanel from '@/features/auth/LoginPanel.vue'
@@ -10,19 +10,28 @@ const s = useSession()
 const loadWorkspace = () => import('./WorkspaceView.vue')
 const WorkspaceView = lazyPanel(loadWorkspace)
 
-// Capture before Element Plus handles the event, including in teleported forms.
-// Only the input method matters. A keyboard-triggered click has no pointerdown.
-function markInput(event: Event) {
-  document.documentElement.toggleAttribute('data-mz-keyboard', event.type === 'keydown')
+// Hiding a teleported overlay drops browser focus. Restore it only if the
+// original control survived the workspace's identity and scope checks.
+let overlayFocus: HTMLElement | undefined
+function protectHiddenOverlay(event: KeyboardEvent) {
+  // Element Plus listens on document even while the focused panel is hidden.
+  if (event.key === 'Escape') event.stopPropagation()
 }
-onMounted(() => {
-  document.addEventListener('keydown', markInput, true)
-  document.addEventListener('pointerdown', markInput, true)
-})
-onUnmounted(() => {
-  document.removeEventListener('keydown', markInput, true)
-  document.removeEventListener('pointerdown', markInput, true)
-  document.documentElement.removeAttribute('data-mz-keyboard')
+watch(() => s.restoreState, async (state, _, onCleanup) => {
+  if (state !== 'ready') {
+    document.addEventListener('keydown', protectHiddenOverlay, true)
+    onCleanup(() => document.removeEventListener('keydown', protectHiddenOverlay, true))
+  }
+  if (state === 'pending') {
+    const active = document.activeElement
+    if (active instanceof HTMLElement && active.closest('.mz-dialog-mask, .mz-drawer-mask'))
+      overlayFocus = active
+  } else if (state === 'ready' && overlayFocus) {
+    const target = overlayFocus
+    overlayFocus = undefined
+    await nextTick()
+    if (target.isConnected) target.focus({ preventScroll: true })
+  }
 })
 
 // Fetch only the static module during password verification. Business requests
@@ -46,7 +55,7 @@ void s.restore()
         </template>
         <template v-else>
           <ElAlert type="warning" title="暂时无法验证登录状态，请检查网络或后端服务。" :closable="false" />
-          <ElButton type="primary" @click="s.restore()">重新验证</ElButton>
+          <ElButton type="primary" autofocus @click="s.restore()">重新验证</ElButton>
           <ElButton @click="s.run(() => s.logout())" :loading="s.busy">退出此浏览器</ElButton>
           <ElAlert v-if="s.error" :title="s.error" type="error" :closable="false" />
         </template>
