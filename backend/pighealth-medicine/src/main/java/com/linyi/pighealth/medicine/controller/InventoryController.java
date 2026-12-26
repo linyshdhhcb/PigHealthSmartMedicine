@@ -27,6 +27,18 @@ public class InventoryController {
         return inventory.medicines(farm);
     }
 
+    @GetMapping("/lots/{id}/supply")
+    public java.util.List<com.linyi.pighealth.medicine.vo.SupplyReceipt> receipts(
+            @PathVariable UUID farm, @PathVariable UUID id) {
+        return inventory.receipts(farm, id);
+    }
+
+    @PostMapping("/lots/{id}/supply")
+    public UUID supply(@PathVariable UUID farm, @PathVariable UUID id,
+            @RequestBody InventoryRequests.Supply input) {
+        return inventory.supply(farm, id, input);
+    }
+
     @GetMapping("/lots")
     public Object lots(@PathVariable UUID farm) {
         return inventory.lots(farm);

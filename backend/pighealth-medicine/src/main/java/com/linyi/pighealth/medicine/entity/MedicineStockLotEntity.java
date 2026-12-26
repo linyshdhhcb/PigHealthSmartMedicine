@@ -12,6 +12,11 @@ import java.util.UUID;
 /** 药品批号库存台账。仅用于持久层，不直接作为 API 响应。 */
 @TableName(value = "medicine_stock_lot", autoResultMap = true)
 public class MedicineStockLotEntity {
+    /** 批号召回原因 */
+    @TableField("recall_reason")
+    private String recallReason;
+    public String getRecallReason() { return recallReason; }
+    public void setRecallReason(String value) { recallReason = value; }
     /** 主键ID */
     @TableId(value = "id", type = IdType.INPUT)
     private UUID id;

@@ -20,6 +20,11 @@ import org.apache.ibatis.annotations.Param;
 /** Farm-scoped inventory persistence; business authorization remains in InventoryService. */
 @Mapper
 public interface InventoryMapper {
+    List<com.linyi.pighealth.medicine.vo.SupplyReceipt> receipts(@Param("farm") UUID farm, @Param("lot") UUID lot);
+    int supply(@Param("farm") UUID farm, @Param("lot") UUID lot, @Param("event") UUID event,
+            @Param("receipt") UUID receipt, @Param("actor") UUID actor,
+            @Param("supplier") String supplier, @Param("reference") String reference);
+    int recall(@Param("farm") UUID farm, @Param("lot") UUID lot, @Param("reason") String reason);
     List<MedicineOptionVO> findMedicines();
     List<MedicineLotVO> findLots(@Param("farm") UUID farm);
     List<UUID> findLot(@Param("farm") UUID farm, @Param("lot") UUID lot);

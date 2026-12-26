@@ -2,6 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.linyi.pighealth.medicine.mapper.InventoryMapper">
   <resultMap id="lockLotRow" type="com.linyi.pighealth.medicine.entity.MedicineStockLotEntity" autoMapping="false">
+    <result column="recall_reason" property="recallReason"/>
     <result column="balance" property="balance"/>
     <result column="row_version" property="rowVersion"/>
     <result column="expires_on" property="expiresOn"/>
@@ -37,6 +38,7 @@
     <result column="medicineEntryId" property="medicineEntryId"/>
     <result column="expiryStatus" property="expiryStatus"/>
     <result column="usable" property="usable"/>
+    <result column="recall_reason" property="recallReason"/>
     <result column="title" property="title"/>
     <result column="code" property="code"/>
     <result column="revision" property="revision"/>
@@ -68,7 +70,7 @@
   <select id="findLots" resultMap="findLotsRow">
     select l.id,l.medicine_revision_id as "medicineRevisionId",l.medicine_entry_id as "medicineEntryId",
     case when l.expires_on is null then 'UNKNOWN' when l.expires_on&lt;(statement_timestamp() at time zone f.timezone)::date then 'EXPIRED' when l.expires_on&lt;=(statement_timestamp() at time zone f.timezone)::date+30 then 'EXPIRING' else 'VALID' end as "expiryStatus",
-    coalesce(l.balance&gt;0 and l.expires_on&gt;=(statement_timestamp() at time zone f.timezone)::date,false) as usable,
+    l.recall_reason, coalesce(l.recall_reason is null and l.balance&gt;0 and l.expires_on&gt;=(statement_timestamp() at time zone f.timezone)::date,false) as usable,
     r.title,r.code,r.revision,r.status as "catalogStatus",r.valid,
     l.lot_no as "lotNo",l.unit,l.expires_on as "expiresOn",
     l.balance,l.row_version as "rowVersion",l.created_at as "createdAt"
@@ -105,7 +107,7 @@
   </select>
 
   <select id="lockLot" resultMap="lockLotRow">
-    select balance,row_version,expires_on from medicine_stock_lot where farm_id=#{farm} and id=#{lot} for update
+    select balance,row_version,expires_on,recall_reason from medicine_stock_lot where farm_id=#{farm} and id=#{lot} for update
   </select>
 
   <select id="findOriginalEvent" resultMap="findOriginalEventRow">
@@ -124,5 +126,24 @@
   </update>
   <update id="updateBalance">
     update medicine_stock_lot set balance=#{balance},row_version=#{version} where farm_id=#{farm} and id=#{lot} and row_version=#{previousVersion}
+  </update>
+  <select id="receipts" resultType="com.linyi.pighealth.medicine.vo.SupplyReceipt">
+    select e.id as "receiptId",e.version,e.delta as received,
+      coalesce((select -sum(b.delta) from medicine_supply t join medicine_stock_event b on b.id=t.event_id
+        where t.farm_id=e.farm_id and t.lot_id=e.lot_id and t.receipt_id=e.id and t.event_id!=e.id
+          and not exists(select from medicine_stock_event r where r.reversed_event_id=b.id)),0) as returned,
+      a.supplier,a.reference
+    from medicine_stock_event e left join medicine_supply a on a.event_id=e.id
+    where e.farm_id=#{farm} and e.lot_id=#{lot} and e.kind='RECEIPT'
+      and not exists(select from medicine_stock_event r where r.reversed_event_id=e.id)
+    order by e.version desc
+  </select>
+  <insert id="supply">
+    insert into medicine_supply(farm_id,lot_id,event_id,receipt_id,actor,supplier,reference)
+    values(#{farm},#{lot},#{event},#{receipt},#{actor},#{supplier},#{reference})
+  </insert>
+  <update id="recall">
+    update medicine_stock_lot set recall_reason=#{reason}
+    where farm_id=#{farm} and id=#{lot} and recall_reason is null
   </update>
 </mapper>

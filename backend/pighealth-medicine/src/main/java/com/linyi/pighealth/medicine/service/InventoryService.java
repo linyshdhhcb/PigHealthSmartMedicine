@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.UUID;
 
 public interface InventoryService {
+    List<com.linyi.pighealth.medicine.vo.SupplyReceipt> receipts(UUID farm, UUID lot);
+    UUID supply(UUID farm, UUID lot, com.linyi.pighealth.medicine.dto.InventoryRequests.Supply input);
     Object prescriptionSource(UUID farm,UUID prescription);
     UUID correctPrescription(UUID farm,UUID prescription,com.linyi.pighealth.medicine.dto.PrescriptionStockRequests.Correction input);
     List<MedicineOptionVO> medicines(UUID farm);

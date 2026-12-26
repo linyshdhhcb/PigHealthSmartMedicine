@@ -25,12 +25,12 @@
       coalesce(l.balance&gt;0 and l.expires_on&gt;=(statement_timestamp() at time zone f.timezone)::date,false) as usable,null::numeric as "correctionAvailable"
     from medicine_stock_lot l join farm f on f.id=l.farm_id
     join prescription_line p on p.farm_id=l.farm_id and p.medicine_revision_id=l.medicine_revision_id
-    where l.farm_id=#{farm} and p.prescription_id=#{rx}
+    where l.farm_id=#{farm} and p.prescription_id=#{rx} and l.recall_reason is null
     order by l.medicine_revision_id,l.expires_on nulls last,l.lot_no,l.id
   </select>
   <select id="lockLots" resultType="com.linyi.pighealth.medicine.mapper.PrescriptionStockMapper$LotRow">
     select id,medicine_revision_id as "medicineRevisionId",lot_no as "lotNo",unit,balance,
-      expires_on as "expiresOn",row_version as "rowVersion"
+      expires_on as "expiresOn",row_version as "rowVersion",recall_reason is not null as recalled
     from medicine_stock_lot where farm_id=#{farm} and id in
     <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     order by id for update

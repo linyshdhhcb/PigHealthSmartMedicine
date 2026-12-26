@@ -13,6 +13,8 @@ import com.linyi.pighealth.medicine.vo.MedicineOptionVO;
 
 import com.linyi.pighealth.medicine.dto.InventoryRequests.Movement;
 import com.linyi.pighealth.medicine.dto.InventoryRequests.NewLot;
+import com.linyi.pighealth.medicine.dto.InventoryRequests.Supply;
+import com.linyi.pighealth.medicine.vo.SupplyReceipt;
 
 import static com.linyi.pighealth.system.exception.ApiError.*;
 
@@ -138,6 +140,52 @@ public class InventoryServiceImpl implements InventoryService {
     }
 
     @Override
+    public List<SupplyReceipt> receipts(UUID farm, UUID lot) {
+        manager(farm, false);
+        one(mapper.findLot(farm, lot));
+        return mapper.receipts(farm, lot);
+    }
+
+    @Override
+    public UUID supply(UUID farm, UUID lot, Supply input) {
+        var actor = manager(farm, true);
+        long version = access.version();
+        String action = field(input.action(), 10);
+        String reason = field(input.reason(), 240);
+        boolean purchase = action.equals("PURCHASE"), recall = action.equals("RECALL");
+        require(purchase || recall || action.equals("RETURN"), 422, "INVALID_REQUEST");
+        require(recall == (input.receiptId() == null) && (purchase || recall) == (input.quantity() == null)
+                && (purchase || input.supplier() == null && input.reference() == null), 422, "INVALID_REQUEST");
+        String supplier = purchase ? identifier(input.supplier(), 100) : "";
+        String reference = purchase ? identifier(input.reference(), 80) : "";
+        BigDecimal amount = purchase || recall ? null : quantity(input.quantity(), false);
+        var fingerprint = List.of(action, version, Objects.toString(input.receiptId(), ""),
+                b64(supplier), b64(reference), Objects.toString(amount, ""));
+        return access.command(actor, farm, fingerprint, reason, () -> {
+            var row = one(mapper.lockLot(farm, lot));
+            require(row.getRowVersion() == version, 412, "VERSION_MISMATCH");
+            if (recall) {
+                require(mapper.recall(farm, lot, reason) == 1, 409, "LOT_RECALLED");
+                return lot;
+            }
+            var receipt = mapper.receipts(farm, lot).stream()
+                    .filter(r -> r.receiptId().equals(input.receiptId())).findFirst()
+                    .orElseThrow(() -> new ApiError(404, "NOT_FOUND"));
+            if (purchase) {
+                require(receipt.supplier() == null, 409, "SUPPLY_CONFLICT");
+                mapper.supply(farm, lot, receipt.receiptId(), receipt.receiptId(), actor.id(), supplier, reference);
+                return receipt.receiptId();
+            }
+            require(receipt.supplier() != null && receipt.returned().add(amount).compareTo(receipt.received()) <= 0
+                    && row.getBalance().compareTo(amount) >= 0, 409, "SUPPLY_CONFLICT");
+            UUID event = append(farm, lot, actor.id(), "ISSUE", amount.negate(), row.getBalance().subtract(amount),
+                    version + 1, "退供 · " + field(reason, 230), null);
+            mapper.supply(farm, lot, event, receipt.receiptId(), actor.id(), receipt.supplier(), receipt.reference());
+            return event;
+        });
+    }
+
+    @Override
     public UUID move(UUID farm, UUID lot, Movement raw) {
         var user = manager(farm,true);
         require(raw!=null && InventoryMovementKind.supports(raw.kind()),
@@ -157,6 +205,8 @@ public class InventoryServiceImpl implements InventoryService {
             long version = row.getRowVersion();
             require(version==expected,412,"VERSION_MISMATCH");
             BigDecimal current = row.getBalance();
+            if (kind == InventoryMovementKind.ISSUE || kind == InventoryMovementKind.RECEIPT)
+                require(row.getRecallReason() == null, 409, "LOT_RECALLED");
             BigDecimal delta;
             if (reversal) {
                 var original = one(mapper.findOriginalEvent(farm,lot,input.reversedEventId()));

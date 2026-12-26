@@ -9,7 +9,7 @@
 - 盘点为绝对数量，允许零库存及零差额盘点；出库需正量且不能产生负库存。处方批号只证明已观察的包装标识，不代表库存消耗、剂量或采购。旧处方不自动生成库存或扣减。
 - 只允许冲销同批号最后一笔未冲销的非冲销流水，产生相反数量的新记录，原流水保留。较早记录需核对后以当前盘点或新的更正流水处理，不追写历史。
 - 目录版本失效时保留原库存记录及提示，可登记实物流转，不能据此签发、批准处方或执行用药。新的批号需从当前已发布目录选择。
-- 不含多仓库调拨、供应商采购单、预警通知及自动处方扣减。它们是进一步方案，待明确库存责任、换算、使用量和退药口径后再做，不模拟成已完成业务。
+- 处方扣减与更正见[处方库存联动](prescription-inventory-linkage.md)。不含跨仓调拨和采购审批。
 
 ## API
 
@@ -28,3 +28,11 @@ RECEIPT 和 ISSUE 的 quantity 为正数量，COUNT 为实际盘点数量（允�
 ## 验收
 
 独立 PostgreSQL 测试库使用真实 Flyway 迁移和 MockMvc 接口。FarmAccessTest#medicineInventoryLedger 覆盖入库、幂等、身份/跨场、出库不足、精度、过期版本、盘点、冲销、历史分页和流水合计；ConcurrentClaimIT#medicineInventoryConcurrentIssue 验证两个会话同版本竞争、一笔成功一笔拒绝。用户实际体验库不自动创建库存、药品或病例样本。
+## V84 批号采购与召回
+
+管理者在本场 medicine-stock/lots/{id}/supply 使用 GET 查询有效入库流水。返回 receiptId、version、received、returned、supplier 和 reference。POST 必须提供 If-Match（库存流水版本）、Idempotency-Key 和 reason。采购补录和召回不改变流水版本，刷新时重新读取批次和采购记录。
+
+- PURCHASE 带 receiptId、supplier（100 字以内）和 reference（80 字以内），只关联已有入库，不增加库存。
+- RETURN 带 receiptId 和正数 quantity，生成关联原入库的退供出库，不超过该笔未退数量及当前余额。仅限向供应商退货。
+- RECALL 仅带原因，标记该库存批次 recallReason，保留实物余额与退供能力。禁止普通收发及处方消耗，不提供撤销。旧客户端提交仍由服务端校验。
+- 版本过期返回 412，重复关联或超额退供返回 409 SUPPLY_CONFLICT，召回拦截返回 409 LOT_RECALLED。

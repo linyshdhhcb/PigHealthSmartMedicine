@@ -58,6 +58,7 @@ public class PrescriptionInventoryService {
         Map<UUID,LotRow> result=new HashMap<>();rows.forEach(r->result.put(r.id(),r));return result;
     }
     private void check(Consumption c,LotRow l,LocalDate today){
+        require(!l.recalled(),409,"LOT_RECALLED");
         require(c.medicineRevisionId().equals(l.medicineRevisionId())&&c.unit().equals(l.unit()),422,"INVALID_STOCK_ALLOCATION");
         require(c.lotVersion().equals(l.rowVersion()),412,"STOCK_VERSION_MISMATCH");
         require(l.expiresOn()!=null,409,"STOCK_EXPIRY_UNKNOWN");
@@ -71,7 +72,7 @@ public class PrescriptionInventoryService {
         long version=l.rowVersion()+1;
         UUID event=mapper.insertLinkedEvent(farm,rx,source,l.id(),actor,kind,sourceType,delta,newBalance,version,reason,reversed);
         require(mapper.updateBalance(farm,l.id(),newBalance,version,l.rowVersion())==1,412,"STOCK_VERSION_MISMATCH");
-        rows.put(l.id(),new LotRow(l.id(),l.medicineRevisionId(),l.lotNo(),l.unit(),newBalance,l.expiresOn(),version));
+        rows.put(l.id(),new LotRow(l.id(),l.medicineRevisionId(),l.lotNo(),l.unit(),newBalance,l.expiresOn(),version,l.recalled()));
         return new Used(l.medicineRevisionId(),l.id(),l.lotNo(),l.unit(),delta.abs(),event,null,null);
     }
     /** Called after the authorized clinical EXECUTE event insert, before status/receipt commit. */

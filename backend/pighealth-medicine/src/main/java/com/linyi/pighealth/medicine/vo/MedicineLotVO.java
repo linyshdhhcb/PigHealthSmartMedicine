@@ -5,6 +5,9 @@ import java.math.BigDecimal;
 
 /** Typed inventory query projection; not a writable persistence entity. */
 public class MedicineLotVO {
+    private String recallReason;
+    public String getRecallReason() { return recallReason; }
+    public void setRecallReason(String value) { recallReason = value; }
     private UUID id;
     private UUID medicineRevisionId;
     private String title;

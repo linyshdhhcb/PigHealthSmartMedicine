@@ -7,7 +7,7 @@
   <select id="groups" resultType="com.linyi.pighealth.medicine.mapper.InventoryOverviewMapper$GroupRow">
     with counted as (
       select medicine_entry_id,unit,sum(balance) balance,
-        coalesce(sum(balance) filter(where expires_on&gt;=#{q.to}),0) usable,
+        coalesce(sum(balance) filter(where recall_reason is null and expires_on&gt;=#{q.to}),0) usable,
         count(*) total,count(*) filter(where balance&gt;0 and expires_on&lt;#{q.to}) expired,
         count(*) filter(where balance&gt;0 and expires_on&gt;=#{q.to} and expires_on&lt;=cast(#{q.to} as date)+30) expiring,
         count(*) filter(where balance&gt;0 and expires_on is null) unknown

@@ -9,7 +9,7 @@ import org.apache.ibatis.annotations.*;
 @Mapper
 public interface PrescriptionStockMapper {
     record RxRow(UUID id,boolean inventoryRequired,UUID workerId,boolean workerOk,String status,String blocked) {}
-    record LotRow(UUID id,UUID medicineRevisionId,String lotNo,String unit,BigDecimal balance,LocalDate expiresOn,long rowVersion) {}
+    record LotRow(UUID id,UUID medicineRevisionId,String lotNo,String unit,BigDecimal balance,LocalDate expiresOn,long rowVersion,boolean recalled) {}
     List<RxRow> prescription(@Param("farm") UUID farm,@Param("rx") UUID rx);
     List<UUID> lockPrescription(@Param("farm") UUID farm,@Param("rx") UUID rx);
     List<UUID> expectedMedicines(@Param("farm") UUID farm,@Param("rx") UUID rx);

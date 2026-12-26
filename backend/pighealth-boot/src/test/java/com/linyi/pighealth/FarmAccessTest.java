@@ -5610,6 +5610,38 @@ class FarmAccessTest {
     }
 
     @Test
+    void supplyReceiptReturnsAndRecall() throws Exception {
+        var f = fieldSetup();
+        var medicine = inventoryMedicine(f);
+        token = f.owner();
+        var path = f.path() + "/medicine-stock/lots";
+        var lot = post(path, Map.of("medicineRevisionId", medicine, "lotNo", "QA-" + suffix, "unit", "box",
+                "expiresOn", "2099-01-01", "quantity", "10", "reason", "test")).asText();
+        var supply = path + "/" + lot + "/supply";
+        var receipt = send("GET", supply, null, 200).at("/0/receiptId").asText();
+        version = 1;
+        var purchase = Map.of("action","PURCHASE","supplier","fixture","reference","QA1",
+                "receiptId",receipt,"reason","fixture");
+        token = f.worker();
+        send("POST",supply,purchase,403);
+        token = f.owner();
+        post(supply,purchase);
+        send("POST",supply,purchase,409);
+        post(supply,Map.of("action","RECALL","reason","synthetic"));
+        assertThat(send("GET",path,null,200).at("/0/usable").asBoolean(true)).isFalse();
+        send("POST",path+"/"+lot+"/events",Map.of("kind","ISSUE","quantity","1","reason","test"),409);
+        var returning = Map.of("action","RETURN","quantity","6","receiptId",receipt,"reason","test");
+        key = UUID.randomUUID().toString();
+        var result = post(supply,returning);
+        assertThat(post(supply,returning)).isEqualTo(result);
+        key = null;
+        version = 2;
+        send("POST",supply,returning,409);
+        assertThat(send("GET",supply,null,200).at("/0/returned").asInt()).isEqualTo(6);
+        assertThat(send("GET",path,null,200).at("/0/balance").asInt()).isEqualTo(4);
+    }
+
+    @Test
     void medicineInventoryLedger() throws Exception {
         var f = fieldSetup();
         var path = f.path() + "/medicine-stock";
@@ -5666,7 +5698,7 @@ class FarmAccessTest {
         Set<String> lotKeys = new HashSet<>();
         lotView.fieldNames().forEachRemaining(lotKeys::add);
         assertThat(lotKeys).containsExactlyInAnyOrder("id","medicineRevisionId","title","code",
-                "revision","catalogStatus","valid","lotNo","unit","expiresOn","balance","rowVersion","createdAt","medicineEntryId","expiryStatus","usable");
+                "revision","catalogStatus","valid","lotNo","unit","expiresOn","balance","rowVersion","createdAt","medicineEntryId","expiryStatus","usable","recallReason");
         assertThat(lotView.path("balance").isNumber()).isTrue();
         assertThat(lotView.path("valid").isBoolean()).isTrue();
         assertThat(lotView.path("expiresOn").isNull()).isTrue();

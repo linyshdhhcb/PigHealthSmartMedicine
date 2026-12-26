@@ -107,6 +107,15 @@ class PrescriptionInventoryTest {
         var opts=c.send("GET",route+"/stock-options",null,200);
         assertThat(opts.path("inventoryRequired").asBoolean()).isTrue();
         assertThat(opts.path("lots").size()).isEqualTo(5);
+        db.update("update medicine_stock_lot set recall_reason='fixture' where id=?::uuid",a);
+        try {
+            assertThat(c.send("GET",route+"/stock-options",null,200).path("lots").toString()).doesNotContain(a);
+            var recalled=List.of(allocation(m1,a,"mL","1",1),allocation(m2,d,"g","1",1));
+            assertThat(c.send("POST",route+"/execute",execution(recalled),409).path("code").asText()).isEqualTo("LOT_RECALLED");
+            assertThat(balance(a)).isEqualByComparingTo("10.000");
+        } finally {
+            db.update("update medicine_stock_lot set recall_reason=null where id=?::uuid",a);
+        }
         assertThat(opts.toString()).contains("EXPIRED","UNKNOWN","EXPIRING","VALID");
         c.send("GET",f.path()+"/medicine-stock/overview",null,403);
         c.send("POST",route+"/execute",execution(null),422);
