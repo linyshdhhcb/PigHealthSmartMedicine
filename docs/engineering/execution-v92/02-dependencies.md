@@ -41,3 +41,45 @@
 ## 验证与回退
 
 按涉及范围执行后端隔离回归、Web 单测和构建、小程序单测和构建。未运行的项目单列。仅在一次性测试环境执行迁移，原库、绑定和生产配置保持不变。回退以批次提交为界，保留已写历史，迁移问题用前向补丁修正。
+
+## 本次执行结果
+
+后端使用 Spring Boot 3.5.16、Spring Framework 6.2.19、Tomcat 10.1.63、Netty 4.1.142.Final、Micrometer 1.15.12 和 Spring AI 1.1.6。小程序锁定两项 @intlify 依赖到 9.1.11，更新 adm-zip 与 jpeg-js。未改 Web 依赖。
+
+在隔离目录对实际打包的 BOOT-INF/lib、Web 与小程序两份锁文件（含开发依赖）使用相同的离线 Trivy 库复扫。不发送代码或清单。后端匹配由 52 条降至 10 条，Web 为 0，小程序仍有 17 条。三个目标合计 27 条，按实际安装位置和版本计算，esbuild 两个版本各计一次。此口径与原 CSV 跨版本合并的 134 组记录有区别。
+
+| 范围 | 组件 | 版本 | 严重性 | 匹配公告 |
+|---|---|---|---|---|
+| 服务端 | io.projectreactor:reactor-core | 3.7.19 | MEDIUM | CVE-2026-47857 |
+| 服务端 | io.projectreactor:reactor-core | 3.7.19 | MEDIUM | CVE-2026-47863 |
+| 服务端 | ognl:ognl | 3.4.4 | MEDIUM | CVE-2026-113730 |
+| 服务端 | org.springframework.boot:spring-boot-autoconfigure | 3.5.16 | CRITICAL | CVE-2026-59414 |
+| 服务端 | org.springframework:spring-beans | 6.2.19 | HIGH | CVE-2026-59282 |
+| 服务端 | org.springframework:spring-web | 6.2.19 | HIGH | CVE-2026-47889 |
+| 服务端 | org.springframework:spring-web | 6.2.19 | MEDIUM | CVE-2026-59281 |
+| 服务端 | org.springframework:spring-webmvc | 6.2.19 | CRITICAL | CVE-2026-47884 |
+| 服务端 | org.springframework:spring-webmvc | 6.2.19 | CRITICAL | CVE-2026-47890 |
+| 服务端 | org.springframework:spring-webmvc | 6.2.19 | CRITICAL | CVE-2026-59313 |
+| 小程序 | @intlify/core-base | 9.1.11 | MEDIUM | CVE-2025-53892 |
+| 小程序 | @intlify/core-base | 9.1.11 | LOW | CVE-2026-118256 |
+| 小程序 | @vue/server-renderer | 3.4.21 | HIGH | GHSA-g2v6-rqmx-r4w6 |
+| 小程序 | esbuild | 0.20.2 | MEDIUM | GHSA-67mh-4wv8-2f99 |
+| 小程序 | esbuild | 0.21.5 | MEDIUM | GHSA-67mh-4wv8-2f99 |
+| 小程序 | minimatch | 9.0.9 | MEDIUM | CVE-2026-118764 |
+| 小程序 | minimatch | 9.0.9 | MEDIUM | CVE-2026-140006 |
+| 小程序 | phin | 2.9.3 | MEDIUM | GHSA-x565-32qp-m3vf |
+| 小程序 | vite | 5.4.21 | CRITICAL | CVE-2026-140097 |
+| 小程序 | vite | 5.4.21 | HIGH | CVE-2026-112942 |
+| 小程序 | vite | 5.4.21 | MEDIUM | CVE-2026-112943 |
+| 小程序 | vite | 5.4.21 | MEDIUM | CVE-2026-112944 |
+| 小程序 | vite | 5.4.21 | MEDIUM | CVE-2026-112946 |
+| 小程序 | vite | 5.4.21 | MEDIUM | CVE-2026-39365 |
+| 小程序 | vite | 5.4.21 | MEDIUM | CVE-2026-53571 |
+| 小程序 | vite | 5.4.21 | MEDIUM | CVE-2026-53632 |
+| 小程序 | vite | 5.4.21 | LOW | CVE-2026-112945 |
+
+### 仍须处理
+
+- 5 条严重、4 条高危匹配仍需跟踪，不能据此签发生产安全放行。优先在独立升级分支验证 Spring 7 与对应 Boot 版本，回归会话、MVC、SSE、序列化和全部集成测试。离线库未给出 Boot 自动配置这条记录的修复版本。Reactor 应按整套 BOM 验证。OGNL 位于 MyBatis 3.5.19 包内，单独覆盖外部版本不会更换内嵌实现。
+- 小程序需连同 uni-app、Vue 和 Vite 验证升级，检查微信产物、外部依赖和开发服务。保留现行构建链时不对外开放开发服务。匹配开发依赖不代表同一代码进入正式微信包。
+- 本轮未复跑 Gitleaks、Semgrep 或对生产服务做检测，原始报告保留。离线匹配也不判定实际可利用性。

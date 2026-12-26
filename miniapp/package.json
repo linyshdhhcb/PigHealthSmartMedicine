@@ -26,5 +26,11 @@
     "typescript": "~5.6.3",
     "vite": "5.4.21",
     "vue-tsc": "2.2.12"
+  },
+  "overrides": {
+    "@intlify/core-base": "9.1.11",
+    "adm-zip": "0.6.1",
+    "jpeg-js": "0.4.4",
+    "@intlify/message-resolver": "9.1.11"
   }
 }
