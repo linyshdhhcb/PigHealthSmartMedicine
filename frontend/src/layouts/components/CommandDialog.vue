@@ -18,8 +18,9 @@ import {
 } from 'element-plus'
 import { useSession } from '@/stores/session'
 import { type Row } from '@/types/session'
+import { affectedWork, type MemberImpact } from './member-impact'
 const props = defineProps<{ page: string; directory: Record<string, Row[]> }>()
-const emit = defineEmits<{ saved: [] }>()
+const emit = defineEmits<{ saved: []; locateMember: [id: string] }>()
 const s = useSession()
 const movementNames: Record<string, string> = {
   IN: '入栏',
@@ -47,6 +48,8 @@ const fresh = () => ({
   validTo: null as Date | null,
   bindings: [{ role: 'WORKER', area: '' }],
   type: '入栏',
+  occurredAt: null as Date | null,
+  exitCategory: '',
   animalIds: [] as string[],
   count: 1,
   source: { batchId: '', penId: '' },
@@ -97,6 +100,7 @@ let key = crypto.randomUUID()
 type Blocker = { id: string; kind: string; login?: string; queue?: string }
 const kinds: Record<string, string> = {
   STOCK: '栏位存栏',
+  DUTY:'日常事务',INSPECTION:'巡检',EXECUTION:'处置',INFO:'补充材料',CONSULT:'会诊',DOCUMENT_REVIEW:'资料复核',RX_EXECUTION:'处方执行',RX_REVIEW:'处方复核',
   PLAN: '巡检计划',
   TASK: '巡检任务',
   INCIDENT: '异常上报',
@@ -110,6 +114,34 @@ const queues: Record<string, string> = { MANAGER: '场长', VET: '兽医队列' 
 const blockers = ref<Blocker[]>()
 const checking = ref(false)
 let checkNo = 0
+const impacts=ref<MemberImpact[]>([])
+const affected=computed(()=>affectedWork(impacts.value,label.value,data.bindings,data.validTo,row.value?.validTo))
+const impactError=ref('')
+const members=ref<Row[]>([])
+const existing=computed(()=> members.value.find(r=>r.login===data.targetIdentity.trim().toLowerCase() && r.status!=='REMOVED'))
+function locateMember() {
+  const member = existing.value
+  if (!member || s.busy || label.value !== '邀请成员') return
+  visible.value = false
+  emit('locateMember', member.id)
+}
+async function checkMembers(action:string,record?:Row) {
+  const active=checkNo
+  impacts.value=[]
+  members.value=[]
+  impactError.value=''
+  try{
+    if(action==='邀请成员'){
+      const items=await s.api<Row[]>(s.base+'/members')
+      if(active===checkNo)members.value=items
+    }else if(record && ['调整授权','暂停','退场'].includes(action)){
+      const items=await s.api<MemberImpact[]>(s.base+'/members/'+record.id+'/impact')
+      if(active===checkNo)impacts.value=items
+    }
+  }catch{
+    if(active===checkNo)impactError.value='未能核对成员或未结工作。请刷新核对，紧急撤权仍可办理。'
+  }
+}
 async function checkBatch() {
   const request = ++checkNo
   blockers.value = undefined
@@ -146,6 +178,7 @@ function open(action: string, record?: Row) {
   s.error = ''
   checkNo++
   if (action === '归档') void checkBatch()
+  if(props.page==='members'||props.page==='invitations')void checkMembers(action,record)
 }
 defineExpose({ open })
 function position(p: 'source' | 'target') {
@@ -183,13 +216,14 @@ const snapshots = computed(() => {
   ]
 })
 function save(decline = false) {
-  if (archiveBlocked.value) return
+  if (archiveBlocked.value || (label.value === '邀请成员' && existing.value)) return
   s.run(async () => {
     if (needsVerification.value && !data.vetVerified) throw new Error('请先核验兽医任职信息')
     const action = label.value
     const suffix: Record<string, string> = {
       重发邀请: 'invitation',
       重发验证码: 'challenge',
+      全部下线: 'sign-out-all',
       停用: 'disable',
       启用: 'enable',
       冻结: 'freeze',
@@ -241,8 +275,8 @@ function save(decline = false) {
         vetVerified: needsVerification.value && data.vetVerified,
         bindings: data.bindings.map((b) => ({
           role: b.role,
-          houseId: b.area.startsWith('h') ? b.area.slice(1) : null,
-          penId: b.area.startsWith('p') ? b.area.slice(1) : null,
+          houseId: b.area?.startsWith('h') ? b.area.slice(1) : null,
+          penId: b.area?.startsWith('p') ? b.area.slice(1) : null,
         })),
       }
     } else if (action === '核查差异') {
@@ -260,7 +294,10 @@ function save(decline = false) {
       body = { count: data.count, reason: data.reason }
     } else if (action === '存栏变动') {
       path = s.base + '/stock-events'
+      if (data.occurredAt && data.occurredAt.getTime() > Date.now()) throw Error('现场发生时间不能晚于当前时间')
       body = {
+        occurredAt: data.occurredAt?.toISOString(),
+        exitCategory: data.type === '出栏' && data.exitCategory ? data.exitCategory : undefined,
         source: position('source'),
         animalIds: data.animalIds,
         target: position('target'),
@@ -353,6 +390,23 @@ function closed() {
         type="warning"
         :title="row?.name + ' · 接任人 ' + row?.login + '。平台确认后原管理者将失去管理权限。'"
       />
+      <ElAlert v-if="label==='全部下线'" type="warning" :closable="false" :title="'将注销 '+row?.login+' 的所有登录设备，保留账号、密码和微信绑定。'"/>
+      <ElAlert v-if="impactError" type="warning" :closable="false" :title="impactError"/>
+      <ElAlert v-if="label==='邀请成员' && existing" type="info" :closable="false" :title="'已有成员 · '+existing.login+' · '+(existing.roles||existing.status)" >
+        已有授权需在成员与分工中单独调整。
+        <ElButton link type="primary" :disabled="s.busy" @click="locateMember">定位已有成员</ElButton>
+      </ElAlert>
+      <template v-if="impacts.length">
+        <ElAlert :type="affected.length?'warning':'info'" :title="'预计影响 '+affected.length+' 项未结工作'"
+          description="随岗位、舍栏和授权期限调整实时预览。普通交接在消息中心办理，紧急撤权立即生效。" :closable="false"/>
+        <ElTable v-if="affected.length" :data="affected" max-height="220">
+          <ElTableColumn label="事项" min-width="155"><template #default="{row}">{{kinds[row.kind]||row.kind}} · {{row.id.slice(0,8)}}</template></ElTableColumn>
+          <ElTableColumn label="受影响舍栏" prop="location" min-width="115"/>
+          <ElTableColumn label="影响" prop="reason" min-width="135"/>
+          <ElTableColumn label="截止" min-width="150"><template #default="{row}">{{row.dueAt?new Date(row.dueAt).toLocaleString():'未设置'}}</template></ElTableColumn>
+          <ElTableColumn label="同区域候选" min-width="140"><template #default="{row}">{{row.candidates||'需另行核对授权'}}</template></ElTableColumn>
+        </ElTable>
+      </template>
       <ElAlert
         v-if="label.endsWith('管理权')"
         type="warning"
@@ -488,6 +542,18 @@ function closed() {
           ><ElSelect v-model="data.type"
             ><ElOption v-for="v in ['入栏', '出栏', '转栏 / 拆并批次']" :key="v" :value="v" /></ElSelect
         ></ElFormItem>
+        <ElFormItem label="现场发生时间（本地时间，可留空）">
+          <ElDatePicker v-model="data.occurredAt" type="datetime" placeholder="未知时可留空"/>
+        </ElFormItem>
+        <p>现场时间仅供追溯，存栏从本次登记成功时生效。</p>
+        <ElFormItem v-if="data.type === '出栏'" label="出栏分类">
+          <ElSelect v-model="data.exitCategory" clearable placeholder="未分类">
+            <ElOption label="死亡" value="DEATH"/>
+            <ElOption label="淘汰" value="CULL"/>
+            <ElOption label="销售" value="SALE"/>
+            <ElOption label="其他" value="OTHER"/>
+          </ElSelect>
+        </ElFormItem>
         <template v-for="p in parts" :key="p"
           ><p>{{ p === 'source' ? '来源' : '目标' }}</p>
           <div class="pair">
@@ -578,7 +644,7 @@ function closed() {
         v-if="!secret && label !== '查看核查'"
         :disabled="
           (label === '核查差异' && (!data.decision || !data.reason)) ||
-          archiveBlocked ||
+          archiveBlocked || (label === '邀请成员' && !!existing) ||
           (needsVerification && !data.vetVerified) ||
           (label === '盘点更正' &&
             (!data.correctionChecked || !data.reason || data.count === row?.effectiveCount))

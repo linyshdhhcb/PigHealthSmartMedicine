@@ -1,5 +1,12 @@
 # PostgreSQL 数据库设计
 
+## V93–V96 增量
+
+- V93 在 farm_change_request 记录申请、原场版本及独立审批回执。work_transfer 记录原工作项版本、双方和 24 小时接收期限。各对象仅允许一条开放记录，接收前重验当前授权。审计投影不含交接正文。
+- V94 在 stock_event 追加现场时间和出栏类别，两项均允许历史未知，记账时间仍决定存栏。health_signal_rule 标记扫描进度。
+- V95 在 review_assignment 记录拟续审期限，retrieval_probe 保留候选与线上对照。原批准与引用继续可追溯。
+- V96 在 farm_correction 追加更正事实，current_animal_case 过滤已撤销的病例关联，保留原始记录。变更文件位于[迁移目录](../../backend/pighealth-boot/src/main/resources/db/migration/)。
+
 以 [业务流程](../product/business-flows.md)、[权限矩阵](../product/user-roles.md) 和 [系统边界](../architecture/system-design.md) 为依据。本文记录逻辑模型与关键物理约束。实际数据库结构以 [Flyway 迁移目录](../../backend/pighealth-boot/src/main/resources/db/migration) 为准；以下逻辑模型包含规划项，示例 SQL 不直接作为完整迁移执行。
 
 ## 1. 约定与隔离

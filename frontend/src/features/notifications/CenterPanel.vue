@@ -26,10 +26,11 @@ import {
 import { clinicalEvent } from '../../../../shared/clinical-notices'
 import ReportExport from '@/features/reporting/ReportExport.vue'
 import { useSession } from '@/stores/session'
-const props = defineProps<{ audit: boolean; target: string }>()
+import type { CenterFilter } from '@/shared/utils/workspace-link'
+const props = defineProps<{ audit: boolean; target: string; initialFilter?: CenterFilter }>()
 const emit = defineEmits<{
   source: [id: string]
-  field: [page: string, id: string]
+  field: [page: string, id: string, filter?: CenterFilter]
   invite: []
   changed: []
 }>()
@@ -83,7 +84,8 @@ interface Candidate {
   code: string
   pen: string
 }
-const tab = ref(props.audit ? 'audit-events' : 'work-items')
+const saved = props.audit || props.target || !s.farm ? undefined : props.initialFilter
+const tab = ref(props.audit ? 'audit-events' : saved?.tab ?? 'work-items')
 const personal = ref(!s.platform && !s.farm)
 const base = computed(() => (personal.value ? '/me' : s.base))
 const task = computed(() => tab.value === 'work-items')
@@ -97,8 +99,8 @@ const transfers = ref<InstanceType<typeof TransferInbox>>()
 const steps = ref<{seq:number;status:string;happenedAt:string;round:number;login?:string;dueAt?:string}[]>([])
 const stepError = ref(false)
 const drawer = ref(false)
-const status = ref(props.audit ? '' : 'PENDING'),
-  date = ref<Date>(),
+const status = ref(props.audit ? '' : saved?.status ?? 'PENDING'),
+  date = ref<Date | undefined>(saved?.dueBefore ? new Date(saved.dueBefore) : undefined),
   from = ref<Date>(),
   actor = ref(''),
   action = ref(''),
@@ -179,6 +181,11 @@ async function load(cursor = '') {
   } finally {
     if (current === generation) loading.value = false
   }
+}
+function openBusiness(page: string, id: string) {
+  const filter = personal.value || props.audit ? undefined :
+    { tab: tab.value, status: status.value, dueBefore: date.value?.toISOString() }
+  emit('field', page, id, filter)
 }
 function search() {
   history.value = []
@@ -674,38 +681,38 @@ async function submit() {
         <ElButton
           v-else-if="detail.kind === 'CATALOG_REVIEW'"
           type="primary"
-          @click="emit('field', 'catalogReviews', detail.sourceId)"
+          @click="openBusiness('catalogReviews', detail.sourceId)"
           >查看目录复核</ElButton
         >
         <ElButton
           v-else-if="detail.kind === 'DOCUMENT_REVIEW'"
           type="primary"
-          @click="emit('field', 'reviews', detail.sourceId)"
+          @click="openBusiness('reviews', detail.sourceId)"
           >查看专业复核</ElButton
         >
         <ElButton v-else-if="detail.kind === 'HEALTH_SIGNAL'" type="primary"
-          @click="emit('field', 'dashboard', detail.sourceId)">核对健康预警</ElButton>
+          @click="openBusiness('dashboard', detail.sourceId)">核对健康预警</ElButton>
         <ElButton
           v-else-if="detail.kind === 'STOCK_REVIEW'"
           type="primary"
-          @click="emit('field', 'stock-reviews', detail.sourceId)"
+          @click="openBusiness('stock-reviews', detail.sourceId)"
           >查看历史核查</ElButton
         >
         <ElButton
           v-else-if="detail.kind === 'PREVENTION'"
           type="primary"
-          @click="emit('field', 'prevention', detail.sourceId)"
+          @click="openBusiness('prevention', detail.sourceId)"
           >查看防疫任务</ElButton
         ><ElButton
           v-else-if="['RX_EXECUTION', 'RX_REVIEW'].includes(detail.kind)"
           type="primary"
-          @click="emit('field', 'prescriptions', detail.sourceId)"
+          @click="openBusiness('prescriptions', detail.sourceId)"
           >查看处方</ElButton
         >
         <ElButton
           v-else-if="detail.kind === 'EXECUTION'"
           type="primary"
-          @click="emit('field', 'care', detail.sourceId)"
+          @click="openBusiness('care', detail.sourceId)"
           >查看处置任务</ElButton
         >
         <ElButton
@@ -717,14 +724,14 @@ async function submit() {
         <ElButton
           v-else-if="['CONSULT', 'CASE'].includes(detail.kind)"
           type="primary"
-          @click="emit('field', 'casebook', detail.sourceId)"
+          @click="openBusiness('casebook', detail.sourceId)"
           >查看病例</ElButton
         >
         <ElButton
           v-else-if="['INSPECTION', 'INCIDENT', 'INFO'].includes(detail.kind)"
           type="primary"
           @click="
-            emit('field', detail.kind === 'INSPECTION' ? 'inspection' : 'incidents', detail.sourceId)
+            openBusiness(detail.kind === 'INSPECTION' ? 'inspection' : 'incidents', detail.sourceId)
           "
           >查看业务详情</ElButton
         >

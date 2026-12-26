@@ -6,26 +6,55 @@ import 'element-plus/dist/index.css'
 import 'element-plus/theme-chalk/dark/css-vars.css'
 import '@/styles/index.css'
 import {useSession} from '@/stores/session'
+import CommandDialog from '@/layouts/components/CommandDialog.vue'
+import {ElButton} from 'element-plus'
+import Workspace from '@/layouts/WorkspaceView.vue'
 import Center from '@/features/notifications/CenterPanel.vue'
 import Changes from '@/features/notifications/ChangeRequests.vue'
 const params=new URLSearchParams(location.search)
 document.documentElement.classList.toggle('dark',params.has('dark'))
 const app=createApp({setup(){
   const s=useSession()
+  if (params.has('workspace')) {
+    const farm = '00000000-0000-4000-8000-000000000001'
+    const id = '00000000-0000-4000-8000-000000000002'
+    const sourceId = '00000000-0000-4000-8000-000000000003'
+    const task={id,workId:id,sourceId,title:'现场复核',kind:'INCIDENT',round:1,status:'OPEN',rowVersion:1}
+    s.restore=async()=>{
+      s.me={user:{spaceId:farm,login:'demo',sessionId:'local',contextVersion:1},
+        spaces:[{id:farm,code:'TEST',name:'模拟场',timezone:'Asia/Shanghai'}],bindings:[{role:'WORKER'}]}
+      s.restoreState='ready'
+    }
+    s.loadProfile=async()=>{}
+    s.api=async path=>{
+      if(!path.startsWith('/farms/'+farm+'/'))throw Error('非当前场')
+      if(path.endsWith('/inbox-counts'))return {pending:1,unread:0}
+      if(path.endsWith('/directory'))return {balances:[],houses:[],pens:[]}
+      if(path.includes('/work-items?'))return {items:[task]}
+      if(path.endsWith('/work-items/'+id))return task
+      if(path.endsWith('/steps')||path.endsWith('/work-transfers')||path.endsWith('/incidents'))return []
+      throw Error('未授权对象')
+    }
+    return ()=>h(Workspace)
+  }
   s.me={user:{spaceId:'farm',login:'supervisor',sessionId:'sample',contextVersion:1},spaces:[{id:'farm'}],bindings:[{role:'FARM_MANAGER'}]}
-  const output=ref([])
+  const output=ref([]), invite=ref(null), located=ref('')
   const item={id:'id',workId:'id',sourceId:'s',title:'现场上报',kind:'INCIDENT',round:2,login:'vet',role:'VET',status:'OPEN',rowVersion:9}
   s.api=async(path,method,body,version)=>{
     if(method==='POST'){output.value.push({path,body,version});return 'ok'}
     if(path==='/me/managed-farms')return [{id:'farm',name:'示例场',status:'ACTIVE'}]
     if(path==='/me/farm-changes')return []
+    if(path.endsWith('/members'))return [{id:'existing',login:'caretaker',status:'ACTIVE'}]
     if(path.endsWith('/work-transfers'))return [{id:'t1',kind:'DUTY',work:'w1',login:'owner',status:'OPEN',mine:false,reason:'轮岗',expiresAt:'2027-01-02T12:00:00Z'}]
     if(path.endsWith('/steps'))return [{seq:1,status:'OPEN',round:1,login:'previous',happenedAt:'2026-12-26T00:00:00Z'}]
     if(path.endsWith('/id'))return item
     if(path.includes('/work-items?'))return {items:[item]}
     throw Error('unexpected route')
   }
-  return ()=>h('main',{},[h(Changes,{platform:false}),h(Center,{audit:false,target:''}),h('output',{hidden:true},JSON.stringify(output.value))])
+  return ()=>h('main',{},[
+    h(ElButton,{onClick:()=>invite.value.open('邀请成员')},()=> '邀请演练'),
+    h(CommandDialog,{ref:invite,page:'members',directory:{houses:[],pens:[]},onLocateMember:id=>located.value=id}),
+    h('span',{},located.value),h(Changes,{platform:false}),h(Center,{audit:false,target:''}),h('output',{hidden:true},JSON.stringify(output.value))])
 }})
 app.use(createPinia()).mount('#app')
 </script></html>

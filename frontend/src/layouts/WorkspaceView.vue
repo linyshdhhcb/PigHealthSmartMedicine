@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { centerReturn, type CenterFilter, encodeWorkspaceLink, linkedPages, readWorkspaceLink } from '@/shared/utils/workspace-link'
+import NameCorrection from '@/features/farm/NameCorrection.vue'
+import ChangeRequests from '@/features/notifications/ChangeRequests.vue'
+import ReviewCoverage from '@/features/medicine/components/ReviewCoverage.vue'
 import { defineAsyncComponent, h, type Component, computed, nextTick, ref, watch, onUnmounted } from 'vue'
 import {
   ElConfigProvider,
@@ -65,6 +69,8 @@ const workNavigation = ref<InstanceType<typeof ElMenu>>()
 const counts = ref({ pending: 0, unread: 0 })
 const revision = ref(0)
 const target = ref('')
+const returnFilter = ref<CenterFilter>()
+const inboxFilter = ref<CenterFilter>()
 const fieldPage = computed(
   () => page.value === 'triage' || page.value === 'inspection' || page.value === 'incidents',
 )
@@ -96,7 +102,26 @@ function unlink(id: string) {
   })
 }
 const records = ref<Row[]>([])
-const locatedRecord = computed(() => ['houses','pens','batches'].includes(page.value) && target.value ? records.value.find(r=>r.id===target.value) : undefined)
+type ExitTotal = { category: string; heads: number }
+const ledgerCursor = ref('')
+const exitTotals = ref<ExitTotal[]>([])
+const exitLabels: Record<string,string> = {DEATH:'死亡', CULL:'淘汰', SALE:'销售', OTHER:'其他', UNKNOWN:'未分类'}
+const totalOut = computed(() => exitTotals.value.reduce((sum,item) => sum + item.heads, 0))
+async function ledgerPage(cursor = '') {
+  const filter = cursor ? '&cursor=' + encodeURIComponent(cursor)
+    : target.value ? '&eventId=' + encodeURIComponent(target.value) : ''
+  const result = await s.api<{ items: Row[]; nextCursor?: string; exits: ExitTotal[] }>(
+    s.base + '/stock-events/page?limit=30' + filter,
+  )
+  if (page.value !== 'stock-events' || !s.manager) return
+  records.value = cursor ? records.value.concat(result.items) : result.items
+  ledgerCursor.value = result.nextCursor || ''
+  if (!cursor) exitTotals.value = result.exits
+}
+function moreLedger() {
+  if (ledgerCursor.value && !s.busy) s.run(() => ledgerPage(ledgerCursor.value))
+}
+const locatedRecord = computed(() => ['houses','pens','batches','members'].includes(page.value) && target.value ? records.value.find(r=>r.id===target.value) : undefined)
 function sourceRowClass({row}:{row:Row}){return locatedRecord.value?.id===row.id?'smart-farm-source-row':''}
 const dialog = ref<InstanceType<typeof CommandDialog>>()
 const labels: Record<string, string> = {
@@ -210,7 +235,9 @@ const fields: Record<string, string[]> = {
   ],
   'stock-events': [
     'happenedAt',
+    'occurredAt',
     'type',
+    'exitCategory',
     'code',
     'pen',
     'delta',
@@ -245,7 +272,9 @@ const title: Record<string, string> = {
   archived: '已归档',
   pen: '栏位',
   count: '存栏（头）',
-  happenedAt: '操作时间',
+  happenedAt: '记账生效时间',
+  occurredAt: '现场发生时间',
+  exitCategory: '出栏分类',
   type: '类型',
   effectiveCount: '有效变动头数',
   correctsId: '原流水编号',
@@ -280,6 +309,7 @@ const names: Record<string, string> = {
   REGROUP: '拆并批次',
 }
 function display(value: unknown, col: string) {
+  if (col === 'exitCategory') return exitLabels[String(value)] || '—'
   if (col === 'channel') return value === 'MINIAPP' ? '微信小程序' : 'Web'
   if (typeof value === 'boolean') return value ? '是' : '否'
   if (value == null) return '—'
@@ -316,8 +346,8 @@ function actions(r: Row) {
     case 'stock-events':
       return s.manager && !r.correctsId && r.effectiveCount ? ['盘点更正'] : []
     case 'accounts':
-      if (r.admin) return r.login === s.me?.user.login ? [] : ['撤销管理权']
-      return r.enabled ? ['重发验证码', '停用', ...(r.activated ? ['授予管理权'] : [])] : ['启用']
+      if (r.admin) return r.login === s.me?.user.login ? [] : ['撤销管理权', '全部下线']
+      return r.enabled ? ['重发验证码', '全部下线', '停用', ...(r.activated ? ['授予管理权'] : [])] : ['启用']
     case 'farms':
       return r.status === 'FROZEN'
         ? ['恢复', '紧急接任']
@@ -351,6 +381,8 @@ const canAct = computed(
     ((s.manager || s.platform) && !['audit-events', 'balances'].includes(page.value)),
 )
 function clear(preserveBadge = false) {
+  exitTotals.value = []
+  ledgerCursor.value = ''
   historyBatch.value = undefined
   if (!preserveBadge) {
     counterGeneration++
@@ -395,6 +427,7 @@ async function load(first = false, preserveBadge = false) {
   if (page.value === 'sessions') bindings.value = await s.api('/me/wechat-bindings')
   if (s.manager && ['balances', 'stock-events'].includes(page.value))
     directory.value.animals = await s.api(s.base + '/animals')
+  if (s.manager && page.value === 'stock-events') return ledgerPage()
   records.value =
     directory.value[page.value] ??
     (await s.api(
@@ -410,20 +443,53 @@ function refresh(first = false) {
     await load(first)
   })
 }
+// Only restore approved workspace targets after verifying the current session and farm.
+function rememberTarget() {
+  const value = encodeWorkspaceLink(page.value, target.value, s.farm?.id)
+  const url = location.pathname + location.search + value
+  if (value || location.hash.startsWith('#work/')) {
+    const state = { ...history.state }
+    if (value && returnFilter.value) state.workReturn = { ...returnFilter.value, target: value }
+    else delete state.workReturn
+    history.replaceState(state, '', url)
+  }
+}
+let initialHash = location.hash
+function restoreTarget() {
+  const link = readWorkspaceLink(initialHash,s.farm?.id)
+  initialHash = ''
+  if (link && (link.page === 'center' || menu.value.includes(link.page))) {
+    returnFilter.value = centerReturn(history.state?.workReturn, location.hash)
+    page.value = link.page
+    target.value = link.id
+    return true
+  }
+  if (location.hash.startsWith('#work/')) history.replaceState(history.state,'',location.pathname+location.search)
+  return false
+}
 const verifiedScope = computed(() => s.me ? JSON.stringify([
   s.me.user.sessionId, s.me.user.contextVersion, s.me.user.spaceId, s.me.user.admin,
   s.me.spaces, s.me.bindings,
 ]) : '')
 let loadedScope = ''
 watch([verifiedScope, () => s.restoreState, () => s.busy], ([scope, state, busy]) => {
-  if (scope !== loadedScope) clear()
-  if (!scope) { loadedScope = ''; return }
+  if (scope !== loadedScope) {
+    clear()
+    inboxFilter.value = undefined
+    returnFilter.value = undefined
+  }
+  if (!scope) {
+    if (loadedScope && location.hash.startsWith('#work/')) history.replaceState(history.state,'',location.pathname+location.search)
+    loadedScope = ''
+    return
+  }
   if (state === 'ready' && !busy && scope !== loadedScope) {
     loadedScope = scope
     // Login, restore and space selection already installed a verified identity.
     // Select its landing page before the next paint, never after the first menu click.
     // The incoming scope has already cleared its badge. Counting must not lock navigation.
-    void s.run(() => load(true, true))
+    const linked = restoreTarget()
+    void s.run(() => load(!linked, true))
     updateBadge()
     void s.loadProfile().catch(() => { /* Profile failures must not block workspace login. */ })
   }
@@ -453,13 +519,19 @@ function openHandover(id: string) {
   })
 }
 function navigate(key: string, source?: unknown) {
+  navigateFrom(key, source)
+}
+function navigateFrom(key: string, source?: unknown, origin?: CenterFilter) {
   if (!s.busy)
     s.run(async () => {
+      inboxFilter.value = key === 'center' && !source ? returnFilter.value : undefined
+      returnFilter.value = origin
       page.value = key
       target.value = typeof source === 'string' ? source : ''
       // Navigation does not change inbox state. Polling and successful
       // commands still refresh the badge; preserve it when switching menus.
       await load(false, true)
+      rememberTarget()
       if (locatedRecord.value) {
         await nextTick()
         document.querySelector('.smart-farm-source-row')?.scrollIntoView({block:'nearest',inline:'nearest'})
@@ -542,6 +614,11 @@ function act(label: string, row?: Row) {
           }}</ElMenuItem></ElMenu
         >
         <ElAlert v-if="s.error" :title="s.error" type="error" :closable="false" />
+        <ElButton v-if="returnFilter" link type="primary" :disabled="s.busy" @click="navigate('center')">
+          返回{{ returnFilter.tab === 'notifications' ? '站内通知' : '统一待办' }}
+        </ElButton>
+        <ElButton v-else-if="target && linkedPages.has(page) && page !== 'stock-events'" link
+          :disabled="s.busy" @click="navigate(page)">返回{{labels[page] || '待办'}}列表</ElButton>
         <ElAlert
           v-if="!s.farm && !s.platform" class="workspace-entry-alert"
           type="info"
@@ -639,8 +716,9 @@ function act(label: string, row?: Row) {
           v-else-if="center"
           :key="revision"
           :audit="page === 'audit-events'"
+          :initial-filter="inboxFilter"
           @source="openHandover"
-          @field="navigate"
+          @field="navigateFrom"
           @invite="act('处理邀请')"
           @changed="updateBadge"
         />
@@ -658,6 +736,9 @@ function act(label: string, row?: Row) {
             >
             </div>
           </div>
+          <NameCorrection v-if="s.manager && (page === 'houses' || page === 'pens')" :kind="page" :rows="records" @saved="refresh()" />
+          <ChangeRequests v-if="page === 'members' || page === 'sessions' || page === 'farms'" :key="page+verifiedScope" :platform="page === 'farms'" @changed="refresh()" />
+          <ReviewCoverage v-if="page === 'members' && s.manager" />
           <div v-if="page === 'sessions'">
             <ReminderSettings />
             <p v-if="!bindings.length">暂未绑定微信，可在牧知小程序中验证账号并绑定。</p>
@@ -674,9 +755,22 @@ function act(label: string, row?: Row) {
               </ElPopconfirm>
             </p>
           </div>
+          <template v-if="page === 'stock-events'">
+            <div v-if="exitTotals.length" class="mz-action-group mb-3">
+              <strong>本场累计净出栏 {{ totalOut }} 头</strong>
+              <ElTag v-for="item in exitTotals" :key="item.category" type="info">
+                {{ exitLabels[item.category] }} {{ item.heads }} 头
+                {{ totalOut ? '（' + (100 * item.heads / totalOut).toFixed(1) + '%）' : '' }}
+              </ElTag>
+            </div>
+            <p>按全场历次出栏更正后的有效头数统计。未登记的类别保留为未分类。存栏按记账时间生效。</p>
+            <ElButton v-if="target" type="primary" link :disabled="s.busy" @click="navigate('stock-events')">
+              当前仅显示定位流水 · 查看全部
+            </ElButton>
+          </template>
           <ElAlert v-if="locatedRecord" type="info" :closable="false">
-            <template #title>已定位业务记录：{{ locatedRecord.name || locatedRecord.code || locatedRecord.id }}
-              <ElButton link type="primary" @click="target = ''">清除定位</ElButton></template>
+            <template #title>已定位业务记录：{{ locatedRecord.name || locatedRecord.login || locatedRecord.code || locatedRecord.id }}
+              <ElButton link type="primary" @click="target = ''; rememberTarget()">清除定位</ElButton></template>
           </ElAlert>
           <ElTable :data="records" :key="page" :row-class-name="sourceRowClass">
             <ElTableColumn
@@ -730,14 +824,19 @@ function act(label: string, row?: Row) {
                 :description="s.busy ? '正在加载' : s.error ? '数据未加载，请刷新' : '暂无记录'"
             /></template>
           </ElTable>
+          <ElButton v-if="page === 'stock-events' && ledgerCursor" :loading="s.busy" @click="moreLedger">
+            加载更早的流水
+          </ElButton>
         </ElCard>
       </section>
       <BatchLocations
         v-if="historyBatch && s.manager && page === 'batches'"
         :batch="historyBatch"
+        @ledger="navigate('stock-events', $event)"
         @close="historyBatch = undefined"
       />
-      <CommandDialog ref="dialog" :page="page" :directory="directory" @saved="refresh()" />
+      <CommandDialog ref="dialog" :key="verifiedScope" :page="page" :directory="directory"
+        @saved="refresh()" @locate-member="navigate('members', $event)" />
     </main>
   </ElConfigProvider>
 </template>

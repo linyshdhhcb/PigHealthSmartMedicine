@@ -18,6 +18,14 @@ with sync_playwright() as browser:
         def sent():
             return json.loads(p.locator('output').text_content())
         p.get_by_text('猪场启停申请',exact=False).click()
+        click('邀请演练')
+        field = p.get_by_placeholder('请输入已登记账号')
+        field.fill('caretaker')
+        p.get_by_role('button',name='定位已有成员').wait_for()
+        assert p.get_by_role('button',name='确认',exact=True).is_disabled()
+        click('定位已有成员')
+        p.get_by_text('existing',exact=True).wait_for()
+        assert not sent()
         click('示例场 · 申请冻结')
         click('确认')
         assert not sent()
@@ -36,6 +44,17 @@ with sync_playwright() as browser:
         click('确认')
         p.locator('.el-dialog:visible').wait_for(state='hidden')
         assert sent()[2]['path'].endswith('/work-items/id/nudge') and sent()[2]['version']==9
+        assert not errors, errors
+        # An inaccessible incident cannot supply a stale detail. Preserve the originating inbox on reload.
+        farm = '00000000-0000-4000-8000-000000000001'
+        work = '00000000-0000-4000-8000-000000000002'
+        p.goto(origin+'/tests/coordination-browser.html?workspace#work/'+farm+'/center/'+work)
+        click('查看业务详情')
+        p.wait_for_url('**/incidents/00000000-0000-4000-8000-000000000003')
+        p.reload()
+        click('返回统一待办')
+        p.get_by_text('现场复核',exact=False).first.wait_for()
+        assert '#work/' not in p.url
         assert not errors, errors
         print('coordination',width,'pass')
         p.close()
