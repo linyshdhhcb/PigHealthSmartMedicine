@@ -2,7 +2,7 @@
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { HugeiconsIcon } from '@hugeicons/vue'
-import { UserAccountIcon, MailLock01Icon } from '@hugeicons/core-free-icons'
+import { ArrowLeft01Icon, MailLock01Icon, RefreshIcon, UserAccountIcon } from '@hugeicons/core-free-icons'
 import { ElAlert, ElAvatar, ElButton, ElCard, ElDescriptions, ElDescriptionsItem, ElForm, ElFormItem, ElInput, ElMessage, ElTag, ElUpload, ElSkeleton, type UploadRawFile } from 'element-plus'
 import { useSession } from '@/stores/session'
 import { type UserProfile } from '@/types/session'
@@ -120,8 +120,12 @@ function verify() {
         <p>维护个人资料与联系信息，不改变账号、猪场归属和业务权限。</p>
       </div>
       <div class="mz-action-group">
-        <ElButton :disabled="busy" @click="refresh">刷新资料</ElButton>
-        <ElButton :disabled="busy" @click="emit('back')">返回工作区</ElButton>
+        <ElButton :disabled="busy" @click="refresh">
+          <HugeiconsIcon :icon="RefreshIcon" :size="16" aria-hidden="true" />刷新资料
+        </ElButton>
+        <ElButton :disabled="busy" @click="emit('back')">
+          <HugeiconsIcon :icon="ArrowLeft01Icon" :size="16" aria-hidden="true" />返回工作区
+        </ElButton>
       </div>
     </header>
     <ElAlert v-if="problem" :title="problem" type="error" :closable="false" />
@@ -187,20 +191,20 @@ function verify() {
   </section>
 </template>
 <style scoped>
-.profile-layout { display:grid; grid-template-columns:minmax(220px, 300px) minmax(0, 1fr); gap:24px; align-items:start; min-width:0; }
+.profile-layout { display:grid; grid-template-columns:minmax(220px, 300px) minmax(0, 1fr); gap:var(--mz-block-gap); align-items:start; min-width:0; }
 .profile-overview { text-align:center; }
-.profile-large-avatar { background:var(--mz-control-primary); color:white; font-size:34px; font-weight:500; margin-bottom:12px; }
-.profile-overview h2 { margin:0 0 18px; font-size:18px; font-weight:500; color:var(--mz-heading); line-height:24px; overflow-wrap:anywhere; }
+.profile-large-avatar { background:var(--mz-control-primary); color:white; font-size:34px; font-weight:600; margin-bottom:var(--mz-action-gap); }
+.profile-overview h2 { margin:0 0 var(--mz-block-gap); font-size:18px; font-weight:600; color:var(--mz-heading); line-height:24px; overflow-wrap:anywhere; }
 .profile-overview .mz-facts { text-align:left; }
-.profile-forms .mz-section-title { margin-bottom:18px; }
-.profile-upload { justify-content:center; flex-wrap:wrap; margin:16px 0 8px; }
-.profile-forms { display:grid; gap:24px; min-width:0; }
-.profile-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:20px; }
+.profile-forms .mz-section-title { margin-bottom:var(--mz-block-gap); }
+.profile-upload { justify-content:center; flex-wrap:wrap; margin-top:var(--mz-block-gap); }
+.profile-forms { display:grid; gap:var(--mz-block-gap); min-width:0; }
+.profile-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:var(--mz-card-padding); }
 .profile-full { grid-column:1/-1; }
 .profile-full .el-tag { margin-top:8px; }
-.profile-muted { color:var(--mz-muted); font-size:14px; margin-top:12px; line-height:21px; }
-.email-form { margin-top:16px; }
-.code-input { display:flex; gap:8px; align-items:center; width:100%; min-width:0; }
+.profile-muted { color:var(--mz-muted); font-size:14px; margin-top:var(--mz-action-gap); line-height:1.6; }
+.email-form { margin-top:var(--mz-block-gap); }
+.code-input { display:flex; gap:var(--mz-action-gap); align-items:center; width:100%; min-width:0; }
 .code-input .el-input { flex:1; min-width:0; }
-@media(max-width:760px){.profile-layout,.profile-fields{grid-template-columns:minmax(0,1fr)}.profile-layout,.profile-forms{gap:16px}.code-input .el-button{min-height:44px}}
+@media(max-width:760px){.profile-layout,.profile-fields{grid-template-columns:minmax(0,1fr)}.code-input .el-button{min-height:44px}}
 </style>

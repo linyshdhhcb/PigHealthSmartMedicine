@@ -108,10 +108,10 @@ onUnmounted(() => {
 })
 </script>
 <template>
-  <ElCard shadow="never">
-    <div class="tools">
+  <ElCard shadow="never" class="mz-list-surface">
+    <div class="mz-action-group tools">
       <h3 class="mz-section-title"><HugeiconsIcon :icon="ChartLineData01Icon" :size="18" aria-hidden="true" />按日统计</h3>
-      <ElRadioGroup v-model="mode" size="small">
+      <ElRadioGroup v-model="mode">
         <ElRadioButton v-for="(_, name) in groups" :key="name" :value="name">{{ name }}</ElRadioButton>
       </ElRadioGroup>
       <ReportExport v-if="asOf" :filters="{ trends: { from, to, houseId: house || null } }" />
@@ -126,7 +126,7 @@ onUnmounted(() => {
     <p v-if="asOf" class="mz-detail-note">
       截至 {{ time(asOf) }} · 按猪场当地日分组。复查按当前待复查病例的截止日统计。耗时仅计已接诊异常。
     </p>
-    <ElTable :data="rows" size="small">
+    <ElTable :data="rows">
       <ElTableColumn prop="day" label="日期" width="104" fixed />
       <ElTableColumn label="按时 / 到期" min-width="116"
         ><template #default="{ row }"
@@ -158,7 +158,6 @@ onUnmounted(() => {
     </ElTable>
     <ElPagination
       v-model:current-page="page"
-      size="small"
       hide-on-single-page
       layout="prev,pager,next"
       :pager-count="5"
@@ -167,13 +166,8 @@ onUnmounted(() => {
   </ElCard>
 </template>
 <style scoped>
-.tools {
-  display: flex;
-  gap: 10px;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  margin-bottom: 18px;
-}
-.mz-detail-note { margin-bottom:16px; }
+.tools { justify-content: space-between; }
+.tools, .mz-detail-note { margin-bottom:var(--mz-block-gap); }
+.el-pagination { margin-top:var(--mz-block-gap); justify-content:flex-end; }
+@media(max-width:600px){ .el-pagination { justify-content:center; } }
 </style>

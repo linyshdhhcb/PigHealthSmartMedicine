@@ -165,11 +165,11 @@ function logs(p: Profile) {
 </script>
 <template>
   <section class="mz-list-page">
-    <header class="mz-page-heading"><div class="mz-page-heading__main">
-      <h1><img width="36" height="36" src="/icons/model.svg" alt="" />模型配置</h1>
-      <p>
-        {{ admin ? '按用途和数据范围配置服务，测试通过后可启用。' : '仅展示当前猪场获准使用的模型。' }}
-      </p></div>
+    <header class="mz-page-heading">
+      <div class="mz-page-heading__main">
+        <h1><img width="40" height="40" src="/icons/model.svg" alt="" />模型配置</h1>
+        <p>{{ admin ? '按用途和数据范围配置服务，测试通过后可启用。' : '仅展示当前猪场获准使用的模型。' }}</p>
+      </div>
     </header>
     <ElCard shadow="never" class="mz-list-surface">
       <ElAlert v-if="error" type="error" :title="error" />
@@ -182,7 +182,7 @@ function logs(p: Profile) {
         :closable="false"
         title="尚未登记此类服务，请在服务端配置 PIGHEALTH_MODEL_ENDPOINTS 后重启。"
       />
-      <div v-if="admin" class="model-toolbar">
+      <div v-if="admin" class="mz-action-group model-toolbar">
         <p v-if="options.length" class="mz-detail-note">
           测试连接会发送{{ kind === 'CHAT' ? '一条' : '两条' }}固定样本，可能产生费用。测试失败将停用该版本。
         </p>
@@ -330,11 +330,10 @@ function logs(p: Profile) {
   </section>
 </template>
 <style scoped>
-.model-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin:12px 0 18px; }
-.model-actions { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:0 8px; }
-.model-actions .el-button + .el-button { margin:0; }
-.el-form .mz-section-title { margin-bottom:14px; }
-strong { color:var(--mz-heading); font-weight:500; overflow-wrap:anywhere; }
-p:not(.mz-detail-note) { color:var(--mz-muted); line-height:21px; overflow-wrap:anywhere; }
-p.diagnosis { color:var(--mz-attention); }
+.model-toolbar { justify-content:space-between; margin:var(--mz-block-gap) 0; }
+.model-actions { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:0 var(--mz-action-gap); }
+.el-form .mz-section-title { margin-bottom:var(--mz-block-gap); }
+strong { color:var(--mz-heading); font-weight:600; overflow-wrap:anywhere; }
+.el-table p, .el-form p, .mz-detail-block > p { color:var(--mz-muted); line-height:1.6; overflow-wrap:anywhere; }
+.el-table p.diagnosis { color:var(--mz-attention); }
 </style>

@@ -541,7 +541,6 @@ function change(r: Row, action: string) {
   </MzDrawer>
 </template>
 <style scoped>
-.mz-page-heading .el-button svg { margin-right: 6px; }
 .mz-list-toolbar { align-items: center; }
 .mz-control-group .el-input { width: 300px; }
 .mz-control-group .el-select { width: 190px; }
@@ -549,18 +548,18 @@ function change(r: Row, action: string) {
 .catalog-name, .catalog-row {
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr);
-  gap: 8px 12px;
+  gap: 8px var(--mz-action-gap);
   align-items: center;
   overflow-wrap: anywhere;
 }
-.catalog-row { grid-template-columns: 36px minmax(0, 1fr) auto; }
+.catalog-row { grid-template-columns: 36px minmax(0, 1fr) auto; align-items: start; }
 .catalog-row > div:first-of-type { grid-column: 2; }
 .catalog-row > span { grid-column: 1 / -1; color: var(--mz-muted); }
 .catalog-row > .el-button { grid-area: 1 / 3; min-height: 44px; }
 .row-tags { grid-column: 1 / -1; }
 .row-tags .el-tag { max-width: 100%; height: auto; min-height: 24px; line-height: 1.5; white-space: normal; }
-.catalog-list strong, .result strong { color: var(--mz-heading); font-weight: 500; font-size: 16px; }
-.catalog-list .el-pagination { margin-top: 18px; justify-content: end; }
+.catalog-list strong, .result strong { color: var(--mz-heading); font-weight: 600; font-size: 16px; }
+.catalog-list .el-pagination { margin-top: var(--mz-block-gap); justify-content: end; }
 .catalog-detail { max-width: 860px; margin-inline: auto; }
 .catalog-cautions {
   padding: 14px 16px;
@@ -579,19 +578,20 @@ function change(r: Row, action: string) {
 .catalog-evidence header, .evidence-location {
   display: flex;
   align-items: center;
-  gap: 6px 12px;
-  background: var(--mz-row-hover);
+  gap: 6px var(--mz-action-gap);
+  background: var(--mz-row-selected);
   padding: 12px 16px 0;
 }
 .catalog-evidence h4 {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--mz-heading);
+  font-size: 16px;
 }
 .catalog-evidence h4 svg { color: var(--mz-primary); flex: none; margin-top: 3px; }
-.evidence-location { flex-wrap: wrap; color: var(--mz-muted); padding-block: 6px 12px; }
+.evidence-location { flex-wrap: wrap; color: var(--mz-text); padding-block: 6px 12px; }
 .evidence-location span + span { padding-left: 12px; border-left: 1px solid var(--mz-control-line); }
 .catalog-evidence blockquote { border-inline-start: 3px solid var(--mz-primary); padding: 14px 16px; line-height: 1.8; white-space: pre-wrap; }
 .edit-heading { margin: 24px 0 16px; }

@@ -513,21 +513,22 @@ watch(drawer, (open) => {
 .format-tags{display:flex;flex-wrap:wrap;gap:6px;}
 .format-tags :deep(.el-tag){max-width:100%;white-space:normal;height:auto;min-height:24px;}
 article { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-strong { font-weight: 500; color: var(--mz-heading); overflow-wrap: anywhere; }
+strong { font-weight: 600; color: var(--mz-heading); overflow-wrap: anywhere; }
 .library-toolbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto auto; }
 .library-toolbar .el-input { width: 100%; }
 @media (max-width: 1120px) {
   .library-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)) auto auto; }
   .library-toolbar .library-filter { grid-column: span 2; }
 }
-.library-overview { margin-bottom: 20px; }
+.library-overview { margin-bottom: var(--mz-card-padding); }
 .coverage { margin-left: auto; }
-.queues { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.queues { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .queues div, .queues dt { display: flex; align-items: center; gap: 8px; }
-.queues div { padding: 12px; flex-wrap: wrap; border-radius: var(--mz-radius); background: var(--mz-row-hover); }
-.queues dd { margin-left: auto; color: var(--mz-heading); font-size: 20px; font-weight: 500; }
+.queues div { padding: 12px 16px; flex-wrap: wrap; border: 1px solid var(--mz-card-line); border-radius: var(--mz-card-radius); background: var(--mz-surface); }
+.queues dt { color: var(--mz-heading); font-weight: 600; }
+.queues dd { margin-left: auto; color: var(--mz-primary); font-size: var(--mz-number-size); font-weight: 650; font-variant-numeric: tabular-nums; }
 .mz-record-stack { padding-top: 16px; border-top: 1px solid var(--mz-control-line); }
-article strong { font-size: 16px; font-weight: 500; }
+article strong { font-size: 16px; }
 .origin { color: var(--mz-muted); column-gap: 16px; }
 .el-button svg { margin-right: 6px; }
 @media (max-width: 900px) {
@@ -539,7 +540,7 @@ article > div:first-of-type {
   flex: 1;
   min-width: min(230px, 100%);
 }
-p {
+.mz-list-surface p, .el-form p {
   font-size: 14px;
   line-height: 1.7;
   margin: 8px 0;

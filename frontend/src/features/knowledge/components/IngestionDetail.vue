@@ -219,12 +219,11 @@ function chunkLabel(kind?:string) {
   max-width:1160px;
   margin:0 auto;
   font-size:14px;
-  line-height:1.55;
+  line-height:1.6;
   min-width:0;
 }
 .ingestion-detail h2,.ingestion-detail h3,.ingestion-detail strong{color:var(--mz-heading);margin:0;font-weight:600}
-.ingestion-detail h2{font-size:21px;line-height:1.38;overflow-wrap:anywhere}
-.ingestion-detail h3{font-size:16px;line-height:24px}
+.ingestion-detail h2{font-size:var(--mz-title-size);line-height:1.38;overflow-wrap:anywhere}
 .ingestion-detail p{margin:0;overflow-wrap:anywhere}
 .document-heading{display:flex;align-items:flex-start;gap:14px}
 .document-mark{flex:0 0 44px;object-fit:contain;margin-top:2px}
@@ -237,9 +236,8 @@ function chunkLabel(kind?:string) {
 .document-meta dt,.technical-meta dt,.coverage-summary dt{color:var(--mz-muted);font-size:13px}
 .document-meta dd,.technical-meta dd,.coverage-summary dd{margin:4px 0 0;color:var(--mz-heading);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .document-meta dd{font-weight:500}
-.document-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px}
-.document-actions .el-button{margin:0;min-height:36px;border-radius:var(--mz-radius)}
-.ingestion-detail :deep(.el-button--primary:not(.is-link):not(.is-text):not(.is-disabled)){--el-button-bg-color:var(--mz-control-primary);--el-button-border-color:var(--mz-control-primary);--el-button-text-color:#fff;--el-button-hover-bg-color:var(--mz-control-primary-hover);--el-button-hover-border-color:var(--mz-control-primary-hover);--el-button-active-bg-color:var(--mz-control-primary-hover)}
+.document-actions{display:flex;align-items:center;flex-wrap:wrap;gap:var(--mz-action-gap);margin-bottom:12px}
+.document-actions .el-button{margin:0}
 .ingestion-detail :deep(.el-button:focus-visible),.ingestion-detail :deep(.el-input__inner:focus-visible),.ingestion-detail :deep(.el-tabs__item:focus-visible){outline:2px solid var(--mz-primary);outline-offset:2px}
 .detail-document{padding:2px 0 10px;border-bottom:1px solid var(--mz-row-line)}
 .detail-tabs{margin-top:8px}
@@ -254,11 +252,11 @@ function chunkLabel(kind?:string) {
 .quality-verdict :deep(.el-alert__description){line-height:1.55}
 .quality-verdict.el-alert--warning :deep(.el-alert__title),.quality-verdict.el-alert--warning :deep(.el-alert__description){color:var(--mz-attention)}
 .ingestion-detail :deep(.el-tag--warning){--el-tag-text-color:var(--mz-attention)}
-.metric-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--mz-page);border:1px solid var(--mz-row-line);border-radius:10px;overflow:hidden}
+.metric-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--mz-page);border:1px solid var(--mz-row-line);border-radius:var(--mz-radius);overflow:hidden}
 .quality-metric{padding:12px 15px;display:grid;gap:3px;min-width:0}
 .quality-metric+.quality-metric{border-left:1px solid var(--mz-control-line)}
-.quality-metric>span{font-size:13px;color:var(--mz-muted)}
-.quality-metric>strong{font-size:25px;line-height:1.1;font-weight:600;font-variant-numeric:tabular-nums}
+.quality-metric>span{font-size:14px;font-weight:600;color:var(--mz-heading)}
+.quality-metric>strong{font-size:var(--mz-number-size);line-height:1.4;font-weight:650;color:var(--mz-primary);font-variant-numeric:tabular-nums}
 .quality-metric small,.coverage-summary small{font-size:13px;font-weight:400;margin-left:4px;color:var(--mz-muted)}
 .detail-section{margin-top:18px;padding-top:14px;border-top:1px solid var(--mz-row-line)}
 .section-title{margin-bottom:10px}
@@ -270,7 +268,7 @@ function chunkLabel(kind?:string) {
 .risk-row p{margin:2px 0;color:var(--mz-text);font-size:13px;line-height:1.55}
 .warning-codes{margin-bottom:10px}.warning-codes code{font-size:12px;color:var(--mz-text);overflow-wrap:anywhere}
 .coverage-summary,.technical-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:8px 0 12px}
-.coverage-summary dd{font-size:20px;font-weight:600}
+.coverage-summary dd{font-size:var(--mz-number-size);font-weight:650;color:var(--mz-primary)}
 .page-legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mz-muted);margin-bottom:10px}
 .page-legend span{display:flex;align-items:center;gap:5px}
 .page-legend i{display:block;width:9px;height:9px;border:1px solid var(--mz-control-line);border-radius:2px;background:var(--mz-surface)}
@@ -296,8 +294,8 @@ function chunkLabel(kind?:string) {
 .reading-heading .el-button{margin:0;flex:none}
 .reading-toolbar,.chunk-toolbar,.chunk-summary{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0}
 .reading-toolbar>span,.chunk-summary span{font-size:13px;color:var(--mz-muted)}
-.reading-surface{border:1px solid var(--mz-row-line);border-radius:8px;padding:18px;background:var(--mz-surface);min-width:0;overflow:auto}
-.source-body,.chunk-body,.range-row pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.7;margin:0;border-radius:8px;background:var(--mz-page);padding:14px;color:var(--mz-text)}
+.reading-surface{border:1px solid var(--mz-row-line);border-radius:var(--mz-radius);padding:18px;background:var(--mz-surface);min-width:0;overflow:auto}
+.source-body,.chunk-body,.range-row pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.7;margin:0;border-radius:var(--mz-radius);background:var(--mz-page);padding:14px;color:var(--mz-text)}
 .source-body{font-family:ui-monospace,Consolas,monospace;font-size:12px;max-height:65vh;overflow:auto}
 .chunk-toolbar{padding:8px 0 10px;border-bottom:1px solid var(--mz-row-line)}
 .chunk-jump{display:flex;align-items:center;gap:6px;color:var(--mz-muted);font-size:13px}
@@ -315,7 +313,7 @@ function chunkLabel(kind?:string) {
 @media(max-width:760px){.document-meta{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){
   .document-heading{gap:10px}.document-mark{width:36px;height:36px;flex-basis:36px}
-  .document-title-row{flex-direction:column;gap:7px}.ingestion-detail h2{font-size:19px}
+  .document-title-row{flex-direction:column;gap:7px}
   .document-meta{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin:14px 0}
   .document-actions .el-button{min-height:44px}
   .metric-strip{grid-template-columns:repeat(2,minmax(0,1fr))}

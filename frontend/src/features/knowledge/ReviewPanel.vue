@@ -223,7 +223,7 @@ watch(visible, (open) => { if (!open) { originalOpen.value = false; original.val
 <style scoped>
 article { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .document { display: grid; flex: 1 1 min(280px, 75%); gap: 6px; min-width: 0; }
-.document strong { color: var(--mz-heading); font-size: 16px; font-weight: 500; }
+.document strong { color: var(--mz-heading); font-size: 16px; font-weight: 600; }
 .materials { max-width: 860px; margin-inline: auto; }
 .el-button svg { margin-right: 6px; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--mz-text); line-height: 1.75; }

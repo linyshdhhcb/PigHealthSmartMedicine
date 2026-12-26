@@ -95,10 +95,10 @@ onMounted(load)
 onUnmounted(()=>{generation++;dispose()})
 </script>
 <template>
-  <section class="mz-list-surface analytics" aria-label="高级健康分析">
+  <section class="mz-list-surface mz-padded analytics" aria-label="高级健康分析">
     <header class="analytics-header">
       <div><h2 class="mz-section-title"><HugeiconsIcon :icon="Analytics01Icon" :size="18" aria-hidden="true" />健康运营分析</h2><p>当前选定日期与场舍 · 按猪场当地日统计</p></div>
-      <div class="analytics-actions">
+      <div class="mz-action-group analytics-actions">
         <ElSelect v-model="pen" clearable filterable placeholder="全部栏位" aria-label="分析栏位"
            :disabled="busy" @change="load" class="pen-select">
           <ElOption v-for="p in availablePens" :key="p.id" :label="p.house+' / '+p.name+' · '+p.code" :value="p.id"/>
@@ -119,16 +119,16 @@ onUnmounted(()=>{generation++;dispose()})
       </div>
       <section class="analytics-section">
         <div class="section-head"><div><h3 class="mz-section-title"><HugeiconsIcon :icon="ChartLineData01Icon" :size="18" aria-hidden="true" />每日健康趋势</h3><p>{{explanation[mode]}}</p></div>
-          <ElRadioGroup v-model="mode" size="small">
+          <ElRadioGroup v-model="mode">
             <ElRadioButton v-for="(name,key) in groupName" :key="key" :value="key">{{name}}</ElRadioButton>
           </ElRadioGroup>
         </div>
         <div ref="host" class="trend-chart" role="img" :aria-label="groupName[mode]+'每日健康趋势，下方提供同数据明细'"></div>
-        <ElTable :data="rows" size="small" aria-label="每日健康指标">
+        <ElTable :data="rows" aria-label="每日健康指标">
           <ElTableColumn prop="day" label="日期" min-width="108" />
           <ElTableColumn v-for="[name,key] in groups[mode]" :key="key" :prop="key" :label="name" min-width="110" align="right" />
         </ElTable>
-        <ElPagination v-model:current-page="page" :page-size="10" hide-on-single-page size="small"
+        <ElPagination v-model:current-page="page" :page-size="10" hide-on-single-page
           layout="prev,pager,next" :pager-count="5" :total="data.daily.length"/>
       </section>
       <section class="analytics-section">
@@ -171,7 +171,7 @@ onUnmounted(()=>{generation++;dispose()})
             {{diseaseStates[row.classification]||row.classification}}</ElTag></template></ElTableColumn>
           <ElTableColumn prop="count" label="轮次" width="80" align="right"/>
         </ElTable>
-        <ElPagination v-model:current-page="diseasePage" size="small" :page-size="8" hide-on-single-page
+        <ElPagination v-model:current-page="diseasePage" :page-size="8" hide-on-single-page
           layout="prev,pager,next" :pager-count="5" :total="diseaseRows.length"/>
       </section>
       <section class="analytics-section">
@@ -197,29 +197,88 @@ onUnmounted(()=>{generation++;dispose()})
   </section>
 </template>
 <style scoped>
-.analytics{padding:22px;min-width:0}.analytics h2{font-size:18px;line-height:24px;margin:0;color:var(--el-text-color-primary)}
-.analytics p{font-size:14px;line-height:1.6;color:var(--mz-muted);margin:6px 0 0}
-.scope-notes{display:grid;gap:10px}.scope-notes div{display:grid;grid-template-columns:4em minmax(0,1fr);gap:14px}
-.scope-notes dt{font-weight:500;color:var(--mz-heading)}
-.analytics-header,.section-head,.analytics-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.analytics-actions{justify-content:flex-start}.pen-select,.disease-toolbar .el-select{width:220px;max-width:100%}
-.period{font-size:13px;color:var(--el-text-color-secondary);margin:16px 0 10px}
-.overview,.disease-metrics,.efficiency-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--el-border-color);border-radius:8px;overflow:hidden}
-.overview article,.disease-metrics article,.efficiency-grid article{padding:16px;border-right:1px solid var(--el-border-color);min-width:0}
-.overview article:last-child,.disease-metrics article:last-child,.efficiency-grid article:last-child{border-right:0}
-.overview span,.disease-metrics span,.efficiency-grid span{display:block;font-size:13px;color:var(--el-text-color-secondary)}
-.overview strong,.efficiency-grid strong,.disease-metrics strong{display:block;font-size:29px;font-weight:600;line-height:1.4;font-variant-numeric:tabular-nums;color:var(--el-text-color-primary)}
-.overview small{font-size:13px;font-weight:400}.analytics-section{margin:26px 0;padding-top:20px;border-top:1px solid var(--el-border-color-lighter);min-width:0}
-.trend-chart{height:300px;width:100%;min-width:0;margin:12px 0}.analytics .el-pagination{margin-top:12px;justify-content:flex-end}
-.disease-metrics,.efficiency-grid{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:14px}.disease-bar,.progress{height:8px;display:flex;margin:12px 0;background:var(--el-fill-color-light);border-radius:6px;overflow:hidden}
-.disease-bar span{min-width:0}
-.disease-ranking{margin:18px 0 8px}.rank-caption{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;font-size:13px;margin-bottom:8px;color:var(--el-text-color-secondary)}
-.rank-row{display:grid;grid-template-columns:minmax(110px,1fr) minmax(90px,2fr) 58px;align-items:center;gap:14px;border-top:1px solid var(--el-border-color-lighter);padding:10px 0;font-size:13px}
-.rank-row>div:first-child{overflow-wrap:anywhere}.rank-row strong{font-weight:500}.rank-row>div:first-child span{display:block;color:var(--el-text-color-secondary);font-size:12px}
-.rank-row>strong{text-align:right;color:var(--el-text-color-secondary)}.rank-track{height:10px;background:var(--el-fill-color-light);overflow:hidden;border-radius:4px}.rank-track>div{height:100%;display:flex}.rank-track span{min-width:0}.disease-toolbar{margin:16px 0 7px;color:var(--el-text-color-secondary);font-size:13px}
-.efficiency-grid h4{font-size:14px;font-weight:500;margin:0 0 6px}.progress{height:6px}.progress span{background:#087863}
-.efficiency-grid dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0 0;font-size:13px}
-.efficiency-grid dt{color:var(--el-text-color-secondary)}.efficiency-grid dd{font-size:16px;font-weight:500;margin:3px 0 0;overflow-wrap:anywhere}
-@media(max-width:900px){.overview{grid-template-columns:repeat(2,minmax(0,1fr))}.overview article:nth-child(2){border-right:0}.overview article:nth-child(-n+2){border-bottom:1px solid var(--el-border-color)}.efficiency-grid{grid-template-columns:1fr}.efficiency-grid article{border-right:0;border-bottom:1px solid var(--el-border-color)}.efficiency-grid article:last-child{border-bottom:0}}
-@media(max-width:600px){.analytics{padding:14px}.analytics-actions{width:100%;gap:8px}.pen-select{width:100%}.overview article,.disease-metrics article{padding:12px}.overview strong,.disease-metrics strong{font-size:24px}.disease-metrics{grid-template-columns:1fr}.disease-metrics article{border-right:0;border-bottom:1px solid var(--el-border-color)}.disease-metrics article:last-child{border-bottom:0}.trend-chart{height:280px}.analytics .el-pagination{justify-content:center}.section-head .el-radio-group{max-width:100%;flex-wrap:wrap}}
+.analytics { overflow-wrap:anywhere; }
+.analytics p { margin:6px 0 0; color:var(--mz-text); }
+.analytics-header, .section-head, .rank-caption {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:var(--mz-action-gap);
+  flex-wrap:wrap;
+}
+.pen-select, .disease-toolbar .el-select { width:220px; max-width:100%; }
+.period, .disease-toolbar { color:var(--mz-muted); margin:var(--mz-block-gap) 0 var(--mz-action-gap); }
+.overview, .disease-metrics, .efficiency-grid {
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:1px;
+  border:1px solid var(--mz-card-line);
+  border-radius:var(--mz-card-radius);
+  background:var(--mz-card-line);
+  overflow:hidden;
+}
+.disease-metrics, .efficiency-grid { margin-top:var(--mz-block-gap); }
+.disease-metrics { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.efficiency-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); }
+.analytics article { padding:var(--mz-block-gap); min-width:0; background:var(--mz-surface); }
+.analytics article > span { display:block; color:var(--mz-muted); }
+.overview article > span, .disease-metrics article > span:first-child, .efficiency-grid h4 {
+  color:var(--mz-heading);
+  font-size:14px;
+  font-weight:600;
+}
+.analytics article > strong {
+  display:block;
+  font-size:var(--mz-number-size);
+  font-weight:650;
+  font-variant-numeric:tabular-nums;
+  color:var(--mz-heading);
+}
+.overview small { font-size:14px; font-weight:400; color:var(--mz-muted); }
+.analytics-section { margin:var(--mz-block-gap) 0; padding-top:var(--mz-card-padding); border-top:1px solid var(--mz-card-line); }
+.trend-chart { height:300px; width:100%; min-width:0; margin:var(--mz-block-gap) 0; }
+.analytics .el-pagination { margin-top:var(--mz-block-gap); justify-content:flex-end; }
+.disease-bar, .progress, .rank-track {
+  height:8px;
+  display:flex;
+  margin:var(--mz-action-gap) 0;
+  background:var(--mz-row-line);
+  border-radius:var(--mz-card-radius);
+  overflow:hidden;
+}
+.disease-bar span, .rank-track span { min-width:0; }
+.disease-ranking { margin-top:var(--mz-block-gap); }
+.rank-caption { margin-bottom:var(--mz-action-gap); color:var(--mz-muted); }
+.rank-caption strong, .rank-row strong { color:var(--mz-heading); font-weight:600; }
+.rank-row {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;
+  align-items:center;
+  gap:var(--mz-action-gap);
+  border-top:1px solid var(--mz-card-line);
+  padding:var(--mz-action-gap) 0;
+}
+.rank-row > div:first-child span { display:block; color:var(--mz-muted); }
+.rank-row > strong { text-align:right; font-variant-numeric:tabular-nums; }
+.rank-track { height:10px; margin:0; }
+.rank-track > div { display:flex; }
+.progress { height:6px; }
+.progress span { background:var(--mz-primary); }
+.efficiency-grid dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--mz-action-gap); }
+.efficiency-grid dt { color:var(--mz-muted); }
+.efficiency-grid dd { font-size:16px; font-weight:600; color:var(--mz-heading); }
+.scope-notes { display:grid; gap:var(--mz-action-gap); }
+.scope-notes div { display:grid; grid-template-columns:4em minmax(0,1fr); gap:var(--mz-block-gap); }
+.scope-notes dt { font-weight:600; color:var(--mz-heading); }
+@media(max-width:900px) {
+  .overview { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .efficiency-grid { grid-template-columns:minmax(0,1fr); }
+}
+@media(max-width:600px) {
+  .analytics-actions, .pen-select, .disease-toolbar .el-select { width:100%; }
+  .disease-metrics { grid-template-columns:minmax(0,1fr); }
+  .trend-chart { height:280px; }
+  .analytics .el-pagination { justify-content:center; }
+  .section-head .el-radio-group { max-width:100%; flex-wrap:wrap; }
+}
 </style>

@@ -166,5 +166,5 @@ function submit() {
 </template>
 <style scoped>
 .mz-action-group { justify-content:space-between; }
-strong { color:var(--mz-heading); font-weight:500; }
+strong { color:var(--mz-heading); font-weight:600; overflow-wrap:anywhere; }
 </style>

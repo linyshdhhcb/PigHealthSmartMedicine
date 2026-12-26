@@ -4,8 +4,8 @@ import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import {
-  AiChat02Icon, CheckListIcon, FileViewIcon,
-  NoteEditIcon, UserCircleIcon,
+  Add01Icon, AiChat02Icon, CheckListIcon, FileViewIcon,
+  NoteEditIcon, RefreshIcon, UserCircleIcon,
 } from '@hugeicons/core-free-icons'
 import {
   ElAlert,
@@ -508,154 +508,163 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
 }
 </script>
 <template>
-  <ElCard shadow="never">
-    <div class="line">
-      <h2 class="mz-reveal"><img src="/icons/assistant.svg" alt="" width="40" height="40" />智能问答</h2>
-      <ElSelect
-        :model-value="active"
-        :disabled="busy"
-        filterable
-        placeholder="个人历史"
-        style="width: min(100%, 290px)"
-        @change="(id) => run(() => select(id))"
-      >
-        <ElOption
-          v-for="t in threads"
-          :key="t.id"
-          :value="t.id"
-          :label="t.title + ' · ' + time(t.updatedAt)"
-        />
-      </ElSelect>
-      <ElButton :disabled="busy" @click="run(() => initialize(false))">刷新</ElButton>
-      <ElButton :disabled="busy" type="primary" @click="start()">新建会话</ElButton>
-    </div>
-    <ElAlert v-if="error" type="error" :title="error" />
-    <ElEmpty v-if="!current && !busy" description="创建个人会话，选择资料范围和模型" />
-    <template v-if="current">
-      <ElAlert
-        :type="current.publicOnly ? 'warning' : 'info'"
-        :closable="false"
-        :title="
-          current.caseId
-            ? '病例辅助 · 仅使用临床授权模型。发送问题及本轮关联上报的结构化摘要，生成内容须人工核对。'
-            : current.windowDays
-              ? '近 ' +
-                current.windowDays +
-                ' 天 · ' +
-                (houses.find((h) => h.id === current?.houseId)?.name || '全部授权范围') +
-                ' · 按上报接收时间统计，业务数字请核对 D1 快照。'
-              : current.publicOnly
-                ? '仅查公共资料。所选公共模型会接收问题，请勿输入猪场或病例信息。'
-                : '检索公共和本场授权资料。仅使用本场获准的模型，请勿输入个人或病例信息。'
-        "
-      />
-      <div v-if="earlier || cursors.length" class="line">
-        <ElButton v-if="earlier" link :disabled="busy || !!ongoing" @click="page(true)">更早消息</ElButton>
-        <ElButton v-if="cursors.length" link :disabled="busy" @click="page(false)">较新消息</ElButton>
+  <section class="mz-list-page">
+    <header class="mz-page-heading">
+      <h1><img src="/icons/assistant.svg" alt="" width="40" height="40" />智能问答</h1>
+      <div class="mz-action-group">
+        <ElSelect
+          :model-value="active"
+          :disabled="busy"
+          filterable
+          placeholder="个人历史"
+          class="history-select"
+          @change="(id) => run(() => select(id))"
+        >
+          <ElOption
+            v-for="t in threads"
+            :key="t.id"
+            :value="t.id"
+            :label="t.title + ' · ' + time(t.updatedAt)"
+          />
+        </ElSelect>
+        <ElButton :disabled="busy" @click="run(() => initialize(false))">
+          <HugeiconsIcon :icon="RefreshIcon" :size="16" aria-hidden="true" />刷新
+        </ElButton>
+        <ElButton :disabled="busy" type="primary" @click="start()">
+          <HugeiconsIcon :icon="Add01Icon" :size="16" aria-hidden="true" />新建会话
+        </ElButton>
       </div>
-      <div ref="log" class="log" role="log" aria-label="会话记录">
-        <ElEmpty
-          v-if="!messages.length"
-          :image-size="75"
-          description="可按资料名称、关键词或编号提问。回答用于查阅资料，专业判断请交由兽医。"
+    </header>
+    <ElCard shadow="never" class="mz-list-surface">
+      <ElAlert v-if="error" type="error" :title="error" />
+      <ElEmpty v-if="!current && !busy" description="创建个人会话，选择资料范围和模型" />
+      <template v-if="current">
+        <ElAlert
+          class="scope-notice"
+          :type="current.publicOnly ? 'warning' : 'info'"
+          :closable="false"
+          :title="
+            current.caseId
+              ? '病例辅助 · 仅使用临床授权模型。发送问题及本轮关联上报的结构化摘要，生成内容须人工核对。'
+              : current.windowDays
+                ? '近 ' +
+                  current.windowDays +
+                  ' 天 · ' +
+                  (houses.find((h) => h.id === current?.houseId)?.name || '全部授权范围') +
+                  ' · 按上报接收时间统计，业务数字请核对 D1 快照。'
+                : current.publicOnly
+                  ? '仅查公共资料。所选公共模型会接收问题，请勿输入猪场或病例信息。'
+                  : '检索公共和本场授权资料。仅使用本场获准的模型，请勿输入个人或病例信息。'
+          "
         />
-        <article v-for="m in messages" :key="m.id" :class="{ mine: m.role === 'USER' }">
-          <header class="author">
-            <HugeiconsIcon :icon="m.role === 'USER' ? UserCircleIcon : AiChat02Icon" :size="18" aria-hidden="true" />
-            <strong>{{ m.role === 'USER' ? '我' : m.chatLabel || modelLabel(m.chatProfileId) }}</strong>
-            <small>{{ time(m.createdAt) }}</small>
-          </header>
-          <p v-if="m.hidden">引用已撤回或权限已变更，回答内容已隐藏。</p>
-          <template v-else>
-            <p v-if="pending(m)">
-              {{ partial && watching === m.runId ? partial : hints[stage || m.stage || ''] || '排队中…' }}
-              <ElTag type="info">未确认</ElTag>
-            </p>
-            <p v-else-if="m.status === 'CANCELLED'">已停止，未生成完整回答。</p>
-            <p v-else-if="m.status === 'FAILED' || m.status === 'REFUSED'">
-              {{ hints[m.errorCode] || '生成失败，请核对可用资料或重新选择模型。' }}
-            </p>
-            <p v-else>{{ m.body }}</p>
-            <div class="selection" v-if="m.embeddingLabel || m.rerankLabel">
-              <small>所选嵌入 · {{ m.embeddingLabel || '仅关键词' }}</small>
-              <small>重排 · {{ m.rerankLabel || '未启用' }}</small>
-            </div>
-            <ElButton
-              v-if="(m.status === 'FAILED' || m.status === 'REFUSED') && m.replyTo"
-              link
-              type="primary"
-              :disabled="busy || !!ongoing || !!question"
-              @click="reuse(m)"
-              >{{ m.status === 'REFUSED' ? '补充原问题' : '填入原问题并重选模型' }}</ElButton
-            >
-            <div v-for="w in JSON.parse(m.warnings || '[]')" :key="w">
-              <ElAlert type="warning" :closable="false" :title="hints[w] || w" />
-            </div>
-            <div v-if="m.citationKeys" class="mz-action-group citations">
+        <div v-if="earlier || cursors.length" class="mz-action-group line">
+          <ElButton v-if="earlier" link :disabled="busy || !!ongoing" @click="page(true)">更早消息</ElButton>
+          <ElButton v-if="cursors.length" link :disabled="busy" @click="page(false)">较新消息</ElButton>
+        </div>
+        <div ref="log" class="log" role="log" aria-label="会话记录">
+          <ElEmpty
+            v-if="!messages.length"
+            :image-size="75"
+            description="可按资料名称、关键词或编号提问。回答用于查阅资料，专业判断请交由兽医。"
+          />
+          <article v-for="m in messages" :key="m.id" :class="{ mine: m.role === 'USER' }">
+            <header class="author">
+              <HugeiconsIcon :icon="m.role === 'USER' ? UserCircleIcon : AiChat02Icon" :size="18" aria-hidden="true" />
+              <strong>{{ m.role === 'USER' ? '我' : m.chatLabel || modelLabel(m.chatProfileId) }}</strong>
+              <small>{{ time(m.createdAt) }}</small>
+            </header>
+            <p v-if="m.hidden">引用已撤回或权限已变更，回答内容已隐藏。</p>
+            <template v-else>
+              <p v-if="pending(m)">
+                {{ partial && watching === m.runId ? partial : hints[stage || m.stage || ''] || '排队中…' }}
+                <ElTag type="info">未确认</ElTag>
+              </p>
+              <p v-else-if="m.status === 'CANCELLED'">已停止，未生成完整回答。</p>
+              <p v-else-if="m.status === 'FAILED' || m.status === 'REFUSED'">
+                {{ hints[m.errorCode] || '生成失败，请核对可用资料或重新选择模型。' }}
+              </p>
+              <p v-else>{{ m.body }}</p>
+              <div class="selection" v-if="m.embeddingLabel || m.rerankLabel">
+                <small>所选嵌入 · {{ m.embeddingLabel || '仅关键词' }}</small>
+                <small>重排 · {{ m.rerankLabel || '未启用' }}</small>
+              </div>
               <ElButton
-                v-for="key in m.citationKeys?.split(',').filter(Boolean)"
-                :key="key"
-                type="primary"
-                link
-                @click="source(m, key)"
-                >[{{ key }}] {{ key === 'D1' ? '业务快照' : '查看原文' }}</ElButton
-              >
-              <ElButton
-                v-if="
-                  current.caseId &&
-                  m.chatProfileId &&
-                  m.status === 'COMPLETED' &&
-                  m.citationKeys?.includes('D1')
-                "
+                v-if="(m.status === 'FAILED' || m.status === 'REFUSED') && m.replyTo"
                 link
                 type="primary"
-                @click="source(m, 'D1', true)"
-                >核对与采纳</ElButton
+                :disabled="busy || !!ongoing || !!question"
+                @click="reuse(m)"
+                >{{ m.status === 'REFUSED' ? '补充原问题' : '填入原问题并重选模型' }}</ElButton
               >
-            </div>
-            <div v-if="m.role === 'ASSISTANT' && m.status === 'COMPLETED'" class="mz-action-group">
-              <ElButton v-for="(label, category) in feedbackLabels" :key="category"
-                :type="m.feedback === category ? 'primary' : 'default'" :aria-pressed="m.feedback === category"
-                :disabled="busy || !!ongoing" @click="rate(m, category)">{{ label }}</ElButton>
-              <ElButton link type="primary" :disabled="busy || !!ongoing || !!question" @click="followUp(m)">
-                生成追问草稿
-              </ElButton>
-            </div>
-          </template>
-        </article>
-      </div>
-      <div class="selectors">
-        <label v-for="(name, k) in kinds" :key="k"
-          >{{ name }}
-          <ElSelect v-model="choice[k]" :disabled="busy || !!ongoing"
-            ><ElOption value="none" :label="off[k]" /><ElOption
-              v-for="m in options(k)"
-              :key="m.id"
-              :value="m.id"
-              :label="modelLabel(m.id)"
-          /></ElSelect>
-        </label>
-      </div>
-      <ElInput
-        v-model="question"
-        type="textarea"
-        :rows="3"
-        maxlength="2048"
-        show-word-limit
-        placeholder="输入资料问题，Ctrl + Enter 发送"
-        :disabled="busy"
-        @keydown.ctrl.enter.prevent="send"
-      />
-      <div class="line">
-        <ElButton v-if="ongoing" type="danger" :loading="busy" @click="stop(ongoing.runId)"
-          >停止回答</ElButton
-        >
-        <ElButton v-else type="primary" :loading="busy" :disabled="!question.trim()" @click="send"
-          >发送问题</ElButton
-        >
-      </div>
-    </template></ElCard
-  >
+              <div v-for="w in JSON.parse(m.warnings || '[]')" :key="w">
+                <ElAlert type="warning" :closable="false" :title="hints[w] || w" />
+              </div>
+              <div v-if="m.citationKeys" class="mz-action-group citations">
+                <ElButton
+                  v-for="key in m.citationKeys?.split(',').filter(Boolean)"
+                  :key="key"
+                  type="primary"
+                  link
+                  @click="source(m, key)"
+                  >[{{ key }}] {{ key === 'D1' ? '业务快照' : '查看原文' }}</ElButton
+                >
+                <ElButton
+                  v-if="
+                    current.caseId &&
+                    m.chatProfileId &&
+                    m.status === 'COMPLETED' &&
+                    m.citationKeys?.includes('D1')
+                  "
+                  link
+                  type="primary"
+                  @click="source(m, 'D1', true)"
+                  >核对与采纳</ElButton
+                >
+              </div>
+              <div v-if="m.role === 'ASSISTANT' && m.status === 'COMPLETED'" class="mz-action-group">
+                <ElButton v-for="(label, category) in feedbackLabels" :key="category"
+                  :type="m.feedback === category ? 'primary' : 'default'" :aria-pressed="m.feedback === category"
+                  :disabled="busy || !!ongoing" @click="rate(m, category)">{{ label }}</ElButton>
+                <ElButton link type="primary" :disabled="busy || !!ongoing || !!question" @click="followUp(m)">
+                  生成追问草稿
+                </ElButton>
+              </div>
+            </template>
+          </article>
+        </div>
+        <div class="selectors">
+          <label v-for="(name, k) in kinds" :key="k"
+            >{{ name }}
+            <ElSelect v-model="choice[k]" :disabled="busy || !!ongoing"
+              ><ElOption value="none" :label="off[k]" /><ElOption
+                v-for="m in options(k)"
+                :key="m.id"
+                :value="m.id"
+                :label="modelLabel(m.id)"
+            /></ElSelect>
+          </label>
+        </div>
+        <ElInput
+          v-model="question"
+          type="textarea"
+          :rows="3"
+          maxlength="2048"
+          show-word-limit
+          placeholder="输入资料问题，Ctrl + Enter 发送"
+          :disabled="busy"
+          @keydown.ctrl.enter.prevent="send"
+        />
+        <div class="mz-action-group line">
+          <ElButton v-if="ongoing" type="danger" :loading="busy" @click="stop(ongoing.runId)"
+            >停止回答</ElButton
+          >
+          <ElButton v-else type="primary" :loading="busy" :disabled="!question.trim()" @click="send"
+            >发送问题</ElButton
+          >
+        </div>
+      </template>
+    </ElCard>
+  </section>
   <MzDialog v-model="creating" title="新建个人会话" :title-icon="AiChat02Icon" width="min(95vw,460px)">
     <ElForm label-position="top" @submit.prevent="create">
       <ElFormItem label="会话名称"><ElInput v-model.trim="title" maxlength="120" /></ElFormItem>
@@ -762,39 +771,30 @@ async function readSource(m: Message, key: string, review: boolean, draft?: Revi
   </MzDrawer>
 </template>
 <style scoped>
-.author, .selection { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; overflow-wrap:anywhere; }
+.history-select { width:290px; max-width:100%; }
+.scope-notice.el-alert--info { --el-color-info:var(--mz-text); --el-alert-bg-color:var(--mz-row-selected); }
+.scope-notice.el-alert--warning { --el-color-warning:var(--mz-attention); }
+.author, .selection { display:flex; align-items:center; flex-wrap:wrap; gap:4px var(--mz-action-gap); overflow-wrap:anywhere; }
 .author { color:var(--mz-primary); }
-.author strong { font-size:14px; font-weight:500; color:var(--mz-heading); }
+.author strong { font-size:14px; font-weight:600; color:var(--mz-heading); }
 .author small { margin-left:auto; }
 .citations { padding-block:6px; border-top:1px solid var(--mz-control-line); }
 .log .el-button.is-link:not(.is-disabled) { color:var(--mz-primary); }
 .log .el-button.is-link:not(.is-disabled):hover { color:var(--mz-primary-hover); }
-.line,
-h2 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin: 10px 0;
-}
-h2 {
-  color: var(--mz-heading);
-  font-size: 20px;
-  margin-right: auto;
-}
+.line { margin-top: var(--mz-block-gap); }
 .log {
   height: clamp(250px, 41vh, 650px);
   overflow: auto;
-  padding: 12px 4px;
+  padding: 0 4px;
 }
 article {
   display:grid;
   grid-template-columns:minmax(0,1fr);
-  gap:10px;
+  gap:var(--mz-action-gap);
   border-radius: var(--mz-radius);
   background: var(--mz-row-hover);
-  padding: 16px 18px;
-  margin: 12px 0;
+  padding: 16px;
+  margin: var(--mz-block-gap) 0;
   max-width: 85%;
   width: fit-content;
 }
@@ -802,32 +802,33 @@ article {
   background: var(--mz-row-selected);
   margin-left: auto;
 }
-p {
+.log p {
   white-space: pre-wrap;
   line-height: 1.7;
   overflow-wrap: anywhere;
   font-size:14px;
   color: var(--mz-text);
 }
-small,
-label {
+.log small {
   color: var(--mz-muted);
   font-size: 13px;
 }
 .selectors {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin: 12px 0;
+  gap: var(--mz-action-gap);
+  margin: var(--mz-block-gap) 0;
 }
+.selectors label { display:grid; gap:4px; color:var(--mz-heading); font-size:14px; font-weight:600; }
+.selectors .el-select { font-weight:400; }
 @media (max-width: 620px) {
+  .history-select { width:100%; }
   article { max-width:100%; padding:12px; }
   .selectors {
     grid-template-columns: 1fr;
   }
   .selectors label {
-    display: grid;
-    grid-template-columns: 44px 1fr;
+    grid-template-columns: 44px minmax(0, 1fr);
     align-items: center;
   }
 }

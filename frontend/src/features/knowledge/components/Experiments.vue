@@ -493,7 +493,7 @@ function record(question: number, method: Method, rank: number, chunkId: string,
 <style scoped>
 .experiment {
   overflow-wrap: anywhere;
-  line-height: 1.65;
+  line-height: 1.6;
 }
 .experiment p {
   font-size: 14px;
@@ -502,13 +502,13 @@ function record(question: number, method: Method, rank: number, chunkId: string,
 .experiment article {
   padding: 14px;
   background: var(--el-fill-color-light);
-  border-radius: 10px;
+  border-radius: var(--mz-radius);
   margin: 10px 0;
 }
 .experiment .el-select {
   margin: 8px 0;
 }
-.experiment .mz-section-title { margin: 22px 0 12px; }
+.experiment .mz-section-title { margin: var(--mz-card-padding) 0 12px; }
 .experiment .mz-detail-note { margin-block: 12px; }
 .experiment .el-checkbox {
   margin-right: 16px;

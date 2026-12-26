@@ -360,11 +360,10 @@ function change(action: string) {
 <style scoped>
 .publication-workspace{color:var(--mz-text);font-size:14px;line-height:1.55;min-width:0}
 .publication-workspace h3,.publication-workspace strong{color:var(--mz-heading);font-weight:600;margin:0}
-.publication-workspace h3{font-size:16px;line-height:24px}
 .publication-workspace p{margin:0;overflow-wrap:anywhere}
 .publication-heading,.section-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
-.publication-heading p,.section-header p{margin-top:4px;color:var(--mz-muted);font-size:13px}
-.publication-steps{padding:16px 10px 13px;margin:14px 0 20px;background:var(--mz-page);border:1px solid var(--mz-row-line);border-radius:10px}
+.publication-heading p,.section-header p{margin-top:6px;color:var(--mz-text);font-size:14px;line-height:1.6}
+.publication-steps{padding:16px 10px 13px;margin:14px 0 20px;background:var(--mz-page);border:1px solid var(--mz-row-line);border-radius:var(--mz-radius)}
 .publication-steps :deep(.el-step__title){font-size:13px;font-weight:500}
 .publication-steps :deep(.el-step__title.is-wait){color:var(--mz-muted)}
 .publication-workspace :deep(.el-tag--warning){--el-tag-text-color:var(--mz-attention)}
@@ -375,11 +374,11 @@ function change(action: string) {
 .publication-form :deep(.el-form-item__label){font-weight:500;color:var(--mz-heading)}
 .publication-form :deep(.el-select),.publication-form :deep(.el-input-number){width:100%}
 .form-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,.55fr);gap:14px}
-.action-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.action-row .el-button,.withdraw .el-button{margin:0;min-height:36px}
+.action-row{display:flex;align-items:center;gap:var(--mz-action-gap);flex-wrap:wrap}
+.action-row .el-button,.withdraw .el-button{margin:0}
 .section-note{font-size:13px;color:var(--mz-muted)}
 .publication-form>.section-note{margin:0 0 10px}
-.review-record{display:grid;grid-template-columns:minmax(110px,.4fr) minmax(0,1fr);gap:12px;padding:12px 14px;background:var(--mz-page);border-radius:8px}
+.review-record{display:grid;grid-template-columns:minmax(110px,.4fr) minmax(0,1fr);gap:12px;padding:12px 14px;background:var(--mz-page);border-radius:var(--mz-radius)}
 .review-record span{display:block;color:var(--mz-muted);font-size:13px;margin-bottom:4px}
 .review-record strong,.review-record p{overflow-wrap:anywhere}
 .result-summary{margin-top:12px}
@@ -390,7 +389,7 @@ function change(action: string) {
 .retrieval-row span,.event-title span{color:var(--mz-muted);font-size:13px}
 .candidate-record{margin-bottom:10px}
 .withdraw{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-top:16px;padding:13px 0;border-top:1px solid var(--mz-row-line)}
-.empty-record{padding:14px;background:var(--mz-page);border-radius:8px;color:var(--mz-muted);font-size:13px;text-align:center}
+.empty-record{padding:14px;background:var(--mz-page);border-radius:var(--mz-radius);color:var(--mz-muted);font-size:13px;text-align:center}
 .event-timeline{margin-top:14px;padding-left:5px}
 .event-timeline p{margin-top:4px}
 @media(max-width:600px){
