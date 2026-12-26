@@ -21,6 +21,11 @@ with sync_playwright() as pw:
         button('健康预警').click()
         assert button('确认已核实').is_disabled()
         page.get_by_placeholder('填写转办原因、核实依据或误报原因').fill('测试核实')
+        assert button('转交主诊').is_disabled()
+        page.get_by_placeholder('同日同位置异常关联的在办病例号').fill('QA-1')
+        button('转交主诊').click()
+        page.get_by_text('已关联病例并转交主诊兽医').wait_for()
+        page.get_by_placeholder('填写转办原因、核实依据或误报原因').fill('核实')
         button('确认已核实').click()
         page.keyboard.press('Escape')
         page.locator('.el-drawer:visible').wait_for(state='hidden')
@@ -36,7 +41,7 @@ with sync_playwright() as pw:
         page.locator('.el-message-box:visible').wait_for(state='hidden')
         actions = json.loads(page.locator('output').inner_text())
         assert actions[-1]['receiptId'] == 'original' and actions[-1]['action'] == 'RETURN'
-        assert len(actions) == 2
+        assert len(actions) == 3 and actions[0]['caseNo'] == 'QA-1'
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         page.goto(url + theme + '&case')
         with page.expect_download() as download:
@@ -46,6 +51,17 @@ with sync_playwright() as pw:
         page.goto(url + theme + '&case&revoked')
         button('导出结案摘要').click()
         page.get_by_text('病例状态或访问权限已变化', exact=False).wait_for()
+        page.goto(url + theme + '&model')
+        button('调用记录').click()
+        page.get_by_text('本页可核算小计 ¥0.00001962',exact=False).wait_for()
+        page.goto(url + theme + '&library')
+        button('主题与有效期').click()
+        modal = page.locator('.el-dialog:visible')
+        assert button('保存').is_disabled()
+        modal.get_by_role('textbox').first.fill('健康巡检')
+        button('保存').click()
+        page.get_by_text('健康巡检 · 2030-01-01').wait_for()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         assert len(files) == 1 and not errors, errors
         print(width, 'ok')
         page.close()
