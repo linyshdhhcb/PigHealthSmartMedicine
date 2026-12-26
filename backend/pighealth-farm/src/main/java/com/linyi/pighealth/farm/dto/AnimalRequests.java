@@ -10,4 +10,6 @@ public final class AnimalRequests {
     public record Registration(String earTag, UUID batchId, UUID penId, long locationVersion) {}
 
     public record Link(UUID caseId, UUID incidentId) {}
+
+    public record Weight(UUID assignmentId, java.math.BigDecimal kg) {}
 }

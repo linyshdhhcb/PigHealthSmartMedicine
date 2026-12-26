@@ -32,6 +32,12 @@ public class AnimalController {
         return animals.register(farm, input);
     }
 
+    @PostMapping("/{id}/weights")
+    public UUID weigh(@PathVariable UUID farm, @PathVariable UUID id,
+            @RequestBody AnimalRequests.Weight input) {
+        return animals.weigh(farm, id, input);
+    }
+
     @PostMapping("/{id}/cases")
     UUID link(
             @PathVariable UUID farm, @PathVariable UUID id, @RequestBody AnimalRequests.Link input) {

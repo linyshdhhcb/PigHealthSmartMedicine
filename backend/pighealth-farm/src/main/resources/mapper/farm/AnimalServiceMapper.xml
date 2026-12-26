@@ -1,9 +1,28 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.linyi.pighealth.farm.mapper.AnimalServiceMapper">
+  <select id="weights" resultType="com.linyi.pighealth.farm.vo.WeightPoint">
+    select w.id,w.kg,w.measured_at as "measuredAt",h.house,h.pen
+    from animal_weight w join animal_history h on h.farm_id=w.farm_id and h.id=w.animal_id
+      and h.assignment_id=w.assignment_id
+    where w.farm_id=#{farm} and w.animal_id=#{id}
+      and (#{manager} or exists(select from duty_candidate c where c.account_id=#{actor} and c.pen_id=h.pen_id))
+    order by w.measured_at desc,w.id
+  </select>
+  <select id="weigh" resultType="java.util.UUID" affectData="true" flushCache="true">
+    with location as (
+      select a.id,q.id as assignment from animal a join animal_assignment q
+        on q.animal_id=a.id and q.farm_id=a.farm_id and q.to_at is null
+      where a.farm_id=#{farm} and a.id=#{id} and a.status='ACTIVE'
+        and a.row_version=#{version} and q.id=#{input.assignmentId} for update of a,q
+    )
+    insert into animal_weight(farm_id,animal_id,assignment_id,kg,actor)
+    select #{farm},id,assignment,#{input.kg},#{actor} from location returning id
+  </select>
+
   <select id="findAnimals" resultType="map">
     select h.id,h.ear_tag as "earTag",h.status,h.row_version as "rowVersion",h.batch_id as "batchId",
-    h.pen_id as "penId",h.batch,h.house,h.pen,h.from_at as "fromAt",h.to_at as "toAt"
+    h.pen_id as "penId",h.batch,h.house,h.pen,h.from_at as "fromAt",h.to_at as "toAt",h.assignment_id as "assignmentId"
     from animal_history h
     where h.farm_id=#{farm} and (#{id}::uuid is null or h.id=#{id}) and (h.to_at is null or
     (h.status='EXITED' and h.to_at=(select max(q.to_at) from animal_assignment q where q.animal_id=h.id)))

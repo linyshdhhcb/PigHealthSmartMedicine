@@ -21,6 +21,7 @@ import {
 } from 'element-plus'
 import { useSession } from '@/stores/session'
 import { err, time } from '@/shared/utils/format'
+import WeightHistory from './WeightHistory.vue'
 type Assignment = {
   batch: string
   pen: string
@@ -32,6 +33,8 @@ type Assignment = {
 }
 type CaseLink = { caseId?: string; caseNo: string; phase: string; occurredAt: string; incidentId: string }
 type Animal = Assignment & {
+  assignmentId: string
+  weights?: {id:string; kg:number; measuredAt:string; house:string; pen:string}[]
   id: string
   earTag: string
   status: string
@@ -90,7 +93,21 @@ async function run(fn: () => Promise<void>) {
     busy.value = false
   }
 }
+const kg = ref('')
+function weigh() {
+  const animal = detail.value
+  if (!animal || busy.value) return
+  run(async () => {
+    if (!/^\d{1,5}(\.\d{1,3})?$/.test(kg.value) || Number(kg.value) <= 0)
+      throw Error('请填写正数，最多三位小数')
+    await s.api(path+'/'+animal.id+'/weights','POST',
+      {assignmentId: animal.assignmentId, kg: Number(kg.value)}, animal.rowVersion)
+    ElMessage.success('已登记体重')
+    await inspect(animal.id)
+  })
+}
 async function inspect(id: string) {
+  kg.value = ''
   detail.value = await s.api(path + '/' + id)
   visible.value = true
 }
@@ -239,6 +256,14 @@ onMounted(() => run(() => load(props.target)))
       <template v-if="detail">
         <h2>{{ detail.house }} · {{ detail.pen }} · {{ detail.batch }}</h2>
         <p>{{ detail.status === 'ACTIVE' ? '当前在栏' : '已出栏 · ' + time(detail.toAt || '') }}</p>
+        <h2>称重记录</h2>
+        <div class="line" v-if="s.manager && detail.status==='ACTIVE' && detail.assignmentId">
+          <ElInput v-model.trim="kg" placeholder="当前实测体重" aria-label="当前实测体重" style="max-width:200px">
+            <template #append>kg</template>
+          </ElInput>
+          <ElButton :loading="busy" :disabled="!kg" @click="weigh">登记本次体重</ElButton>
+        </div>
+        <WeightHistory v-if="detail.weights" :key="detail.id + (detail.weights[0]?.id || '')" :points="detail.weights"/>
         <h2>归属历史</h2>
         <ElTimeline
           ><ElTimelineItem

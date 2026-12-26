@@ -34,6 +34,7 @@ public class AnimalService {
         if (id == null) return list;
         require(!list.isEmpty(), 404, "NOT_FOUND");
         var row = list.getFirst();
+        row.put("weights", mapper.weights(farm, id, scope.manager(), actor));
         row.put(
                 "history",
                 mapper.findHistory(farm, id, scope.manager(), actor));
@@ -45,6 +46,21 @@ public class AnimalService {
                     "candidates",
                     mapper.findCandidates(farm, actor, id));
         return row;
+    }
+
+    public UUID weigh(UUID farm, UUID id, com.linyi.pighealth.farm.dto.AnimalRequests.Weight input) {
+        var scope = access.farm(farm, true);
+        scope.manage();
+        access.requireWeb(scope.user());
+        long version = access.version();
+        var kg = input.kg();
+        require(input.assignmentId() != null && kg != null && kg.signum() > 0 && kg.scale() <= 3
+                        && kg.compareTo(java.math.BigDecimal.valueOf(100000)) < 0, 422, "INVALID_REQUEST");
+        return access.command(scope.user(), farm, input, null, () -> {
+            var weight = mapper.weigh(farm, id, version, scope.user().id(), input);
+            require(weight != null, 412, "VERSION_MISMATCH");
+            return weight;
+        });
     }
 
     public UUID register(UUID farm, Registration input) {

@@ -3233,6 +3233,23 @@ class FarmAccessTest {
         token = f.owner();
         var tag = post(animals, input).asText();
         String url = animals + "/" + tag;
+        var animal = send("GET", url, null, 200);
+        var assignment = animal.path("assignmentId").asText();
+        var weigh = url + "/weights";
+        var inputKg = Map.of("kg", 12.345, "assignmentId", assignment);
+        version = animal.path("rowVersion").asInt();
+        send("POST", weigh, Map.of("kg", 0, "assignmentId", assignment), 422);
+        send("POST", weigh, Map.of("kg", 1, "assignmentId", UUID.randomUUID()), 412);
+        token = f.worker();
+        send("POST", weigh, inputKg, 403);
+        token = f.owner();
+        key = UUID.randomUUID().toString();
+        var point = post(weigh, inputKg);
+        assertThat(post(weigh, inputKg)).isEqualTo(point);
+        key = null;
+        var weights = send("GET", url, null, 200).path("weights");
+        assertThat(weights.size()).isOne();
+        assertThat(weights.at("/0/kg").asDouble()).isEqualTo(12.345);
         send(
                 "POST",
                 animals,

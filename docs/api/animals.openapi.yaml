@@ -49,6 +49,32 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Detail' }
         default: { description: 请求或权限校验失败 }
+  /farms/{farm}/animals/{id}/weights:
+    post:
+      summary: 管理者登记当前在栏个体实测体重
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+        - { in: path, name: farm, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assignmentId, kg]
+              properties:
+                assignmentId: { $ref: '#/components/schemas/UUID' }
+                kg: { type: number, minimum: 0.001, maximum: 99999.999, multipleOf: 0.001 }
+      responses:
+        '200':
+          description: 体重记录编号
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UUID' }
+        default: { description: 请求、权限或当前归属校验失败 }
   /farms/{farm}/animals/{id}/cases:
     post:
       summary: 责任兽医关联病例
@@ -103,11 +129,22 @@ components:
         earTag: { type: string }
         status: { enum: [ACTIVE, EXITED] }
         rowVersion: { type: integer }
+        assignmentId: { $ref: '#/components/schemas/UUID' }
     Detail:
       allOf:
         - $ref: '#/components/schemas/Animal'
         - type: object
           properties:
             history: { type: array, items: { type: object } }
+            weights:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { $ref: '#/components/schemas/UUID' }
+                  measuredAt: { type: string, format: date-time }
+                  kg: { type: number }
+                  house: { type: string }
+                  pen: { type: string }
             cases: { type: array, items: { type: object } }
             candidates: { type: array, items: { type: object } }

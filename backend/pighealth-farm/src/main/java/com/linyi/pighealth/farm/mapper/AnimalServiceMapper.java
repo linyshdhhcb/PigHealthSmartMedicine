@@ -6,6 +6,10 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface AnimalServiceMapper {
+    List<com.linyi.pighealth.farm.vo.WeightPoint> weights(@Param("farm") UUID farm, @Param("id") UUID id,
+            @Param("manager") boolean manager, @Param("actor") UUID actor);
+    UUID weigh(@Param("farm") UUID farm, @Param("id") UUID id, @Param("version") long version,
+            @Param("actor") UUID actor, @Param("input") com.linyi.pighealth.farm.dto.AnimalRequests.Weight input);
     List<Map<String,Object>> findAnimals(@Param("farm") UUID farm, @Param("id") UUID id, @Param("manager") boolean manager, @Param("actor") UUID actor);
     List<Map<String,Object>> findHistory(@Param("farm") UUID farm, @Param("id") UUID id, @Param("manager") boolean manager, @Param("actor") UUID actor);
     List<Map<String,Object>> findCases(@Param("actor") UUID actor, @Param("farm") UUID farm, @Param("id") UUID id, @Param("manager") boolean manager);

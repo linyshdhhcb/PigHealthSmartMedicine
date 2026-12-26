@@ -33,7 +33,35 @@ const shown = computed(() =>
   ),
 )
 let generation = 0
+const scanning = ref(false)
+function scan() {
+  if (!active.value || busy.value || scanning.value) return
+  const seq = generation
+  scanning.value = true
+  uni.scanCode({
+    onlyFromCamera: true,
+    scanType: ['qrCode','barCode'],
+    success: res => {
+      if (seq !== generation || !active.value) return
+      const tag = res.result?.trim()
+      const found = tag && tag.length <= 60 && !/[\x00-\x1f\x7f]/.test(tag)
+        ? rows.value.find(row => row.earTag === tag) : undefined
+      if (!found) {
+        uni.showToast({title:'未找到可见耳标', icon:'none'})
+        return
+      }
+      scanning.value = false
+      void load(found.id)
+    },
+    fail: e => {
+      if (seq === generation && active.value && !e.errMsg?.includes('cancel'))
+        uni.showToast({title:'扫码失败，请手动查询', icon:'none'})
+    },
+    complete: () => { if (seq === generation) scanning.value = false },
+  })
+}
 function clear() {
+  scanning.value = false
   generation++
   rows.value = []
   item.value = undefined
@@ -110,7 +138,10 @@ onHide(() => {
         >
       </template>
       <template v-else>
-        <input v-model="term" placeholder="搜索耳标、批次、猪舍或栏位" />
+        <view class="line">
+          <input class="grow" v-model="term" placeholder="搜索耳标、批次、猪舍或栏位" />
+          <button size="mini" :disabled="busy || scanning" @tap="scan">扫耳标</button>
+        </view>
         <view class="muted">当前权限范围内共 {{ shown.length }} 份档案</view>
         <view v-for="a in shown" :key="a.id" class="card" @tap="load(a.id)"
           ><view class="heading">{{ a.earTag }} · {{ a.status === 'ACTIVE' ? '在栏' : '已出栏' }}</view
