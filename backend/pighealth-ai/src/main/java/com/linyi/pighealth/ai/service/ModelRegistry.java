@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.function.Consumer;
 
 @Service
 public class ModelRegistry implements KnowledgeModels {
@@ -248,6 +249,12 @@ public class ModelRegistry implements KnowledgeModels {
                 .message;
     }
 
+    public String streamPublicChat(UUID profile, String prompt, Consumer<String> onContent) {
+        var model = selected(profile, "CHAT", null, false);
+        require(model.get("verifiedAt") != null, 409, "PROBE_REQUIRED");
+        return invoke(model, "CHAT", List.of(prompt), null, Objects.requireNonNull(onContent)).message;
+    }
+
     public float[] searchVector(UUID profile, UUID farm, boolean clinical, String text) {
         return invoke(selected(profile, "EMBEDDING", farm, clinical), "QUERY", List.of(text), null)
                 .vectors
@@ -281,6 +288,11 @@ public class ModelRegistry implements KnowledgeModels {
 
     private Output invoke(
             Map<String, Object> p, String operation, List<String> texts, String query) {
+        return invoke(p, operation, texts, query, null);
+    }
+
+    private Output invoke(
+            Map<String, Object> p, String operation, List<String> texts, String query, Consumer<String> onContent) {
         require(
                 !texts.isEmpty()
                         && texts.size() <= 128
@@ -298,7 +310,8 @@ public class ModelRegistry implements KnowledgeModels {
             case "CHAT" -> {
                 payload.put(
                         "messages", List.of(Map.of("role", "user", "content", texts.getFirst())));
-                payload.put("stream", false);
+                payload.put("stream", onContent != null);
+                if (onContent != null) payload.put("stream_options", Map.of("include_usage", true));
             }
             case "EMBEDDING" -> payload.put("input", texts);
             case "RERANK" -> {
@@ -312,10 +325,22 @@ public class ModelRegistry implements KnowledgeModels {
         String result = "OK";
         JsonNode node = null;
         try {
-            node = transport.send(route(p), (int) p.get("timeoutSeconds"), payload);
+            int timeout = (int) p.get("timeoutSeconds");
+            node = onContent == null ? transport.send(route(p), timeout, payload)
+                    : transport.stream(route(p), timeout, payload, content -> {
+                        try {
+                            onContent.accept(content);
+                        } catch (RuntimeException interrupted) {
+                            // Callback failures must not be mistaken for provider errors or logged verbatim.
+                            throw new ConsumerStopped(interrupted);
+                        }
+                    });
             require(node != null && node.isObject() && !node.hasNonNull("error"),
                     502, "MODEL_INVALID_RESPONSE");
             return parse(purpose, node, texts.size(), (Integer) p.get("dimensions"));
+        } catch (ConsumerStopped stopped) {
+            result = "MODEL_INTERRUPTED";
+            throw (RuntimeException) stopped.getCause();
         } catch (ApiError e) {
             result = e.getMessage();
             throw e;
@@ -323,6 +348,12 @@ public class ModelRegistry implements KnowledgeModels {
             var usage = ProviderUsage.read(node, purpose, (UUID)p.get("id"), rates);
             mapper.insertModelCall((UUID) p.get("id"), (UUID) p.get("farmId"), operation, result, (System.nanoTime() - start) / 1000000, size,
                     usage.prompt(), usage.completion(), usage.cost());
+        }
+    }
+
+    private static final class ConsumerStopped extends RuntimeException {
+        ConsumerStopped(RuntimeException cause) {
+            super(null, cause, false, false);
         }
     }
 
