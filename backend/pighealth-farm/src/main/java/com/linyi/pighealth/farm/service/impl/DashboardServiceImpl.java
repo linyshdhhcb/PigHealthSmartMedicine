@@ -28,19 +28,15 @@ public class DashboardServiceImpl implements DashboardService {
     private final Access access;
     private final InboxService inbox;
 
+    private record Inspections(long total, long timely) {}
+    private record Incidents(long total, long unassigned, long supplements) {}
+    private record Acceptance(long total, long pending, Double median) {}
+    private record Reviews(long total, long overdue) {}
+
     public DashboardServiceImpl(DashboardMapper mapper, Access access, InboxService inbox) {
         this.mapper = mapper;
         this.access = access;
         this.inbox = inbox;
-    }
-
-    private Object tasks(UUID farm) {
-        return inbox.list(
-                farm,
-                farm == null ? "platform" : "farm",
-                false,
-                null,
-                new InboxRequests.Query("PENDING", null, null, 8));
     }
 
     @Override
@@ -48,7 +44,7 @@ public class DashboardServiceImpl implements DashboardService {
         access.platform();
         return Map.of(
                 "tasks",
-                tasks(null),
+                inbox.list(null, "platform", false, null, new InboxRequests.Query("PENDING", null, null, 8)),
                 "farms",
                 mapper.farmStatuses(),
                 "jobs",
@@ -57,7 +53,10 @@ public class DashboardServiceImpl implements DashboardService {
 
     @Override
     public Object load(UUID farm, Filter filter, String report, int page) {
-        var s = access.farm(farm, false);
+        // Only the main dashboard needs pending tasks. Detailed reports authorize
+        // directly and do not fetch the inbox.
+        var home = report == null ? inbox.dashboard(farm) : null;
+        var s = home == null ? access.farm(farm, false) : home.scope();
         // Restrict only this report transaction: the expanded readable-incident views
         // otherwise spend most of their latency searching equivalent join orders.
         mapper.constrainReadPlanning();
@@ -123,11 +122,12 @@ public class DashboardServiceImpl implements DashboardService {
         }
         response.put("details", links);
         response.put("houses", houses);
-        response.put("tasks", tasks(farm));
-        response.put("inspections", mapper.inspectionSummary(q));
-        response.put("incidents", mapper.incidentSummary(q));
-        response.put("acceptance", mapper.acceptanceSummary(q));
-        response.put("reviews", mapper.reviewSummary(q));
+        response.put("tasks", home.tasks());
+        var metrics = mapper.summary(q);
+        response.put("inspections", new Inspections(metrics.inspections(), metrics.timely()));
+        response.put("incidents", new Incidents(metrics.waiting(), metrics.unassigned(), metrics.supplements()));
+        response.put("acceptance", new Acceptance(metrics.accepted(), metrics.pending(), metrics.median()));
+        response.put("reviews", new Reviews(metrics.reviews(), metrics.overdue()));
         return response;
     }
 }

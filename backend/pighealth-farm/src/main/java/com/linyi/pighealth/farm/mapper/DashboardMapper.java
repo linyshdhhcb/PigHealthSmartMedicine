@@ -11,6 +11,8 @@ public interface DashboardMapper {
     String constrainReadPlanning();
     record Parameters(UUID farm, UUID actor, boolean manager, UUID house, OffsetDateTime start,
             OffsetDateTime end, OffsetDateTime now, String zone, LocalDate first, LocalDate last) {}
+    record Summary(long inspections, long timely, long waiting, long unassigned, long supplements,
+            long accepted, long pending, Double median, long reviews, long overdue) {}
     List<Map<String,Object>> farmStatuses();
     List<Map<String,Object>> latestJobs();
     String timezone(@Param("farm") UUID farm);
@@ -19,8 +21,5 @@ public interface DashboardMapper {
     List<Map<String,Object>> trends(@Param("q") Parameters q);
     Long reportCount(@Param("q") Parameters q, @Param("report") String report);
     List<Map<String,Object>> reportItems(@Param("q") Parameters q, @Param("report") String report, @Param("offset") int offset);
-    Map<String,Object> inspectionSummary(@Param("q") Parameters q);
-    Map<String,Object> incidentSummary(@Param("q") Parameters q);
-    Map<String,Object> acceptanceSummary(@Param("q") Parameters q);
-    Map<String,Object> reviewSummary(@Param("q") Parameters q);
+    Summary summary(@Param("q") Parameters q);
 }

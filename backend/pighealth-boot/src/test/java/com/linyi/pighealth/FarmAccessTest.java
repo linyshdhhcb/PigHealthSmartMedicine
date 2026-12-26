@@ -3595,8 +3595,7 @@ class FarmAccessTest {
             db.execute("set local join_collapse_limit=8");
             db.execute("set local from_collapse_limit=8");
             var expectedRows = perfIncidentMapper.findIncidents(actor, farm, manager);
-            var expectedIncidents = perfDashboardMapper.incidentSummary(q);
-            var expectedAcceptance = perfDashboardMapper.acceptanceSummary(q);
+            var expectedSummary = perfDashboardMapper.summary(q);
             assertThat(perfIncidentMapper.constrainReadPlanning()).isEqualTo("4/4");
             assertThat(perfIncidentMapper.findIncidents(actor, farm, manager)).isEqualTo(expectedRows);
             for (var row : expectedRows) {
@@ -3611,10 +3610,13 @@ class FarmAccessTest {
             // Each bounded mapper call flushes the session-local MyBatis result cache, so
             // the comparison executes again with the alternative join order.
             assertThat(perfDashboardMapper.constrainReadPlanning()).isEqualTo("4/4");
-            assertThat(perfDashboardMapper.incidentSummary(q)).isEqualTo(expectedIncidents);
-            assertThat(perfDashboardMapper.acceptanceSummary(q)).isEqualTo(expectedAcceptance);
+            assertThat(perfDashboardMapper.summary(q)).isEqualTo(expectedSummary);
             if (manager) assertThat(expectedRows).hasSize(2);
-            if (name.equals("no_authorization")) assertThat(expectedRows).isEmpty();
+            if (name.equals("no_authorization")) {
+                assertThat(expectedRows).isEmpty();
+                assertThat(expectedSummary).isEqualTo(new com.linyi.pighealth.farm.mapper.DashboardMapper.Summary(
+                        0, 0, 0, 0, 0, 0, 0, null, 0, 0));
+            }
         }
         // A separate production-like transaction must not inherit SET LOCAL from a
         // prior pooled request, even where the same physical backend is reused.
