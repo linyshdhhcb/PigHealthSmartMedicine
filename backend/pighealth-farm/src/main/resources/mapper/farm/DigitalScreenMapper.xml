@@ -7,7 +7,7 @@
       select cast(#{q.from} as date)+i as day from generate_series(0,cast(#{q.to} as date)-cast(#{q.from} as date)) i
     ), reported as (
       select (received_at at time zone #{q.zone})::date as day,count(*) total from incident
-      where farm_id=#{q.farm} and duplicate_of_id is null and status&lt;&gt;'DUPLICATE'
+      where farm_id=#{q.farm} and duplicate_of_id is null and status not in ('DUPLICATE','WITHDRAWN')
       and received_at&gt;=#{q.start} and received_at&lt;#{q.end} group by 1
     ), closed_incidents as (
       select (closed_at at time zone #{q.zone})::date as day,count(*) total from incident

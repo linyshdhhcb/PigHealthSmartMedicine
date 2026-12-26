@@ -9,6 +9,10 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface IncidentServiceMapper {
+    int cancelIncidentWork(@Param("farm") UUID farm, @Param("id") UUID id, @Param("work") UUID work, @Param("version") long version);
+    int withdrawIncident(@Param("farm") UUID farm, @Param("id") UUID id, @Param("actor") UUID actor);
+    int recordWithdrawal(@Param("farm") UUID farm, @Param("id") UUID id, @Param("actor") UUID actor, @Param("reason") String reason);
+    int notifyReporter(@Param("work") UUID work, @Param("actor") UUID actor);
     // Transaction-local only; restrict expensive join enumeration for the measured read path.
     String constrainReadPlanning();
     List<Map<String,Object>> findVisibleIncident(@Param("actor") UUID actor, @Param("farm") UUID farm, @Param("manager") boolean manager, @Param("id") UUID id);

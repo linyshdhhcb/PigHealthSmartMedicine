@@ -30,7 +30,9 @@
     x.pen_id as "penId",x.snapshot-&gt;&gt;'house_name' as house,x.snapshot-&gt;&gt;'pen_name' as pen,
     x.snapshot-&gt;&gt;'batch_code' as batch,x.snapshot-&gt;&gt;'head_count' as stock,
     case when #{manager} then x.snapshot-&gt;&gt;'stock_event_id' end as "stockEventId",
-    x.mine,x.clinician as "canTriage",x.responder as "canRespond",
+    (x.mine and x.status='WAITING' and x.record_id is null and x.priority='NORMAL'
+     and x.first_accepted_at is null and x.current_status in ('OPEN','UNASSIGNED')) as "canWithdraw",
+    x.mine, x.clinician as "canTriage",x.responder as "canRespond",
     x.first_accepted_at as "firstAcceptedAt",x.closed_at as "closedAt",
     (select progress from triage_source where id=x.duplicate_of_id) as "originalStatus",
     (select k.case_no from case_incident l join clinical_case k on k.id=l.case_id where l.incident_id=x.id and l.ended_at is null) as "caseNo",
@@ -64,7 +66,9 @@
     x.pen_id as "penId",x.snapshot-&gt;&gt;'house_name' as house,x.snapshot-&gt;&gt;'pen_name' as pen,
     x.snapshot-&gt;&gt;'batch_code' as batch,x.snapshot-&gt;&gt;'head_count' as stock,
     case when #{manager} then x.snapshot-&gt;&gt;'stock_event_id' end as "stockEventId",
-    x.mine,x.clinician as "canTriage",x.responder as "canRespond",
+    (x.mine and x.status='WAITING' and x.record_id is null and x.priority='NORMAL'
+     and x.first_accepted_at is null and x.current_status in ('OPEN','UNASSIGNED')) as "canWithdraw",
+    x.mine, x.clinician as "canTriage",x.responder as "canRespond",
     x.first_accepted_at as "firstAcceptedAt",x.closed_at as "closedAt",
     (select progress from triage_source where id=x.duplicate_of_id) as "originalStatus",
     (select k.case_no from case_incident l join clinical_case k on k.id=l.case_id where l.incident_id=x.id and l.ended_at is null) as "caseNo",
@@ -82,7 +86,7 @@
 
   <select id="findEvents" resultType="map">
     select action,happened_at as "happenedAt",case when #{canTriage} or action='REQUEST_INFO'
-    or (#{mine} and action='REQUEST_REVIEW') then note end note,case when #{mine} or #{canTriage} then feedback end feedback from incident_event
+    or (#{mine} and action in ('REQUEST_REVIEW','WITHDRAW')) then note end note,case when #{mine} or #{canTriage} then feedback end feedback from incident_event
     where farm_id=#{farm} and incident_id=#{id} order by id desc
   </select>
 
@@ -108,6 +112,27 @@
     values(#{farm},'FARM','INCIDENT',#{id},#{title},
     case when exists(select from on_call where farm_id=#{farm} and pen_id=#{pen}) then 'VET' else 'MANAGER' end,
     'VET',#{pen},#{priority},now()+make_interval(mins=&gt;#{minutes}))
+  </insert>
+
+  <!-- work_delivery sends CANCELLED to the current duty recipients and supervisors. -->
+  <update id="cancelIncidentWork">
+    update work_item set status='CANCELLED',resolution='WITHDRAWN',closed_at=now(),row_version=row_version+1
+    where farm_id=#{farm} and source_id=#{id} and kind='INCIDENT' and id=#{work}
+      and status='OPEN' and row_version=#{version}
+  </update>
+  <update id="withdrawIncident">
+    update incident set status='WITHDRAWN',closed_at=now(),attachment_pending=false
+    where farm_id=#{farm} and id=#{id} and reporter=#{actor} and record_id is null
+      and priority='NORMAL' and status='WAITING' and first_accepted_at is null
+  </update>
+  <insert id="recordWithdrawal">
+    insert into incident_event(farm_id,incident_id,actor_id,action,note)
+    values(#{farm},#{id},#{actor},'WITHDRAW',#{reason})
+  </insert>
+  <insert id="notifyReporter">
+    insert into notification(work_id,recipient,event,round_no)
+    select id,#{actor},'TRIAGE_WITHDRAW',round_no from work_item where id=#{work}
+    on conflict do nothing
   </insert>
 
   <update id="assignWork">

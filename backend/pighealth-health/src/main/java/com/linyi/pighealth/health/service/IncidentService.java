@@ -111,6 +111,25 @@ public class IncidentService {
         return id;
     }
 
+    public UUID withdraw(UUID farm, UUID id, String input) {
+        var scope = store.access.farm(farm, true);
+        var row = visible(store, scope, id, true);
+        require((boolean) row.get("mine"), 403, "ACTION_FORBIDDEN");
+        String reason = field(input, 240);
+        return store.access.command(scope.user(), farm, id, reason, () -> {
+            long version = store.access.version();
+            require(version == (long) row.get("rowVersion"), 412, "VERSION_MISMATCH");
+            require(Boolean.TRUE.equals(row.get("canWithdraw")), 409, "INVALID_TRANSITION");
+            var mapper = store.incidentServiceMapper;
+            UUID work = (UUID) row.get("workId");
+            require(mapper.cancelIncidentWork(farm, id, work, version) == 1, 412, "VERSION_MISMATCH");
+            require(mapper.withdrawIncident(farm, id, scope.user().id()) == 1, 409, "INVALID_TRANSITION");
+            mapper.recordWithdrawal(farm, id, scope.user().id(), reason);
+            mapper.notifyReporter(work, scope.user().id());
+            return id;
+        });
+    }
+
     public UUID change(UUID farm, UUID id, String action, Change body) {
         var s = store.access.farm(farm, true);
         boolean assign = action.equals("assign");
@@ -129,6 +148,7 @@ public class IncidentService {
                 store.encode(body),
                 assign ? field(body.reason(), 240) : null,
                 () -> {
+                    require(!"WITHDRAWN".equals(row.get("status")), 409, "INVALID_TRANSITION");
                     long version = store.access.version();
                     UUID work = (UUID) row.get("workId");
                     if (assign)

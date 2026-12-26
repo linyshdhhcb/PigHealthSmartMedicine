@@ -67,3 +67,9 @@ from evidence_retirement where removed_at is null;
 
 - seriesId 标识整组版本，previousId 指向上一版。planRevision 是业务版本号，提交仍使用 rowVersion。新版本只影响后续派单，已派发的任务继续按原来的检查项、执行人和截止时间办理。任务和巡检记录返回原 planRevision。
 - 不能更换目标批次或栏位（422 PLAN_TARGET_CHANGED）。首次派单时刻必须晚于同组所有已派时段，含已撤销的任务（409 PLAN_SLOT_ISSUED）。活动计划有已到派发时刻且尚未派发的任务时返回 409 PLAN_DISPATCH_PENDING，等待调度完成后刷新核对。已结束或并发调整返回 412。重试相同命令沿用原幂等键。
+
+## V92 异常撤销
+
+列表和详情的 `canWithdraw` 控制入口。在线提交 `POST /farms/{farm}/incidents/{id}/withdraw`，携带当前猪场上下文、幂等键、If-Match 和必填的 `reason`（去首尾空白后 1–240 字符）。仅本人首次接诊前的普通临时上报可撤销。无权访问返回 404，可见但非本人返回 403，原因无效返回 422，版本过期返回 412，状态冲突返回 409。冲突时重新读取详情，禁止离线自动重放。
+
+同一事务将上报置为 WITHDRAWN、取消待办并记录 WITHDRAW 事件、通知和审计。原上报人收到 TRIAGE_WITHDRAW，待办相关人员收到 CANCELLED。重复提交同一幂等请求返回原结果。

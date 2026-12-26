@@ -32,7 +32,7 @@ select i.id,i.snapshot-&gt;&gt;'house_name' as house,i.snapshot-&gt;&gt;'pen_nam
 t.progress as status,i.received_at as "receivedAt",i.first_accepted_at as "acceptedAt",
 extract(epoch from i.first_accepted_at-i.received_at) as seconds
 from readable_incidents(#{q.farm},#{q.actor}) t join incident i on i.id=t.id
-where i.duplicate_of_id is null and (cast(#{q.house} as uuid) is null or i.house_id=#{q.house})
+where i.status != 'WITHDRAWN' and i.duplicate_of_id is null and (cast(#{q.house} as uuid) is null or i.house_id=#{q.house})
   </sql>
   <sql id="queue"><include refid="incidents"/> and t.progress in ('WAITING','UNASSIGNED','NEEDS_INFO')</sql>
   <sql id="acceptance"><include refid="incidents"/> and i.received_at&gt;=#{q.start} and i.received_at&lt;#{q.end} and i.received_at&lt;=#{q.now}</sql>

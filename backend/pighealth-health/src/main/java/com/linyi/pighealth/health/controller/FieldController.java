@@ -75,6 +75,12 @@ public class FieldController {
                 .body(row);
     }
 
+    @PostMapping("/incidents/{id}/withdraw")
+    public UUID withdraw(@PathVariable UUID farm, @PathVariable UUID id,
+            @RequestBody IncidentRequests.Change body) {
+        return incidents.withdraw(farm, id, body.reason());
+    }
+
     @PostMapping("/incidents/{id}/{action:assign|supplements}")
     public UUID change(
             @PathVariable UUID farm,

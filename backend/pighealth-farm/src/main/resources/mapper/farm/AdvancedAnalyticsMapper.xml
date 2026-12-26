@@ -11,7 +11,7 @@
     select exists(select from house where farm_id=#{farm} and id=#{house})
   </select>
   <sql id="incidents">
-    select i.* from incident i where i.farm_id=#{q.farm} and i.duplicate_of_id is null and i.status&lt;&gt;'DUPLICATE'
+    select i.* from incident i where i.farm_id=#{q.farm} and i.duplicate_of_id is null and i.status not in ('DUPLICATE','WITHDRAWN')
       and (cast(#{q.house} as uuid) is null or i.house_id=#{q.house})
       and (cast(#{q.pen} as uuid) is null or i.pen_id=#{q.pen})
   </sql>

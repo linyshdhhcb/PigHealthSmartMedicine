@@ -348,6 +348,27 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Id' }
         default: { $ref: '#/components/responses/Error' }
+  /farms/{farm}/incidents/{id}/withdraw:
+    post:
+      summary: 原上报人撤销首次接诊前的普通临时上报
+      parameters:
+        - $ref: '#/components/parameters/Farm'
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 240 }
+      responses:
+        '200': { $ref: '#/components/responses/Id' }
+        default: { $ref: '#/components/responses/Error' }
   /farms/{farm}/incidents/{id}/request-review:
     post:
       summary: 申请复核
@@ -1322,8 +1343,9 @@ components:
               id: { $ref: '#/components/schemas/Id' }
               clientEventId: { $ref: '#/components/schemas/Id' }
               submissionKind: { type: string, enum: [INCIDENT] }
-              status: { type: string, enum: [WAITING, UNASSIGNED, IN_TRIAGE, NEEDS_INFO, REVIEW, IN_CASE, DUPLICATE, CLOSED] }
+              status: { type: string, enum: [WAITING, UNASSIGNED, IN_TRIAGE, NEEDS_INFO, REVIEW, IN_CASE, DUPLICATE, CLOSED, WITHDRAWN] }
               canTriage: { type: boolean }
+              canWithdraw: { type: boolean }
               canRespond: { type: boolean }
               events: { type: array, items: { type: object } }
               workId: { $ref: '#/components/schemas/Id' }

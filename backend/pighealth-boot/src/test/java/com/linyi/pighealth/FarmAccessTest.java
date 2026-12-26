@@ -3410,6 +3410,72 @@ class FarmAccessTest {
     }
 
     @Test
+    void reporterWithdrawsBeforeFirstClaim() throws Exception {
+        var f = fieldSetup();
+        token = f.worker();
+        var report = f.report();
+        report.put("priority", "NORMAL");
+        report.put("attachmentPending", true);
+        String root = f.path() + "/incidents";
+        String id = send("POST", root, report, 201).get("id").asText();
+        String path = root + "/" + id;
+        String withdraw = path + "/withdraw";
+        var reason = Map.of("reason", "wrong pen");
+        version = 1;
+        assertThat(send("GET", path, null, 200).path("canWithdraw").asBoolean()).isTrue();
+        send("POST", withdraw, Map.of("reason", " "), 422);
+        send("POST", withdraw, Map.of("reason", "x".repeat(241)), 422);
+        send("POST", "/farms/" + UUID.randomUUID() + "/incidents/" + id + "/withdraw", reason, 404);
+        token = f.owner();
+        send("POST", withdraw, reason, 404);
+        post(path + "/assign", Map.of("memberId", f.vetId(), "reason", "dispatch"));
+        token = f.vet();
+        send("POST", withdraw, reason, 403);
+        token = f.worker();
+        send("POST", withdraw, reason, 412);
+        version = 2;
+        key = UUID.randomUUID().toString();
+        post(withdraw, reason);
+        post(withdraw, reason);
+        send("POST", withdraw, Map.of("reason", "other"), 409);
+        key = null;
+        version = 3;
+        var result = send("GET", path, null, 200);
+        assertThat(result.path("status").asText()).isEqualTo("WITHDRAWN");
+        assertThat(result.path("canWithdraw").asBoolean()).isFalse();
+        assertThat(result.path("attachmentPending").asBoolean()).isFalse();
+        assertThat(result.at("/events/0/note").asText()).isEqualTo("wrong pen");
+        assertThat(send("GET", f.path() + "/notifications", null, 200).toString()).contains("TRIAGE_WITHDRAW");
+        send("POST", withdraw, reason, 409);
+        send("POST", path + "/supplements", Map.of("description", "late"), 409);
+        token = f.vet();
+        send("POST", path + "/claim", Map.of(), 409);
+        assertThat(db.queryForObject("select count(*) from incident_event where incident_id=?::uuid and action='WITHDRAW'", Integer.class, id)).isOne();
+        assertThat(db.queryForObject("select count(*) from audit_event where subject=?::uuid and reason='wrong pen' and outcome='SUCCESS'", Integer.class, id)).isOne();
+        assertThat(db.queryForObject("select count(*) from notification n join work_item w on w.id=n.work_id where w.source_id=?::uuid and w.status='CANCELLED' and n.event='CANCELLED'", Integer.class, id)).isEqualTo(2);
+        token = f.worker();
+        version = 1;
+        var urgent = send("POST", root, f.report(), 201);
+        send("POST", root + "/" + urgent.get("id").asText() + "/withdraw", reason, 409);
+        var normal = f.report();
+        normal.put("priority", "NORMAL");
+        String claimed = root + "/" + send("POST", root, normal, 201).get("id").asText();
+        token = f.owner();
+        post(claimed + "/assign", Map.of("memberId", f.vetId(), "reason", "shift"));
+        token = f.vet();
+        version = 2;
+        post(claimed + "/claim", Map.of());
+        version = 3;
+        token = f.worker();
+        send("POST", claimed + "/withdraw", reason, 409);
+        token = f.vet();
+        post(claimed + "/transfer", Map.of("reason", "handover"));
+        version = 4;
+        token = f.worker();
+        send("POST", claimed + "/withdraw", reason, 409);
+    }
+
+    @Test
     void triageAndReview() throws Exception {
         var f = fieldSetup();
         String path = claim(f);
@@ -5088,6 +5154,8 @@ class FarmAccessTest {
         token = f.worker();
         var record = result.get("id").asText();
         var incident = result.at("/incidentIds/0").asText();
+        version = 1;
+        send("POST", path + "/incidents/" + incident + "/withdraw", Map.of("reason", "linked"), 409);
         assertThat(send("GET", path + "/incidents/" + incident, null, 200).get("status").asText())
                 .isEqualTo("UNASSIGNED");
         version = 1;

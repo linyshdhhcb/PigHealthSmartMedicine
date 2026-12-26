@@ -23,7 +23,7 @@
       r.progress as state,i.occurred_at as "occurredAt",i.received_at as "receivedAt",i.priority,
       i.affected_count as "affectedCount",i.count_unknown as "countUnknown"
     from readable_incidents(#{farm},#{actor}) r join incident i on i.id=r.id and i.farm_id=#{farm}
-    where i.duplicate_of_id is null and i.status not in ('CLOSED','DUPLICATE')
+    where i.duplicate_of_id is null and i.status not in ('CLOSED','DUPLICATE','WITHDRAWN')
       and r.progress not in ('CLOSED','DUPLICATE')
     order by i.pen_id,(i.priority='HIGH') desc,i.received_at desc,i.id
   </select>

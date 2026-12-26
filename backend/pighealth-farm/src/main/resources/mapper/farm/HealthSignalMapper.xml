@@ -41,7 +41,7 @@
       from rules r join incident i on i.farm_id=r.farm_id
       where i.received_at&gt;=(r.day::timestamp at time zone r.timezone)
         and i.received_at&lt;=statement_timestamp() and i.duplicate_of_id is null
-        and i.status!='DUPLICATE' and i.pen_id is not null
+        and i.status not in ('DUPLICATE','WITHDRAWN') and i.pen_id is not null
       group by r.farm_id,r.day,i.house_id,i.pen_id,r.pen_limit,r.cross_limit,r.row_version
     ), candidates as (
       select farm_id,day,house_id,pen_id,n,pen_limit as threshold,row_version from counts where n&gt;=pen_limit
@@ -65,7 +65,7 @@
       join case_incident ci on ci.case_id=k.id and ci.ended_at is null
       join incident i on i.id=ci.incident_id and i.farm_id=a.farm_id and i.house_id=a.house_id
       where a.id=#{id} and a.farm_id=#{farm} and k.status='OPEN' and covers_case(k.id,k.owner_vet_id)
-        and (a.pen_id is null or a.pen_id=i.pen_id) and i.duplicate_of_id is null and i.status!='DUPLICATE'
+        and (a.pen_id is null or a.pen_id=i.pen_id) and i.duplicate_of_id is null and i.status not in ('DUPLICATE','WITHDRAWN')
         and (i.received_at at time zone f.timezone)::date=a.day
         and exists(select from duty_candidate d where d.farm_id=a.farm_id and d.account_id=k.owner_vet_id
           and d.role='VET' and d.pen_id=i.pen_id)
