@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { ref } from 'vue'
 import { ElLink, ElButton, ElSegmented, ElSwitch } from 'element-plus'
 import { useRouter } from 'vue-router'
@@ -22,9 +23,13 @@ const dark = ref(false)
           v-model="size"
           aria-label="图标尺寸"
           :options="[40, 72, 192].map((value) => ({ label: value + ' px', value }))"
-        />
+        >
+          <template #default="{ item }">
+            <span class="mz-option-label"><component :is="actionIcon.fit" />{{ typeof item === 'object' ? item.label : item }}</span>
+          </template>
+        </ElSegmented>
         <ElSwitch v-model="dark" aria-label="深色背景" active-text="深色背景" />
-        <ElButton @click="router.push('/')">返回工作台</ElButton>
+        <ElButton :icon="actionIcon.back" @click="router.push('/')">返回工作台</ElButton>
       </div>
     </header>
     <section v-for="group in iconGroups" :key="group.title">
@@ -34,6 +39,7 @@ const dark = ref(false)
           <img :src="'/icons/' + key + '.svg'" alt="" :width="size" :height="size" />
           <figcaption>{{ label }}</figcaption>
           <ElLink
+            :icon="actionIcon.download"
             :href="'/icons/' + key + '.svg'"
             :download="key + '.svg'"
             :aria-label="'下载' + label + ' SVG'"

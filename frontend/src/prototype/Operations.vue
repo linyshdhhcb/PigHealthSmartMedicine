@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, ref } from 'vue'
@@ -161,7 +162,7 @@ function transition(next: string, kind: 'note' | 'feedback' | 'plan' | 'assign' 
       >
       <ElTableColumn v-if="worker" label="操作" fixed="right" width="106"
         ><template #default="{ row }"
-          ><ElButton v-if="!row.done" link type="primary" @click="prepare(areas.indexOf(row.area))"
+          ><ElButton :icon="actionIcon.edit" v-if="!row.done" link type="primary" @click="prepare(areas.indexOf(row.area))"
             >填写巡检</ElButton
           ><span v-else>已提交</span></template
         ></ElTableColumn
@@ -180,8 +181,12 @@ function transition(next: string, kind: 'note' | 'feedback' | 'plan' | 'assign' 
           v-model="filter"
           :options="statusOptions"
           aria-label="流程状态"
-        />
-        <ElButton v-if="worker" type="primary" @click="prepare()">临时上报</ElButton>
+        >
+          <template #default="{ item }">
+            <span class="mz-option-label"><component :is="actionIcon.byLabel(String(item))" />{{ item }}</span>
+          </template>
+        </ElSegmented>
+        <ElButton :icon="actionIcon.report" v-if="worker" type="primary" @click="prepare()">临时上报</ElButton>
       </div>
     </div>
     <ElTable
@@ -215,7 +220,7 @@ function transition(next: string, kind: 'note' | 'feedback' | 'plan' | 'assign' 
       >
       <ElTableColumn label="操作" width="100" fixed="right" align="right"
         ><template #default="{ row }"
-          ><ElButton link type="primary" @click="detail(row as Incident)">{{
+          ><ElButton :icon="actionIcon.byLabel(action(row as Incident))" link type="primary" @click="detail(row as Incident)">{{
             action(row as Incident)
           }}</ElButton></template
         ></ElTableColumn
@@ -270,8 +275,8 @@ function transition(next: string, kind: 'note' | 'feedback' | 'plan' | 'assign' 
       /></ElFormItem>
     </ElForm>
     <template #footer
-      ><ElButton @click="reportDialog = false">取消</ElButton
-      ><ElButton type="primary" @click="submit">提交记录</ElButton></template
+      ><ElButton :icon="actionIcon.cancel" @click="reportDialog = false">取消</ElButton
+      ><ElButton :icon="actionIcon.send" type="primary" @click="submit">提交记录</ElButton></template
     >
   </MzDialog>
 
@@ -302,9 +307,9 @@ function transition(next: string, kind: 'note' | 'feedback' | 'plan' | 'assign' 
         <ElSelect v-model="owner" placeholder="选择值班兽医" aria-label="选择值班兽医"
           ><ElOption v-for="o in reviewers" :label="o" :value="o" :key="o"
         /></ElSelect>
-        <ElButton type="primary" @click="transition('待接诊', 'assign')">确认分派</ElButton>
+        <ElButton :icon="actionIcon.check" type="primary" @click="transition('待接诊', 'assign')">确认分派</ElButton>
       </template>
-      <ElButton
+      <ElButton :icon="actionIcon.enter"
         v-else-if="vet && selected.state === '待接诊'"
         type="primary"
         @click="transition('接诊中', 'claim')"
@@ -325,24 +330,24 @@ function transition(next: string, kind: 'note' | 'feedback' | 'plan' | 'assign' 
         />
         <div class="actions">
           <template v-if="vet && selected.state === '待复查'"
-            ><ElButton @click="transition('接诊中', 'note')">继续跟进</ElButton
-            ><ElButton type="primary" @click="transition('已结案', 'note')">确认结案</ElButton></template
+            ><ElButton :icon="actionIcon.tracking" @click="transition('接诊中', 'note')">继续跟进</ElButton
+            ><ElButton :icon="actionIcon.check" type="primary" @click="transition('已结案', 'note')">确认结案</ElButton></template
           >
           <template v-else-if="vet"
-            ><ElButton @click="transition('待补充', 'note')">退回补充</ElButton
-            ><ElButton type="primary" @click="transition('执行中', 'plan')"
+            ><ElButton :icon="actionIcon.returnEdit" @click="transition('待补充', 'note')">退回补充</ElButton
+            ><ElButton :icon="actionIcon.task" type="primary" @click="transition('执行中', 'plan')"
               >签发现场任务</ElButton
             ></template
           >
-          <ElButton
+          <ElButton :icon="actionIcon.send"
             v-else-if="selected.state === '待补充'"
             type="primary"
             @click="transition('接诊中', 'feedback')"
             >提交补充</ElButton
           >
           <template v-else
-            ><ElButton @click="transition('受阻', 'feedback')">报告受阻</ElButton
-            ><ElButton type="primary" @click="transition('待复查', 'feedback')"
+            ><ElButton :icon="actionIcon.report" @click="transition('受阻', 'feedback')">报告受阻</ElButton
+            ><ElButton :icon="actionIcon.send" type="primary" @click="transition('待复查', 'feedback')"
               >提交执行结果</ElButton
             ></template
           >

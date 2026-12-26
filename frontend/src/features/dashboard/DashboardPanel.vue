@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import FailurePanel from '@/features/dashboard/components/FailurePanel.vue'
 import HealthSignals from '@/features/dashboard/components/HealthSignals.vue'
@@ -305,10 +306,14 @@ onMounted(load)
       </p>
       <div class="line shortcuts">
         <ElSegmented v-if="!platform && perspectives.length > 2" v-model="perspective"
-          class="shortcut-order" :options="perspectives" aria-label="首页快捷入口排序" />
+          class="shortcut-order" :options="perspectives" aria-label="首页快捷入口排序">
+          <template #default="{ item }">
+            <span class="mz-option-label"><component :is="actionIcon.byLabel(String(item))" />{{ item }}</span>
+          </template>
+        </ElSegmented>
         <TransitionGroup name="shortcut">
           <span v-for="[name, key] in shortcuts" :key="key" class="shortcut">
-            <ElButton class="mz-press" @click="shortcut(key!)" :disabled="busy || !board">{{ name }}</ElButton>
+            <ElButton :icon="actionIcon.forPage(key)" class="mz-press" @click="shortcut(key!)" :disabled="busy || !board">{{ name }}</ElButton>
           </span>
         </TransitionGroup>
       </div>
@@ -345,7 +350,7 @@ onMounted(load)
         <HugeiconsIcon class="analysis-arrow" :icon="ArrowDown01Icon" :size="16" aria-hidden="true" />
       </ElButton>
       <HealthSignals v-if="!platform && (s.manager || vet)" :target="signalId" @open="emit('open','casebook',$event)"/>
-      <ElButton class="mz-press" type="primary" :loading="busy" @click="load">刷新概览</ElButton>
+      <ElButton :icon="actionIcon.refresh" class="mz-press" type="primary" :loading="busy" @click="load">刷新概览</ElButton>
     </div>
     <ElAlert v-if="error" :title="error" type="error" />
     <template v-if="board">
@@ -395,7 +400,7 @@ onMounted(load)
       <ElCard shadow="never">
         <div class="line">
           <h2>当前空间待办</h2>
-          <ElButton link type="primary" @click="emit('open', 'center')">查看全部</ElButton>
+          <ElButton :icon="actionIcon.list" link type="primary" @click="emit('open', 'center')">查看全部</ElButton>
         </div>
         <ElEmpty
           v-if="!board.tasks.items.length"
@@ -410,7 +415,7 @@ onMounted(load)
           </div>
           <ElTag v-if="t.status === 'UNASSIGNED'" type="warning">待分派</ElTag
           ><ElTag v-if="t.overdue" type="danger">逾期</ElTag>
-          <ElButton type="primary" link @click="emit('open', 'center', t.id)">查看待办</ElButton>
+          <ElButton :icon="actionIcon.tracking" type="primary" link @click="emit('open', 'center', t.id)">查看待办</ElButton>
         </article>
       </ElCard>
     </template>
@@ -441,7 +446,7 @@ onMounted(load)
               ? '待复查'
               : labels[r.status] || r.status
         }}</ElTag>
-        <ElButton v-if="r.readable !== false" type="primary" link @click="drill(r)">查看记录</ElButton>
+        <ElButton :icon="actionIcon.tracking" v-if="r.readable !== false" type="primary" link @click="drill(r)">查看记录</ElButton>
       </article>
       <ElPagination
         hide-on-single-page
@@ -577,9 +582,14 @@ article > div {
   header {
     padding: 14px;
   }
-  .shortcuts {
+  .line.shortcuts {
     max-width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--mz-action-gap);
   }
+  .shortcut-order { grid-column: 1 / -1; }
+  .shortcut .el-button { width: 100%; padding-inline: 4px; font-size: 13px; }
   .shortcuts .el-segmented, .board .line .el-button { min-height: 44px; }
   .filters { --el-input-height: 44px; --el-component-size: 44px; }
   .board {
@@ -601,6 +611,10 @@ article > div {
   }
   h1 {
     font-size: 18px;
+    text-wrap: balance;
   }
+}
+@media (max-width: 389px) {
+  .line.shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>

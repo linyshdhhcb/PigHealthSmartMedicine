@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { HugeiconsIcon } from '@hugeicons/vue'
@@ -141,9 +142,9 @@ function verify() {
         </ElDescriptions>
         <div class="mz-action-group profile-upload">
           <ElUpload accept="image/png,image/jpeg" :before-upload="choose" :show-file-list="false" :disabled="busy">
-            <ElButton type="primary" :disabled="busy">上传头像</ElButton>
+            <ElButton :icon="actionIcon.uploadImage" type="primary" :disabled="busy">上传头像</ElButton>
           </ElUpload>
-          <ElButton v-if="current.avatarData" :disabled="busy" @click="clearAvatar">恢复默认</ElButton>
+          <ElButton :icon="actionIcon.reset" v-if="current.avatarData" :disabled="busy" @click="clearAvatar">恢复默认</ElButton>
         </div>
         <ElAlert v-if="avatarProblem" title="头像加载失败，请刷新资料或重新上传" type="warning" :closable="false" />
         <p class="profile-muted">支持 PNG、JPEG，最大 2 MB。上传后自动裁剪。</p>
@@ -164,7 +165,7 @@ function verify() {
               </ElFormItem>
               <ElFormItem label="个人简介" class="profile-full"><ElInput v-model="form.bio" type="textarea" :rows="4" maxlength="500" show-word-limit placeholder="介绍岗位、专业方向或职责" /></ElFormItem>
             </div>
-            <div class="mz-form-actions"><ElButton :disabled="busy" @click="resetForm(current)">重置</ElButton><ElButton type="primary" native-type="submit" :loading="busy" :disabled="emailProblem || !dirty">保存资料</ElButton></div>
+            <div class="mz-form-actions"><ElButton :icon="actionIcon.reset" :disabled="busy" @click="resetForm(current)">重置</ElButton><ElButton :icon="actionIcon.save" type="primary" native-type="submit" :loading="busy" :disabled="emailProblem || !dirty">保存资料</ElButton></div>
           </ElForm>
         </ElCard>
         <ElCard shadow="never" class="mz-list-surface">
@@ -178,10 +179,10 @@ function verify() {
               <ElFormItem label="邮箱验证码" required>
                 <div class="code-input">
                   <ElInput v-model.trim="code" placeholder="6 位数字验证码" maxlength="6" inputmode="numeric" autocomplete="one-time-code" />
-                  <ElButton :disabled="busy || remaining > 0 || !validEmail(candidateEmail)" @click="requestCode">{{ remaining > 0 ? remaining + ' 秒后重发' : '获取验证码' }}</ElButton>
+                  <ElButton :icon="actionIcon.mail" :disabled="busy || remaining > 0 || !validEmail(candidateEmail)" @click="requestCode">{{ remaining > 0 ? remaining + ' 秒后重发' : '获取验证码' }}</ElButton>
                 </div>
               </ElFormItem>
-              <div class="mz-form-actions"><ElButton type="primary" native-type="submit" :loading="busy" :disabled="!/^\d{6}$/.test(code) || sentFor !== candidateEmail.trim().toLowerCase()">验证并绑定邮箱</ElButton></div>
+              <div class="mz-form-actions"><ElButton :icon="actionIcon.verify" type="primary" native-type="submit" :loading="busy" :disabled="!/^\d{6}$/.test(code) || sentFor !== candidateEmail.trim().toLowerCase()">验证并绑定邮箱</ElButton></div>
             </ElForm>
           </template>
           <p class="profile-muted">邮箱验证不改变现有登录方式，不会自动开通邮箱登录或邮件找回密码。</p>

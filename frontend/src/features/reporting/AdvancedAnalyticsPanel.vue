@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { Analytics01Icon, ChartLineData01Icon, PieChartIcon, StopWatchIcon } from '@hugeicons/core-free-icons'
@@ -103,7 +104,7 @@ onUnmounted(()=>{generation++;dispose()})
            :disabled="busy" @change="load" class="pen-select">
           <ElOption v-for="p in availablePens" :key="p.id" :label="p.house+' / '+p.name+' · '+p.code" :value="p.id"/>
         </ElSelect>
-        <ElButton :loading="busy" @click="load">刷新分析</ElButton>
+        <ElButton :icon="actionIcon.refresh" :loading="busy" @click="load">刷新分析</ElButton>
         <ReportExport v-if="data" :filters="{advanced:{from:data.from,to:data.to,houseId:data.houseId,penId:data.penId}}" />
       </div>
     </header>
@@ -120,7 +121,9 @@ onUnmounted(()=>{generation++;dispose()})
       <section class="analytics-section">
         <div class="section-head"><div><h3 class="mz-section-title"><HugeiconsIcon :icon="ChartLineData01Icon" :size="18" aria-hidden="true" />每日健康趋势</h3><p>{{explanation[mode]}}</p></div>
           <ElRadioGroup v-model="mode">
-            <ElRadioButton v-for="(name,key) in groupName" :key="key" :value="key">{{name}}</ElRadioButton>
+            <ElRadioButton v-for="(name,key) in groupName" :key="key" :value="key">
+              <span class="mz-option-label"><component :is="actionIcon.byLabel(name)" />{{ name }}</span>
+            </ElRadioButton>
           </ElRadioGroup>
         </div>
         <div ref="host" class="trend-chart" role="img" :aria-label="groupName[mode]+'每日健康趋势，下方提供同数据明细'"></div>

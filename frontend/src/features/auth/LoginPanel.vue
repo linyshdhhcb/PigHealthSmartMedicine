@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { ref } from 'vue'
 import { ElCard, ElForm, ElFormItem, ElInput, ElButton, ElAlert, ElMessage } from 'element-plus'
 import { HugeiconsIcon } from '@hugeicons/vue'
@@ -112,7 +113,7 @@ function submit() {
           <HugeiconsIcon v-if="!s.busy" class="arrow" :icon="ArrowRight02Icon" :size="20" aria-hidden="true" />
         </ElButton>
         <div class="account-help">
-          <ElButton link type="primary" :disabled="s.busy" @click="toggle">
+          <ElButton :icon="reset ? actionIcon.back : actionIcon.key" link type="primary" :disabled="s.busy" @click="toggle">
             {{ reset ? '返回登录' : '激活账号 / 忘记密码' }}
           </ElButton>
         </div>

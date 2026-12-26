@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { Alert02Icon, BookOpen01Icon, Clock01Icon } from '@hugeicons/core-free-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
@@ -96,12 +97,12 @@ function change() {
 }
 </script>
 <template>
-  <ElButton @click="load()">失败任务</ElButton>
+  <ElButton :icon="actionIcon.warning" @click="load()">失败任务</ElButton>
   <MzDrawer v-model="open" title="失败任务" :title-icon="Alert02Icon" append-to-body size="min(580px,100%)" destroy-on-close>
     <section class="mz-detail-stack">
       <ElRadioGroup v-model="kind" :disabled="busy" @change="change"
-        ><ElRadioButton value="DOCUMENT">知识入库</ElRadioButton
-        ><ElRadioButton value="REMINDER">外部提醒</ElRadioButton></ElRadioGroup
+        ><ElRadioButton value="DOCUMENT"><span class="mz-option-label"><component :is="actionIcon.book" />知识入库</span></ElRadioButton
+        ><ElRadioButton value="REMINDER"><span class="mz-option-label"><component :is="actionIcon.bell" />外部提醒</span></ElRadioButton></ElRadioGroup
       >
       <p class="mz-detail-note">
         {{
@@ -119,7 +120,7 @@ function change() {
           aria-label="完整任务编号"
           @keyup.enter="load()"
           @clear="load()"
-        /><ElButton type="primary" :loading="busy" @click="load()">查询</ElButton>
+        /><ElButton :icon="actionIcon.search" type="primary" :loading="busy" @click="load()">查询</ElButton>
       </div>
       <ElAlert v-if="error" type="error" :title="error" :closable="false" />
       <ElEmpty v-else-if="!busy && !items.length" description="没有匹配的失败任务" />
@@ -133,13 +134,18 @@ function change() {
           <ElPopconfirm
             v-if="item.retryable"
             title="确认重新提交此任务？"
+            :width="230"
             confirm-button-text="确定重试"
             cancel-button-text="取消"
             @confirm="load(1, item)"
             ><template #reference
-              ><ElButton :disabled="busy" link type="primary">重试</ElButton></template
-            ></ElPopconfirm
-          >
+              ><ElButton :icon="actionIcon.retry" :disabled="busy" link type="primary">重试</ElButton></template
+            >
+            <template #actions="{ confirm, cancel }">
+              <ElButton :icon="actionIcon.cancel" size="small" @click="cancel">取消</ElButton>
+              <ElButton :icon="actionIcon.retry" type="primary" size="small" @click="confirm">确定重试</ElButton>
+            </template>
+          </ElPopconfirm>
         </div>
         <ElDescriptions class="mz-facts" border :column="1" label-width="94px">
           <ElDescriptionsItem label="失败时间">{{ item.failedAt ? time(item.failedAt) : '未记录时间' }}</ElDescriptionsItem>
@@ -149,8 +155,8 @@ function change() {
         </ElDescriptions>
       </article>
       <footer v-if="page > 1 || more">
-        <ElButton :disabled="busy || page === 1" @click="load(page - 1)">上一页</ElButton> 第
-        {{ page }} 页 <ElButton :disabled="busy || !more" @click="load(page + 1)">下一页</ElButton>
+        <ElButton :icon="actionIcon.prev" :disabled="busy || page === 1" @click="load(page - 1)">上一页</ElButton> 第
+        {{ page }} 页 <ElButton :icon="actionIcon.next" :disabled="busy || !more" @click="load(page + 1)">下一页</ElButton>
       </footer>
     </section>
   </MzDrawer>

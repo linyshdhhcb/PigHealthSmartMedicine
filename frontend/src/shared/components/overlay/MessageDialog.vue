@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { ref } from 'vue'
 import { ElAlert, ElButton, ElForm, ElFormItem, ElInput } from 'element-plus'
 import { messageDismissal, validateMessageInput, type MessageOptions } from './message-options'
@@ -43,8 +44,8 @@ function cancel(explicit = false) {
       </ElFormItem>
     </ElForm>
     <template #footer>
-      <ElButton @click="cancel(true)">{{ options.cancelButtonText || '取消' }}</ElButton>
-      <ElButton type="primary" @click="confirm">{{ options.confirmButtonText || '确定' }}</ElButton>
+      <ElButton :icon="actionIcon.cancel" @click="cancel(true)">{{ options.cancelButtonText || '取消' }}</ElButton>
+      <ElButton :icon="actionIcon.check" type="primary" @click="confirm">{{ options.confirmButtonText || '确定' }}</ElButton>
     </template>
   </MzDialog>
 </template>

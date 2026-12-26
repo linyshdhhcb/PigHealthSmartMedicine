@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { computed, ref } from 'vue'
@@ -95,7 +96,7 @@ function openTest() {
           <template #prefix><HugeiconsIcon :icon="Search01Icon" :size="16" /></template>
         </ElInput>
         <template v-if="role !== 'vet'">
-          <ElButton
+          <ElButton :icon="actionIcon.search"
             @click="openTest"
             >检索测试</ElButton
           >
@@ -133,7 +134,7 @@ function openTest() {
       >
       <ElTableColumn label="操作" fixed="right" align="right" width="104"
         ><template #default="{ row }"
-          ><ElButton type="primary" link @click="inspect(row as Doc)">{{
+          ><ElButton :icon="role === 'vet' ? actionIcon.review : actionIcon.view" type="primary" link @click="inspect(row as Doc)">{{
             role === 'vet' ? '开始复核' : '查看详情'
           }}</ElButton></template
         ></ElTableColumn
@@ -156,8 +157,8 @@ function openTest() {
       <ElAlert title="演示复核人：周雨晴。复核通过后仍需管理者发布。" :closable="false" />
     </ElForm>
     <template #footer
-      ><ElButton @click="creating = false">取消</ElButton
-      ><ElButton type="primary" @click="create">提交复核</ElButton></template
+      ><ElButton :icon="actionIcon.cancel" @click="creating = false">取消</ElButton
+      ><ElButton :icon="actionIcon.send" type="primary" @click="create">提交复核</ElButton></template
     >
   </MzDialog>
   <MzDrawer v-model="opened" title="版本详情" size="min(530px,100%)">
@@ -178,15 +179,15 @@ function openTest() {
         <ElAlert title="请核对内容完整性及引用位置。此处仅展示样例片段。" type="info" :closable="false" />
         <ElInput type="textarea" v-model="reason" placeholder="复核意见，退回时必填" />
         <div class="actions">
-          <ElButton @click="update('已退回')">退回修订</ElButton
-          ><ElButton type="primary" @click="update('待发布')">复核通过</ElButton>
+          <ElButton :icon="actionIcon.returnEdit" @click="update('已退回')">退回修订</ElButton
+          ><ElButton :icon="actionIcon.check" type="primary" @click="update('待发布')">复核通过</ElButton>
         </div>
       </template>
-      <ElButton v-else-if="selected.status === '待发布'" type="primary" @click="update('已发布')"
+      <ElButton :icon="actionIcon.publish" v-else-if="selected.status === '待发布'" type="primary" @click="update('已发布')"
         >确认发布</ElButton
       >
       <template v-else-if="selected.status === '已发布'">
-        <ElInput v-model="reason" placeholder="撤回原因" /><ElButton
+        <ElInput v-model="reason" placeholder="撤回原因" /><ElButton :icon="actionIcon.undo"
           type="danger"
           plain
           @click="update('已撤回')"
@@ -199,7 +200,7 @@ function openTest() {
     <div class="stack">
       <p class="subtle">仅匹配{{ scope }}已发布的样例正文与标题，未连接向量服务。</p>
       <ElInput v-model="query" placeholder="例如：巡检" @keyup.enter="search"
-        ><template #append><ElButton @click="search">检索</ElButton></template></ElInput
+        ><template #append><ElButton :icon="actionIcon.search" @click="search">检索</ElButton></template></ElInput
       >
       <p v-if="result">命中 {{ result.length }} 条</p>
       <ElCard shadow="never" v-for="d in result" :key="d.name"

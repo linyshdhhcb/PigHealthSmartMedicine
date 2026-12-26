@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { ref } from 'vue'
@@ -90,7 +91,7 @@ function submit() {
 }
 </script>
 <template>
-  <ElButton @click="perform()">{{ permissions ? '导出授权' : '导出 CSV' }}</ElButton>
+  <ElButton :icon="permissions ? actionIcon.authorize : actionIcon.download" @click="perform()">{{ permissions ? '导出授权' : '导出 CSV' }}</ElButton>
   <MzDrawer
     v-model="open"
     :title="permissions ? '管理者导出授权' : '报表导出'"
@@ -114,7 +115,7 @@ function submit() {
               : props.filters?.advanced ? '按已查询的日期、场舍与栏位重新统计，导出趋势、疾病登记分布与处置效率汇总（不含病例正文）。' : '按已查询的日期与场舍重新统计，仅导出每日汇总。'
           }}文件自申请起 15 分钟有效。
         </p>
-        <div v-if="enabled"><ElButton type="primary" :loading="busy" @click="submit">申请并生成</ElButton></div>
+        <div v-if="enabled"><ElButton :icon="actionIcon.send" type="primary" :loading="busy" @click="submit">申请并生成</ElButton></div>
         <ElAlert v-else-if="!busy && !error" type="info" title="需要平台管理员单独授予导出权限" :closable="false" />
       </div>
       <section class="mz-detail-block">
@@ -123,7 +124,7 @@ function submit() {
             <HugeiconsIcon :icon="permissions ? UserShield01Icon : FileDownloadIcon" :size="18" aria-hidden="true" />
             {{ permissions ? '在任管理者' : '导出记录' }}
           </h3>
-          <ElButton :loading="busy" @click="perform()">刷新列表</ElButton>
+          <ElButton :icon="actionIcon.refresh" :loading="busy" @click="perform()">刷新列表</ElButton>
         </header>
         <div v-if="permissions" class="mz-record-stack">
           <article v-for="g in grants" :key="g.grantId" class="mz-detail-block">
@@ -133,7 +134,7 @@ function submit() {
             </header>
             <div class="mz-action-group">
               <span>管理者 · {{ g.login }}</span>
-              <ElButton :disabled="busy" :type="g.permissionId ? 'danger' : 'primary'" plain @click="permit(g)">
+              <ElButton :icon="g.permissionId ? actionIcon.unlink : actionIcon.authorize" :disabled="busy" :type="g.permissionId ? 'danger' : 'primary'" plain @click="permit(g)">
                 {{ g.permissionId ? '撤销授权' : '授权导出' }}
               </ElButton>
             </div>
@@ -152,8 +153,8 @@ function submit() {
               <ElDescriptionsItem label="失效时间">{{ time(r.expiresAt) }}</ElDescriptionsItem>
             </ElDescriptions>
             <div>
-              <ElButton v-if="r.state === 'READY'" :disabled="busy" @click="perform(() => download(r))">下载 CSV</ElButton>
-              <ElButton v-else :disabled="busy" @click="perform(() => s.api(base + '/' + r.id + '/generate', 'POST', {}))">
+              <ElButton :icon="actionIcon.download" v-if="r.state === 'READY'" :disabled="busy" @click="perform(() => download(r))">下载 CSV</ElButton>
+              <ElButton :icon="actionIcon.retry" v-else :disabled="busy" @click="perform(() => s.api(base + '/' + r.id + '/generate', 'POST', {}))">
                 重新生成
               </ElButton>
             </div>

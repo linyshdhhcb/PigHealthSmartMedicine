@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { ref,defineAsyncComponent } from 'vue'
 import { ElRadioButton,ElRadioGroup } from 'element-plus'
 import AdvancedAnalyticsPanel from './AdvancedAnalyticsPanel.vue'
@@ -10,8 +11,8 @@ const mode=ref('advanced')
 <template>
   <div class="mz-list-page analytics-views">
     <ElRadioGroup v-model="mode" aria-label="健康趋势分析视图">
-      <ElRadioButton value="advanced">高级数据分析</ElRadioButton>
-      <ElRadioButton value="legacy">每日趋势与明细</ElRadioButton>
+      <ElRadioButton value="advanced"><span class="mz-option-label"><component :is="actionIcon.chart" />高级数据分析</span></ElRadioButton>
+      <ElRadioButton value="legacy"><span class="mz-option-label"><component :is="actionIcon.plan" />每日趋势与明细</span></ElRadioButton>
     </ElRadioGroup>
     <AdvancedAnalyticsPanel v-if="mode==='advanced'" v-bind="props" />
     <LegacyDailyTrends v-else v-bind="props" @detail="(key,day)=>emit('detail',key,day)" />
@@ -23,7 +24,7 @@ const mode=ref('advanced')
     display:inline-flex;
     align-items:center;
     min-height:44px;
-    padding-inline:10px;
+    padding-inline:6px;
   }
 }
 </style>

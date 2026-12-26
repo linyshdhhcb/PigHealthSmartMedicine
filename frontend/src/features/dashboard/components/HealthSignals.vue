@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { Alert02Icon, Analytics01Icon, ClipboardCheckIcon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { ref, watch, computed } from 'vue'
@@ -87,12 +88,12 @@ function resolve(item: Entry, result: 'VERIFIED'|'DISMISSED') {
 watch(() => props.target, id => { if (id) void run() }, { immediate: true })
 </script>
 <template>
-  <ElButton @click="run()">健康预警</ElButton>
+  <ElButton :icon="actionIcon.warning" @click="run()">健康预警</ElButton>
   <MzDrawer v-model="visible" :title-icon="Alert02Icon" :title="session.manager?'健康预警 · 全场':'健康预警 · 转交给我'" size="min(640px,100vw)" :show-close="!busy" :close-on-click-modal="!busy">
     <div class="mz-action-group">
       <p class="mz-detail-note">按猪场当地自然日统计，排除已标记重复的异常。每个位置每天首次达标时通知管理者。记录仅供核实。</p>
       <ElAlert v-if="error" :title="error" type="error" :closable="false"/>
-      <ElButton :loading="busy" @click="run()">刷新预警</ElButton>
+      <ElButton :icon="actionIcon.refresh" :loading="busy" @click="run()">刷新预警</ElButton>
     </div>
     <div v-if="board" class="signals">
       <template v-if="session.manager">
@@ -101,7 +102,7 @@ watch(() => props.target, id => { if (id) void run() }, { immediate: true })
         <div class="limits">
           <label>同栏异常条数 <ElInputNumber v-model="pen" :min="2" :max="10000" :precision="0" placeholder="停用" :disabled="busy"/></label>
           <label>同舍异常栏数 <ElInputNumber v-model="cross" :min="2" :max="10000" :precision="0" placeholder="停用" :disabled="busy"/></label>
-          <ElButton :loading="busy" @click="configure">保存规则</ElButton>
+          <ElButton :icon="actionIcon.save" :loading="busy" @click="configure">保存规则</ElButton>
         </div>
         <h3 class="mz-section-title"><HugeiconsIcon :icon="Analytics01Icon" :size="18" aria-hidden="true" />触发趋势</h3>
         <p>仅列最近 7 个有预警的当地日期，含后续标记为误报的记录。死亡数与同期存栏资料不足，死亡率无法计算。</p>
@@ -128,17 +129,17 @@ watch(() => props.target, id => { if (id) void run() }, { immediate: true })
         <ElAlert v-if="item.withdrawn" type="warning" :closable="false"
           title="触发后有上报撤销，请重新核实。首次触发快照和办理记录仍保留。"/>
         <p v-if="item.caseNo">关联病例 {{item.caseNo}}
-          <ElButton v-if="item.mine && item.caseId" link type="primary" @click="emit('open',item.caseId)">查看病例</ElButton>
+          <ElButton :icon="actionIcon.caseFile" v-if="item.mine && item.caseId" link type="primary" @click="emit('open',item.caseId)">查看病例</ElButton>
         </p>
         <template v-if="item.status==='OPEN'">
           <div v-if="session.manager" class="mz-action-group mb-3">
             <ElInput v-model="numbers[item.id]" maxlength="80" placeholder="同日同位置异常关联的在办病例号" :disabled="busy"/>
-            <ElButton :disabled="busy || !numbers[item.id]?.trim() || !notes[item.id]?.trim()" @click="transfer(item)">转交主诊</ElButton>
+            <ElButton :icon="actionIcon.transfer" :disabled="busy || !numbers[item.id]?.trim() || !notes[item.id]?.trim()" @click="transfer(item)">转交主诊</ElButton>
           </div>
           <ElInput v-model="notes[item.id]" type="textarea" maxlength="200" placeholder="填写转办原因、核实依据或误报原因" :disabled="busy"/>
           <div class="mz-action-group mt-3">
-            <ElButton :disabled="busy || !notes[item.id]?.trim()" type="primary" @click="resolve(item,'VERIFIED')">确认已核实</ElButton>
-            <ElButton :disabled="busy || !notes[item.id]?.trim()" @click="resolve(item,'DISMISSED')">标记误报</ElButton>
+            <ElButton :icon="actionIcon.check" :disabled="busy || !notes[item.id]?.trim()" type="primary" @click="resolve(item,'VERIFIED')">确认已核实</ElButton>
+            <ElButton :icon="actionIcon.warning" :disabled="busy || !notes[item.id]?.trim()" @click="resolve(item,'DISMISSED')">标记误报</ElButton>
           </div>
         </template>
         <p v-else class="mz-detail-note">{{item.resolution || '已关闭'}}</p>

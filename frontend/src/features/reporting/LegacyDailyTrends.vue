@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { ChartLineData01Icon } from '@hugeicons/core-free-icons'
@@ -112,7 +113,9 @@ onUnmounted(() => {
     <div class="mz-action-group tools">
       <h3 class="mz-section-title"><HugeiconsIcon :icon="ChartLineData01Icon" :size="18" aria-hidden="true" />按日统计</h3>
       <ElRadioGroup v-model="mode">
-        <ElRadioButton v-for="(_, name) in groups" :key="name" :value="name">{{ name }}</ElRadioButton>
+        <ElRadioButton v-for="(_, name) in groups" :key="name" :value="name">
+          <span class="mz-option-label"><component :is="actionIcon.byLabel(name)" />{{ name }}</span>
+        </ElRadioButton>
       </ElRadioGroup>
       <ReportExport v-if="asOf" :filters="{ trends: { from, to, houseId: house || null } }" />
     </div>
@@ -128,9 +131,9 @@ onUnmounted(() => {
     </p>
     <ElTable :data="rows">
       <ElTableColumn prop="day" label="日期" width="104" fixed />
-      <ElTableColumn label="按时 / 到期" min-width="116"
+      <ElTableColumn label="按时 / 到期" min-width="172"
         ><template #default="{ row }"
-          ><ElButton link type="primary" @click="emit('detail', 'inspections', row.day)"
+          ><ElButton :icon="actionIcon.audit" link type="primary" @click="emit('detail', 'inspections', row.day)"
             >{{ row.timely }} / {{ row.due }}
             {{ row.due ? ' · ' + Math.round((100 * row.timely) / row.due) + '%' : '' }}</ElButton
           ></template
@@ -138,7 +141,7 @@ onUnmounted(() => {
       >
       <ElTableColumn label="已接诊 / 上报" min-width="110"
         ><template #default="{ row }"
-          ><ElButton link type="primary" @click="emit('detail', 'acceptance', row.day)"
+          ><ElButton :icon="actionIcon.enter" link type="primary" @click="emit('detail', 'acceptance', row.day)"
             >{{ row.accepted }} / {{ row.received }}</ElButton
           ></template
         ></ElTableColumn
@@ -150,7 +153,7 @@ onUnmounted(() => {
       >
       <ElTableColumn label="逾期 / 待复查" min-width="108"
         ><template #default="{ row }"
-          ><ElButton link type="primary" @click="emit('detail', 'review-dates', row.day)"
+          ><ElButton :icon="actionIcon.history" link type="primary" @click="emit('detail', 'review-dates', row.day)"
             >{{ row.overdue }} / {{ row.reviews }}</ElButton
           ></template
         ></ElTableColumn

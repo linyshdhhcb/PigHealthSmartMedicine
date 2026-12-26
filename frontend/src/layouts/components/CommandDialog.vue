@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import MzDialog from '@/shared/components/overlay/MzDialog.vue'
 import { ref, computed, reactive, watch } from 'vue'
 import { HugeiconsIcon } from '@hugeicons/vue'
@@ -410,7 +411,7 @@ function closed() {
       <ElAlert v-if="impactError" type="warning" :closable="false" :title="impactError"/>
       <ElAlert v-if="label==='邀请成员' && existing" type="info" :closable="false" :title="'已有成员 · '+existing.login+' · '+(existing.roles||existing.status)" >
         已有授权需在成员与分工中单独调整。
-        <ElButton link type="primary" :disabled="s.busy" @click="locateMember">定位已有成员</ElButton>
+        <ElButton :icon="actionIcon.locate" link type="primary" :disabled="s.busy" @click="locateMember">定位已有成员</ElButton>
       </ElAlert>
       <section v-if="impacts.length" class="mz-detail-block impact">
         <h3 class="mz-section-title"><HugeiconsIcon :icon="FileValidationIcon" :size="18" aria-hidden="true" />未结工作核对</h3>
@@ -474,11 +475,11 @@ function closed() {
               :label="'栏 · ' + p.name + ' ' + p.code"
               :value="'p' + p.id"
             /> </ElSelect
-          ><ElButton :disabled="data.bindings.length === 1" @click="data.bindings.splice(i, 1)"
+          ><ElButton :icon="actionIcon.remove" :disabled="data.bindings.length === 1" @click="data.bindings.splice(i, 1)"
             >移除</ElButton
           >
         </div>
-        <ElButton key="add" link type="primary" @click="data.bindings.push(newBinding())"
+        <ElButton :icon="actionIcon.authorize" key="add" link type="primary" @click="data.bindings.push(newBinding())"
           >添加授权</ElButton
         >
         </TransitionGroup>
@@ -672,7 +673,7 @@ function closed() {
             }}</template></ElTableColumn
           >
         </ElTable>
-        <ElButton link type="primary" :loading="checking" :disabled="s.busy" @click="checkBatch"
+        <ElButton :icon="actionIcon.refresh" link type="primary" :loading="checking" :disabled="s.busy" @click="checkBatch"
           >刷新归档清单</ElButton
         >
       </template>
@@ -690,11 +691,11 @@ function closed() {
       <ElAlert v-if="s.error" type="error" :title="s.error" :closable="false" />
     </ElForm>
     <template #footer>
-      <ElButton :disabled="s.busy" @click="visible = false">{{
+      <ElButton :icon="secret ? actionIcon.check : actionIcon.cancel" :disabled="s.busy" @click="visible = false">{{
         secret ? '已保存并关闭' : '取消'
       }}</ElButton>
-      <ElButton v-if="label === '处理邀请'" :disabled="s.busy" @click="save(true)">拒绝</ElButton>
-      <ElButton
+      <ElButton :icon="actionIcon.reject" v-if="label === '处理邀请'" :disabled="s.busy" @click="save(true)">拒绝</ElButton>
+      <ElButton :icon="label === '处理邀请' ? actionIcon.invite : actionIcon.check"
         v-if="!secret && label !== '查看核查'"
         :disabled="
           (label === '核查差异' && (!data.decision || !data.reason)) ||

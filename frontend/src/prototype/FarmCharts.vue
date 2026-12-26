@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElCard, ElSegmented, ElTable, ElTableColumn } from 'element-plus'
 import { init, use, graphic, type ECharts } from 'echarts/core'
@@ -122,7 +123,11 @@ onBeforeUnmount(() => {
           :options="['近 7 天', '近 14 天']"
           size="small"
           aria-label="统计周期"
-        />
+        >
+          <template #default="{ item }">
+            <span class="mz-option-label"><component :is="actionIcon.plan" />{{ item }}</span>
+          </template>
+        </ElSegmented>
       </div>
       <div class="legend">
         <span><i style="background: #00a77e"></i>新增异常</span

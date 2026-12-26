@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { ref } from 'vue'
 import { ElCard, ElInput, ElButton, ElTag, ElEmpty } from 'element-plus'
 import { useDemo, type Doc, type Role } from './model'
@@ -37,11 +38,11 @@ ask(question.value)
         <p v-if="!sources.length">当前已发布资料不足以回答这个问题。请补充关键词或联系资料维护人员。</p>
         <div v-for="(d, i) in sources" :key="d.name">
           {{ d.text }}
-          <ElButton link type="primary" @click="active = d">[K{{ i + 1 }}] {{ d.name }}</ElButton>
+          <ElButton :icon="actionIcon.book" link type="primary" @click="active = d">[K{{ i + 1 }}] {{ d.name }}</ElButton>
         </div>
       </div>
       <div class="actions">
-        <ElButton size="small" v-for="q in suggestions" :key="q" @click="ask(q)">{{ q }}</ElButton>
+        <ElButton :icon="actionIcon.question" size="small" v-for="q in suggestions" :key="q" @click="ask(q)">{{ q }}</ElButton>
       </div>
       <ElInput
         v-model="input"
@@ -49,7 +50,7 @@ ask(question.value)
         placeholder="输入巡检、异常上报等关键词"
         @keyup.enter="ask(input)"
       >
-        <template #append><ElButton @click="ask(input)">发送</ElButton></template>
+        <template #append><ElButton :icon="actionIcon.send" @click="ask(input)">发送</ElButton></template>
       </ElInput>
     </ElCard>
     <ElCard shadow="never">

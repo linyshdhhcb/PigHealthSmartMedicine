@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { Add01Icon, ComputerPhoneSyncIcon, DashboardSpeed01Icon, RefreshIcon, WechatIcon } from '@hugeicons/core-free-icons'
 import { centerReturn, type CenterFilter, encodeWorkspaceLink, linkedPages, readWorkspaceLink } from '@/shared/utils/workspace-link'
@@ -401,8 +402,8 @@ const columns = computed<DirectoryColumn[]>(() => {
     ]
   }
   if (!canAct.value) return list
-  const width = current === 'accounts' ? 340 : current === 'sessions' ? 116
-    : ['houses', 'pens', 'invitations', 'stock-events', 'stock-reviews'].includes(current) ? 98 : 196
+  const width = current === 'accounts' ? 410 : current === 'sessions' ? 124
+    : ['houses', 'pens', 'invitations', 'stock-events', 'stock-reviews'].includes(current) ? 112 : 232
   return [...list, { label: '操作', keys: [], minWidth: width, commands: true }]
 })
 function fieldTone(value: unknown, key: string) {
@@ -617,27 +618,27 @@ function act(label: string, row?: Row) {
             <img src="/icons/inbox.svg" alt="" width="26" />消息中心 · {{ counts.pending }} 待办
           </ElButton>
         </ElBadge>
-        <ElButton class="work-invite mz-press" plain type="primary" :disabled="s.busy" @click="act('处理邀请')">处理邀请</ElButton>
+        <ElButton :icon="actionIcon.invite" class="work-invite mz-press" plain type="primary" :disabled="s.busy" @click="act('处理邀请')">处理邀请</ElButton>
         <div class="work-user">
           <ElButton link class="profile-trigger" aria-label="进入个人中心" :disabled="s.busy" @click="openProfile">
             <ElAvatar :size="38" :src="profileAvatar" class="header-avatar">{{ profileName.slice(0, 1).toUpperCase() }}</ElAvatar>
             <span class="profile-name">{{ profileName }}</span>
           </ElButton>
-          <ElButton link :disabled="s.busy" @click="act('退出登录', { id: s.me.user.sessionId } as Row)">退出登录</ElButton>
+          <ElButton :icon="actionIcon.logout" link :disabled="s.busy" @click="act('退出登录', { id: s.me.user.sessionId } as Row)">退出登录</ElButton>
         </div>
       </header>
       <section class="work-content" :data-scene="scenes[page]">
         <ElMenu ref="workNavigation" class="work-navigation" mode="horizontal" :ellipsis="false" aria-label="业务导航" :default-active="page" @select="navigate">
           <ElMenuItem v-for="key in menu" :key="key" :index="key" class="work-tab"
             :aria-current="page === key ? 'page' : undefined" :disabled="s.busy">
-            {{ labels[key] }}
+            <span class="mz-option-label"><component :is="actionIcon.forPage(key)" />{{ labels[key] }}</span>
           </ElMenuItem>
         </ElMenu>
         <ElAlert v-if="s.error" :title="s.error" type="error" :closable="false" />
-        <ElButton v-if="returnFilter" link type="primary" :disabled="s.busy" @click="navigate('center')">
+        <ElButton :icon="actionIcon.back" v-if="returnFilter" link type="primary" :disabled="s.busy" @click="navigate('center')">
           返回{{ returnFilter.tab === 'notifications' ? '站内通知' : '统一待办' }}
         </ElButton>
-        <ElButton v-else-if="target && linkedPages.has(page) && page !== 'stock-events'" link
+        <ElButton :icon="actionIcon.back" v-else-if="target && linkedPages.has(page) && page !== 'stock-events'" link
           :disabled="s.busy" @click="navigate(page)">返回{{labels[page] || '待办'}}列表</ElButton>
         <ElAlert
           v-if="!s.farm && !s.platform" class="workspace-entry-alert"
@@ -647,7 +648,7 @@ function act(label: string, row?: Row) {
         >
           <div v-if="s.me.spaces.length" class="workspace-entry-guide">
             <span>3D 智慧猪场、智慧养殖大屏等管理功能，仅在具备管理者角色的猪场空间中显示。</span>
-            <ElButton v-if="s.me.spaces.length === 1" size="small" type="primary" :disabled="s.busy" @click="change(s.me.spaces[0]!.id)">
+            <ElButton :icon="actionIcon.enter" v-if="s.me.spaces.length === 1" size="small" type="primary" :disabled="s.busy" @click="change(s.me.spaces[0]!.id)">
               进入猪场：{{ s.me.spaces[0]!.name }}
             </ElButton>
             <span v-else>请使用顶部空间下拉框选择要进入的猪场。</span>
@@ -777,8 +778,12 @@ function act(label: string, row?: Row) {
                     @confirm="unlink(item.id)"
                   >
                     <template #reference
-                      ><ElButton type="danger" link :disabled="s.busy">解绑微信</ElButton></template
+                      ><ElButton :icon="actionIcon.unlink" type="danger" link :disabled="s.busy">解绑微信</ElButton></template
                     >
+                    <template #actions="{ confirm, cancel }">
+                      <ElButton :icon="actionIcon.cancel" size="small" @click="cancel">取消</ElButton>
+                      <ElButton :icon="actionIcon.unlink" size="small" type="danger" @click="confirm">确定</ElButton>
+                    </template>
                   </ElPopconfirm>
                 </p>
               </section>
@@ -793,13 +798,13 @@ function act(label: string, row?: Row) {
                 </ElTag>
               </div>
               <p>按全场历次出栏更正后的有效头数统计。未登记的类别保留为未分类。存栏按记账时间生效。</p>
-              <ElButton v-if="target" type="primary" link :disabled="s.busy" @click="navigate('stock-events')">
+              <ElButton :icon="actionIcon.list" v-if="target" type="primary" link :disabled="s.busy" @click="navigate('stock-events')">
                 当前仅显示定位流水 · 查看全部
               </ElButton>
             </section>
             <ElAlert v-if="locatedRecord" type="info" :closable="false">
               <template #title>已定位业务记录：{{ locatedRecord.name || locatedRecord.login || locatedRecord.code || locatedRecord.id }}
-                <ElButton link type="primary" @click="target = ''; rememberTarget()">清除定位</ElButton></template>
+                <ElButton :icon="actionIcon.clear" link type="primary" @click="target = ''; rememberTarget()">清除定位</ElButton></template>
             </ElAlert>
             <ElTable class="work-records" :data="records" :key="page + compact" :aria-busy="reading" :row-class-name="sourceRowClass">
               <ElTableColumn
@@ -823,7 +828,7 @@ function act(label: string, row?: Row) {
                     </div>
                   </div>
                   <div v-if="column.commands" class="mz-action-group record-actions">
-                    <ElButton
+                    <ElButton :icon="actionIcon.byLabel(label)"
                       v-for="label in actions(row as Row)"
                       :key="label"
                       link
@@ -840,7 +845,7 @@ function act(label: string, row?: Row) {
                 <ElEmpty v-else :image-size="76" :description="readFailed ? '数据未加载，请刷新' : '暂无记录'" />
               </template>
             </ElTable>
-            <ElButton v-if="page === 'stock-events' && ledgerCursor" :loading="s.busy" @click="moreLedger">
+            <ElButton :icon="actionIcon.older" v-if="page === 'stock-events' && ledgerCursor" :loading="s.busy" @click="moreLedger">
               加载更早的流水
             </ElButton>
           </ElCard>
@@ -891,7 +896,10 @@ function act(label: string, row?: Row) {
 .work-brand small { font-size: 13px; color: var(--mz-primary); }
 .work-space { width: 230px; max-width: 100%; min-width: 0; --el-border-color: var(--mz-control-accessible); }
 .work-user { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--mz-muted); }
+.work-user .el-button + .el-button { margin-left: 0; }
+.work-messages img { margin-right: 5px; flex: none; }
 .profile-trigger { min-width: 0; min-height: 44px; }
+.profile-trigger :deep(> span) { min-width: 0; }
 .header-avatar { background: var(--mz-control-primary); color: var(--el-color-white); font-weight: 500; flex: 0 0 auto; }
 .profile-name { display: inline-block; max-width: 136px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 8px; color: var(--mz-heading); }
 .work-content { width: min(1400px, calc(100% - 48px)); margin: 24px auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; min-width: 0; }
@@ -911,7 +919,8 @@ function act(label: string, row?: Row) {
   flex-wrap: nowrap;
   scrollbar-width: thin;
 }
-.work-tab { flex: 0 0 auto; }
+.work-tab { flex: 0 0 auto; padding-inline: 14px; }
+.work-tab .mz-option-label { gap: 7px; }
 .work-navigation .work-tab:focus-visible { outline: 2px solid var(--mz-primary); outline-offset: -3px; }
 @media (forced-colors: none) {
   .work-navigation[data-marker] .work-tab[aria-current] { border-bottom-color: transparent; }
@@ -948,7 +957,7 @@ function act(label: string, row?: Row) {
 .work-records + .el-button { margin-top: var(--mz-block-gap); }
 .session-devices { margin: 20px 0 12px; }
 @media (max-width: 760px) {
-  .work-header { padding: 12px 16px; gap: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .work-header { padding: 12px 16px; gap: 8px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
   .work-brand { font-size: 18px; }
   .work-brand img { width: 32px; }
   .work-space { width: 100%; grid-column: 1 / -1; grid-row: 2; }
@@ -960,15 +969,16 @@ function act(label: string, row?: Row) {
   .work-space { --el-input-height: 44px; --el-component-size: 44px; }
   .work-brand { grid-column: 1; grid-row: 1; }
   .work-user { grid-column: 2; grid-row: 1; margin-left: 0; justify-content: flex-end; }
-  .profile-name { max-width: 60px; margin-left: 4px; }
+  .profile-name { max-width: 76px; margin-left: 4px; }
+  .work-navigation .work-tab { padding-inline: 10px; }
   .work-messages :deep(.el-badge__content.is-fixed) { right: 8px; transform: translateY(-50%) translateX(50%); }
   .work-user > .el-button { padding-inline: 0; }
   .work-content { width: calc(100% - 32px); margin: 16px auto; gap: 16px; }
 }
-@media (max-width: 360px) {
+@media (max-width: 389px) {
   .work-brand small { display:none; }
-  .profile-name { max-width: 34px; }
-  .work-messages .el-button { padding-inline: 2px; }
+  .profile-name { display: none; }
+  .work-messages .el-button { padding-inline: 2px; font-size: 13px; }
   .work-messages img { width: 20px; }
 }
 </style>

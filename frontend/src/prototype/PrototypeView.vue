@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import MzDrawer from '@/shared/components/overlay/MzDrawer.vue'
 import { MzMessageBox } from '@/shared/components/overlay/message-box'
 import { computed, ref, watch } from 'vue'
@@ -125,7 +126,7 @@ function showMessages() {
             ></ElLink
           >
           <ElDivider />
-          <ElButton text @click="reset" aria-label="重置演示">{{
+          <ElButton :icon="actionIcon.reset" text @click="reset" aria-label="重置演示">{{
             collapsed ? '重置' : '重置演示数据'
           }}</ElButton>
         </div>
@@ -223,9 +224,11 @@ function showMessages() {
       </div>
       <MzDrawer v-model="smallMenu" direction="ltr" size="260px" title="牧知">
         <ElMenu :default-active="page" @select="go">
-          <ElMenuItem v-for="item in items" :key="item" :index="item">{{ nav[item][0] }}</ElMenuItem>
+          <ElMenuItem v-for="item in items" :key="item" :index="item">
+            <span class="mz-option-label"><HugeiconsIcon :icon="nav[item][1]" :size="16" aria-hidden="true" />{{ nav[item][0] }}</span>
+          </ElMenuItem>
         </ElMenu>
-        <ElLink href="/icons">图标图鉴</ElLink><ElButton text @click="reset">重置演示</ElButton>
+        <ElLink href="/icons" :icon="actionIcon.topView">图标图鉴</ElLink><ElButton :icon="actionIcon.reset" text @click="reset">重置演示</ElButton>
       </MzDrawer>
       <MzDrawer v-model="alerts" title="消息中心" size="min(430px,100%)">
         <ElEmpty v-if="!notifications.length" description="暂无新消息" />

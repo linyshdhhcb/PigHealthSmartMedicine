@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { onMounted, ref } from 'vue'
 import { ElButton } from 'element-plus'
 import 'element-plus/es/components/button/style/css'
@@ -30,7 +31,7 @@ onMounted(checkHealth)
       <h1 class="my-5 text-3xl font-semibold">生猪健康管理智慧医药系统</h1>
       <div class="flex flex-wrap items-center justify-between gap-4 border-t border-emerald-900/15 pt-5">
         <p role="status">{{ status }}</p>
-        <ElButton :disabled="checking" @click="checkHealth">重新检测</ElButton>
+        <ElButton :icon="actionIcon.retry" :disabled="checking" @click="checkHealth">重新检测</ElButton>
       </div>
     </section>
   </main>

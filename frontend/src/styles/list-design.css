@@ -78,6 +78,9 @@ html.dark :is(.mz-list-page, .mz-overlay-dialog, .mz-overlay-drawer) :is(.el-tab
   --el-color-primary: var(--mz-primary);
   --el-color-primary-light-3: var(--mz-primary-hover);
 }
+html.dark :is(.el-segmented, .el-radio-button) {
+  --el-color-primary: var(--mz-control-primary);
+}
 html.dark .work-header .work-invite {
   --el-button-text-color: var(--mz-primary);
   --el-button-bg-color: var(--mz-row-selected);
@@ -214,7 +217,18 @@ html.dark :is(.mz-list-page, .mz-overlay-drawer, .mz-overlay-dialog) .el-tag--da
 }
 .mz-control-group { align-items: flex-end; }
 .mz-page-heading .el-button:not(.is-link, .is-text) { padding-inline: 15px; }
-.mz-page-heading .el-button svg { flex: none; margin-right: 6px; }
+.mz-page-heading .el-button svg:not(.mz-action-icon, .el-icon svg) { flex: none; margin-right: 6px; }
+.mz-option-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  vertical-align: middle;
+}
+.mz-option-label > svg,
+.mz-action-icon { flex: none; color: currentColor; }
+.el-button .mz-action-icon { width: 16px; height: 16px; }
+.el-button:is(.el-button--small, .is-link) .mz-action-icon { width: 14px; height: 14px; }
+.el-button:has(> .el-icon > .mz-action-icon) > .el-icon { flex: none; }
 .mz-control-group label, .mz-filter-label, .mz-filter-field > label {
   font-size: 14px;
   font-weight: 600;

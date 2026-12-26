@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as actionIcon from '@/shared/utils/action-icons'
 import { nextTick, watch } from 'vue'
 import { ElAlert, ElButton, ElCard, ElConfigProvider, ElSkeleton } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
@@ -55,8 +56,8 @@ void s.restore()
         </template>
         <template v-else>
           <ElAlert type="warning" title="暂时无法验证登录状态，请检查网络或后端服务。" :closable="false" />
-          <ElButton type="primary" autofocus @click="s.restore()">重新验证</ElButton>
-          <ElButton @click="s.run(() => s.logout())" :loading="s.busy">退出此浏览器</ElButton>
+          <ElButton :icon="actionIcon.retry" type="primary" autofocus @click="s.restore()">重新验证</ElButton>
+          <ElButton :icon="actionIcon.logout" @click="s.run(() => s.logout())" :loading="s.busy">退出此浏览器</ElButton>
           <ElAlert v-if="s.error" :title="s.error" type="error" :closable="false" />
         </template>
       </ElCard>
