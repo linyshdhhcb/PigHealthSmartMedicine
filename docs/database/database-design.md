@@ -1,5 +1,14 @@
 # PostgreSQL 数据库设计
 
+## V97 官网会话
+
+[迁移 V97](../../backend/pighealth-boot/src/main/resources/db/migration/V97__portal_conversations.sql) 增加两张个人数据表。官网账号可以没有猪场归属，原工作台会话仍强制关联猪场。
+
+- `portal_conversation` 保存标题、版本、轮数和时间，按账号和最近更新时间索引。改名及新增轮次递增版本。删除须匹配属主和版本，级联删除所属轮次。
+- `portal_turn` 通过 `(owner_id, conversation_id)` 复合外键绑定属主，`(owner_id, request_id)` 保证账号内幂等，`(conversation_id, sequence_no)` 约束顺序。JSONB 保存请求时的会话和版本、最终答案、引用及证据摘要。读取时核对当前可见性与原文摘要。
+
+生成期间不持有数据库事务，最终用短事务复核会话与来源、检查版本并原子写入。无需回填。演示快照不含个人历史。升级前备份，回退应用时保留新增表并关闭新入口，避免丢失个人问答。
+
 ## V93–V96 增量
 
 - V93 在 farm_change_request 记录申请、原场版本及独立审批回执。work_transfer 记录原工作项版本、双方和 24 小时接收期限。各对象仅允许一条开放记录，接收前重验当前授权。审计投影不含交接正文。

@@ -28,7 +28,7 @@ $env:INDEX_DIRECTORY = Join-Path $env:LOCALAPPDATA "PigHealth/index-$db"
 ./scripts/dev.ps1
 ```
 
-等待 Flyway 完成 V96，按 Ctrl+C 停止该实例，再执行以下命令。只有在新库上第一次导入时运行导入及验收。后续重启只需设置同一 DB_URL、INDEX_DIRECTORY 并启动应用。
+等待 Flyway 完成 V97（兼容原 V96），按 Ctrl+C 停止该实例，再执行以下命令。只有在新库上第一次导入时运行导入及验收。后续重启只需设置同一 DB_URL、INDEX_DIRECTORY 并启动应用。
 
 ```powershell
 ./scripts/import-browser-demo.ps1 -Database $db
@@ -38,11 +38,11 @@ if ($LASTEXITCODE) { throw '数据验收失败' }
 ./scripts/dev.ps1 -SkipBuild
 ```
 
-另外打开一个终端运行 `npm --prefix frontend run dev -- --host 127.0.0.1`，访问终端显示的 Web 地址。旧 V92 库仍使用[基础快照](demo-browser-v92.md)。V96 导入依次运行账号、基础快照、[扩充记录](demo-browser-v96.sql)三个独立事务，任何一步失败都应先排查并重新用新空库验证。不要覆盖既有演示库。使用完毕后关闭专用终端，避免环境变量残留。
+另外打开一个终端运行 `npm --prefix frontend run dev -- --host 127.0.0.1`，访问终端显示的 Web 地址。旧 V92 库仍使用[基础快照](demo-browser-v92.md)。V97 兼容 V96 快照，额外检查官网会话和问答表为空。导入依次运行账号、基础快照、[扩充记录](demo-browser-v96.sql)三个独立事务，任何一步失败都应先排查并重新用新空库验证。不要覆盖既有演示库。使用完毕后关闭专用终端，避免环境变量残留。
 
 ## 按当天时间重新演练
 
-快速导入保留 2026-12-27 演示时的时间，未处理工作后续可能逾期，交接会到期。想重新生成有效时限、完整逐笔审计时，另取新库，按照上面的流程创建并迁移到 V96，**将默认导入及验收替换为以下步骤**。
+快速导入保留 2026-12-27 演示时的时间，未处理工作后续可能逾期，交接会到期。想重新生成有效时限、完整逐笔审计时，另取新库，按照上面的流程创建并迁移到 V97，**将默认导入及验收替换为以下步骤**。
 
 1. 在原终端运行 `./scripts/import-browser-demo.ps1 -Database $db -BaselineOnly`，接着运行 `./scripts/dev.ps1 -SkipBuild`。保留 18080 的开发后端，导入后暂不手工办理业务。
 2. 第二个终端运行 `npm --prefix frontend run dev -- --host 127.0.0.1 --port 5715 --strictPort`。代理的目标须为第一步的专用后端。

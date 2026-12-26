@@ -8,7 +8,9 @@ Web 默认首页为[牧知官网](http://127.0.0.1:5173/)，访客可浏览[疾�
 
 已有员工可直接访问[工作台](http://127.0.0.1:5173/workspace)。部署时配置 Web 历史路由回退到 `index.html`，保留 `/api` 独立转发。权限、公开内容维护和验收见[官网接口](docs/api/portal.md)。
 
-## 数据库 V96
+## 数据库 V97
+
+V97 增加官网个人会话和问答记录，支持流式回答、连续追问、跨设备恢复、改名和删除。模型需支持兼容的 SSE 对话流，代理应关闭缓冲。问答保存在本人账号下，请勿输入敏感信息。
 
 [同场 64 人持续读写](docs/engineering/v96-perf64.md)和[并发与页面性能报告](docs/engineering/v96-performance.md)记录了优化对照及隔离环境复跑方法。后端为新建的应用池连接设置 `jit=off` 和 `join_collapse_limit=4`，不修改 PostgreSQL 全局配置。若需比较大型统计查询，可在隔离实例把 `spring.datasource.hikari.connection-init-sql` 设为 `SET jit = DEFAULT; SET join_collapse_limit = DEFAULT`，重启该实例后复测。已自定义连接初始化语句的部署应先检查实际生效值。
 
@@ -107,7 +109,7 @@ pwsh -NoProfile -File scripts/seed-demo.ps1 -ConfirmLocalDemo
 
 ### 四角色联动演示
 
-[双场四角色演示指南](deploy/demo-browser-v96.md)包含快速导入、数据验收、按当前时间重放以及各角色可继续操作的入口。新建 V96 库默认导入完整快照。重现[旧基础样例](deploy/demo-browser-v92.md)可加 `-BaselineOnly`。下方为另一套独立的小型样例，使用不同的空库，勿叠加。
+[双场四角色演示指南](deploy/demo-browser-v96.md)包含快速导入、数据验收、按当前时间重放以及各角色可继续操作的入口。新建 V96 或 V97 库默认导入完整快照。重现[旧基础样例](deploy/demo-browser-v92.md)可加 `-BaselineOnly`。下方为另一套独立的小型样例，使用不同的空库，勿叠加。
 
 
 在 Windows 本机启动开发后端、初始化上表账号后，使用装有 `requests` 的 Python 3.10+ 运行以下命令。仅供专用本地演示环境使用。平台文章会对本机所有猪场可见，脚本会产生站内消息和审计记录。
