@@ -22,7 +22,7 @@ import {
   } from 'element-plus'
 import { useSession } from '@/stores/session'
 import { time, err } from '@/shared/utils/format'
-import { onDay, progress } from './prevention-window'
+import { feedbackTimeError, onDay, progress } from './prevention-window'
 type Item = {
   id: string
   title: string
@@ -301,6 +301,10 @@ async function submit(action: string) {
       if (action === 'assign' && !member.value) throw Error('请选择执行人')
       if (action === 'feedback' && (count.value == null || !occurred.value))
         throw Error('请填写实际完成头数和时间')
+      if (action === 'feedback' && occurred.value) {
+        const problem = feedbackTimeError(r, occurred.value)
+        if (problem) throw Error(problem)
+      }
       if (
         (['review', 'cancel'].includes(action) ||
           (action === 'feedback' && count.value !== pending.value)) &&
