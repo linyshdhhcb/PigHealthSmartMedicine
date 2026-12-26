@@ -20,6 +20,7 @@ import {
 } from 'element-plus'
 import { useSession } from '@/stores/session'
 import { time, err } from '@/shared/utils/format'
+import { summarizeCalls } from './call-summary'
 type Kind = 'CHAT' | 'EMBEDDING' | 'RERANK'
 const kinds = { CHAT: '对话 Chat', EMBEDDING: '嵌入 Embedding', RERANK: '重排 Rerank' }
 const scopes = { PUBLIC: '公共资料', FARM: '猪场私有资料', CLINICAL: '临床数据' }
@@ -147,6 +148,7 @@ function change(p: Profile, action: string) {
       ElMessage.success(action === 'probe' ? '连接及响应校验通过' : next.enabled ? '已启用' : '已停用')
   })
 }
+const summaries = computed(() => summarizeCalls(calls.value))
 function logs(p: Profile) {
   run(async () => {
     calls.value = await s.api(path + '/' + p.id + '/calls')
@@ -266,6 +268,14 @@ function logs(p: Profile) {
     >
     <MzDrawer v-model="history" title="最近 50 次调用" size="min(460px,95vw)"
       ><ElEmpty v-if="!calls.length" description="暂无调用" />
+      <ElCard v-else shadow="never">
+        <strong>按操作统计 · 最近 {{ calls.length }} 次</strong>
+        <div v-for="item in summaries" :key="item.operation">
+          <p>{{ item.operation }} · {{ item.count }} 次 · 成功率 {{ item.successRate }}% · 失败 {{ item.failures }} 次</p>
+          <p>P95 耗时 {{ item.p95 }} ms · 输入 {{ item.inputChars }} 字符</p>
+        </div>
+        <small>耗时包含失败请求。字符数不能换算为实际账单。</small>
+      </ElCard>
       <article v-for="(c, i) in calls" :key="i">
         <div>
           {{ time(c.createdAt) }} · {{ c.operation }}
