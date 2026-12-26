@@ -363,7 +363,7 @@ onMounted(() => run(() => load(props.target)))
         placeholder="完整药品批号，区分大小写" /></div></div><ElTable :data="matchingRows">
         <ElTableColumn label="病例与版本" min-width="185"
           ><template #default="{ row }"
-            ><ElButton link type="primary" @click="run(() => open(row.id))"
+            ><ElButton link type="primary" :disabled="busy" @click="run(() => open(row.id))"
               >{{ row.caseNo }} · V{{ row.revision }}</ElButton
             ></template
           ></ElTableColumn
@@ -505,6 +505,7 @@ onMounted(() => run(() => load(props.target)))
           >
           <ElButton
             v-if="detail.author && ['RETURNED', 'WITHDRAWN'].includes(detail.status)"
+            :disabled="busy"
             @click="run(() => open('new:' + detail!.caseId))"
             >另建修订版</ElButton
           >

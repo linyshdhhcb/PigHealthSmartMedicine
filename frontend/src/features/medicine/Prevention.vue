@@ -355,7 +355,7 @@ onMounted(() => run(() => load(props.target)))
     <div class="line mz-page-heading">
       <h1><img src="/icons/prevention.svg" alt="" width="44" height="44"  />防疫计划</h1>
       <div class="mz-action-group">
-      <ElButton v-if="vet" type="primary" @click="edit()">拟定计划</ElButton>
+      <ElButton v-if="vet" type="primary" :disabled="busy" @click="edit()">拟定计划</ElButton>
       <ElButton :loading="busy" @click="run(() => load())">刷新</ElButton>
     </div>
     </div>
@@ -375,7 +375,7 @@ onMounted(() => run(() => load(props.target)))
       <ElTable :data="shown">
         <ElTableColumn label="计划" min-width="170"
           ><template #default="{ row }"
-            ><ElButton link type="primary" @click="run(() => inspect(row.id))">{{ row.title }}</ElButton>
+            ><ElButton link type="primary" :disabled="busy" @click="run(() => inspect(row.id))">{{ row.title }}</ElButton>
             <div>{{ row.code }} · V{{ row.revision }}</div></template
           ></ElTableColumn
         >
