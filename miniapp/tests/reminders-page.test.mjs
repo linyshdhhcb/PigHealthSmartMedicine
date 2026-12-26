@@ -135,3 +135,26 @@ test('unknown consent response after a network interruption never resubmits',asy
  assert.match(view.permissionHint.value,/未确认登记结果/)
  assert.equal(view.requesting.value,false)
 })
+test('同批次异常通知按编号区分，撤销后旧分派消息显示最新状态且打开原记录', async t => {
+  const requests = []
+  const item = {
+    kind: 'INCIDENT', id: 'notice', sourceId: 'aabbccdd-0000-4000-8000-000000000001',
+    title: '异常上报 · B', event: 'REASSIGNED', resolution: 'WITHDRAWN', status: 'CANCELLED',
+  }
+  const { view } = await setup({session: {
+    field: async (path, method = 'GET') => { requests.push([path, method]); return item },
+    destination: (kind, id) => kind + '/' + id,
+  }})
+  t.after(() => delete globalThis.uni)
+  let target
+  globalThis.uni.navigateTo = async ({ url }) => { target = url }
+  assert.equal(view.noticeTitle(item), '异常上报 · B · AABBCCDD · 上报已撤销')
+  assert.equal(view.noticeTitle({...item, event: 'CANCELLED'}), view.noticeTitle(item))
+  assert.equal(view.noticeTitle({...item, sourceId: 'abcd1234', event: 'TRIAGE_WITHDRAW', resolution: null}),
+    '异常上报 · B · ABCD1234 · 上报已撤销')
+  assert.equal(view.noticeTitle({...item, kind: 'INSPECTION', event: 'CANCELLED'}), '异常上报 · B · 待办已取消')
+  view.inspect(item, true)
+  await flush()
+  assert.deepEqual(requests, [['/notifications/notice', 'GET'], ['/notifications/notice/read', 'PUT']])
+  assert.equal(target, 'INCIDENT/' + item.sourceId)
+})

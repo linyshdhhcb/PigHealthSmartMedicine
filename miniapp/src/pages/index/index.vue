@@ -130,6 +130,13 @@ type Item = {
   readAt?: string
   overdue?: boolean
 }
+function noticeTitle(item: Item) {
+  const event = clinicalEvent(item.event)
+  if (item.kind !== 'INCIDENT') return [item.title, event].filter(Boolean).join(' · ')
+  const number = item.sourceId?.slice(0, 8).toUpperCase()
+  const withdrawn = item.resolution === 'WITHDRAWN' || item.event === 'TRIAGE_WITHDRAW'
+  return [item.title, number, withdrawn ? '上报已撤销' : event].filter(Boolean).join(' · ')
+}
 const tasks = ref<Item[]>([]),
   notes = ref<Item[]>([]),
   cursor = ref(''),
@@ -418,9 +425,7 @@ onShow(() => {
           <view class="heading">猪场通知</view>
           <view v-if="loaded && !notes.length" class="card muted">暂无通知</view>
           <view v-for="n in notes" :key="n.id" class="card line"
-            ><text class="grow" @tap="inspect(n, true)"
-              >{{ n.title
-              }}<text v-if="clinicalEvent(n.event)"> · {{ clinicalEvent(n.event) }}</text></text
+            ><text class="grow" @tap="inspect(n, true)">{{ noticeTitle(n) }}</text
             ><button v-if="!n.readAt" size="mini" :disabled="busy" @tap="read(n)">标为已读</button></view
           >
           <button v-if="cursor" :disabled="busy" @tap="run(() => notifications(cursor))">更多通知</button>
