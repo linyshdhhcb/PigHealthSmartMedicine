@@ -46,7 +46,7 @@ class PublicCatalogTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
         assertThat(member).isEqualTo(guest);
         var rows = json.readTree(guest);
-        assertThat(rows.size()).isPositive();
+        assertThat(rows.size()).isGreaterThanOrEqualTo("DISEASE".equals(kind) ? 36 : 37);
         for (var row : rows) {
             assertThat(row.fieldNames()).toIterable().containsExactlyInAnyOrder(
                     "kind", "slug", "title", "category", "aliases", "summary", "cautions", "source", "sourceUrl");

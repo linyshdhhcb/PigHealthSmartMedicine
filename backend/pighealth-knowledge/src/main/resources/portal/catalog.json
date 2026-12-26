@@ -355,5 +355,780 @@
     "cautions": "没有处方要求也要核对适用动物和注意事项。遇到病因不明、症状加重等情况，请及时联系兽医。",
     "source": "农业部《兽用处方药和非处方药管理办法》",
     "sourceUrl": "https://amr.sz.gov.cn/gkmlpt/content/8/8771/mpost_8771617.html"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "swine-mange",
+    "title": "猪疥螨病",
+    "category": "皮肤健康",
+    "aliases": [
+      "疥螨病",
+      "猪疥癣",
+      "猪疥螨",
+      "猪蹭痒",
+      "猪皮肤瘙痒"
+    ],
+    "summary": "猪疥螨病常引起剧烈瘙痒。猪反复蹭栏时，留意皮肤上有没有新出现的红点、脱毛和痂皮。",
+    "cautions": "蹭栏也可能有其他原因。若皮肤破损、影响采食或同栏多头持续发痒，请兽医评估。",
+    "source": "上海市农业农村委员会《猪疥螨如何防治？》",
+    "sourceUrl": "https://nyncw.sh.gov.cn/bwbdxml/20201026/80dfa51dd25a4cbc8c1f9673a622fd41.html"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "exudative-epidermitis",
+    "title": "猪渗出性表皮炎",
+    "category": "皮肤健康",
+    "aliases": [
+      "渗出性表皮炎",
+      "猪油皮病",
+      "仔猪油皮",
+      "仔猪黑褐色结痂"
+    ],
+    "summary": "这种皮肤病俗称油皮病。小猪颈肩部可能先有棕黑色痂皮，随后波及身体其他部位。",
+    "cautions": "年幼仔猪尤其需要关注。发现痂皮迅速扩大或仔猪明显衰弱，立即联系兽医。",
+    "source": "英国 NADIS《猪油皮病》",
+    "sourceUrl": "https://nadis.org.uk/disease-a-z/pigs/greasy-pig-disease/"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "pityriasis-rosea",
+    "title": "猪玫瑰糠疹",
+    "category": "皮肤健康",
+    "aliases": [
+      "玫瑰糠疹",
+      "猪皮肤红圈",
+      "仔猪环状红斑"
+    ],
+    "summary": "仔猪皮肤上的小红疹有时会向四周扩大，形成边缘略微隆起的红圈。玫瑰糠疹可能有这种表现。",
+    "cautions": "环状皮疹也见于其他皮肤问题。请记录初发部位和红圈的变化，交由兽医辨别。",
+    "source": "《默沙东兽医手册》猪玫瑰糠疹",
+    "sourceUrl": "https://www.msdvetmanual.com/integumentary-system/pityriasis-rosea-in-pigs/pityriasis-rosea-in-pigs"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "ear-tip-necrosis",
+    "title": "猪耳尖坏死",
+    "category": "皮肤健康",
+    "aliases": [
+      "耳尖坏死",
+      "耳尖发黑",
+      "猪耳朵尖发黑",
+      "耳尖出血"
+    ],
+    "summary": "生长猪耳尖出现小黑斑后，边缘可能逐渐破损。即使猪吃料正常，也要留意耳尖是否出血或被同伴反复啃咬。",
+    "cautions": "耳尖局部受损与整只耳朵颜色改变需要分开描述。出现出血、缺损扩大或反复咬伤时及时求助兽医。",
+    "source": "英国 NADIS《耳尖坏死》",
+    "sourceUrl": "https://www.nadis.org.uk/disease-a-z/pigs/ear-tip-necrosis/"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "sow-shoulder-sores",
+    "title": "母猪肩部压疮",
+    "category": "皮肤健康",
+    "aliases": [
+      "母猪肩伤",
+      "母猪肩部溃疡",
+      "母猪肩膀磨破",
+      "母猪褥疮"
+    ],
+    "summary": "哺乳母猪肩部突出的地方容易受压和摩擦，可能出现破皮或溃疡。体况偏瘦时尤其要留意两侧肩部。",
+    "cautions": "发现破损应尽早请兽医查看，并说明母猪的卧姿、体况和躺卧区域的地面情况。",
+    "source": "英国 NADIS《母猪肩部压疮》",
+    "sourceUrl": "https://www.nadis.org.uk/disease-a-z/pigs/shoulder-sores-in-sows/"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "sunburn",
+    "title": "猪皮肤晒伤",
+    "category": "皮肤健康",
+    "aliases": [
+      "猪晒伤",
+      "猪被晒伤",
+      "猪晒红",
+      "皮肤晒伤"
+    ],
+    "summary": "猪初次长时间接触强烈日光后，暴露部位可能发红、疼痛。晒伤与热应激可以同时出现。",
+    "cautions": "请说明日晒时长和可遮阴的空间。若猪明显疼痛、急喘或反应迟钝，立即联系兽医。",
+    "source": "英国 NADIS《猪晒伤与热应激》",
+    "sourceUrl": "https://www.nadis.org.uk/disease-a-z/pigs/sunburn-and-heatstrokeheatstress"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "piglet-splayleg",
+    "title": "新生仔猪八字腿",
+    "category": "肢蹄健康",
+    "aliases": [
+      "八字腿",
+      "仔猪后腿外展",
+      "新生仔猪劈叉",
+      "仔猪后腿叉开"
+    ],
+    "summary": "有些仔猪出生后两条后腿向外滑开，难以撑起身体。前后腿都受影响时，仔猪可能只能匍匐移动。",
+    "cautions": "不能起身的仔猪可能吃不到奶，也难以躲开躺下的母猪。请立即联系兽医并说明受影响的腿和吃奶情况。",
+    "source": "英国 NADIS《仔猪八字腿》",
+    "sourceUrl": "https://nadis.org.uk/disease-a-z/pigs/splayleg-in-piglets/"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "piglet-arthritis",
+    "title": "仔猪关节炎",
+    "category": "肢蹄健康",
+    "aliases": [
+      "仔猪关节肿大",
+      "小猪关节肿",
+      "仔猪关节肿胀",
+      "仔猪抬腿不落地"
+    ],
+    "summary": "哺乳仔猪关节发炎时，可能一直抬着一条腿、不愿起身，或一处以上的关节肿胀。观察它能否跟上同窝仔猪去吃奶。",
+    "cautions": "外伤也可能影响站立。仔猪突然站不起来或无法吃奶时，请立即向兽医求助。",
+    "source": "英国 NADIS《仔猪关节炎》",
+    "sourceUrl": "https://www.nadis.org.uk/disease-a-z/pigs/joint-ill-in-piglets/"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "rickets",
+    "title": "生长猪佝偻病",
+    "category": "肢蹄健康",
+    "aliases": [
+      "佝偻病",
+      "小猪腿弯",
+      "仔猪腿弯",
+      "猪四肢弯曲"
+    ],
+    "summary": "骨骼发育期的猪出现四肢弯曲、关节增粗或行走困难时，兽医会考虑佝偻病等骨骼问题。",
+    "cautions": "仅凭腿形不能判断缺少哪种营养。请保留日粮和生长记录，若猪突然无法负重，应立即请兽医检查。",
+    "source": "《默沙东兽医手册》生长育肥猪跛行",
+    "sourceUrl": "https://www.msdvetmanual.com/musculoskeletal-system/lameness-in-pigs/lameness-in-growing-finishing-pigs?client=v"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "piglet-navel-bleeding",
+    "title": "新生仔猪脐带出血",
+    "category": "全身健康",
+    "aliases": [
+      "脐带出血",
+      "仔猪脐部流血",
+      "小猪肚脐出血"
+    ],
+    "summary": "仔猪出生后若脐带持续出血，身体可能很快变得苍白。使用漏缝地板时，地面上未必会留下明显的血迹。",
+    "cautions": "发现脐部流血或新生仔猪突然苍白、虚弱，请立即联系兽医，说明出生时间及首次发现异常的时间。",
+    "source": "英国 NADIS《仔猪脐部出血》",
+    "sourceUrl": "https://www.nadis.org.uk/disease-a-z/pigs/navel-bleeding/"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "umbilical-hernia",
+    "title": "猪脐疝",
+    "category": "全身健康",
+    "aliases": [
+      "脐疝",
+      "肚脐鼓包",
+      "仔猪脐部肿块",
+      "猪肚脐长包"
+    ],
+    "summary": "肚脐附近出现向外突出的包块可能与脐疝有关。留意包块大小的变化、表面有无擦伤以及猪走动时是否受影响。",
+    "cautions": "尽早请兽医辨明包块性质。若包块触地、出血或妨碍走动，应立即求助。",
+    "source": "加拿大安大略省农业、食品与农村事务厅《猪疝气管理指南》",
+    "sourceUrl": "https://files.ontario.ca/omafra-guidance-on-pigs-with-hernias-21-027-en-2023-05-17.pdf"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "piglet-anemia",
+    "title": "仔猪贫血",
+    "category": "全身健康",
+    "aliases": [
+      "小猪贫血",
+      "仔猪皮肤苍白",
+      "仔猪眼结膜苍白",
+      "仔猪脸色发白"
+    ],
+    "summary": "仔猪皮肤和眼结膜比平时苍白，可能提示贫血。观察时可比较同窝仔猪的外观，记录最早出现变化的日龄。",
+    "cautions": "苍白也可能与失血有关，不能据此判断是否缺铁。若仔猪突然变白、虚弱或有出血，应立即联系兽医。",
+    "source": "张掖市畜牧兽医局《猪的眼睛会说话，你看懂了吗？》",
+    "sourceUrl": "https://www.zhangye.gov.cn/xmj/ztzl/xmkj/201909/t20190910_320229.html"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "poor-body-condition",
+    "title": "猪消瘦与体况下降",
+    "category": "全身健康",
+    "aliases": [
+      "猪消瘦",
+      "猪越来越瘦",
+      "猪掉膘",
+      "猪体况下降"
+    ],
+    "summary": "猪的腰窝凹陷、肋骨和髋骨轮廓越来越明显，提示体况可能在下降。既要留意它能否吃到料，也要关注近期体重变化。",
+    "cautions": "吃料机会不足和消化吸收异常都可能影响体况。若持续消瘦，即使还能进食也应尽快请兽医评估。",
+    "source": "美国爱荷华州立大学推广部《患病猪与体弱猪的早期观察》",
+    "sourceUrl": "https://www.porkgateway.iastate.edu/resource/early-and-systematic-observations-improve-welfare-sick-or-compromised-pig"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "eye-irritation",
+    "title": "猪眼部发红与分泌物异常",
+    "category": "全身健康",
+    "aliases": [
+      "猪眼睛发红",
+      "猪眼屎多",
+      "猪眼分泌物",
+      "猪眼睛红肿"
+    ],
+    "summary": "观察猪能否自然睁开双眼，比较左右眼是否同样发红。眼角结痂、异常分泌物或眼下泪痕增多都值得记录。",
+    "cautions": "仅凭泪痕不能判断病因。若猪睁不开眼、眼睛变浑浊或出现脓性分泌物，请尽快联系兽医。",
+    "source": "美国爱荷华州立大学推广部《患病猪与体弱猪的早期观察》",
+    "sourceUrl": "https://www.porkgateway.iastate.edu/resource/early-and-systematic-observations-improve-welfare-sick-or-compromised-pig"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "gastric-ulcer",
+    "title": "猪胃溃疡",
+    "category": "消化健康",
+    "aliases": [
+      "胃溃疡",
+      "拉黑便",
+      "猪排黑便",
+      "猪柏油样便"
+    ],
+    "summary": "胃溃疡出血时，猪可能排出少量黑色、状似柏油的粪便。若出血持续，还可能出现虚弱、消瘦或生长变慢。",
+    "cautions": "柏油样黑便可能提示消化道出血。遇到这种情况或猪突然苍白无力，请立即联系兽医。",
+    "source": "《默沙东兽医手册》猪胃溃疡",
+    "sourceUrl": "https://www.msdvetmanual.com/digestive-system/gastrointestinal-ulcers-in-large-animals/gastric-ulcers-in-pigs"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "rectal-prolapse",
+    "title": "猪直肠脱垂",
+    "category": "消化健康",
+    "aliases": [
+      "直肠脱垂",
+      "脱肛",
+      "猪脱直肠",
+      "猪肛门突出"
+    ],
+    "summary": "直肠组织从肛门向外突出，俗称脱肛。仔猪和成年猪都可能遇到，突出部分容易被同栏猪咬伤。",
+    "cautions": "发现肛门有组织脱出，请立即联系兽医。说明出现时间、是否出血和有没有被同伴咬伤。",
+    "source": "英国 NADIS《猪直肠脱垂与直肠狭窄》",
+    "sourceUrl": "https://www.nadis.org.uk/disease-a-z/pigs/rectal-prolapse-and-rectal-stricture/"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "rectal-stricture",
+    "title": "猪直肠狭窄",
+    "category": "消化健康",
+    "aliases": [
+      "直肠狭窄",
+      "猪排便困难",
+      "猪肚子胀不排便",
+      "脱肛后排便困难"
+    ],
+    "summary": "生长猪排便越来越困难、腹部逐渐膨大时，兽医可能需要排查直肠狭窄。有些猪在脱肛外观恢复后仍会出现这一问题。",
+    "cautions": "腹胀加重或排不出粪便时请立即联系兽医，并说明最近一次排便时间和既往脱肛经历。",
+    "source": "英国 NADIS《猪直肠脱垂与直肠狭窄》",
+    "sourceUrl": "https://www.nadis.org.uk/disease-a-z/pigs/rectal-prolapse-and-rectal-stricture/"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "sow-dystocia",
+    "title": "母猪难产",
+    "category": "繁殖健康",
+    "aliases": [
+      "难产",
+      "母猪产不出仔",
+      "母猪一直用力",
+      "母猪分娩停滞"
+    ],
+    "summary": "同一窝仔猪的出生间隔可能不同。母猪反复明显用力却没有仔猪产出，或产仔过程停滞，需要警惕难产。",
+    "cautions": "请立即联系兽医，说明开始分娩的时间、已产仔数、上一头出生时间以及母猪当前的表现。",
+    "source": "英国 NADIS《母猪分娩过程》",
+    "sourceUrl": "https://www.nadis.org.uk/disease-a-z/pigs/farrowing-process"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "sow-low-milk",
+    "title": "母猪泌乳不足",
+    "category": "繁殖健康",
+    "aliases": [
+      "母猪没奶",
+      "母猪奶水不足",
+      "母猪少乳",
+      "母猪无乳",
+      "母猪不下奶"
+    ],
+    "summary": "有些母猪产后一直奶水不足，也有些在哺乳一段时间后奶量才减少。记录变化从何时开始，以及一窝里有多少仔猪吃不到奶。",
+    "cautions": "仔猪吸吮无力也会影响吃奶。若整窝吃不到奶或仔猪明显虚弱，请立即联系兽医，同时说明母猪饮水和采食情况。",
+    "source": "英国 NADIS《母猪无乳》",
+    "sourceUrl": "https://nadis.org.uk/disease-a-z/pigs/agalactia/"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "sow-mastitis",
+    "title": "母猪乳房炎",
+    "category": "繁殖健康",
+    "aliases": [
+      "乳房炎",
+      "母猪乳腺炎",
+      "母猪乳房红肿",
+      "母猪趴着不让吃奶"
+    ],
+    "summary": "乳房发红、肿硬、疼痛时，母猪可能趴卧护住乳房，不愿让仔猪靠近吃奶。请留意是一处乳区还是多处出现异常。",
+    "cautions": "乳房变化伴明显疼痛、母猪精神变差或仔猪无法吃奶时，请立即联系兽医。单凭奶量减少无法确定乳房炎。",
+    "source": "英国 NADIS《经产母猪与初产母猪的泌乳问题》",
+    "sourceUrl": "https://nadis.org.uk/disease-a-z/pigs/milking-problems-in-sows-and-gilts/"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "cold-stress",
+    "title": "猪冷应激",
+    "category": "环境与行为",
+    "aliases": [
+      "冷应激",
+      "猪怕冷",
+      "仔猪扎堆",
+      "猪挤成一团",
+      "猪打寒战",
+      "猪打冷颤"
+    ],
+    "summary": "猪在休息时层层挤在一起、身体发抖，可能是觉得冷。留意这种卧姿集中在哪些栏位、一天中的什么时段。",
+    "cautions": "记录躺卧区温度和同栏猪的表现。若个别猪持续发抖、精神差或不能起身，请及时联系兽医。",
+    "source": "美国爱荷华州立大学推广部《如何评估动物舒适度》",
+    "sourceUrl": "https://www.porkgateway.iastate.edu/resource/how-evaluate-animal-comfort"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "group-aggression",
+    "title": "猪并群打斗",
+    "category": "环境与行为",
+    "aliases": [
+      "并群打架",
+      "混群打架",
+      "混群打斗",
+      "猪打架",
+      "猪抢食打架"
+    ],
+    "summary": "陌生猪合栏后可能互相追咬，争抢饲料和饮水也会引发冲突。观察是否总是同一头猪被赶开，以及它能否正常吃喝。",
+    "cautions": "反复受伤或无法接近料槽、饮水点的猪需要及时帮助。请向饲养负责人和兽医说明冲突集中发生的位置和时段。",
+    "source": "英国环境、食品与农村事务部《猪福利实践守则》",
+    "sourceUrl": "https://www.gov.uk/government/publications/pigs-on-farm-welfare/caring-for-pigs"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "post-weaning-low-intake",
+    "title": "仔猪断奶后采食下降",
+    "category": "消化健康",
+    "aliases": [
+      "断奶应激",
+      "断奶不吃料",
+      "断奶后不吃料",
+      "断奶后采食量下降"
+    ],
+    "summary": "断奶仔猪离开母猪，又要从吃奶过渡到吃固体饲料，初期的采食量可能偏低、时多时少。留意是整栏吃得少，还是个别仔猪始终不吃。",
+    "cautions": "请记录断奶日期和采食、饮水的变化。若仔猪不吃不喝、反应迟钝或持续拉稀，应尽快联系兽医。",
+    "source": "英国农业与园艺发展委员会（AHDB）《断奶仔猪的饲喂》",
+    "sourceUrl": "https://ahdb.org.uk/knowledge-library/feeding-the-weaned-pig"
+  },
+  {
+    "kind": "DISEASE",
+    "slug": "hoof-cracks",
+    "title": "猪蹄裂",
+    "category": "肢蹄健康",
+    "aliases": [
+      "猪裂蹄",
+      "猪蹄壳开裂",
+      "猪蹄开裂",
+      "猪蹄横裂"
+    ],
+    "summary": "蹄壳出现横向裂纹时，可记录裂纹所在的蹄、首次发现时间及行走变化。若还出现脱毛或皮肤异常，也应一并说明。",
+    "cautions": "某些营养问题会影响蹄壳健康，但仅凭裂纹无法判断原因。若伴出血、明显疼痛或不能负重，请及时联系兽医。",
+    "source": "《默沙东兽医手册》猪营养性疾病",
+    "sourceUrl": "https://www.msdvetmanual.com/management-and-nutrition/nutrition-pigs/nutritional-diseases-of-pigs?client=v"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "enrofloxacin",
+    "title": "恩诺沙星",
+    "category": "抗菌药",
+    "aliases": [
+      "Enrofloxacin",
+      "恩诺沙星颗粒"
+    ],
+    "summary": "恩诺沙星属于氟喹诺酮类抗菌药。包装上写的“颗粒”指剂型，说明书中的“主要成分”一栏可用于确认药名。",
+    "cautions": "该颗粒说明书提示耐药风险。不要自行长期用药，也不要将其休药期套用到其他制剂。",
+    "source": "农业农村部《恩诺沙星颗粒说明书》",
+    "sourceUrl": "https://www.moa.gov.cn/nybgb/2025/202505/202506/P020250613550798291920.pdf#page=95"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "marbofloxacin",
+    "title": "马波沙星",
+    "category": "抗菌药",
+    "aliases": [
+      "Marbofloxacin",
+      "马波沙星注射液"
+    ],
+    "summary": "马波沙星属于氟喹诺酮类抗菌药。所引文件同时收录片剂和注射液，片剂说明书列有犬、猫，注射液说明书另有母猪相关条目。",
+    "cautions": "核对时要找到与实物剂型一致的说明书。不能把犬猫用产品的说明套用于猪。",
+    "source": "农业农村部《马波沙星注射液说明书》",
+    "sourceUrl": "https://www.moa.gov.cn/govpublic/xmsyj/202412/P020241213353196617304.pdf#page=3"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "cefquinome",
+    "title": "头孢喹肟",
+    "category": "抗菌药",
+    "aliases": [
+      "Cefquinome",
+      "硫酸头孢喹肟",
+      "硫酸头孢喹肟注射液"
+    ],
+    "summary": "头孢喹肟是头孢菌素类抗菌药。“硫酸头孢喹肟注射液”的说明书将牛和猪的休药期分别列出，查阅时需要按动物种类区分。",
+    "cautions": "头孢喹肟与头孢噻呋的药名相似。处方只写“头孢”时，请联系开方兽医确认具体成分和制剂。",
+    "source": "农业农村部《硫酸头孢喹肟注射液说明书》",
+    "sourceUrl": "https://www.moa.gov.cn/govpublic/xmsyj/202403/P020240318411263940772.pdf#page=1"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "tilmicosin",
+    "title": "替米考星",
+    "category": "抗菌药",
+    "aliases": [
+      "Tilmicosin",
+      "磷酸替米考星",
+      "磷酸替米考星可溶性粉"
+    ],
+    "summary": "替米考星属于大环内酯类抗菌药。“磷酸替米考星可溶性粉”中的“磷酸替米考星”是主要成分，“可溶性粉”说明了制剂类型。",
+    "cautions": "该粉剂的说明书提示皮肤、眼睛刺激和过敏风险。查阅注意事项时也要看操作人员的防护要求。",
+    "source": "农业农村部《磷酸替米考星可溶性粉说明书》",
+    "sourceUrl": "https://www.moa.gov.cn/nybgb/2025/202509/202509/P020250917326063304436.pdf#page=29"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "tulathromycin",
+    "title": "泰拉霉素",
+    "category": "抗菌药",
+    "aliases": [
+      "Tulathromycin",
+      "泰拉霉素注射液"
+    ],
+    "summary": "泰拉霉素属于大环内酯类抗菌药。所引文件分别列出了泰拉霉素的标签和泰拉霉素注射液的说明书，核对成品时要看后者。",
+    "cautions": "该注射液对过敏史和同时使用的其他药物有明确限制。请把既往反应和现用药品清单一并告知兽医。",
+    "source": "农业农村部《泰拉霉素注射液说明书》",
+    "sourceUrl": "https://www.moa.gov.cn/nybgb/2022/202210/202211/P020221115393503505411.pdf#page=92"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "tiamulin",
+    "title": "泰妙菌素",
+    "category": "抗菌药",
+    "aliases": [
+      "Tiamulin",
+      "延胡索酸泰妙菌素",
+      "延胡索酸泰妙菌素可溶性粉"
+    ],
+    "summary": "泰妙菌素属于截短侧耳素类抗菌药。查询延胡索酸泰妙菌素可溶性粉时，除了药名，还需留意说明书对饲料中其他药物成分的警示。",
+    "cautions": "部分饲料用药与该制剂存在严重相互作用。请让兽医一并核对饲料标签和近期用药记录，勿自行搭配。",
+    "source": "农业农村部《延胡索酸泰妙菌素可溶性粉说明书》",
+    "sourceUrl": "https://www.moa.gov.cn/nybgb/2024/202407/202408/P020240812349054308228.pdf#page=68"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "fenbendazole",
+    "title": "芬苯达唑",
+    "category": "抗寄生虫药",
+    "aliases": [
+      "Fenbendazole",
+      "芬苯达唑粉"
+    ],
+    "summary": "芬苯达唑属于苯并咪唑类驱虫药。所引芬苯达唑粉说明书分别提到线虫、绦虫和吸虫，对不同寄生虫的作用有差异。",
+    "cautions": "仅凭“驱虫药”三个字无法判断适用范围。芬苯达唑与阿苯达唑也要分开核对，勿凭近似药名替换。",
+    "source": "农业农村部《芬苯达唑粉说明书》",
+    "sourceUrl": "https://www.moa.gov.cn/govpublic/xmsyj/202401/P020240117637563029882.pdf#page=5"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "toltrazuril",
+    "title": "托曲珠利",
+    "category": "抗寄生虫药",
+    "aliases": [
+      "Toltrazuril",
+      "托曲珠利混悬液"
+    ],
+    "summary": "托曲珠利是抗球虫药。托曲珠利混悬液的说明书中有仔猪相关信息，查阅时应留意适用的动物和生长阶段。",
+    "cautions": "仔猪腹泻有多种原因。单凭腹泻不能判断有球虫感染，请先由兽医评估。",
+    "source": "农业农村部《托曲珠利混悬液说明书》",
+    "sourceUrl": "https://www.moa.gov.cn/nybgb/2024/202407/202408/P020240812333143608241.pdf#page=4"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "doxycycline",
+    "title": "多西环素",
+    "category": "抗菌药",
+    "aliases": [
+      "Doxycycline",
+      "强力霉素",
+      "盐酸多西环素",
+      "盐酸多西环素可溶性粉"
+    ],
+    "summary": "多西环素属于四环素类抗菌药。处方药目录将盐酸多西环素可溶性粉、片剂和注射液分别列出，另有标注“水产用”的粉剂。",
+    "cautions": "检索到同一成分后还需核对剂型和适用动物。不得把标有“水产用”的制剂用于猪。",
+    "source": "农业部公告第1997号《兽用处方药品种目录（第一批）》",
+    "sourceUrl": "https://nyncw.sh.gov.cn/zxgkxx/20180808/0009-82454.html"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "lincomycin",
+    "title": "林可霉素",
+    "category": "抗菌药",
+    "aliases": [
+      "Lincomycin",
+      "盐酸林可霉素",
+      "盐酸林可霉素预混剂",
+      "盐酸林可霉素注射液"
+    ],
+    "summary": "林可霉素属于林可胺类抗菌药。目录中有盐酸林可霉素预混剂，也有同时列出林可霉素和大观霉素的预混剂。",
+    "cautions": "核对处方时要看全名和全部有效成分。只记下第一个药名，容易遗漏复方中的另一种成分。",
+    "source": "农业部公告第1997号《兽用处方药品种目录（第一批）》",
+    "sourceUrl": "https://nyncw.sh.gov.cn/zxgkxx/20180808/0009-82454.html"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "gentamicin",
+    "title": "庆大霉素",
+    "category": "抗菌药",
+    "aliases": [
+      "Gentamicin",
+      "硫酸庆大霉素",
+      "硫酸庆大霉素注射液"
+    ],
+    "summary": "庆大霉素属于氨基糖苷类抗菌药。处方药目录中列有硫酸庆大霉素注射液，核对包装时可从完整通用名识别成分与剂型。",
+    "cautions": "“庆大”这样的简称无法说明产品是否为兽用制剂。请核实兽药批准信息，禁止给猪使用人用药品。",
+    "source": "农业部公告第1997号《兽用处方药品种目录（第一批）》",
+    "sourceUrl": "https://nyncw.sh.gov.cn/zxgkxx/20180808/0009-82454.html"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "neomycin",
+    "title": "新霉素",
+    "category": "抗菌药",
+    "aliases": [
+      "Neomycin",
+      "硫酸新霉素",
+      "硫酸新霉素可溶性粉",
+      "硫酸新霉素预混剂"
+    ],
+    "summary": "新霉素属于氨基糖苷类抗菌药。硫酸新霉素可溶性粉和硫酸新霉素预混剂都可能呈粉状，包装上的完整剂型名称有助于区分。",
+    "cautions": "只看到粉末或分装袋上的简称时，无法确认是哪一种制剂。找不到原包装和说明书时请暂停使用。",
+    "source": "农业部公告第1997号《兽用处方药品种目录（第一批）》",
+    "sourceUrl": "https://nyncw.sh.gov.cn/zxgkxx/20180808/0009-82454.html"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "apramycin",
+    "title": "安普霉素",
+    "category": "抗菌药",
+    "aliases": [
+      "Apramycin",
+      "硫酸安普霉素",
+      "硫酸安普霉素可溶性粉",
+      "硫酸安普霉素预混剂"
+    ],
+    "summary": "安普霉素是氨基糖苷类抗菌药。处方药目录列有硫酸安普霉素注射液、可溶性粉和预混剂，三者对应不同的产品名称。",
+    "cautions": "处方药目录用于识别药品类别。具体产品是否获准用于猪，还需查阅该产品现行批准的说明书。",
+    "source": "农业部公告第1997号《兽用处方药品种目录（第一批）》",
+    "sourceUrl": "https://nyncw.sh.gov.cn/zxgkxx/20180808/0009-82454.html"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "ampicillin",
+    "title": "氨苄西林",
+    "category": "抗菌药",
+    "aliases": [
+      "Ampicillin",
+      "氨苄西林可溶性粉",
+      "氨苄西林混悬注射液",
+      "注射用氨苄西林钠"
+    ],
+    "summary": "氨苄西林属于β-内酰胺类抗菌药。注射用氨苄西林钠与氨苄西林混悬注射液在目录中分列，名称中的“钠”和“混悬”都应保留。",
+    "cautions": "交接时不要简写成“西林”。氨苄西林和阿莫西林是两种成分，请按处方逐字核对。",
+    "source": "农业部公告第1997号《兽用处方药品种目录（第一批）》",
+    "sourceUrl": "https://nyncw.sh.gov.cn/zxgkxx/20180808/0009-82454.html"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "danofloxacin",
+    "title": "达氟沙星",
+    "category": "抗菌药",
+    "aliases": [
+      "Danofloxacin",
+      "甲磺酸达氟沙星",
+      "甲磺酸达氟沙星注射液"
+    ],
+    "summary": "达氟沙星属于喹诺酮类抗菌药。处方药目录分别列有甲磺酸达氟沙星溶液和甲磺酸达氟沙星注射液，查找标签时应看清“注射”二字。",
+    "cautions": "不能凭液体外观推断使用方式。若标签与处方中的剂型不符，请先向兽医核实。",
+    "source": "农业部公告第1997号《兽用处方药品种目录（第一批）》",
+    "sourceUrl": "https://nyncw.sh.gov.cn/zxgkxx/20180808/0009-82454.html"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "sulfamonomethoxine",
+    "title": "磺胺间甲氧嘧啶",
+    "category": "抗菌药",
+    "aliases": [
+      "Sulfamonomethoxine",
+      "磺胺间甲氧嘧啶粉",
+      "磺胺间甲氧嘧啶预混剂"
+    ],
+    "summary": "磺胺间甲氧嘧啶属于磺胺类抗菌药。目录还列有含磺胺对甲氧嘧啶的产品，名称中的“间”和“对”区分了两种成分。",
+    "cautions": "查看实物时，还要留意名称中有无“复方”及“钠”字。不同产品的成分和说明书需要分别核对。",
+    "source": "农业部公告第1997号《兽用处方药品种目录（第一批）》",
+    "sourceUrl": "https://nyncw.sh.gov.cn/zxgkxx/20180808/0009-82454.html"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "veterinary-trace-code",
+    "title": "兽药追溯二维码",
+    "category": "用药安全",
+    "aliases": [
+      "兽药追溯码",
+      "兽药二维码",
+      "兽药扫码",
+      "追溯二维码",
+      "兽药防伪码"
+    ],
+    "summary": "兽药追溯二维码可用于核对产品信息。通过官方兽药查询服务扫码后，逐项比对结果与销售包装上的产品名称、厂家等信息。",
+    "cautions": "印有二维码不能单独证明产品合规。扫码次数也不能说明质量好坏，遇到信息不一致应先暂停使用并核实。",
+    "source": "中国兽药协会《兽药网络经营与购买合规指引》",
+    "sourceUrl": "https://xmsyj.moa.gov.cn/zcjd/202609/t20260910_6487581.htm"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "veterinary-online-purchase",
+    "title": "网络购买兽药",
+    "category": "用药安全",
+    "aliases": [
+      "网购兽药",
+      "网上买兽药",
+      "兽药网购",
+      "兽药经营许可证"
+    ],
+    "summary": "网上选购兽药时，先核对商家的许可资质，再到国家兽药基础数据库比对产品批准信息和适用动物。收货时还要检查销售包装和实物是否相符。",
+    "cautions": "警惕把饲料当兽药宣传或夸大适用范围的商家。需要处方的药品仍要遵守处方要求。",
+    "source": "中国兽药协会《兽药网络经营与购买合规指引》",
+    "sourceUrl": "https://xmsyj.moa.gov.cn/zcjd/202609/t20260910_6487581.htm"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "veterinary-use-records",
+    "title": "兽药使用记录",
+    "category": "用药安全",
+    "aliases": [
+      "用药记录",
+      "兽药使用台账",
+      "用药台账",
+      "兽药使用档案"
+    ],
+    "summary": "兽药使用单位应建立用药记录。为便于出栏前核对，可把猪群批次、药品全名、实际用药日期和停药日期对应起来。",
+    "cautions": "对有休药期要求的兽药，饲养者须向购买者或屠宰者提供真实准确的用药记录。不能用采购日期推算停药日期。",
+    "source": "国务院《兽药管理条例》",
+    "sourceUrl": "https://xzfg.moj.gov.cn/front/law/detail?LawID=981"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "veterinary-adverse-reactions",
+    "title": "兽药不良反应",
+    "category": "用药安全",
+    "aliases": [
+      "用药不良反应",
+      "兽药不良反应报告",
+      "用药后异常",
+      "疑似不良反应"
+    ],
+    "summary": "用药后出现异常，请及时联系兽医，并保留药品包装、批号、用药时间和异常表现等信息，方便判断是否与药品有关。",
+    "cautions": "兽药使用单位等发现可能与用药有关的严重不良反应，应立即向所在地政府兽医行政管理部门报告，不能等到确认原因才报告。",
+    "source": "国务院《兽药管理条例》",
+    "sourceUrl": "https://xzfg.moj.gov.cn/front/law/detail?LawID=981"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "veterinary-raw-materials",
+    "title": "兽用原料药",
+    "category": "用药安全",
+    "aliases": [
+      "兽药原料药",
+      "原料药",
+      "原料药拌料"
+    ],
+    "summary": "兽用原料药供药品生产使用。法规禁止拆零销售兽用原料药，也禁止将其销售给兽药生产企业以外的单位和个人。",
+    "cautions": "养殖场不得将原料药直接添加到饲料、动物饮水中或直接饲喂动物。请警惕用“高纯度散粉”代替合规制剂的宣传。",
+    "source": "国务院《兽药管理条例》",
+    "sourceUrl": "https://xzfg.moj.gov.cn/front/law/detail?LawID=981"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "veterinary-human-medicines",
+    "title": "人用药品与兽药",
+    "category": "用药安全",
+    "aliases": [
+      "人药兽用",
+      "人用药品",
+      "人用药",
+      "人药给猪吃",
+      "给猪吃人药"
+    ],
+    "summary": "《兽药管理条例》禁止将人用药品用于动物。即使成分名称相同，家中的人用药也不能拿来给猪使用。",
+    "cautions": "若已误用，尽快联系兽医，如实说明药品名称和误用时间。出栏前还需核实食品安全风险。",
+    "source": "国务院《兽药管理条例》",
+    "sourceUrl": "https://xzfg.moj.gov.cn/front/law/detail?LawID=981"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "veterinary-substandard-products",
+    "title": "假兽药与劣兽药",
+    "category": "用药安全",
+    "aliases": [
+      "假兽药",
+      "劣兽药",
+      "假劣兽药",
+      "过期兽药",
+      "兽药过期"
+    ],
+    "summary": "按《兽药管理条例》，以非兽药冒充兽药属于假兽药，变质或受污染的产品按假兽药处理。超过有效期或擅改产品批号的属于劣兽药。",
+    "cautions": "发现可疑产品请勿继续使用，妥善保留包装与购买凭证，向当地农业农村部门反映。",
+    "source": "国务院《兽药管理条例》",
+    "sourceUrl": "https://xzfg.moj.gov.cn/front/law/detail?LawID=981"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "veterinary-antimicrobial-resistance",
+    "title": "兽用抗菌药与耐药性",
+    "category": "用药安全",
+    "aliases": [
+      "抗菌药耐药性",
+      "耐药性",
+      "细菌耐药",
+      "抗生素耐药",
+      "抗菌药滥用"
+    ],
+    "summary": "细菌对抗菌药的敏感性降低，可能影响原有药物的效果。兽医需要结合诊断和必要的药敏检测结果判断是否需要抗菌药。",
+    "cautions": "症状未改善有多种可能，不能据此认定已经耐药。请向兽医说明既往用药情况，勿擅自换药或延长疗程。",
+    "source": "福建省农业农村厅《兽用抗菌药物使用原则》",
+    "sourceUrl": "https://nynct.fujian.gov.cn/ztzl/kpxj/ggwssjl/202403/t20240320_6417248.htm"
+  },
+  {
+    "kind": "MEDICINE",
+    "slug": "veterinary-use-limits",
+    "title": "兽药超范围使用",
+    "category": "用药安全",
+    "aliases": [
+      "超范围用药",
+      "超疗程用药",
+      "三超用药",
+      "超剂量用药",
+      "兽药适用动物"
+    ],
+    "summary": "核对用药范围时，先看批准说明书列出的动物和适用情形，再核实处方是否与说明书相符。标有其他动物用途的产品不能直接套用于猪。",
+    "cautions": "擅自超出适用范围、增加用量或延长疗程都存在风险。信息不清或处方与说明书不符时，请先联系开方兽医。",
+    "source": "上海市金山区农业委员会《兽药规范使用应知应会》",
+    "sourceUrl": "https://nyncw.sh.gov.cn/snzt_nysyzhzz_kpxc/20261030/f1847ea5607642519a9c3317b1864d42.html"
   }
 ]
