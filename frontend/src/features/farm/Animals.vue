@@ -21,6 +21,7 @@ import {
 } from 'element-plus'
 import { useSession } from '@/stores/session'
 import { err, time } from '@/shared/utils/format'
+import CorrectionDialog from './CorrectionDialog.vue'
 import WeightHistory from './WeightHistory.vue'
 type Assignment = {
   batch: string
@@ -31,7 +32,7 @@ type Assignment = {
   inboundId?: string
   outboundId?: string
 }
-type CaseLink = { caseId?: string; caseNo: string; phase: string; occurredAt: string; incidentId: string }
+type CaseLink = { linkId?:string; voided?:boolean; caseId?: string; caseNo: string; phase: string; occurredAt: string; incidentId: string }
 type Animal = Assignment & {
   assignmentId: string
   weights?: {id:string; kg:number; measuredAt:string; house:string; pen:string}[]
@@ -92,6 +93,11 @@ async function run(fn: () => Promise<void>) {
   } finally {
     busy.value = false
   }
+}
+const correction = ref<InstanceType<typeof CorrectionDialog>>()
+function refreshCorrection(){
+  const id=detail.value?.id
+  if(id)run(()=>load(id))
 }
 const kg = ref('')
 function weigh() {
@@ -256,6 +262,7 @@ onMounted(() => run(() => load(props.target)))
       <template v-if="detail">
         <h2>{{ detail.house }} · {{ detail.pen }} · {{ detail.batch }}</h2>
         <p>{{ detail.status === 'ACTIVE' ? '当前在栏' : '已出栏 · ' + time(detail.toAt || '') }}</p>
+        <ElButton v-if="s.manager" :disabled="busy" @click="correction?.open('TAG',detail.id,detail.earTag)">更正耳标与历史</ElButton>
         <h2>称重记录</h2>
         <div class="line" v-if="s.manager && detail.status==='ACTIVE' && detail.assignmentId">
           <ElInput v-model.trim="kg" placeholder="当前实测体重" aria-label="当前实测体重" style="max-width:200px">
@@ -263,7 +270,8 @@ onMounted(() => run(() => load(props.target)))
           </ElInput>
           <ElButton :loading="busy" :disabled="!kg" @click="weigh">登记本次体重</ElButton>
         </div>
-        <WeightHistory v-if="detail.weights" :key="detail.id + (detail.weights[0]?.id || '')" :points="detail.weights"/>
+        <WeightHistory v-if="detail.weights" :key="detail.id + detail.rowVersion + (detail.weights[0]?.id || '')" :points="detail.weights"
+          :editable="!!s.manager && !busy" @correct="(point)=>correction?.open('WEIGHT',point.id,time(point.measuredAt))"/>
         <h2>归属历史</h2>
         <ElTimeline
           ><ElTimelineItem
@@ -284,8 +292,10 @@ onMounted(() => run(() => load(props.target)))
               c.caseNo
             }}</ElButton
             ><strong v-else>{{ c.caseNo }}</strong
-            ><ElTag>{{ states[c.phase] || '处理中' }}</ElTag
+            ><ElTag v-if="c.voided" type="info">已撤销关联</ElTag><ElTag v-else>{{ states[c.phase] || '处理中' }}</ElTag
             >{{ time(c.occurredAt) }}
+            <ElButton v-if="c.linkId" link type="primary" :disabled="busy"
+              @click="correction?.open('CASE',c.linkId,c.caseNo+' · '+time(c.occurredAt))">更正关联与历史</ElButton>
           </div>
         </template>
         <template v-if="detail.candidates?.length">
@@ -316,6 +326,7 @@ onMounted(() => run(() => load(props.target)))
       </ElForm>
       <ElAlert v-if="error" type="error" :title="error" :closable="false" />
     </MzDrawer>
+    <CorrectionDialog ref="correction" @saved="refreshCorrection"/>
   </section>
 </template>
 <style scoped>

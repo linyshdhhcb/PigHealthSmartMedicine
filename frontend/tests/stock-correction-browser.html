@@ -1,0 +1,47 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<div id="app"></div><script type="module">
+import {createApp,h,ref} from 'vue'
+import {createPinia} from 'pinia'
+import 'element-plus/dist/index.css'
+import 'element-plus/theme-chalk/dark/css-vars.css'
+import '@/styles/index.css'
+import {useSession} from '@/stores/session'
+import MedicineInventory from '@/features/medicine/MedicineInventory.vue'
+import ReviewCoverage from '@/features/medicine/components/ReviewCoverage.vue'
+import Animals from '@/features/farm/Animals.vue'
+import NameCorrection from '@/features/farm/NameCorrection.vue'
+
+const params=new URLSearchParams(location.search)
+document.documentElement.classList.toggle('dark',params.has('dark'))
+const app=createApp({setup(){
+  const s=useSession()
+  s.me={user:{spaceId:'farm',login:'test',contextVersion:1,sessionId:'session'},spaces:[{id:'farm'}],bindings:[{role:'FARM_MANAGER'},{role:'VET'}]}
+  const at='2026-12-25T11:00:00Z'
+  const output=ref([])
+  const animal={id:'pig',earTag:'T-001',house:'测试舍',pen:'栏一',batch:'B',status:'ACTIVE',rowVersion:2,
+    weights:[{id:'sample',kg:13.5,measuredAt:at,house:'测试舍',pen:'栏一'}],history:[],
+    cases:[{caseId:'case',linkId:'link',phase:'ASSESSMENT',occurredAt:at,caseNo:'QA-01'}]}
+  const values={pig:animal.earTag,sample:'13.500',link:'LINKED',house:'测试舍'}
+  const source={id:'med',entryId:'entry',revision:2,code:'TEST',title:'合成目录条目',valid:true}
+  const lot={...source,id:'lot',medicineEntryId:'entry',medicineRevisionId:'old',revision:1,lotNo:'QA-1',
+    recallReason:'合成召回',unit:'盒',usable:false,catalogStatus:'ARCHIVED',balance:12,expiresOn:'2030-02-02'}
+  s.api=async(path,method,body,version)=>{
+    if(method==='POST'||method==='PUT'){output.value.push({path,body,version});return 'record'}
+    if(path.endsWith('/review-coverage'))return [{house:'测试舍',pen:'栏一',pending:1,candidateAvailable:false}]
+    if(path.endsWith('/animals'))return [animal]
+    if(path.endsWith('/animals/pig'))return animal
+    if(path.includes('/corrections/'))return {currentValue:values[path.split('/').pop()],rowVersion:2,history:[]}
+    if(path.endsWith('/medicines'))return [source]
+    if(path.endsWith('/lots'))return [lot]
+    if(path.includes('/overview?'))return {window:{days:7,to:'2026-12-26'},summary:{lotCount:1,expiringLotCount:0,unknownExpiryLotCount:0,expiredLotCount:0},
+      groups:[{title:source.title,medicineEntryId:'entry',unit:'盒',balance:12,usableBalance:0,prescriptionBalance:0,stockStatus:'OUT_OF_STOCK',minimumBalance:null,thresholdVersion:0}],
+      trend:[],alerts:[]}
+    throw Error('unexpected synthetic request')
+  }
+  return ()=>h('main',{style:'padding:16px'},[
+    ...(params.has('animals')?[h(NameCorrection,{kind:'houses',rows:[{id:'house',code:'A',name:'测试舍'}]}),h(Animals,{target:''})]:[h(ReviewCoverage),h(MedicineInventory)]),
+    h('output',{hidden:true},JSON.stringify(output.value))
+  ])
+}})
+app.use(createPinia()).mount('#app')
+</script></html>

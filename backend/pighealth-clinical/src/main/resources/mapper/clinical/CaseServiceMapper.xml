@@ -90,7 +90,7 @@
   </select>
 
   <select id="findAnimals" resultType="map">
-    select distinct h.id,h.ear_tag as "earTag",ac.incident_id as "incidentId" from animal_case ac
+    select distinct h.id,h.ear_tag as "earTag",ac.incident_id as "incidentId" from current_animal_case ac
     join animal_history h on h.id=ac.animal_id and h.to_at is null
     join duty_candidate c on c.pen_id=h.pen_id and c.role='VET' and c.account_id=#{actor}
     where ac.case_id=#{id} and ac.farm_id=#{farm} order by "earTag"

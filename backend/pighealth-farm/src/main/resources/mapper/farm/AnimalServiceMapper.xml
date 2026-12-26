@@ -2,7 +2,10 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.linyi.pighealth.farm.mapper.AnimalServiceMapper">
   <select id="weights" resultType="com.linyi.pighealth.farm.vo.WeightPoint">
-    select w.id,w.kg,w.measured_at as "measuredAt",h.house,h.pen
+    select w.id,coalesce((
+      select replacement::numeric from farm_correction c where c.farm_id=w.farm_id and c.kind='WEIGHT'
+      and c.target_id=w.id order by c.source_version desc limit 1
+    ),w.kg) as kg,w.measured_at as "measuredAt",h.house,h.pen
     from animal_weight w join animal_history h on h.farm_id=w.farm_id and h.id=w.animal_id
       and h.assignment_id=w.assignment_id
     where w.farm_id=#{farm} and w.animal_id=#{id}
@@ -40,6 +43,13 @@
 
   <select id="findCases" resultType="map">
     select k.case_no as "caseNo",p.phase,i.occurred_at as "occurredAt",
+    case when k.owner_vet_id=#{actor} and exists(select from open_clinical_case oc where oc.id=k.id)
+      and exists(select from case_incident ci where ci.case_id=a.case_id and ci.incident_id=a.incident_id and ci.ended_at is null)
+      and exists(select from animal_assignment q join duty_candidate dc on dc.farm_id=q.farm_id
+          and dc.pen_id=q.pen_id and dc.role='VET' and dc.account_id=#{actor}
+          where q.animal_id=a.animal_id and q.to_at is null)
+      then a.id end as "linkId",
+    not exists(select from current_animal_case ac where ac.id=a.id) as voided,
     case when k.owner_vet_id=#{actor} and exists(select 1 from accessible_case v where v.id=k.id) then k.id end as "caseId"
     from animal_case a join clinical_case k on k.id=a.case_id join case_phase p on p.id=k.id
     join incident i on i.id=a.incident_id where a.farm_id=#{farm} and a.animal_id=#{id}

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.linyi.pighealth.farm.mapper.FarmCorrectionMapper">
+  <select id="target" resultType="com.linyi.pighealth.farm.vo.CorrectionView$Target">
+    <choose>
+      <when test="kind == 'HOUSE'">
+        select id as owner,name as "currentValue",row_version as "rowVersion"
+        from house where farm_id=#{farm} and id=#{target}
+      </when>
+      <when test="kind == 'PEN'">
+        select id as owner,name as "currentValue",row_version as "rowVersion"
+        from pen where farm_id=#{farm} and id=#{target}
+      </when>
+      <when test="kind == 'TAG'">
+        select id as owner,ear_tag as "currentValue",row_version as "rowVersion"
+        from animal where farm_id=#{farm} and id=#{target}
+      </when>
+      <when test="kind == 'WEIGHT'">
+        select a.id as owner,coalesce((
+          select replacement from farm_correction c where c.farm_id=w.farm_id and c.kind='WEIGHT'
+          and c.target_id=w.id order by c.source_version desc limit 1
+        ),w.kg::text) as "currentValue",a.row_version as "rowVersion"
+        from animal_weight w join animal a on a.farm_id=w.farm_id and a.id=w.animal_id
+        where w.farm_id=#{farm} and w.id=#{target}
+      </when>
+      <otherwise>
+        select a.id as owner,case when exists(select from current_animal_case x where x.id=l.id)
+          then 'LINKED' else 'VOID' end as "currentValue",a.row_version as "rowVersion"
+        from animal_case l join animal a on a.id=l.animal_id and a.farm_id=l.farm_id
+        join open_clinical_case k on k.id=l.case_id and k.farm_id=l.farm_id and k.owner_vet_id=#{actor}
+        join case_incident i on i.case_id=l.case_id and i.incident_id=l.incident_id and i.ended_at is null
+        where #{kind}='CASE' and l.farm_id=#{farm} and l.id=#{target}
+        and exists(select from animal_assignment q join duty_candidate dc
+          on dc.farm_id=q.farm_id and dc.pen_id=q.pen_id and dc.role='VET' and dc.account_id=#{actor}
+          where q.animal_id=a.id and q.to_at is null)
+      </otherwise>
+    </choose>
+  </select>
+
+  <select id="history" resultType="com.linyi.pighealth.farm.vo.CorrectionView$Change">
+    select c.previous_value as "previousValue",c.replacement,c.reason,a.login_norm as actor,c.created_at as "createdAt"
+    from farm_correction c join account a on a.id=c.actor
+    where c.farm_id=#{farm} and c.kind=#{kind} and c.target_id=#{target}
+    order by c.source_version desc
+  </select>
+
+  <select id="conflicts" resultType="boolean">
+    select exists(
+      <choose>
+        <when test="scope.kind == 'HOUSE'">
+          select from house where upper(name)=upper(#{replacement})
+        </when>
+        <when test="scope.kind == 'PEN'">
+          select from pen where upper(name)=upper(#{replacement})
+          and house_id=(select house_id from pen where farm_id=#{scope.farm} and id=#{scope.target})
+        </when>
+        <otherwise>
+          select from animal where upper(ear_tag)=upper(#{replacement})
+        </otherwise>
+      </choose>
+      and farm_id=#{scope.farm} and id&lt;&gt;#{scope.target}
+    )
+  </select>
+
+  <update id="updateOwner">
+    <choose>
+      <when test="scope.kind == 'HOUSE'">update house set name=#{replacement},</when>
+      <when test="scope.kind == 'PEN'">update pen set name=#{replacement},</when>
+      <when test="scope.kind == 'TAG'">update animal set ear_tag=#{replacement},</when>
+      <otherwise>update animal set</otherwise>
+    </choose>
+    row_version=row_version+1 where farm_id=#{scope.farm} and id=#{subject.owner}
+    and row_version=#{subject.rowVersion}
+  </update>
+
+  <select id="append" resultType="java.util.UUID" affectData="true" flushCache="true">
+    insert into farm_correction(farm_id,kind,target_id,source_version,previous_value,replacement,reason,actor)
+    values(#{scope.farm},#{scope.kind},#{scope.target},#{subject.rowVersion},#{subject.currentValue},
+      #{replacement},#{reason},#{scope.actor}) returning id
+  </select>
+</mapper>

@@ -16,7 +16,7 @@ type Animal = Position & {
   earTag: string
   status: string
   history: Position[]
-  cases: { caseId?: string; caseNo: string; occurredAt: string }[]
+  cases: { voided?: boolean; caseId?: string; caseNo: string; occurredAt: string }[]
 }
 const context = scope.value
 const active = computed(() => farm.value && scope.value === context)
@@ -133,7 +133,7 @@ onHide(() => {
         </view>
         <view v-if="item.cases.length" class="heading">关联病例</view>
         <view v-for="(c, i) in item.cases" :key="i" class="card"
-          ><view>{{ c.caseNo }} · {{ new Date(c.occurredAt).toLocaleString() }}</view
+          ><view>{{ c.voided ? '已撤销关联 · ' : '' }}{{ c.caseNo }} · {{ new Date(c.occurredAt).toLocaleString() }}</view
           ><button v-if="vet && c.caseId" @tap="openCase(c.caseId)">查看病例</button></view
         >
       </template>

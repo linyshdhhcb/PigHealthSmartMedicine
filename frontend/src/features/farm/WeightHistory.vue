@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
-import { ElTable, ElTableColumn } from 'element-plus'
+import { ElButton, ElTable, ElTableColumn } from 'element-plus'
 import { time } from '@/shared/utils/format'
 import { init, use, type ECharts } from 'echarts/core'
 import { LineChart } from 'echarts/charts'
@@ -8,7 +8,9 @@ import { GridComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 
 use([LineChart, GridComponent, TooltipComponent, CanvasRenderer])
-const props = defineProps<{ points: {measuredAt:string; kg:number; pen:string; house:string}[] }>()
+type Point = {id:string; measuredAt:string; kg:number; pen:string; house:string}
+const props = defineProps<{ points: Point[]; editable?:boolean }>()
+defineEmits<{correct:[point:Point]}>()
 const host = ref<HTMLElement>()
 let chart: ECharts | undefined
 const observer = new ResizeObserver(() => chart?.resize())
@@ -37,6 +39,9 @@ onUnmounted(() => { observer.disconnect(); chart?.dispose() })
     <ElTableColumn prop="kg" label="体重 (kg)" min-width="108"/>
     <ElTableColumn label="登记位置" min-width="122">
       <template #default="{row}">{{row.house}} · {{row.pen}}</template>
+    </ElTableColumn>
+    <ElTableColumn v-if="editable" label="操作" width="132">
+      <template #default="{row}"><ElButton link type="primary" @click="$emit('correct',row as Point)">更正与历史</ElButton></template>
     </ElTableColumn>
   </ElTable>
 </template>

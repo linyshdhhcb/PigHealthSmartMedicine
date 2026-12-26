@@ -28,7 +28,7 @@ interface Position {
   correctsId?: string
 }
 const props = defineProps<{ batch: Row }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; ledger: [id: string] }>()
 const s = useSession()
 const open = ref(true),
   loading = ref(false),
@@ -144,6 +144,9 @@ onMounted(() => query())
           <p v-else>该栏已清零</p>
           <small>流水 {{ p.eventId }}</small>
           <small v-if="p.correctsId">原流水 {{ p.correctsId }}</small>
+          <ElButton link type="primary" :disabled="loading" @click="emit('ledger', p.correctsId || p.eventId)">
+            查看原单与更正入口
+          </ElButton>
           <ElButton v-if="!at" link type="primary" :disabled="loading" @click="inspect(p.fromAt)"
             >查看此时全部栏位</ElButton
           >
