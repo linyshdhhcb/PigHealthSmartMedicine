@@ -1,5 +1,11 @@
 # 牧知 · PigHealthSmartMedicine V2
 
+## 数据库 V91
+
+[九域 ER 图与升级回退步骤](docs/database/v91-domains.md) · [触发器与函数](docs/database/v91-triggers.md) · [结构取舍](docs/engineering/decisions/0002-database-boundaries.md)
+
+从 V88 升级前请先备份并在隔离副本验证，停用旧实例后再迁移。V90 移除方案头四个重复字段，旧包不能与新库混用。升级后在副本运行 [只读核查](scripts/check-schema-v91.sql)。
+
 ## 隔离库备份与告警检查
 
 仅在本机隔离环境使用 Python 3.11+ 和项目 PostgreSQL 容器。建议空闲时每日创建一次，每小时检查一次，连续运行环境可由已有调度器调用以下命令，示例库名须换成实际 QA 库。脚本不会注册系统任务、连接生产库或自动删除快照。
