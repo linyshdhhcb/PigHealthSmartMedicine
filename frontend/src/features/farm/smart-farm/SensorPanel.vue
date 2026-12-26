@@ -35,7 +35,8 @@ async function refresh(write?:()=>Promise<void>){
     error.value=err(e)
   }finally{busy.value=false}
 }
-watch(()=>props.asOf,()=>{if(visible.value) void refresh()})
+const stale = computed(()=>rows.value.filter(r=>r.state==='STALE'))
+watch(()=>props.asOf,()=>{void refresh()},{immediate:true})
 function register(){
   void refresh(async()=>{
     await s.api(path,'POST',{code:code.value,metric:metric.value,penId:penId.value,maxAge:maxAge.value})
@@ -66,10 +67,13 @@ function locate(row:Sensor){
 }
 </script>
 <template>
-  <ElButton @click="visible=true;refresh()">环境设备</ElButton>
+  <ElButton @click="visible=true;refresh()">环境设备{{error ? " · 状态未知" : stale.length ? " · "+stale.length+" 台超时" : ""}}</ElButton>
   <MzDrawer v-model="visible" title="环境设备" size="min(620px,100vw)" :close-on-click-modal="!busy">
     <p>手动导入采集记录。时效按设备登记的分钟数计算，不代表实时在线状态。采集时间按浏览器所在时区填写。</p>
     <ElAlert v-if="error" :title="error" type="error" :closable="false"/>
+    <ElAlert v-if="!error && stale.length" type="warning" :closable="false"
+      :title="stale.length+' 台设备疑似离线，请核对采集链路和手动补录情况'"
+      :description="stale.map(r=>r.house+' / '+r.pen+' · '+r.code).join('，')"/>
     <ElButton :loading="busy" @click="refresh()">刷新设备</ElButton>
     <p v-if="!rows.length && !busy && !error">尚未登记环境设备</p>
     <article v-for="item in rows" :key="item.id">
