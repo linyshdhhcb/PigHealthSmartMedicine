@@ -5514,8 +5514,8 @@ class FarmAccessTest {
         UUID member = UUID.fromString(f.vetId());
         assertThat(
                         db.queryForObject(
-                                "select count(*) from vet_assignment v join account a on"
-                                        + " a.id=v.verified_by where v.membership_id=? and"
+                                "select count(*) from eligible_role_grant v join account a on"
+                                        + " a.id=v.granted_by where v.role='VET' and v.membership_id=? and"
                                         + " a.login_norm=?",
                                 Integer.class,
                                 member,
@@ -5551,7 +5551,7 @@ class FarmAccessTest {
         post(f.path() + "/members/" + member + "/suspend", Map.of("reason", "off duty"));
         assertThat(
                         db.queryForObject(
-                                "select count(*) from vet_assignment where membership_id=? and"
+                                "select count(*) from eligible_role_grant where role='VET' and membership_id=? and"
                                         + " revoked_at is not null",
                                 Integer.class,
                                 member))

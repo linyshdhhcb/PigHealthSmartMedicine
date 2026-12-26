@@ -21,6 +21,16 @@ import java.net.http.HttpResponse;
         properties = "jdocindex.directory=target/db-test-index")
 class DatabaseSmokeTest {
     @Test
+    void invitationLookupStillEnforcesUniqueness(@Autowired JdbcTemplate jdbc) {
+        assertThat(jdbc.queryForObject("""
+                select to_regclass('pending_invitations') is null
+                   and to_regclass('vet_assignment') is null
+                   and indisunique and indisvalid
+                from pg_index where indexrelid='one_pending_invitation'::regclass
+                """, Boolean.class)).isTrue();
+    }
+
+    @Test
     void allPackagedMigrationsApplied(@Autowired Flyway flyway) {
         flyway.validate();
         var migrations = flyway.info();
