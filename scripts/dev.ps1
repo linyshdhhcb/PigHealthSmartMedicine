@@ -17,35 +17,16 @@ try {
         )
     }
 
-    $password = Get-Content -LiteralPath deploy/.env | Where-Object { $_ -match '^DB_PASSWORD=.' }
-    if (@($password).Count -ne 1) { throw 'Expected one DB_PASSWORD in deploy/.env' }
-    # Read only login credentials. Neither evaluate dotenv contents nor forward unrelated settings.
-    $wechat = @{}
-    $previousWechat = @{}
-    foreach ($name in 'PIGHEALTH_WECHAT_APP_ID','PIGHEALTH_WECHAT_SECRET') {
-        $previousWechat[$name] = [Environment]::GetEnvironmentVariable($name)
-        $wechat[$name] = $previousWechat[$name]
-        if (![string]::IsNullOrWhiteSpace($wechat[$name])) { continue }
-        $entries = @(Get-Content -LiteralPath deploy/.env | Where-Object { $_ -match "^\s*$name\s*=" })
-        if ($entries.Count -gt 1) { throw "Duplicate $name in deploy/.env" }
-        if ($entries.Count) {
-            $value = ($entries[0] -split '=',2)[1].Trim()
-            if ($value -match '^"([^"]*)"$' -or $value -match "^'([^']*)'$") { $value = $Matches[1] }
-            $wechat[$name] = $value
-        }
+    . (Join-Path $PSScriptRoot 'read-dev-env.ps1')
+    $settings = Read-PigHealthEnvironment 'deploy/.env'
+    $previous = @{}
+    foreach ($name in @($settings.Keys) + @('PIGHEALTH_MODEL_ENDPOINTS','PIGHEALTH_MODEL_SILICONFLOW_KEY')) {
+        $previous[$name] = [Environment]::GetEnvironmentVariable($name)
     }
-    if ([string]::IsNullOrWhiteSpace($wechat.PIGHEALTH_WECHAT_APP_ID) -ne
-        [string]::IsNullOrWhiteSpace($wechat.PIGHEALTH_WECHAT_SECRET)) {
-        throw 'Configure both PIGHEALTH_WECHAT_APP_ID and PIGHEALTH_WECHAT_SECRET or neither.'
-    }
-    $previousPassword = $env:DB_PASSWORD
-    $previousStorage = $env:MINIO_PASSWORD
-    $previousEndpoints = $env:PIGHEALTH_MODEL_ENDPOINTS
-    $previousModelKey = $env:PIGHEALTH_MODEL_SILICONFLOW_KEY
-    $env:MINIO_PASSWORD = ((Get-Content -LiteralPath deploy/.env | Select-String '^MINIO_PASSWORD=') -split '=', 2)[1]
-    $env:DB_PASSWORD = ($password -split '=', 2)[1]
     try {
-        . (Join-Path $PSScriptRoot 'load-siliconflow-local.ps1')
+        foreach ($name in 'DB_PASSWORD','MINIO_PASSWORD') {
+            [Environment]::SetEnvironmentVariable($name, $settings[$name])
+        }
         if (Get-Command docker-compose -ErrorAction SilentlyContinue) {
             docker-compose -f deploy/compose.yaml up -d --wait
         } else {
@@ -64,19 +45,16 @@ try {
         # Keep the verifier free to clean its own output while the app is running.
         $runtime = Join-Path $PSScriptRoot '../backend/pighealth-boot/target/dev-runtime.jar'
         Copy-Item -LiteralPath $jar.FullName -Destination $runtime -Force
-        foreach ($name in $wechat.Keys) {
-            [Environment]::SetEnvironmentVariable($name, $wechat[$name])
+        foreach ($name in $settings.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $settings[$name])
         }
+        . (Join-Path $PSScriptRoot 'load-siliconflow-local.ps1')
         & (Join-Path $env:JAVA_HOME 'bin/java.exe') -jar $runtime --server.address=127.0.0.1
         if ($LASTEXITCODE -ne 0) { throw 'Application exited with an error' }
     } finally {
-        foreach ($name in $previousWechat.Keys) {
-            [Environment]::SetEnvironmentVariable($name, $previousWechat[$name])
+        foreach ($name in $previous.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $previous[$name])
         }
-        $env:DB_PASSWORD = $previousPassword
-        $env:MINIO_PASSWORD = $previousStorage
-        $env:PIGHEALTH_MODEL_ENDPOINTS = $previousEndpoints
-        $env:PIGHEALTH_MODEL_SILICONFLOW_KEY = $previousModelKey
     }
 } finally {
     Pop-Location

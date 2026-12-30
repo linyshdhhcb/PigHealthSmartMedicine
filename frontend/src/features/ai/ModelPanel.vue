@@ -30,7 +30,7 @@ type Kind = 'CHAT' | 'EMBEDDING' | 'RERANK'
 const kinds = { CHAT: '对话 Chat', EMBEDDING: '嵌入 Embedding', RERANK: '重排 Rerank' }
 const kindIcons = { CHAT: AiChat02Icon, EMBEDDING: Layers01Icon, RERANK: Sorting01Icon }
 const scopes = { PUBLIC: '公共资料', FARM: '猪场私有资料', CLINICAL: '临床数据' }
-type Endpoint = { ref: string; purpose: Kind; url: string; configured: boolean; keyRequired: boolean }
+type Endpoint = { ref: string; purpose: Kind; url: string; configured: boolean; keyRequired: boolean; defaultName?: string; defaultDimensions?: number; defaultTimeout?: number }
 type Farm = { id: string; name: string }
 type Call = {
   operation: string
@@ -131,7 +131,17 @@ function edit(row?: Profile) {
         typeof blank
       >)
     : blank()
+  if (!row && options.value.length === 1) {
+    form.value.endpointRef = options.value[0].ref
+    applyDefaults(form.value.endpointRef)
+  }
   editing.value = true
+}
+function applyDefaults(provider: string) {
+  const endpoint = options.value.find((item) => item.ref === provider)
+  form.value.modelName = endpoint?.defaultName ?? ''
+  form.value.dimensions = endpoint?.defaultDimensions ?? 1024
+  form.value.timeoutSeconds = endpoint?.defaultTimeout ?? 30
 }
 function save() {
   const f = form.value
@@ -269,7 +279,7 @@ function logs(p: Profile) {
         /></ElFormItem>
         <ElFormItem label="显示名称"><ElInput v-model.trim="form.title" maxlength="100" /></ElFormItem>
         <ElFormItem label="服务端点" class="model-endpoint"
-          ><ElSelect v-model="form.endpointRef"
+          ><ElSelect v-model="form.endpointRef" @change="applyDefaults"
             ><ElOption
               v-for="o in options"
               :key="o.ref"

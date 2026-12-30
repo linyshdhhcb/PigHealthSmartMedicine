@@ -14,6 +14,10 @@
 
 ## 服务端配置
 
+使用 `scripts/dev.ps1` 时可按 [模板](../../deploy/.env.example) 在本机 `deploy/.env` 填写端点和对应密钥。显式设置 `PIGHEALTH_MODEL_ENDPOINTS='{}'` 可关闭本机硅基流动回退。配置其他服务时同步替换别名和密钥变量名。
+
+`PIGHEALTH_MODEL_DEFAULT_REF` 必须与端点别名一致才会预填。新建时只有一个端点会自动选中，多个端点则在选择后填入该用途的 `PIGHEALTH_MODEL_CHAT_NAME`、`PIGHEALTH_MODEL_EMBEDDING_NAME` 或 `PIGHEALTH_MODEL_RERANK_NAME`。切换端点会重置模型名、向量维度（`PIGHEALTH_MODEL_DIMENSIONS`，1–16000）和超时秒数（`PIGHEALTH_MODEL_TIMEOUT_SECONDS`，1–120）。管理员端点列表返回 defaultName、defaultDimensions 和 defaultTimeout。复制时沿用原值。保存、测试和启用仍由管理员操作，重启不会改写已有版本。
+
 环境变量 `PIGHEALTH_MODEL_ENDPOINTS` 为一行 JSON，未配置时可使用文档入库、人工复核和关键词抽检。以下示例假定本机已有兼容服务，项目不会自动启动该服务。
 
 ```json

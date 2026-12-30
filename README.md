@@ -224,7 +224,11 @@ try { ./scripts/dev.ps1 } finally {
 }
 ```
 
-首次运行 `./scripts/dev.ps1` 会生成本地 `deploy/.env`，启动依赖并在前台运行后端。保留数据卷时也要保留该文件，切勿提交。后续可直接运行 `./scripts/dev.ps1`。已用 `mvn -f backend/pom.xml -Pqa-verify clean verify` 构建且源码无变动时，可用 `./scripts/dev.ps1 -SkipBuild` 复用构建包。
+首次运行 `./scripts/dev.ps1` 会自动生成仅含两项随机密码的 `deploy/.env`。需要手动配置时，可在首次启动前复制 [环境模板](deploy/.env.example) 到 `deploy/.env`，填写两个不同的随机密码。已有文件只追加缺项，保留与数据卷配套的原密码，不要提交。
+
+[启动脚本](scripts/dev.ps1) 只加载模板支持的后端参数和模型别名密钥。每行一个 `名称=值`，注释单独成行，JSON 用单引号包裹，不执行变量替换。数据库和 MinIO 密码取文件值，其余非空进程变量优先。未填的可选项使用 [后端默认配置](backend/pighealth-boot/src/main/resources/application.yml)。[模型配置](docs/api/models.md) 修改后需重启。Compose 仅启动依赖，单独运行 JAR 时由部署环境注入变量。
+
+后续可直接运行 `./scripts/dev.ps1`。已用 `mvn -f backend/pom.xml -Pqa-verify clean verify` 构建且源码无变动时，可用 `./scripts/dev.ps1 -SkipBuild` 复用构建包。
 
 打开 Web 后，管理员先在「账号管理」创建首任管理者账号，再到「猪场管理」登记猪场并指定该账号。本人用一次性验证码激活账号，在「处理邀请」输入入场邀请码。入场后依次建舍、建栏、建批次、录入分栏存栏，再邀请成员并指定责任区。详见[从空库开场](docs/api/workspace.md#从空库开场)。
 

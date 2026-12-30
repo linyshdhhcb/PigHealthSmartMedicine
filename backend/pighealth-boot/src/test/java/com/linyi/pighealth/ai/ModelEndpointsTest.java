@@ -26,6 +26,24 @@ class ModelEndpointsTest {
     }
 
     @Test
+    void defaultsStayWithSelectedProviderAndNeverExposeKey() {
+        var env = new MockEnvironment()
+                .withProperty("PIGHEALTH_MODEL_ENDPOINTS", """
+                        {"ONE":{"CHAT":"https://example.invalid/a"},"TWO":{"CHAT":"https://example.invalid/b"}}
+                        """)
+                .withProperty("PIGHEALTH_MODEL_DEFAULT_REF", "ONE")
+                .withProperty("PIGHEALTH_MODEL_ONE_KEY", "fixture-secret")
+                .withProperty("PIGHEALTH_MODEL_CHAT_NAME", "fixture-chat");
+        var endpoints = new ModelEndpoints(env, mapper);
+        assertThat(endpoints.options()).hasSize(2).allSatisfy(row -> {
+            assertThat(row).containsEntry("defaultName", row.get("ref").equals("ONE") ? "fixture-chat" : "");
+            assertThat(row.toString()).doesNotContain("fixture-secret");
+        });
+        env.setProperty("PIGHEALTH_MODEL_TIMEOUT_SECONDS", "121");
+        assertThatThrownBy(endpoints::options).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     void ambiguousConfigurationFailsWithoutDisclosingValues() {
         for (String entry :
                 List.of(

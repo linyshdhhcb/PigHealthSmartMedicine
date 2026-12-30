@@ -97,9 +97,16 @@ public class ModelEndpoints {
         return !route.needsKey() || !key(route).isEmpty();
     }
 
+    private int setting(String key, int fallback, int maximum) {
+        int value = env.getProperty("PIGHEALTH_MODEL_" + key, Integer.class, fallback);
+        if (value < 1 || value > maximum) throw new IllegalStateException("Invalid model " + key);
+        return value;
+    }
+
     public List<Map<String, Object>> options() {
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (Route r : routes.values())
+        for (Route r : routes.values()) {
+            boolean preset = r.ref().equals(env.getProperty("PIGHEALTH_MODEL_DEFAULT_REF", ""));
             rows.add(
                     Map.of(
                             "ref",
@@ -111,7 +118,11 @@ public class ModelEndpoints {
                             "keyRequired",
                             r.needsKey(),
                             "configured",
-                            configured(r)));
+                            configured(r),
+                            "defaultName", preset ? env.getProperty("PIGHEALTH_MODEL_" + r.purpose() + "_NAME", "") : "",
+                            "defaultDimensions", preset ? setting("DIMENSIONS", 1024, 16000) : 1024,
+                            "defaultTimeout", preset ? setting("TIMEOUT_SECONDS", 30, 120) : 30));
+        }
         return rows;
     }
 }
