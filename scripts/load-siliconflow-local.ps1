@@ -1,5 +1,5 @@
-# Optional local Windows-only SiliconFlow configuration. This file is dot sourced.
-# Caller retains authority over an explicit endpoint registry or pre-injected key.
+# 仅适用于 Windows 的可选硅基流动本机配置，由启动脚本在当前作用域加载。
+# 优先使用调用方已指定的服务端点和密钥。
 if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT -and !$env:PIGHEALTH_MODEL_ENDPOINTS -and $env:LOCALAPPDATA) {
     $siliconflowCredential = Join-Path $env:LOCALAPPDATA 'PigHealthSmartMedicine/siliconflow-key.dpapi'
     if (Test-Path -LiteralPath $siliconflowCredential) {

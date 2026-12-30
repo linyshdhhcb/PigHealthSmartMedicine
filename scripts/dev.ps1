@@ -1,4 +1,4 @@
-# Run from PowerShell with JAVA_HOME pointing at JDK 25.
+# 在 PowerShell 中运行，先将 JAVA_HOME 指向 JDK 25。
 param([switch]$SkipBuild)
 $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path -Parent $PSScriptRoot)
@@ -35,14 +35,14 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Compose startup failed' }
 
         if (!$SkipBuild) {
-            # Isolate javac output from IDE incremental compilation in target/classes.
+            # 单独存放 javac 编译结果，避免与 IDE 在 target/classes 中的增量编译冲突。
             mvn -f backend/pom.xml -Pqa-verify clean package
             if ($LASTEXITCODE -ne 0) { throw 'Maven build failed' }
         }
 
         $jar = Get-ChildItem backend/pighealth-boot/target/qa-verify/pighealth-boot-*.jar
         if (@($jar).Count -ne 1) { throw 'Build with scripts/dev.ps1 without -SkipBuild first.' }
-        # Keep the verifier free to clean its own output while the app is running.
+        # 使用独立的运行包，方便应用运行期间清理验证构建的输出目录。
         $runtime = Join-Path $PSScriptRoot '../backend/pighealth-boot/target/dev-runtime.jar'
         Copy-Item -LiteralPath $jar.FullName -Destination $runtime -Force
         foreach ($name in $settings.Keys) {

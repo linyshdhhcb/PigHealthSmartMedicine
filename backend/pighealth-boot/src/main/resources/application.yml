@@ -14,8 +14,8 @@ spring:
     url: ${DB_URL:jdbc:postgresql://127.0.0.1:15432/pighealth}
     username: ${DB_USER:pighealth}
     password: ${DB_PASSWORD}
-    # Limit join search in expanded permission views. Short OLTP queries cannot
-    # amortize LLVM compilation. Apply to this pool only, never the database.
+    # 限制权限视图展开后参与连接排序的表数量，避免短事务查询承担 LLVM 即时编译开销。
+    # 这些设置仅对当前连接池生效，不修改数据库全局配置。
     hikari:
       connection-init-sql: "SET jit = off; SET join_collapse_limit = 4"
   data:
@@ -36,10 +36,10 @@ mybatis-plus:
     jdbc-type-for-null: OTHER
 
 
-# Default off: existing password-based login is independent of email verification.
-# When enabling, supply SMTP credentials and a >=32-character random HMAC secret via environment.
+# 邮箱验证默认关闭，不影响现有密码登录。
+# 启用时通过环境变量提供 SMTP 凭据和至少 32 个字符的随机 HMAC 密钥。
 pighealth:
-  # Explicit public origin when a trusted reverse proxy terminates HTTPS.
+  # 由可信反向代理终止 HTTPS 连接时，显式指定对外访问的源地址。
   web:
     origin: ${PIGHEALTH_WEB_ORIGIN:}
   email:
@@ -53,7 +53,7 @@ pighealth:
     smtp-starttls: ${PIGHEALTH_SMTP_STARTTLS:true}
     smtp-ssl: ${PIGHEALTH_SMTP_SSL:false}
 
-# Same names as the environment overrides used by the integration adapters.
+# 以下配置项与各服务读取的环境变量同名，可通过环境变量覆盖。
 MINIO_ENDPOINT: http://127.0.0.1:19000
 MINIO_USER: pighealth
 MINIO_BUCKET: muzhi-health
@@ -64,7 +64,7 @@ PIGHEALTH_WECHAT_TODO_FIELD: ''
 PIGHEALTH_MODEL_ENDPOINTS: '{}'
 PIGHEALTH_MODEL_RATES: ''
 PIGHEALTH_REWRITE_ENABLED: false
-# Hints for new profiles only. Keep credentials outside this file.
+# 仅用于预填新增模型配置的表单。请勿在此文件中填写密钥。
 PIGHEALTH_MODEL_DEFAULT_REF: ''
 PIGHEALTH_MODEL_CHAT_NAME: ''
 PIGHEALTH_MODEL_EMBEDDING_NAME: ''
